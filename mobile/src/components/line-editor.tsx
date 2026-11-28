@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { KeyboardScroll } from './keyboard-modal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Spacing } from '@/constants/theme';
@@ -87,7 +88,7 @@ export function LineEditor({ kind, currency, initial, catalog, onSave, onClose }
           <T variant="heading">{initial ? 'Kalemi düzenle' : 'Kalem ekle'}</T>
           <Pressable onPress={save} hitSlop={12} accessibilityRole="button" testID="line-save-top"><T color={c.primary} style={{ fontWeight: '700' }}>Tamam</T></Pressable>
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="interactive" contentContainerStyle={styles.body}>
+        <KeyboardScroll contentContainerStyle={styles.body}>
           <Segmented
             value={line.type}
             onChange={t => setLine(l => ({ ...l, type: t, productId: undefined, materialId: undefined, code: undefined, description: t === 'free' ? l.description : '' }))}
@@ -130,7 +131,7 @@ export function LineEditor({ kind, currency, initial, catalog, onSave, onClose }
           </Card>
           {error ? <T color={c.danger} testID="line-error">{error}</T> : null}
           <Button title={initial ? 'Kaydet' : 'Kalemi ekle'} onPress={save} testID="line-save" />
-        </ScrollView>
+        </KeyboardScroll>
         <Picker
           visible={picking}
           title={line.type === 'material' ? 'Hammadde seç' : 'Ürün seç'}

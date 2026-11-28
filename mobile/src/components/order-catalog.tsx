@@ -1,14 +1,15 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Stack, router, useNavigation, usePreventRemove } from 'expo-router';
 import { useDeferredValue, useMemo, useRef, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { FlatList, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { KeyboardScroll, KeyboardSheet } from '@/components/keyboard-modal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DateField } from './date-field';
 import { ProductThumb } from '@/components/product-image';
 import { Button, Empty, ErrorState, Field, ListRow, Loading, Segmented, T } from '@/components/ui';
 import { SolesView } from '@/components/soles-view';
-import { Radius, Spacing } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import { api } from '@/core/api';
 import { confirm, notify } from '@/core/dialog';
 import { formatDate } from '@/core/format';
@@ -96,6 +97,7 @@ export function OrderCatalog({ catalogUrl, orderUrl, title = 'Katalog', ordersKe
             bottomPad={cart.length ? 120 : 24} onAdd={setActive} />
         ) : (
         <FlatList
+          keyboardDismissMode="on-drag"
           contentInsetAdjustmentBehavior="automatic"
           keyboardShouldPersistTaps="handled"
           data={q.isLoading || q.error ? [] : rows}
@@ -178,22 +180,14 @@ export function OrderCatalog({ catalogUrl, orderUrl, title = 'Katalog', ordersKe
 }
 
 function BottomSheet({ title, subtitle, onClose, children, testID }: { title: string; subtitle?: string; onClose: () => void; children: React.ReactNode; testID?: string }) {
-  const c = useTheme();
-  const insets = useSafeAreaInsets();
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Kapat" />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={[styles.sheet, { backgroundColor: c.card, paddingBottom: insets.bottom + Spacing.three }]} testID={testID}>
-          <View style={[styles.grabber, { backgroundColor: c.border }]} />
-          <T variant="heading" numberOfLines={1}>{title}</T>
-          {subtitle ? <T variant="small">{subtitle}</T> : null}
-          <ScrollView style={{ maxHeight: 520 }} contentContainerStyle={{ gap: Spacing.three }} keyboardShouldPersistTaps="handled">
-            {children}
-          </ScrollView>
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+    <KeyboardSheet onClose={onClose} testID={testID}>
+      <T variant="heading" numberOfLines={1}>{title}</T>
+      {subtitle ? <T variant="small">{subtitle}</T> : null}
+      <KeyboardScroll style={{ maxHeight: 520 }} contentContainerStyle={{ gap: Spacing.three }}>
+        {children}
+      </KeyboardScroll>
+    </KeyboardSheet>
   );
 }
 
@@ -320,9 +314,6 @@ function Checkout({ orderUrl, extraBody, items, onRemove, onClose, onSent }: {
 
 const styles = StyleSheet.create({
   cartBar: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth },
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' },
-  sheet: { borderTopLeftRadius: Radius.lg, borderTopRightRadius: Radius.lg, padding: Spacing.three, gap: Spacing.two },
-  grabber: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, marginBottom: 4 },
   sizes: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   size: { width: 64, borderWidth: 1.5, borderRadius: 10, paddingTop: 6, alignItems: 'center' },
   sizeInput: { width: '100%', textAlign: 'center', fontSize: 17, fontWeight: '600', paddingVertical: 6 },

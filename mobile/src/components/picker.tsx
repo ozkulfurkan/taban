@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { FlatList, Modal, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -43,11 +44,14 @@ export function Picker({ visible, title, items, loading, onPick, onClose, emptyT
             testID="picker-search"
           />
         </View>
+        {/* Klavye açıkken listenin son satırları da klavyenin üstüne kaydırılabilir */}
+        <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         {loading ? <Loading /> : (
           <FlatList
             data={shown}
             keyExtractor={i => i.id}
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
             ListEmptyComponent={<Empty message={q ? 'Aramaya uyan kayıt yok.' : emptyText} />}
             renderItem={({ item }) => (
               <View style={{ backgroundColor: c.card }}>
@@ -56,6 +60,7 @@ export function Picker({ visible, title, items, loading, onPick, onClose, emptyT
             )}
           />
         )}
+        </KeyboardAvoidingView>
       </SafeAreaView>
     </Modal>
   );

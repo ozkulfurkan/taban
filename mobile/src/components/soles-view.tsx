@@ -56,6 +56,7 @@ export function SolesView({ solesUrl, mapUrl, products, search, header, bottomPa
   return (
     <>
       <FlatList
+        keyboardDismissMode="on-drag"
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         data={q.isLoading || q.error ? [] : soles}

@@ -22,6 +22,8 @@ export default function Siparisler() {
     <>
       <Stack.Screen options={{ title: 'Siparişlerim' }} />
       <FlatList
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: c.background }}
         data={q.isLoading || q.error ? [] : rows}

@@ -1,10 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { View } from 'react-native';
+import { KeyboardScroll, KeyboardSheet } from '@/components/keyboard-modal';
 
 import { Button, Field, Segmented, T } from '@/components/ui';
-import { Radius, Spacing } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import { formatAmountInput, parseAmountInput } from '@/core/amount';
 import { api } from '@/core/api';
 import { confirm, notify } from '@/core/dialog';
@@ -22,7 +22,6 @@ export function StockAdjustModal({ kind, item, initialMode = 'in', onClose }: {
 }) {
   const c = useTheme();
   const qc = useQueryClient();
-  const insets = useSafeAreaInsets();
   const [mode, setMode] = useState<AdjustMode>(initialMode);
   const [qtyText, setQtyText] = useState('');
   const [notes, setNotes] = useState('');
@@ -53,11 +52,8 @@ export function StockAdjustModal({ kind, item, initialMode = 'in', onClose }: {
   };
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Kapat" />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={[styles.sheet, { backgroundColor: c.card, paddingBottom: insets.bottom + Spacing.three }]} testID="stock-adjust">
-          <View style={[styles.grabber, { backgroundColor: c.border }]} />
+    <KeyboardSheet onClose={onClose} testID="stock-adjust">
+      <KeyboardScroll contentContainerStyle={{ gap: Spacing.three }}>
           <T variant="heading" numberOfLines={1}>{item.name}</T>
           <T variant="small">Mevcut stok {formatQty(item.stock)} {item.unit}</T>
           <Segmented value={mode} onChange={m => { setMode(m); setError(''); }} options={modes.map(m => ({ value: m, label: MODE_LABEL[m] }))} />
@@ -81,14 +77,8 @@ export function StockAdjustModal({ kind, item, initialMode = 'in', onClose }: {
             <Button title="Vazgeç" variant="secondary" onPress={onClose} style={{ flex: 1 }} />
             <Button title="Kaydet" onPress={save} loading={saving} style={{ flex: 2 }} testID="stock-save" />
           </View>
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+      </KeyboardScroll>
+    </KeyboardSheet>
   );
 }
 
-const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' },
-  sheet: { borderTopLeftRadius: Radius.lg, borderTopRightRadius: Radius.lg, padding: Spacing.three, gap: Spacing.three },
-  grabber: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, marginBottom: 4 },
-});

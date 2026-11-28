@@ -4,6 +4,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState } from 'react';
 
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AuthProvider, useAuth } from '@/core/auth';
@@ -75,11 +76,14 @@ export default function RootLayout() {
   }));
   return (
     <SafeAreaProvider>
-      <QueryClientProvider client={queryClient}>
-        <ThemePreferenceProvider>
-          <ThemedApp />
-        </ThemePreferenceProvider>
-      </QueryClientProvider>
+      {/* Klavye yönetimi: giriş alanları her ekranda ve pencerede klavyenin üstünde kalır */}
+      <KeyboardProvider>
+        <QueryClientProvider client={queryClient}>
+          <ThemePreferenceProvider>
+            <ThemedApp />
+          </ThemePreferenceProvider>
+        </QueryClientProvider>
+      </KeyboardProvider>
     </SafeAreaProvider>
   );
 }

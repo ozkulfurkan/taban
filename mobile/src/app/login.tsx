@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useRef, useState, type ComponentRef } from 'react';
 import { router } from 'expo-router';
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View, type TextInput } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BrandMark } from '@/components/brand-mark';
-import { Button, Card, Field, ListRow, Segmented, T } from '@/components/ui';
+import { Button, Card, Field, KeyboardOffset, ListRow, Segmented, T } from '@/components/ui';
 import { useAuth } from '@/core/auth';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -21,6 +22,7 @@ export default function Login() {
   const [busy, setBusy] = useState(false);
   // Aynı e-posta birden fazla firmanın portalında kayıtlıysa önce firma seçilir
   const [accounts, setAccounts] = useState<AccountChoice[] | null>(null);
+  const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   const submit = async (accountId?: string) => {
     if (!email.trim() || !password) { setError('E-posta ve şifrenizi girin.'); return; }
@@ -59,7 +61,8 @@ export default function Login() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.background }}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.wrap}>
+      {/* Klavye açılınca şifre alanı ve "Giriş yap" klavyenin üstüne kaydırılır; küçük ekranda içerik kaydırılabilir */}
+      <KeyboardAwareScrollView bottomOffset={KeyboardOffset} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.wrap}>
         <View style={styles.brand}>
           <BrandMark size={64} />
           <T variant="title">SoleCost</T>
@@ -74,8 +77,9 @@ export default function Login() {
 
         <View style={{ gap: Spacing.three }}>
           <Field label="E-posta" value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email"
-            keyboardType="email-address" textContentType="username" returnKeyType="next" testID="login-email" />
-          <Field label="Şifre" value={password} onChangeText={setPassword} secureTextEntry autoComplete="password"
+            keyboardType="email-address" textContentType="username" returnKeyType="next"
+            submitBehavior="submit" onSubmitEditing={() => passwordRef.current?.focus()} testID="login-email" />
+          <Field ref={passwordRef} label="Şifre" value={password} onChangeText={setPassword} secureTextEntry autoComplete="password"
             textContentType="password" returnKeyType="go" onSubmitEditing={() => { void submit(); }} testID="login-password" />
           {error ? <T color={c.danger} testID="login-error">{error}</T> : null}
           <Button title="Giriş yap" onPress={() => { void submit(); }} loading={busy} testID="login-submit" />
@@ -100,13 +104,13 @@ export default function Login() {
             </T>
           )}
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardAwareScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, justifyContent: 'center', padding: Spacing.four, gap: Spacing.four, width: '100%', maxWidth: 440, alignSelf: 'center' },
+  wrap: { flexGrow: 1, justifyContent: 'center', padding: Spacing.four, gap: Spacing.four, width: '100%', maxWidth: 440, alignSelf: 'center' },
   brand: { alignItems: 'center', gap: Spacing.one },
   logo: { width: 64, height: 64, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginBottom: Spacing.two },
   links: { alignItems: 'center', gap: Spacing.three },

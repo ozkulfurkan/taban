@@ -7,7 +7,7 @@ import { Icon, type IconName } from '@/components/icon';
 import { BellButton } from '@/components/notification-inbox';
 import { Card, T } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
-import { useAuth, useCanWrite } from '@/core/auth';
+import { useAuth, useCanWrite, useOrderAccess } from '@/core/auth';
 import { useIsManager, useLinks } from '@/core/network';
 import { useUnreadCount } from '@/core/notifications-inbox';
 import { useApi } from '@/core/query';
@@ -49,7 +49,8 @@ export default function Home() {
   const { user } = useAuth();
   const canWrite = useCanWrite();
   // Panel izni olmayan kullanıcıda özet 403 döner; menü yine de çalışır
-  const q = useApi<Dashboard>('/api/dashboard');
+  const { restricted } = useOrderAccess();
+  const q = useApi<Dashboard>(restricted ? null : '/api/dashboard');
   const d = q.data;
   // Merkez Bankası döviz satış kuru (alınamazsa firmanın kayıtlı kuru)
   const tcmb = useApi<{ usd: number; eur: number }>('/api/tcmb-rates', undefined, { staleTime: 30 * 60 * 1000, retry: false });
@@ -60,7 +61,10 @@ export default function Home() {
   // Web'deki sayfa izinleriyle aynı: sahip her kutuyu, diğerleri izin verilen sayfaları görür
   // Usta: "orders-view" (salt okunur) ve "material-orders" (hammadde siparişi) izinleri de Siparişler kutucuğunu açar
   const has = (p: string) => pages.includes(p) || (p === 'orders' && (pages.includes('orders-view') || pages.includes('material-orders')));
-  const tiles = TILES.filter(t => (!t.write || canWrite) && (!t.page || owner || has(t.page)));
+  // Kısıtlı profil (usta): yalnız izinli sayfaların kutucukları ve Ayarlar; cari, kasa, stok, fiyat görünmez
+  const tiles = TILES.filter(t => (!t.write || canWrite) && (restricted
+    ? (t.page ? has(t.page) : t.testID === 'home-settings')
+    : (!t.page || owner || has(t.page))));
   const tones: Record<Tone, { fg: string; bg: string }> = {
     primary: { fg: c.primary, bg: c.primarySoft },
     success: { fg: c.success, bg: c.successSoft },

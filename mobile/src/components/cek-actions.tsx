@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { KeyboardScroll } from './keyboard-modal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Spacing } from '@/constants/theme';
@@ -95,7 +96,7 @@ export function CekActionModal({ action, cekler, onDone, onClose }: {
           <T variant="heading">{TITLE[action]}</T>
           <View style={{ width: 52 }} />
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="interactive" contentContainerStyle={styles.body}>
+        <KeyboardScroll contentContainerStyle={styles.body}>
           <T variant="small">{cekler.length} çek seçildi</T>
 
           {action !== 'supplier' ? (
@@ -161,7 +162,7 @@ export function CekActionModal({ action, cekler, onDone, onClose }: {
           <Field label="Not" value={note} onChangeText={setNote} placeholder="İsteğe bağlı" />
           {error ? <T color={c.danger} testID="cek-action-error">{error}</T> : null}
           <Button title={TITLE[action]} onPress={submit} loading={saving} disabled={action === 'collect' && !cur} testID="cek-action-save" />
-        </ScrollView>
+        </KeyboardScroll>
         <Picker
           visible={picking}
           title="Tedarikçi seç"

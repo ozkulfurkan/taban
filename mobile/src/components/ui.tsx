@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react';
+import type { ComponentRef, ReactNode, Ref } from 'react';
 import {
-  ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, Platform, Pressable, RefreshControl, StyleSheet, Text, TextInput, View,
   type StyleProp, type TextInputProps, type TextStyle, type ViewStyle,
 } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { useScheme, useTheme } from '@/hooks/use-theme';
@@ -31,28 +32,32 @@ export function T({ variant = 'body', color, style, children, numberOfLines, tes
   );
 }
 
+/** Odaklanan giriş alanı ile klavye arasında bırakılan boşluk */
+export const KeyboardOffset = 24;
+
 /** Kaydırılabilir sayfa; çekip yenileme destekli. Klavye açılınca odaktaki alan klavyenin üstüne kayar
- * (iOS: kaydırma payı otomatik; Android: kenardan kenara düzende pencere küçülmediği için KeyboardAvoidingView). */
+ * (react-native-keyboard-controller: iOS ve Android kenardan kenara düzende aynı davranış). */
 export function Screen({ children, refreshing, onRefresh, scroll = true, padded = true, edges }: {
   children: ReactNode; refreshing?: boolean; onRefresh?: () => void; scroll?: boolean; padded?: boolean;
   edges?: ('top' | 'bottom' | 'left' | 'right')[];
 }) {
   const c = useTheme();
   const inner = <View style={[styles.content, padded && styles.padded]}>{children}</View>;
+  // Klavye açılınca odaklanan alan klavyenin üstüne kaydırılır (iOS ve Android kenardan kenara düzende aynı)
   const body = scroll ? (
-    <ScrollView
+    <KeyboardAwareScrollView
+      bottomOffset={KeyboardOffset}
       contentInsetAdjustmentBehavior="automatic"
-      automaticallyAdjustKeyboardInsets
       keyboardDismissMode="interactive"
       keyboardShouldPersistTaps="handled"
       refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} /> : undefined}
     >
       {inner}
-    </ScrollView>
+    </KeyboardAwareScrollView>
   ) : inner;
   return (
     <SafeAreaView edges={edges ?? ['left', 'right']} style={{ flex: 1, backgroundColor: c.background }}>
-      {Platform.OS === 'android' ? <KeyboardAvoidingView behavior="height" style={{ flex: 1 }}>{body}</KeyboardAvoidingView> : body}
+      {body}
     </SafeAreaView>
   );
 }
@@ -95,7 +100,7 @@ export function Button({ title, onPress, variant = 'primary', icon, loading, dis
   );
 }
 
-export function Field({ label, error, style, ...props }: TextInputProps & { label: string; error?: string }) {
+export function Field({ label, error, style, ...props }: TextInputProps & { label: string; error?: string; ref?: Ref<ComponentRef<typeof TextInput>> }) {
   const c = useTheme();
   const scheme = useScheme();
   return (
