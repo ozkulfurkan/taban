@@ -76,6 +76,7 @@ export default function Urunler() {
         }}
       />
       <FlatList
+        keyboardDismissMode="on-drag"
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: c.background }}

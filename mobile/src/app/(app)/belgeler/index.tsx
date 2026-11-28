@@ -77,6 +77,8 @@ export default function Belgeler() {
         }}
       />
       <FlatList
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: c.background }}
         data={active.isLoading || active.error ? [] : rows}

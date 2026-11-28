@@ -1,17 +1,17 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StyleSheet, View } from 'react-native';
+import { KeyboardScroll, KeyboardSheet } from '@/components/keyboard-modal';
 
 import { OrderDetailBody } from '@/components/order-detail';
 import { Sheet } from '@/components/sheet';
 import { DateField } from '@/components/date-field';
 import { Button, ErrorState, Field, Loading, Screen, T } from '@/components/ui';
-import { Radius, Spacing } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import { formatAmountInput } from '@/core/amount';
 import { api } from '@/core/api';
-import { useAuth, useCanDelete, useCanWrite } from '@/core/auth';
+import { useAuth, useCanDelete, useOrderAccess } from '@/core/auth';
 import { printOrders, shareOrdersPdf } from '@/core/order-pdf';
 import { confirm, notify } from '@/core/dialog';
 import { isoDay } from '@/core/format';
@@ -30,7 +30,8 @@ type Incoming = PortalOrder & {
 // Gelen sipariş (satıcı): durum güncelleme, sevkiyat (sevk edilen gerçek miktar), iptal
 export default function GelenSiparis() {
   const qc = useQueryClient();
-  const canWrite = useCanWrite();
+  // Salt okunur (usta): onay, durum, sevkiyat ve iptal yok; yalnız sipariş bilgisi, PDF ve yazdırma
+  const canWrite = useOrderAccess().edit;
   const canDelete = useCanDelete();
   const { user } = useAuth();
   const companyName = user?.type === 'staff' ? user.companyName : null;
@@ -133,7 +134,6 @@ export default function GelenSiparis() {
 
 function ShipModal({ order: o, onClose, onSaved }: { order: Incoming; onClose: () => void; onSaved: () => Promise<void> }) {
   const c = useTheme();
-  const insets = useSafeAreaInsets();
   const lines = shipLines(o as any);
   const prev = Array.isArray(o.shipment?.items) ? o.shipment!.items! : [];
   const [date, setDate] = useState(o.shipment?.shipmentDate ? isoDay(new Date(o.shipment.shipmentDate)) : isoDay());
@@ -167,12 +167,9 @@ function ShipModal({ order: o, onClose, onSaved }: { order: Incoming; onClose: (
   };
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Kapat" />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={[styles.sheet, { backgroundColor: c.card, paddingBottom: insets.bottom + Spacing.three }]} testID="ship-sheet">
+    <KeyboardSheet onClose={onClose} testID="ship-sheet">
           <T variant="heading">Sevkiyat</T>
-          <ScrollView style={{ maxHeight: 520 }} contentContainerStyle={{ gap: Spacing.three }} keyboardShouldPersistTaps="handled">
+          <KeyboardScroll style={{ maxHeight: 520 }} contentContainerStyle={{ gap: Spacing.three }}>
             <DateField label="Sevk tarihi" value={date} onChange={setDate} testID="ship-date" />
             <Field label="İrsaliye no" value={irsaliye} onChangeText={setIrsaliye} testID="ship-waybill" />
             <Field label="Taşıyıcı" value={carrier} onChangeText={setCarrier} />
@@ -201,20 +198,16 @@ function ShipModal({ order: o, onClose, onSaved }: { order: Incoming; onClose: (
               );
             })}
             {error ? <T color={c.danger} testID="ship-error">{error}</T> : null}
-          </ScrollView>
+          </KeyboardScroll>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <Button title="Vazgeç" variant="secondary" onPress={onClose} style={{ flex: 1 }} />
             <Button title="Kaydet" onPress={save} loading={saving} style={{ flex: 2 }} testID="ship-save" />
           </View>
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+    </KeyboardSheet>
   );
 }
 
 const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   action: { flexGrow: 1, flexBasis: '30%' },
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' },
-  sheet: { borderTopLeftRadius: Radius.lg, borderTopRightRadius: Radius.lg, padding: Spacing.three, gap: Spacing.three },
 });

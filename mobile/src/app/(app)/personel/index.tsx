@@ -35,6 +35,8 @@ export default function Personel() {
         }}
       />
       <FlatList
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: c.background }}
         data={q.isLoading || q.error ? [] : rows}

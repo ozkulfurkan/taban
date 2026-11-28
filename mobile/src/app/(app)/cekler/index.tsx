@@ -61,6 +61,8 @@ export default function Cekler() {
 
   const list = (
     <FlatList
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
       contentInsetAdjustmentBehavior="automatic"
       style={{ backgroundColor: c.background }}
       contentContainerStyle={{ paddingBottom: sel.length ? 260 : 24 }}

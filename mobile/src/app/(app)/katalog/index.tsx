@@ -95,6 +95,7 @@ export default function Katalog() {
         }}
       />
       <FlatList
+        keyboardDismissMode="on-drag"
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: c.background }}

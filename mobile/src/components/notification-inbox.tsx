@@ -37,6 +37,8 @@ export function NotificationInbox() {
         <ErrorState message={(q.error as Error)?.message || 'Bildirimler alınamadı'} onRetry={() => void q.refetch()} />
       ) : (
         <FlatList
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           data={items}
           keyExtractor={n => n.id}
           style={{ backgroundColor: c.background }}

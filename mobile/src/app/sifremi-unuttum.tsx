@@ -1,10 +1,11 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/icon';
-import { Button, Field, T } from '@/components/ui';
+import { Button, Field, KeyboardOffset, T } from '@/components/ui';
 import { api } from '@/core/api';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -37,7 +38,7 @@ export default function ForgotPassword() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.background }}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.wrap}>
+      <KeyboardAwareScrollView bottomOffset={KeyboardOffset} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.wrap}>
         <Pressable onPress={() => router.back()} hitSlop={10} accessibilityRole="button" accessibilityLabel="Geri" style={styles.back}>
           <Icon name="back" size={20} color={c.text} />
         </Pressable>
@@ -64,14 +65,13 @@ export default function ForgotPassword() {
             <Button title="Sıfırlama bağlantısı gönder" onPress={submit} loading={busy} testID="forgot-submit" />
           </View>
         )}
-        <View style={{ flex: 1 }} />
-      </KeyboardAvoidingView>
+      </KeyboardAwareScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, padding: Spacing.four, gap: Spacing.four, width: '100%', maxWidth: 440, alignSelf: 'center' },
+  wrap: { flexGrow: 1, padding: Spacing.four, gap: Spacing.four, width: '100%', maxWidth: 440, alignSelf: 'center' },
   back: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', marginLeft: -8 },
   note: { flexDirection: 'row', gap: 10, alignItems: 'center', padding: Spacing.three, borderRadius: 12 },
 });

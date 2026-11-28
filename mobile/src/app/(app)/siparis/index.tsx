@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Badge, Button, Empty, ErrorState, Loading, Segmented, T } from '@/components/ui';
-import { useAuth, useCanWrite } from '@/core/auth';
+import { useAuth, useOrderAccess } from '@/core/auth';
 import { notify } from '@/core/dialog';
 import { formatDate } from '@/core/format';
 import { printOrders, printProducts, shareOrdersPdf, shareProductsPdf } from '@/core/order-pdf';
@@ -39,11 +39,16 @@ const OUT_TABS = [
 // Siparişler: müşterilerden gelen (portal, bağlı SoleCost firmaları, elle) ve tedarikçilere verilen
 export default function Siparisler() {
   const params = useLocalSearchParams<{ side?: Side }>();
-  const [side, setSide] = useState<Side>(params.side === 'verilen' ? 'verilen' : 'gelen');
+  const access = useOrderAccess();
+  // Usta yalnız izinli tarafı görür: gelen (salt okunur) ve/veya verilen (hammadde siparişi)
+  const [side, setSide] = useState<Side>(params.side === 'verilen' || !access.incoming ? 'verilen' : 'gelen');
+  const both = access.incoming && access.outgoing;
+  const current: Side = !access.incoming ? 'verilen' : !access.outgoing ? 'gelen' : side;
+  const header = both ? <SideSwitch side={current} onChange={setSide} /> : null;
   return (
     <>
       <Stack.Screen options={{ title: 'Siparişler' }} />
-      {side === 'gelen' ? <IncomingList header={<SideSwitch side={side} onChange={setSide} />} /> : <OutgoingList header={<SideSwitch side={side} onChange={setSide} />} />}
+      {current === 'gelen' ? <IncomingList header={header} /> : <OutgoingList header={header} />}
     </>
   );
 }
@@ -122,7 +127,8 @@ function IncomingList({ header }: { header: React.ReactNode }) {
   const c = useTheme();
   const [tab, setTab] = useState<(typeof IN_TABS)[number]['key']>('ORDER_RECEIVED');
   const q = useApi<Incoming[]>('/api/orders', { status: tab, from: '2000-01-01' });
-  const canWrite = useCanWrite();
+  // Salt okunur (usta): yeni sipariş yok; sipariş detayında durum/sevkiyat/iptal de gizli
+  const { edit } = useOrderAccess();
   const { user } = useAuth();
   const [busy, setBusy] = useState<'pdf' | 'print' | null>(null);
   // Görünüm: sipariş sipariş ya da ürün bazında (hangi üründen toplam ne kadar)
@@ -150,6 +156,8 @@ function IncomingList({ header }: { header: React.ReactNode }) {
   const data: (Incoming | ProductSummary)[] = q.isLoading || q.error ? [] : view === 'product' ? summary : rows;
   return (
     <FlatList
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
       contentInsetAdjustmentBehavior="automatic"
       style={{ backgroundColor: c.background }}
       data={data}
@@ -157,7 +165,7 @@ function IncomingList({ header }: { header: React.ReactNode }) {
       ListHeaderComponent={(
         <View style={{ padding: 16, gap: 12 }}>
           {header}
-          {canWrite ? (
+          {edit ? (
             <Button title="Yeni sipariş" icon="plus" onPress={() => router.push('/siparis/yeni')} testID="order-new" />
           ) : null}
           <Chips tabs={IN_TABS} value={tab} onChange={setTab} />
@@ -201,10 +209,13 @@ function OutgoingList({ header }: { header: React.ReactNode }) {
   const c = useTheme();
   const [tab, setTab] = useState<(typeof OUT_TABS)[number]['key']>('active');
   const q = useApi<Outgoing[]>('/api/network/orders');
+  const { newMaterialOrder } = useOrderAccess();
   const rows = (q.data ?? []).filter(o => tab === 'all' ? true : tab === 'shipped' ? o.status === 'SHIPPED'
     : tab === 'cancelled' ? o.status === 'CANCELLED' : o.status !== 'SHIPPED' && o.status !== 'CANCELLED');
   return (
     <FlatList
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
       contentInsetAdjustmentBehavior="automatic"
       style={{ backgroundColor: c.background }}
       data={q.isLoading || q.error ? [] : rows}
@@ -212,8 +223,10 @@ function OutgoingList({ header }: { header: React.ReactNode }) {
       ListHeaderComponent={(
         <View style={{ padding: 16, gap: 12 }}>
           {header}
+          {newMaterialOrder ? (
+            <Button title="Yeni hammadde siparişi" icon="plus" onPress={() => router.push('/siparis/hammadde')} testID="material-order-new" />
+          ) : null}
           <Chips tabs={OUT_TABS} value={tab} onChange={setTab} />
-          <T variant="small">Yeni sipariş için bağlı tedarikçinin sayfasındaki &quot;Sipariş ver&quot; düğmesini kullanın.</T>
         </View>
       )}
       ListEmptyComponent={q.isLoading ? <Loading /> : q.error

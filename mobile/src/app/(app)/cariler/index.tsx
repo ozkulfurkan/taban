@@ -61,6 +61,8 @@ export default function Cariler() {
         }}
       />
       <FlatList
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: c.background }}
         data={active.isLoading || active.error ? [] : rows}

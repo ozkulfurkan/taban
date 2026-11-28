@@ -120,6 +120,33 @@ export function useCanSee(page: string) {
   return (user.allowedPages ?? []).includes(page);
 }
 
+// Kısıtlı profil (usta, nakliyeci): web lib/access.ts RESTRICTED_KEYS ile aynı. Bu kullanıcılar yalnız kendi ekranlarını görür.
+const RESTRICTED_KEYS = ['orders-view', 'material-orders', 'sevkiyat'];
+
+/** Siparişler ekranında ne görülür / yapılır (web lib/access.ts canEditOrders ve kısıtlı profil kurallarıyla aynı) */
+export function useOrderAccess() {
+  const { user } = useAuth();
+  if (user?.type !== 'staff') return { restricted: false, incoming: false, edit: false, outgoing: false, newMaterialOrder: false };
+  const full = user.role === 'ADMIN' || user.role === 'COMPANY_OWNER';
+  const pages = user.allowedPages ?? [];
+  const restricted = !full && pages.length > 0 && pages.every(p => RESTRICTED_KEYS.includes(p));
+  const writer = user.role !== 'VIEWER';
+  const orders = full || pages.includes('orders');
+  const material = pages.includes('material-orders');
+  return {
+    /** Usta / nakliyeci: panelde yalnız izinli kutucuklar */
+    restricted,
+    /** Gelen siparişleri görür (tam ya da salt okunur) */
+    incoming: orders || pages.includes('orders-view'),
+    /** Gelen siparişte durum, onay, sevkiyat, iptal ve yeni sipariş */
+    edit: orders && writer,
+    /** Verilen (tedarikçiye) siparişler */
+    outgoing: !restricted || material,
+    /** "Yeni hammadde siparişi" (bağlı tedarikçi seçerek) */
+    newMaterialOrder: writer && (full || material || orders),
+  };
+}
+
 /** Silme yalnızca firma sahibi/yöneticide (web ile aynı: düzenleyici silemez) */
 export function useCanDelete() {
   const { user } = useAuth();
