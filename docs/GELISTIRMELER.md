@@ -200,7 +200,7 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 - **Önerilen çözüm:** Web'de yapıldı (PR #76). Mobilde yapılan: panelde Siparişler kutucuğu `orders-view`/`material-orders` ile açılır, kullanıcı formunda yeni izinler. Eksik: mobil sipariş ekranında salt okunur kullanıcıya düzenleme düğmeleri gizlenmeli (sunucu zaten 403 veriyor) ve "Yeni hammadde siparişi" (bağlı tedarikçi seç → katalog).
 - **Etkilenen alanlar:** mobil
 - **Büyüklük:** S
-- **Durum:** Web tamam, mobil kısmen (derleme bekliyor)
+- **Durum:** Tamam (mobil kalan kısım PR #78; derleme bekliyor)
 
 <!--
 Kayıt şablonu:

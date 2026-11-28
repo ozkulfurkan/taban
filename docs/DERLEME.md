@@ -8,11 +8,14 @@ mobil uygulamayı etkileyen **10 iş** (hata düzeltmesi ya da yeni geliştirme)
 - Yalnızca web'i etkileyen işler sayılmaz; onlar Vercel'e anında gider.
 - Her derlemeden sonra sayaç sıfırlanır ve aşağıya not edilir.
 
-## Derleme bekleyen mobil işler: 1 / 10
+## Derleme bekleyen mobil işler: 4 / 10 — **ACİL derleme** (giriş ekranı)
 
 | İş | Açıklama | PR |
 | --- | --- | --- |
 | G-12 | Usta/nakliyeci izinleri: panelde Siparişler kutucuğu, kullanıcı formunda yeni izinler | [#76](https://github.com/ozkulfurkan/taban/pull/76) |
+| — | Şifre kuralı metni (en az 8 karakter, harf ve rakam) | [#77](https://github.com/ozkulfurkan/taban/pull/77) |
+| H-5 | **Acil:** klavye giriş alanlarını kapatıyordu (giriş ekranında şifre kutusu); tüm ekran ve pencereler düzeltildi | [#78](https://github.com/ozkulfurkan/taban/pull/78) |
+| G-12 | Usta: salt okunur siparişler, "Yeni hammadde siparişi" ekranı | [#78](https://github.com/ozkulfurkan/taban/pull/78) |
 
 Not: İlk Android derlemesi (Google Play dahili test, [#42](https://github.com/ozkulfurkan/taban/pull/42)) sayaçtan bağımsız yapılır; o derleme yukarıdaki işleri de Android'e getirir.
 
