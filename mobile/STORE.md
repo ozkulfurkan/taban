@@ -26,7 +26,7 @@ npx eas-cli metadata:push   # App Store Connect'e gönder (Apple girişi ister)
 
 **Fiyat ve bulunabilirlik:** Ücretsiz; ülkeler: Türkiye (gerekirse diğerleri).
 
-**Ekran görüntüleri:** iPhone 6.9" (1320 × 2868) ya da 6.5" (1284 × 2778), en az 3 adet. iPad desteği kapalı (`supportsTablet: false`), iPad görüntüsü gerekmez.
+**Ekran görüntüleri:** iPhone 6.9" (1320 × 2868) ya da 6.5" (1284 × 2778), en az 3 adet. Hazır görseller: `store/ios/screenshots/` (yeniden üretmek için `tools/store-shots/README.md`). iPad desteği kapalı (`supportsTablet: false`), iPad görüntüsü gerekmez.
 Önerilen ekranlar: ana menü · cari detay (bakiye, satışlar) · sipariş listesi / sipariş föyü · çek portföyü · kasa & banka.
 
 ## 4. App Privacy (Uygulama Gizliliği) cevapları
