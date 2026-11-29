@@ -9,6 +9,7 @@ import {
   ArrowLeft as PhArrowLeft,
   ArrowRight as PhArrowRight,
   ArrowSquareOut as PhArrowSquareOut,
+  PlayCircle as PhPlayCircle,
   ArrowsClockwise as PhArrowsClockwise,
   ArrowsDownUp as PhArrowsDownUp,
   ArrowsLeftRight as PhArrowsLeftRight,
@@ -257,4 +258,5 @@ export const Wallet = make(PhWallet, 'Wallet');
 export const Warehouse = make(PhWarehouse, 'Warehouse');
 export const Wrench = make(PhWrench, 'Wrench');
 export const X = make(PhX, 'X');
+export const PlayCircle = make(PhPlayCircle, 'PlayCircle');
 export const XCircle = make(PhXCircle, 'XCircle');
