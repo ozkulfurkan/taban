@@ -9,10 +9,10 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 
 | No | Başlık | Web kapsamı | Büyüklük | Durum |
 | --- | --- | --- | --- | --- |
-| G-13 | Usta modunda müşteri adını göster / gizle | Kullanıcı formu seçeneği, sunucu müşteri adını gizler | S | Bekliyor |
-| G-14 | İptal edilen siparişi kalıcı silme | "Kalıcı sil" ve "İptal edilenleri temizle" | S | Bekliyor |
-| G-15 | Firma ağı ve firma kodu yalnız firma sahibinde | Sunucu yetkisi, menü ve alanları gizleme | S | Bekliyor |
-| G-16 | Raporlar: Satış ve Alış raporu | Raporlar menüsü, kur tablosu, rapor ekranı, dışa aktarma, dashboard kartı ([plan](plans/raporlar-satis-alis.md)) | L | Bekliyor (plan hazır) |
+| G-13 | Usta modunda müşteri adını göster / gizle | Kullanıcı formu seçeneği, sunucu müşteri adını gizler | S | Tamamlandı [#82](https://github.com/ozkulfurkan/taban/pull/82) |
+| G-14 | İptal edilen siparişi kalıcı silme | "Kalıcı sil" ve "İptal edilenleri temizle" | S | Tamamlandı [#82](https://github.com/ozkulfurkan/taban/pull/82) |
+| G-15 | Firma ağı ve firma kodu yalnız firma sahibinde | Sunucu yetkisi, menü ve alanları gizleme | S | Tamamlandı [#82](https://github.com/ozkulfurkan/taban/pull/82) |
+| G-16 | Raporlar: Satış ve Alış raporu | Raporlar menüsü, kur tablosu, rapor ekranı, dışa aktarma, dashboard kartı ([plan](plans/raporlar-satis-alis.md)) | L | Yapılıyor: PR [#83](https://github.com/ozkulfurkan/taban/pull/83) (migration onayı bekliyor) |
 
 ## Mobilde bekleyenler
 
@@ -24,9 +24,9 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-9 | Sevk fişi | Fiş oluşturma, PDF/yazdırma | M | Bekliyor (web tamam) |
 | G-10 | Tahsilat düzenleme, sevk fişi sil/düzenle | Cari hareketinde düzenle | S | Bekliyor (web tamam) |
 | G-11 | Faturada ödeme durumu yerine cari bakiye | Satış belgesinde bakiye | S | Bekliyor (web tamam) |
-| G-13 | Usta modunda müşteri adı | Sunucu kuralı mobile de uygulanır; ekranda gizleme | S | Bekliyor |
+| G-13 | Usta modunda müşteri adı | Sunucu kuralı mobilde de geçerli (#82); kalan: mobil kullanıcı formuna seçenek, irsaliye düğmesini gizleme | S | Bekliyor |
 | G-14 | İptal edilen siparişi kalıcı silme | Gelen sipariş detayında "Kalıcı sil" | S | Bekliyor |
-| G-15 | Firma ağı / firma kodu yalnız sahipte | Ayarlar'da kodu, "Bağla" düğmelerini gizleme | S | Bekliyor |
+| G-15 | Firma ağı / firma kodu yalnız sahipte | Sunucu yetkisi mobilde de geçerli (#82); kalan: Ayarlar'da kodu ve "Bağla" düğmelerini yönetici olmayana gizleme | S | Bekliyor |
 | G-16 | Raporlar: Satış ve Alış | Raporlar → Satış ve Alış ekranı, PDF paylaşma | M | Bekliyor (plan hazır) |
 
 ## Tamamlananlar
@@ -235,7 +235,7 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 - **Önerilen çözüm:** Kullanıcı formunda Usta profiline "Müşteri adını göster" seçeneği; yeni sayfa izni (`orders-customer`) olarak `allowedPages` içinde tutulur, veritabanı değişikliği gerekmez. İzin yoksa sunucu `/api/orders` (liste ve detay), sipariş PDF/yazdırma ve ürün bazında özette müşteri adı, portal e-postası ve firma ağı alıcı adını boş döner; ekranda "Müşteri" yerine sipariş no ve termin görünür. Web ve mobil aynı kuralla çalışır.
 - **Etkilenen alanlar:** web / mobil / API (veritabanı yok)
 - **Büyüklük:** S
-- **Durum:** Bekliyor
+- **Durum:** Web tamamlandı [#82](https://github.com/ozkulfurkan/taban/pull/82); mobil kısmı bekliyor
 
 ## G-14 · İptal edilen siparişi tamamen silme
 - **Tarih:** 29.11.2026
@@ -244,7 +244,7 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 - **Önerilen çözüm:** İptal edilmiş siparişte (yalnız firma sahibi/yönetici) **"Kalıcı sil"** düğmesi; onay penceresiyle kayıt ve bağlı kayıtları (kalemler, durum geçmişi, mesajlar, sevkiyat, koli etiketleri) veritabanından tamamen silinir. Kural: sevk edilmiş, satışa/sevk fişine bağlanmış ya da fason/firma ağı karşı tarafında açık kaydı olan sipariş kalıcı silinemez (önce bağ kaldırılır). İptal sekmesinde toplu "İptal edilenleri temizle" seçeneği de eklenebilir. Web ve mobil.
 - **Etkilenen alanlar:** web / mobil / API (veritabanı değişikliği yok)
 - **Büyüklük:** S
-- **Durum:** Bekliyor
+- **Durum:** Web tamamlandı [#82](https://github.com/ozkulfurkan/taban/pull/82); mobil kısmı bekliyor
 
 ## G-15 · Firma ağı ve firma kodu yalnız firma sahibinde
 - **Tarih:** 29.11.2026
@@ -256,7 +256,7 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
   - Bağlı tedarikçiden sipariş verme (usta için "Yeni hammadde siparişi") açık kalır.
 - **Etkilenen alanlar:** web / mobil / API (veritabanı yok)
 - **Büyüklük:** S
-- **Durum:** Bekliyor
+- **Durum:** Web tamamlandı [#82](https://github.com/ozkulfurkan/taban/pull/82); mobil kısmı bekliyor
 
 ## G-16 · Raporlar: Satış ve Alış raporu
 - **Tarih:** 29.11.2026
@@ -272,7 +272,7 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
   - Ayrıntılı plan: [plans/raporlar-satis-alis.md](plans/raporlar-satis-alis.md)
 - **Etkilenen alanlar:** web / mobil / API / veritabanı
 - **Büyüklük:** L (web) + M (mobil)
-- **Durum:** Bekliyor (plan hazır, onay bekliyor)
+- **Durum:** Web yapılıyor: PR [#83](https://github.com/ozkulfurkan/taban/pull/83) (migration onayı bekliyor); mobil bekliyor
 
 <!--
 Kayıt şablonu:
