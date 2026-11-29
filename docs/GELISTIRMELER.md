@@ -12,7 +12,7 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-13 | Usta modunda müşteri adını göster / gizle | Kullanıcı formu seçeneği, sunucu müşteri adını gizler | S | Tamamlandı [#82](https://github.com/ozkulfurkan/taban/pull/82) |
 | G-14 | İptal edilen siparişi kalıcı silme | "Kalıcı sil" ve "İptal edilenleri temizle" | S | Tamamlandı [#82](https://github.com/ozkulfurkan/taban/pull/82) |
 | G-15 | Firma ağı ve firma kodu yalnız firma sahibinde | Sunucu yetkisi, menü ve alanları gizleme | S | Tamamlandı [#82](https://github.com/ozkulfurkan/taban/pull/82) |
-| G-16 | Raporlar: Satış ve Alış raporu | Raporlar menüsü, kur tablosu, rapor ekranı, dışa aktarma, dashboard kartı ([plan](plans/raporlar-satis-alis.md)) | L | Yapılıyor: PR [#83](https://github.com/ozkulfurkan/taban/pull/83) (migration onayı bekliyor) |
+| G-16 | Raporlar: Satış ve Alış raporu | Raporlar menüsü, kur tablosu, rapor ekranı, dışa aktarma, dashboard kartı ([plan](plans/raporlar-satis-alis.md)) | L | Tamamlandı [#83](https://github.com/ozkulfurkan/taban/pull/83) |
 
 ## Mobilde bekleyenler
 
@@ -272,7 +272,7 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
   - Ayrıntılı plan: [plans/raporlar-satis-alis.md](plans/raporlar-satis-alis.md)
 - **Etkilenen alanlar:** web / mobil / API / veritabanı
 - **Büyüklük:** L (web) + M (mobil)
-- **Durum:** Web yapılıyor: PR [#83](https://github.com/ozkulfurkan/taban/pull/83) (migration onayı bekliyor); mobil bekliyor
+- **Durum:** Web tamamlandı [#83](https://github.com/ozkulfurkan/taban/pull/83); mobil bekliyor
 
 <!--
 Kayıt şablonu:
