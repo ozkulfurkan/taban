@@ -210,6 +210,15 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 - **Büyüklük:** S
 - **Durum:** Bekliyor
 
+## G-14 · İptal edilen siparişi tamamen silme
+- **Tarih:** 29.11.2026
+- **İstek:** "Siparişi iptal koduna alıyorum ve iptal edilenlerde gözüküyor. Bunda sorun yok fakat tamamen silmek ve görmemek de isteyebilirim."
+- **Mevcut durum:** Sipariş silme yumuşak silme; sipariş "İptal" durumuna geçer ve İptal sekmesinde kalır (`DELETE /api/orders/[id]`).
+- **Önerilen çözüm:** İptal edilmiş siparişte (yalnız firma sahibi/yönetici) **"Kalıcı sil"** düğmesi; onay penceresiyle kayıt ve bağlı kayıtları (kalemler, durum geçmişi, mesajlar, sevkiyat, koli etiketleri) veritabanından tamamen silinir. Kural: sevk edilmiş, satışa/sevk fişine bağlanmış ya da fason/firma ağı karşı tarafında açık kaydı olan sipariş kalıcı silinemez (önce bağ kaldırılır). İptal sekmesinde toplu "İptal edilenleri temizle" seçeneği de eklenebilir. Web ve mobil.
+- **Etkilenen alanlar:** web / mobil / API (veritabanı değişikliği yok)
+- **Büyüklük:** S
+- **Durum:** Bekliyor
+
 <!--
 Kayıt şablonu:
 
