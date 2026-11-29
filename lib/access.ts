@@ -93,7 +93,7 @@ function pageKeysFor(pathname: string): string[] | null {
  * personel (usta, nakliyeci). Bu kullanıcılar yalnız aşağıdaki sayfa ve API'lere girer; fiyat, cari ve kasa
  * bilgisi taşıyan diğer uçlar (satışlar, ödemeler, cari detay…) kapalıdır.
  */
-export const RESTRICTED_KEYS = ['orders-view', 'material-orders', 'sevkiyat'] as const;
+export const RESTRICTED_KEYS = ['orders-view', 'material-orders', 'sevkiyat', 'orders-hide-customer'] as const;
 export function isRestricted(user: AccessUser | null | undefined) {
   const pages = user?.allowedPages ?? [];
   return !!user && user.type !== 'portal' && !hasFullAccess(user) && pages.length > 0
@@ -103,12 +103,22 @@ export function isRestricted(user: AccessUser | null | undefined) {
 const RESTRICTED_OPEN_PAGES = ['/yetkisiz', '/bildirimler', '/destek-merkezi'];
 // Kısıtlı profilin API'leri: herkes için olanlar + izne göre
 const RESTRICTED_OPEN_API = ['/api/auth/', '/api/notifications', '/api/account/', '/api/mobile/', '/api/exchange-rates', '/api/support/', '/api/tcmb-rates'];
-const RESTRICTED_API_BY_KEY: Record<string, Array<{ prefix: string; read?: boolean; exact?: boolean; query?: [string, string] }>> = {
+type RestrictedRule = { prefix?: string; re?: RegExp; read?: boolean; exact?: boolean; query?: [string, string] };
+const RESTRICTED_API_BY_KEY: Record<string, RestrictedRule[]> = {
   'orders-view': [
     { prefix: '/api/orders', read: true }, { prefix: '/api/koli', read: true },
     { prefix: '/api/customers', read: true, exact: true, query: ['minimal', 'true'] },
   ],
-  'material-orders': [{ prefix: '/api/network/' }],
+  // Hammadde siparişi: bağlı tedarikçileri görme, katalog, sipariş verme ve verilen siparişler/mesajlar.
+  // Firma kodu, bağlantı isteği/onayı/kaldırma ve karşı ekstre (bakiye) yalnız firma yöneticisinde.
+  'material-orders': [
+    { prefix: '/api/network/links', read: true, exact: true },
+    { re: /^\/api\/network\/links\/[^/]+\/(catalog|soles)(\/|$)/, read: true },
+    { re: /^\/api\/network\/links\/[^/]+\/(orders|material-map)$/ },
+    { prefix: '/api/network/orders' },
+  ],
+  // Yalnız bir seçenek (siparişlerde müşteri adı gizli); kendi başına API açmaz
+  'orders-hide-customer': [],
   sevkiyat: [
     { prefix: '/api/dispatches' }, { prefix: '/api/print-settings', read: true },
     // Sevk formu: yalnız müşteri adları (bakiye yok) ve ürün listesi
@@ -126,6 +136,14 @@ export function homePathFor(user: AccessUser | null | undefined): string {
   if (pages.includes('sevkiyat')) return '/sevkiyat';
   return '/dashboard';
 }
+/**
+ * Salt okunur sipariş kullanıcısında (usta) müşteri adı gizli mi: kullanıcı formundaki "Siparişlerde müşteri adını gizle"
+ * seçeneği. Siparişi düzenleyebilen kullanıcıda hiçbir zaman gizlenmez.
+ */
+export function hidesOrderCustomer(user: AccessUser | null | undefined) {
+  return !!user && !canEditOrders(user) && (user.allowedPages ?? []).includes('orders-hide-customer');
+}
+
 /** Gelen siparişlerde değişiklik yapabilir mi (salt okunur "orders-view" değil) */
 export function canEditOrders(user: AccessUser | null | undefined) {
   return hasFullAccess(user) || (user?.allowedPages ?? []).includes('orders');
@@ -175,12 +193,18 @@ export function checkApiAccess(user: AccessUser | null | undefined, method: stri
     return { ok: false, status: 403, error: 'Düzenleyici rolüyle kayıt silinemez. Firma yöneticinizden yardım isteyin.' };
   }
 
+  // Müşteri adı gizli kullanıcı: müşteri listesi ve irsaliye (müşteri bilgisi taşır) kapalı
+  if (hidesOrderCustomer(user) && (matchPrefix(pathname, '/api/customers') || /^\/api\/orders\/[^/]+\/delivery-note/.test(pathname))) {
+    return { ok: false, status: 403, error: 'Müşteri bilgisini görme yetkiniz yok' };
+  }
+
   if (isRestricted(user)) {
     if (RESTRICTED_OPEN_API.some(p => matchPrefix(pathname, p.replace(/\/$/, '')) || pathname.startsWith(p))) return { ok: true };
     const read = READ_METHODS.has(method.toUpperCase());
+    const hit = (r: RestrictedRule) => (r.re ? r.re.test(pathname)
+      : r.exact ? pathname === r.prefix : matchPrefix(pathname, r.prefix!.replace(/\/$/, '')) || pathname.startsWith(r.prefix!));
     const ok = (user.allowedPages ?? []).some(k => (RESTRICTED_API_BY_KEY[k] ?? []).some(r =>
-      (r.exact ? pathname === r.prefix : matchPrefix(pathname, r.prefix.replace(/\/$/, '')) || pathname.startsWith(r.prefix))
-      && (read || !r.read) && (!r.query || search?.get(r.query[0]) === r.query[1])));
+      hit(r) && (read || !r.read) && (!r.query || search?.get(r.query[0]) === r.query[1])));
     return ok ? { ok: true } : { ok: false, status: 403, error: 'Bu işlem için yetkiniz yok' };
   }
 

@@ -11,6 +11,8 @@ export async function GET() {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
   if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  // Firma kodu yalnız firma sahibi / yöneticide görünür (bağlantıyı o kurar)
+  if (!hasFullAccess(user)) return NextResponse.json({ error: 'Firma kodunu yalnızca firma yöneticisi görebilir' }, { status: 403 });
   return NextResponse.json({ code: await ensureCompanyCode(user.companyId) });
 }
 

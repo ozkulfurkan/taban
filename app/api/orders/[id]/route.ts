@@ -11,6 +11,9 @@ import { canPrice, resolvePrices } from '@/lib/dispatch-prices';
 import { clearStaleShipmentInvoices } from '@/lib/invoice-delete';
 import { isOrderStatus, notifyOrderStatus, notifyOrderTermin, saveShipment } from '@/lib/order-notify';
 import { partVariantMaterialIds, rejectForeignRefs } from '@/lib/tenant';
+import { hasFullAccess, hidesOrderCustomer } from '@/lib/access';
+import { purgeOrder } from '@/lib/order-purge';
+import { redactOrderCustomer } from '@/lib/order-redact';
 
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
@@ -61,7 +64,10 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   // "Satışa Çevir": müşterinin para biriminde fiyatlar (özel fiyat → liste fiyatı, kurla çevrilmiş); yalnız fiyat yetkisine
   const productIds = [order.productId, ...(Array.isArray(order.orderItems) ? (order.orderItems as any[]).map(i => i?.productId) : [])].filter((x): x is string => typeof x === 'string' && !!x);
   const prices = canPrice(user) && order.customerId ? await resolvePrices(user.companyId, order.customerId, productIds) : {};
-  return NextResponse.json(withLastShipment({ ...order, itemProducts, messaging: !!counterparty, counterparty, prices }));
+  const body = withLastShipment({ ...order, itemProducts, messaging: !!counterparty, counterparty, prices });
+  // Usta için "müşteri adını gizle": müşteri bilgisi ve yazışma gösterilmez
+  if (hidesOrderCustomer(user)) return NextResponse.json({ ...redactOrderCustomer(body), messaging: false, counterparty: null });
+  return NextResponse.json(body);
 }
 
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
@@ -147,6 +153,13 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
   if (!user?.companyId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+  // ?permanent=1: iptal edilmiş siparişi kalıcı siler (yalnız firma sahibi / yönetici; bağlı kaydı olan silinmez)
+  if (req.nextUrl.searchParams.get('permanent') === '1') {
+    if (!hasFullAccess(user)) return NextResponse.json({ error: 'Siparişi yalnız firma yöneticisi kalıcı silebilir' }, { status: 403 });
+    const r = await purgeOrder(user.companyId, params.id);
+    return r.ok ? NextResponse.json({ ok: true, deleted: true }) : NextResponse.json({ error: r.error }, { status: r.status });
+  }
 
   const existing = await prisma.soleOrder.findFirst({ where: { id: params.id, companyId: user.companyId } });
   if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 });

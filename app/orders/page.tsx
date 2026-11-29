@@ -1,6 +1,6 @@
 'use client';
 
-import { canEditOrders } from '@/lib/access';
+import { canEditOrders, hasFullAccess, hidesOrderCustomer } from '@/lib/access';
 import { formatQty } from '@/lib/order-units';
 import { useEffect, useMemo, useState, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
@@ -74,6 +74,8 @@ export default function OrdersPage() {
   const { data: session } = useSession() || {};
   // Salt okunur (usta): yeni sipariş ve toplu durum değişikliği yok
   const editable = canEditOrders(session?.user as any);
+  // Usta için "müşteri adını gizle": müşteri filtresi gösterilmez (sunucu adları zaten göndermez)
+  const hideCustomer = hidesOrderCustomer(session?.user as any);
   const [activeTab, setActiveTab] = useState('ORDER_RECEIVED');
   const [datePreset, setDatePreset] = useState<DatePreset>('1m');
   const [dateFrom, setDateFrom] = useState(defaultDateFrom);
@@ -107,12 +109,13 @@ export default function OrdersPage() {
   }, []);
 
   useEffect(() => {
-    // Filtre için yalnız müşteri adları (bakiye yok)
+    // Filtre için yalnız müşteri adları (bakiye yok); müşteri adı gizli kullanıcıda istenmez
+    if (hideCustomer) return;
     fetch('/api/customers?minimal=true')
       .then(r => r.json())
       .then(d => setCustomers(Array.isArray(d) ? d : (d.customers ?? [])))
       .catch(() => {});
-  }, []);
+  }, [hideCustomer]);
 
   const loadOrders = useCallback(() => {
     setLoading(true);
@@ -130,6 +133,21 @@ export default function OrdersPage() {
   }, [activeTab, dateFrom, dateTo, terminFrom, terminTo, customerFilter]);
 
   useEffect(() => { loadOrders(); }, [loadOrders]);
+
+  // İptal edilenleri temizle: satışa, sevk fişine, fasona ya da firma ağına bağlı olanlar atlanır ve listelenir
+  const [purging, setPurging] = useState(false);
+  const purgeCancelled = async () => {
+    if (!window.confirm('İptal edilmiş siparişler kalıcı olarak silinsin mi?\n\nSatışa, sevk fişine, fasona ya da firma ağına bağlı olanlar silinmez. Bu işlem geri alınamaz.')) return;
+    setPurging(true);
+    try {
+      const r = await fetch('/api/orders/purge-cancelled', { method: 'POST' });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { window.alert(d?.error || 'Temizlenemedi'); return; }
+      const skipped: Array<{ orderNo: string; reason: string }> = d.skipped ?? [];
+      window.alert(`${d.deleted} sipariş kalıcı silindi.` + (skipped.length ? `\n\nSilinmeyenler:\n${skipped.map(x => `${x.orderNo}: ${x.reason}`).join('\n')}` : ''));
+      loadOrders();
+    } finally { setPurging(false); }
+  };
 
   useEffect(() => {
     if (activeTab !== 'IN_PRODUCTION') { setUretimData(null); return; }
@@ -217,8 +235,8 @@ export default function OrdersPage() {
         <div className="bg-white rounded-xl shadow-card divide-y divide-ink-100 border border-ink-200/80">
           <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-ink-100">
 
-            {/* Müşteri */}
-            <div className="px-4 py-3 flex flex-col gap-1.5">
+            {/* Müşteri (müşteri adı gizli kullanıcıda yok) */}
+            <div className={`px-4 py-3 flex flex-col gap-1.5 ${hideCustomer ? 'hidden' : ''}`}>
               <span className="text-[10px] font-semibold text-ink-400 uppercase tracking-wide">Müşteri</span>
               <select
                 value={customerFilter}
@@ -333,6 +351,14 @@ export default function OrdersPage() {
               </button>
             ))}
           </div>
+
+          {/* İptal sekmesi: bağlı kaydı olmayan iptal edilmiş siparişleri kalıcı sil (yalnız firma yöneticisi) */}
+          {activeTab === 'CANCELLED' && hasFullAccess(session?.user as any) && (
+            <button type="button" onClick={purgeCancelled} disabled={purging} data-testid="orders-purge-cancelled"
+              className="flex-shrink-0 px-3 py-1.5 rounded-lg text-sm font-medium border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 disabled:opacity-60">
+              {purging ? 'Temizleniyor…' : 'İptal edilenleri temizle'}
+            </button>
+          )}
 
           {/* Bulk action dropdown */}
           {editable && view === 'order' && selectedIds.size > 0 && (

@@ -13,6 +13,8 @@ import { PRODUCTION_STATUSES } from '@/lib/order-status';
 import { normalizeOrderItems } from '@/lib/orders';
 import { orderRecipients, pushToUsers } from '@/lib/push';
 import { formatQty } from '@/lib/order-units';
+import { hidesOrderCustomer } from '@/lib/access';
+import { redactOrderCustomer } from '@/lib/order-redact';
 
 const MAX_ORDERS = 1000;
 
@@ -34,7 +36,7 @@ export async function GET(req: NextRequest) {
     // "Üretimde" sekmesi tüm üretim aşamalarını (kalıplama, boya, paketleme) kapsar
     ...(status === 'IN_PRODUCTION' ? { status: { in: PRODUCTION_STATUSES as any } }
       : status && status !== 'ALL' ? { status: status as any } : {}),
-    ...(customerId ? { customerId } : {}),
+    ...(customerId && !hidesOrderCustomer(user) ? { customerId } : {}),
     ...(from || to ? {
       createdAt: {
         ...(from ? { gte: new Date(from) } : {}),
@@ -66,7 +68,10 @@ export async function GET(req: NextRequest) {
   });
 
   const total = orders.length < MAX_ORDERS ? orders.length : await prisma.soleOrder.count({ where });
-  return NextResponse.json(orders.map(o => withMessageInfo(withLastShipment(o))), { headers: { 'X-Total-Count': String(total) } });
+  // Usta için "müşteri adını gizle" seçiliyse müşteriye ait bilgiler çıkarılır; müşteri filtresi de yok sayılır
+  const hide = hidesOrderCustomer(user);
+  const rows = orders.map(o => withMessageInfo(withLastShipment(o)));
+  return NextResponse.json(hide ? rows.map(redactOrderCustomer) : rows, { headers: { 'X-Total-Count': String(total) } });
 }
 
 export async function POST(req: NextRequest) {

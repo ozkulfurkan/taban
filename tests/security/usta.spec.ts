@@ -5,7 +5,7 @@ import { prisma, RUN, createCompany, createUser, loggedIn, cleanup } from './hel
 // Fiyat, cari bakiye, satış ve ödeme uçlarına giremezler; sayfalarda yalnız izinli ekranlar açılır.
 let A: { companyId: string; owner: APIRequestContext };
 let B: { companyId: string; owner: APIRequestContext };
-let usta: APIRequestContext; let nakliye: APIRequestContext;
+let usta: APIRequestContext; let nakliye: APIRequestContext; let ustaGizli: APIRequestContext;
 let linkId: string; let productB: string; let orderId: string; let custId: string;
 
 test.beforeAll(async () => {
@@ -13,6 +13,8 @@ test.beforeAll(async () => {
   B = await createCompany('usta-tedarikci');
   usta = await loggedIn(await createUser(A.companyId, 'usta', 'EDITOR', ['orders-view', 'material-orders']));
   nakliye = await loggedIn(await createUser(A.companyId, 'nakliye-k', 'EDITOR', ['sevkiyat']));
+  // G-13: "Siparişlerde müşteri adını gizle" seçili usta
+  ustaGizli = await loggedIn(await createUser(A.companyId, 'usta-gizli', 'EDITOR', ['orders-view', 'material-orders', 'orders-hide-customer']));
   // A, B'den hammadde alır (firma ağı bağlantısı)
   const code = (await (await B.owner.get('/api/network/code')).json()).code;
   linkId = (await (await A.owner.post('/api/network/links', { data: { code } })).json()).link.id;
@@ -25,7 +27,7 @@ test.beforeAll(async () => {
   expect(o.status(), await o.text()).toBe(201);
   orderId = (await o.json()).id;
 });
-test.afterAll(async () => { await usta.dispose(); await nakliye.dispose(); await cleanup(); });
+test.afterAll(async () => { await usta.dispose(); await nakliye.dispose(); await ustaGizli.dispose(); await cleanup(); });
 
 test('usta: gelen siparişleri görür ama değiştiremez', async () => {
   const list = await usta.get('/api/orders');
@@ -90,4 +92,55 @@ test('tam yetkili ve diğer düzenleyiciler etkilenmez', async () => {
   expect((await ed.get('/api/customers')).status()).toBe(200);
   expect((await ed.get('/api/invoices')).status()).toBe(200);
   await ed.dispose();
+});
+
+test('usta (müşteri adı gizli): sipariş, koli ve mesajlarda müşteri bilgisi yok; irsaliye ve müşteri listesi kapalı', async () => {
+  const name = `Müşteri ${RUN}`;
+  // Seçenek kapalı usta adı görür
+  expect(JSON.stringify(await (await usta.get(`/api/orders/${orderId}`)).json())).toContain(name);
+  // Seçenek açık usta: liste ve detayda ad yok, sipariş yine görünür
+  const list = await ustaGizli.get('/api/orders');
+  expect(list.status()).toBe(200);
+  const listText = JSON.stringify(await list.json());
+  expect(listText).toContain(orderId);
+  expect(listText).not.toContain(name);
+  const detail = await (await ustaGizli.get(`/api/orders/${orderId}`)).json();
+  expect(JSON.stringify(detail)).not.toContain(name);
+  expect(detail.customer.name).toBe('Müşteri gizli');
+  expect(detail.messaging).toBe(false);
+  // Müşteri filtresi yok sayılır (başka müşterinin siparişini bulmak için kullanılamaz)
+  expect((await (await ustaGizli.get(`/api/orders?customerId=${custId}`)).json()).length).toBeGreaterThan(0);
+  expect((await ustaGizli.get('/api/customers?minimal=true')).status()).toBe(403);
+  expect((await ustaGizli.get(`/api/orders/${orderId}/delivery-note`)).status()).toBe(403);
+  expect(await (await ustaGizli.get(`/api/orders/${orderId}/messages`)).json()).toEqual([]);
+  // Koli etiketi kaydındaki müşteri adı da gizli
+  const k = await A.owner.post('/api/koli', { data: { mode: 'single', rows: [{ size: '40', qty: 10, boxes: 1 }], orderId, customerId: custId, productName: 'Taban' } });
+  expect(k.status(), await k.text()).toBe(201);
+  expect(JSON.stringify(await (await usta.get(`/api/koli?orderId=${orderId}`)).json())).toContain(name);
+  const kolis = await (await ustaGizli.get(`/api/koli?orderId=${orderId}`)).json();
+  expect(kolis.length).toBeGreaterThan(0);
+  expect(JSON.stringify(kolis)).not.toContain(name);
+  // Hâlâ değiştiremez
+  expect((await ustaGizli.put(`/api/orders/${orderId}`, { data: { status: 'IN_PRODUCTION' } })).status()).toBe(403);
+});
+
+test('G-15: firma kodu ve firma ağı bağlantısı yalnız firma yöneticisinde', async () => {
+  const editor = await loggedIn(await createUser(A.companyId, 'ag-editor', 'EDITOR', ['suppliers', 'orders']));
+  try {
+    const code = (await (await B.owner.get('/api/network/code')).json()).code;
+    // Usta: kod, bağlantı isteği, kaldırma, onay ve karşı ekstre kapalı; sipariş verme açık (yukarıdaki test)
+    expect((await usta.get('/api/network/code')).status()).toBe(403);
+    expect((await usta.post('/api/network/links', { data: { code } })).status()).toBe(403);
+    expect((await usta.delete(`/api/network/links/${linkId}`)).status()).toBe(403);
+    expect((await usta.get(`/api/network/links/${linkId}/statement`)).status()).toBe(403);
+    expect((await usta.get(`/api/network/links/${linkId}/catalog`)).status()).toBe(200);
+    // Düzenleyici: firma kodunu göremez, bağlantı isteği gönderemez; bağlı tedarikçiden sipariş verebilir
+    expect((await editor.get('/api/network/code')).status()).toBe(403);
+    const sup = await prisma.supplier.create({ data: { companyId: A.companyId, name: `Ag ${RUN}` } });
+    const r = await editor.post('/api/network/links', { data: { code, supplierId: sup.id } });
+    expect(r.status()).toBe(403);
+    expect((await editor.get('/api/network/links')).status()).toBe(200);
+    // Firma yöneticisi kodu görür
+    expect((await A.owner.get('/api/network/code')).status()).toBe(200);
+  } finally { await editor.dispose(); }
 });

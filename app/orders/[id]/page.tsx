@@ -1,6 +1,6 @@
 'use client';
 
-import { canEditOrders } from '@/lib/access';
+import { canEditOrders, hasFullAccess, hidesOrderCustomer } from '@/lib/access';
 import { formatQty, isPairUnit } from '@/lib/order-units';
 import { nextStatuses, statusLabel } from '@/lib/order-status';
 import { remainingLines, shipLines, shippedSoFar } from '@/lib/shipment';
@@ -14,7 +14,7 @@ import OrderStepper from '@/app/portal/components/order-stepper';
 import SizeTable from '@/app/portal/components/size-table';
 import Link from 'next/link';
 import BackLink from '@/app/components/back-link';
-import { Loader2, Save, Truck, ShoppingCart, Printer, X, Factory, CheckCircle, AlertTriangle, Package, Check } from '@/app/components/icons';
+import { Loader2, Save, Truck, ShoppingCart, Printer, X, Factory, CheckCircle, AlertTriangle, Package, Check, Trash2 } from '@/app/components/icons';
 import { variantLabel, variantText } from '@/lib/shore';
 import { useSession } from 'next-auth/react';
 import { KoliLabelModal, type KoliSource } from '@/app/components/koli-label-modal';
@@ -78,6 +78,8 @@ export default function OrderDetailPage() {
   const isMaterial = (session?.user as any)?.companyType === 'MATERIAL_SUPPLIER';
   // Salt okunur (usta): durum, sevkiyat, onay, iptal, fason, satış ve mesaj işlemleri gizlenir
   const editable = canEditOrders(session?.user as any);
+  // Usta için "müşteri adını gizle": irsaliye (müşteri bilgisi taşır) gösterilmez
+  const hideCustomer = hidesOrderCustomer(session?.user as any);
   const [showSubModal, setShowSubModal] = useState(false);
   const [subcontractors, setSubcontractors] = useState<any[]>([]);
   const [materialsList, setMaterialsList] = useState<any[]>([]);
@@ -198,6 +200,17 @@ export default function OrderDetailPage() {
     }});
   };
 
+  // İptal edilmiş siparişi kalıcı sil (yalnız firma yöneticisi; bağlı kaydı olan sipariş için sunucu nedenini döner)
+  const handlePurge = async () => {
+    setConfirmModal({ message: 'Sipariş kalıcı olarak silinsin mi? Durum geçmişi ve mesajlarıyla birlikte silinir, geri alınamaz.', onConfirm: async () => {
+      setActionError('');
+      const r = await fetch(`/api/orders/${params?.id}?permanent=1`, { method: 'DELETE' });
+      if (r.ok) { router.replace('/orders'); return; }
+      const d = await r.json().catch(() => ({}));
+      setActionError(d?.error || 'Sipariş silinemedi');
+    }});
+  };
+
   const handleConvert = () => {
     const p = new URLSearchParams({ orderId: String(params?.id) });
     if (order?.customerId) p.set('customerId', order.customerId);
@@ -268,6 +281,12 @@ export default function OrderDetailPage() {
               <button onClick={handleCancel}
                 className="flex items-center gap-1.5 px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 rounded-lg text-sm font-medium transition-colors">
                 <X className="w-4 h-4" /> İptal Et
+              </button>
+            )}
+            {order.status === 'CANCELLED' && hasFullAccess(session?.user as any) && (
+              <button onClick={handlePurge} data-testid="order-purge"
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-sm font-medium transition-colors">
+                <Trash2 className="w-4 h-4" /> Kalıcı Sil
               </button>
             )}
             {!isMaterial && pair && (
@@ -504,7 +523,7 @@ export default function OrderDetailPage() {
               </div>
               {!showShipForm && (
                 shipments.length ? (
-                  <ShipmentList shipments={shipments} noteEndpoint={`/api/orders/${order.id}/delivery-note`} onEdit={editable ? sh => openShipForm(sh) : undefined} complete={order.status === 'SHIPPED'} />
+                  <ShipmentList shipments={shipments} noteEndpoint={hideCustomer ? undefined : `/api/orders/${order.id}/delivery-note`} onEdit={editable ? sh => openShipForm(sh) : undefined} complete={order.status === 'SHIPPED'} />
                 ) : <p className="text-sm text-ink-400">Henüz sevkiyat yok.</p>
               )}
               {showShipForm && (

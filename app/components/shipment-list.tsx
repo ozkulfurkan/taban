@@ -10,10 +10,10 @@ import { printDispatch } from '@/app/components/dispatch-print';
 type Shipment = { id: string; dispatchId?: string | null; shipmentDate: string; deliveryNoteNo?: string | null; carrier?: string | null; trackingNo?: string | null; notes?: string | null; items?: any; totalQuantity?: number | null };
 
 // Siparişin sevkiyatları (kısmi sevkiyat): her biri için bilgiler, kalemler ve irsaliye çıktısı.
-// noteEndpoint: irsaliye verisi ucu (…/delivery-note); t: portal çevirisi (yoksa Türkçe)
+// noteEndpoint: irsaliye verisi ucu (…/delivery-note; verilmezse irsaliye düğmesi gösterilmez); t: portal çevirisi (yoksa Türkçe)
 // complete: sipariş "Sevk Edildi" mi; tek ve tamamlanmış sevkiyatta sipariş/fark tablosu, aksi halde kısmi görünüm
 export function ShipmentList({ shipments, noteEndpoint, t = s => s, onEdit, complete = true }: {
-  shipments: Shipment[]; noteEndpoint: string; t?: (s: string) => string; onEdit?: (s: Shipment) => void; complete?: boolean;
+  shipments: Shipment[]; noteEndpoint?: string; t?: (s: string) => string; onEdit?: (s: Shipment) => void; complete?: boolean;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -42,10 +42,10 @@ export function ShipmentList({ shipments, noteEndpoint, t = s => s, onEdit, comp
             </p>
             <div className="flex items-center gap-2">
               {onEdit && <button onClick={() => onEdit(s)} className="text-xs font-medium text-ink-600 hover:text-ink-900">{t('Düzenle')}</button>}
-              <button onClick={() => print(s)} disabled={busy === s.id} data-testid={`delivery-note-${i}`}
+              {noteEndpoint && (<button onClick={() => print(s)} disabled={busy === s.id} data-testid={`delivery-note-${i}`}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-ink-200 bg-white hover:bg-ink-50 text-xs font-medium text-ink-700">
                 {busy === s.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileText className="w-3.5 h-3.5" />} {t('İrsaliye')}
-              </button>
+              </button>)}
             </div>
           </div>
           <dl className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">

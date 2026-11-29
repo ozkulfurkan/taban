@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
+import { hasFullAccess } from '@/lib/access';
 import { isLimited, recordAttempt } from '@/lib/login-throttle';
 import { normalizeCode } from '@/lib/network';
 import { rejectForeignRefs } from '@/lib/tenant';
@@ -50,6 +51,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const user = await staff();
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  // Firma ağına tedarikçi bağlamak (istek göndermek) yalnız firma sahibi / yöneticide
+  if (!hasFullAccess(user)) return NextResponse.json({ error: 'Firma ağı bağlantısını yalnızca firma yöneticisi kurabilir' }, { status: 403 });
   const body = await req.json().catch(() => ({}));
 
   const throttleKey = `link-code:${user.companyId}`;
