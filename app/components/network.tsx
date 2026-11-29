@@ -29,11 +29,12 @@ async function call(url: string, init?: RequestInit) {
 
 /** Ayarlar: firma kodu (kopyala, yenile) */
 export function CompanyCodeCard() {
+  // Firma kodu ve bağlantı kurma yalnız firma sahibi / yöneticide (G-15)
   const canEdit = useRole().isOwner;
   const [code, setCode] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { call('/api/network/code').then(d => setCode(d.code)).catch(() => {}); }, []);
+  useEffect(() => { if (canEdit) call('/api/network/code').then(d => setCode(d.code)).catch(() => {}); }, [canEdit]);
 
   const copy = async () => {
     if (!code) return;
@@ -46,6 +47,7 @@ export function CompanyCodeCard() {
     try { setCode((await call('/api/network/code', { method: 'POST' })).code); } catch (e: any) { alert(e.message); } finally { setBusy(false); }
   };
 
+  if (!canEdit) return null;
   return (
     <div className="bg-white rounded-xl shadow-card p-6 space-y-3 border border-ink-200/80" data-testid="company-code-card">
       <div className="flex items-center gap-3 pb-3 border-b">
@@ -76,7 +78,8 @@ const STATUS_TEXT: Record<BuyerLink['status'], string> = {
 
 /** Tedarikçi detayı: SoleCost bağlantısı (kod ile bağla, durum, sipariş ver) */
 export function SupplierNetworkCard({ supplierId }: { supplierId: string }) {
-  const { canWrite } = useRole();
+  // Sipariş vermek düzenleyiciye açık; firma koduyla bağlanmak yalnız firma sahibi / yöneticide
+  const { canWrite, isOwner } = useRole();
   const [link, setLink] = useState<BuyerLink | null | undefined>(undefined);
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
@@ -106,7 +109,9 @@ export function SupplierNetworkCard({ supplierId }: { supplierId: string }) {
           {link ? `SoleCost · ${link.sellerCompany.name}` : 'SoleCost bağlantısı yok'}
         </p>
         <p className="text-xs text-ink-500" data-testid="supplier-network-status">
-          {link ? STATUS_TEXT[link.status] : 'Tedarikçi SoleCost kullanıyorsa firma koduyla bağlanıp doğrudan sipariş verebilirsiniz.'}
+          {link ? STATUS_TEXT[link.status] : isOwner
+            ? 'Tedarikçi SoleCost kullanıyorsa firma koduyla bağlanıp doğrudan sipariş verebilirsiniz.'
+            : 'Tedarikçi SoleCost kullanıyorsa firma yöneticiniz firma koduyla bağlantı kurabilir.'}
         </p>
       </div>
       {active && (
@@ -124,7 +129,7 @@ export function SupplierNetworkCard({ supplierId }: { supplierId: string }) {
           )}
         </>
       )}
-      {canWrite && canRequest && !open && (
+      {isOwner && canRequest && !open && (
         <button onClick={() => setOpen(true)} className="px-3 py-2 text-sm bg-brand-700 hover:bg-brand-800 text-white rounded-lg font-medium" data-testid="supplier-connect">
           Firma koduyla bağla
         </button>

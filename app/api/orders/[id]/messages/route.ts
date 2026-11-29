@@ -5,6 +5,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
 import { MESSAGE_SELECT, cleanMessageBody, messageCounterparty, notifyCustomerOfMessage } from '@/lib/order-messages';
+import { hidesOrderCustomer } from '@/lib/access';
 
 async function staffOrder(id: string) {
   const session = await getServerSession(authOptions);
@@ -19,6 +20,8 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
   const { user, order } = await staffOrder(params.id);
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   if (!order) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  // Müşteri adı gizli kullanıcı (usta) yazışmayı göremez
+  if (hidesOrderCustomer(user)) return NextResponse.json([]);
   const messages = await prisma.orderMessage.findMany({ where: { orderId: order.id }, select: MESSAGE_SELECT, orderBy: { createdAt: 'asc' } });
   await prisma.orderMessage.updateMany({ where: { orderId: order.id, authorType: 'customer', readByStaffAt: null }, data: { readByStaffAt: new Date() } });
   return NextResponse.json(messages);

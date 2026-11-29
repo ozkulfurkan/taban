@@ -6,6 +6,7 @@ import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
 import { rejectForeignRefs } from '@/lib/tenant';
 import { koliBarcode, koliSequenceKey, planBoxes, type KoliMode } from '@/lib/koli';
+import { hidesOrderCustomer } from '@/lib/access';
 
 const str = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
 
@@ -19,18 +20,21 @@ async function staff() {
 export async function GET(req: NextRequest) {
   const user = await staff();
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  // Usta için "müşteri adını gizle": koli etiketindeki müşteri adı da gösterilmez
+  const hide = <T extends { customerName?: string | null; customerId?: string | null }>(k: T): T =>
+    (hidesOrderCustomer(user) ? { ...k, customerName: null, customerId: null } : k);
   const sp = req.nextUrl.searchParams;
   const barcode = sp.get('barcode')?.trim();
   if (barcode) {
     const koli = await prisma.koli.findUnique({ where: { companyId_barcode: { companyId: user.companyId, barcode } } });
-    return koli ? NextResponse.json(koli) : NextResponse.json({ error: 'Koli bulunamadı' }, { status: 404 });
+    return koli ? NextResponse.json(hide(koli)) : NextResponse.json({ error: 'Koli bulunamadı' }, { status: 404 });
   }
   const orderId = sp.get('orderId');
   const list = await prisma.koli.findMany({
     where: { companyId: user.companyId, ...(orderId ? { orderId } : {}) },
     orderBy: { createdAt: 'desc' }, take: 100,
   });
-  return NextResponse.json(list);
+  return NextResponse.json(list.map(hide));
 }
 
 // Koli etiketi bas: koliler kaydedilir, her birine tekrar etmeyen barkod verilir; istenirse toplam stoğa eklenir

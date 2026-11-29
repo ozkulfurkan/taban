@@ -12,8 +12,28 @@ const PRESETS: Array<{ key: string; label: string; desc: string; role: string; p
   { key: 'usta', label: 'Usta (üretim)', desc: 'Gelen siparişleri görür (fiyatsız, değiştiremez), hammadde siparişi verir', role: 'EDITOR', pages: ['orders-view', 'material-orders'] },
   { key: 'nakliyeci', label: 'Nakliyeci', desc: 'Yalnız sevk fişi keser (fiyat görmez)', role: 'EDITOR', pages: ['sevkiyat'] },
 ];
-const presetOf = (u: { role: string; allowedPages: string[] }) =>
-  PRESETS.find(p => p.role === u.role && p.pages.length === u.allowedPages.length && p.pages.every(k => u.allowedPages.includes(k)));
+// Sayfa değil seçenek: salt okunur sipariş kullanıcısında (usta) müşteri adını gizler
+const HIDE_CUSTOMER = 'orders-hide-customer';
+const presetOf = (u: { role: string; allowedPages: string[] }) => {
+  const pages = u.allowedPages.filter(k => k !== HIDE_CUSTOMER);
+  return PRESETS.find(p => p.role === u.role && p.pages.length === pages.length && p.pages.every(k => pages.includes(k)));
+};
+
+/** "Gelen siparişleri görüntüle" (salt okunur) seçiliyse müşteri adını gizleme seçeneği */
+function HideCustomerOption({ pages, onChange }: { pages: string[]; onChange: (pages: string[]) => void }) {
+  if (!pages.includes('orders-view') || pages.includes('orders')) return null;
+  const on = pages.includes(HIDE_CUSTOMER);
+  return (
+    <label className="col-span-2 flex items-start gap-2 cursor-pointer mt-1 bg-ink-50 rounded-lg p-2" data-testid="hide-customer-option">
+      <input type="checkbox" checked={on} onChange={() => onChange(on ? pages.filter(k => k !== HIDE_CUSTOMER) : [...pages, HIDE_CUSTOMER])}
+        className="w-4 h-4 mt-0.5 rounded accent-brand-700" data-testid="hide-customer" />
+      <span className="text-sm text-ink-700">
+        Siparişlerde müşteri adını gizle
+        <span className="block text-xs text-ink-500">Siparişler, koli etiketleri ve PDF&apos;lerde müşteri adı görünmez; yazışmalar ve irsaliye kapalı olur.</span>
+      </span>
+    </label>
+  );
+}
 
 const ALL_PAGES = [
   { key: 'dashboard', label: 'Ana Sayfa' },
@@ -164,6 +184,7 @@ function AddUserModal({ onClose, onSaved }: { onClose: () => void; onSaved: () =
                     <span className="text-sm text-ink-700 group-hover:text-brand-700">{p.label}</span>
                   </label>
                 ))}
+                <HideCustomerOption pages={allowedPages} onChange={setAllowedPages} />
               </div>
             </div>
           )}
@@ -288,6 +309,7 @@ function EditUserModal({ user, onClose, onSaved }: { user: User; onClose: () => 
                     <span className="text-sm text-ink-700 group-hover:text-brand-700">{p.label}</span>
                   </label>
                 ))}
+                <HideCustomerOption pages={allowedPages} onChange={setAllowedPages} />
               </div>
             </div>
           )}
@@ -452,7 +474,7 @@ export default function UsersPage() {
                       {hasFullAccess(u.role) ? (
                         <span className="text-xs text-ink-400 italic">Tam erişim</span>
                       ) : presetOf(u) ? (
-                        <span className="text-xs bg-brand-50 text-brand-800 px-1.5 py-0.5 rounded font-medium" data-testid="user-preset">{presetOf(u)!.label}</span>
+                        <span className="text-xs bg-brand-50 text-brand-800 px-1.5 py-0.5 rounded font-medium" data-testid="user-preset">{presetOf(u)!.label}{u.allowedPages.includes(HIDE_CUSTOMER) ? ' · müşteri gizli' : ''}</span>
                       ) : u.allowedPages.length === 0 ? (
                         <span className="text-xs text-red-400 italic">Erişim yok</span>
                       ) : u.allowedPages.length === ALL_PAGES.length ? (
