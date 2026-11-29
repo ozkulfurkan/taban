@@ -5,14 +5,41 @@ Mobil derleme sayacı: [DERLEME.md](DERLEME.md) (10 mobil işte bir derleme).
 "Yeni geliştirme" olarak istenenler burada toplanır. Liste gözden geçirilip "başla" denince seçilen maddeler yapılır.
 Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büyüklük: **S** (birkaç saat) · **M** (bir gün) · **L** (birkaç gün).
 
-| No | Başlık | Alan | Büyüklük | Durum |
+## Web'de bekleyenler
+
+| No | Başlık | Web kapsamı | Büyüklük | Durum |
 | --- | --- | --- | --- | --- |
-| G-1 | Mobil uygulamada dil seçimi (Türkçe / İngilizce) | Mobil | L | Bekliyor |
-| G-2 | Portal müşterisi kendi şifresini değiştirebilsin (mobilde "yetkiniz yok" hatası + web portal) | Web + mobil | S | Tamamlandı [#39](https://github.com/ozkulfurkan/taban/pull/39) |
-| G-3 | Hammadde siparişinde renk yerine shore seçimi (Yumuşak / Standart / Sert) | Web + mobil + API | M | Tamamlandı [#40](https://github.com/ozkulfurkan/taban/pull/40) |
-| G-4 | Shore değeri elle girilebilsin (örn. 65), "±2 shore oynayabilir" notu | Web + mobil + API | S | Tamamlandı [#40](https://github.com/ozkulfurkan/taban/pull/40) |
-| G-5 | Mobilde ürünleri portalda göster/gizle (tekli ve çoklu); daha önce alınanlar üstte | Web + mobil + API | M | Tamamlandı [#39](https://github.com/ozkulfurkan/taban/pull/39) |
-| G-6 | Web ve mobilde bildirim kutusu (geçmiş bildirimler) | Web + mobil + API | M | Tamamlandı [#41](https://github.com/ozkulfurkan/taban/pull/41) |
+| G-13 | Usta modunda müşteri adını göster / gizle | Kullanıcı formu seçeneği, sunucu müşteri adını gizler | S | Bekliyor |
+| G-14 | İptal edilen siparişi kalıcı silme | "Kalıcı sil" ve "İptal edilenleri temizle" | S | Bekliyor |
+| G-15 | Firma ağı ve firma kodu yalnız firma sahibinde | Sunucu yetkisi, menü ve alanları gizleme | S | Bekliyor |
+| G-16 | Raporlar: Satış ve Alış raporu | Raporlar menüsü, kur tablosu, rapor ekranı, dışa aktarma, dashboard kartı ([plan](plans/raporlar-satis-alis.md)) | L | Bekliyor (plan hazır) |
+
+## Mobilde bekleyenler
+
+| No | Başlık | Mobil kapsamı | Büyüklük | Durum |
+| --- | --- | --- | --- | --- |
+| G-1 | Dil seçimi (Türkçe / İngilizce) | Çeviri altyapısı, Ayarlar → Dil | L | Bekliyor |
+| G-7 | Koli etiketi, 2. aşama | Siparişten koli etiketi, barkod okutma | M | Bekliyor |
+| G-8 | Müşteri portalı geliştirmeleri | İptal/talep, mesajlaşma, fiyat, irsaliye PDF, kısmi sevk | L | Bekliyor (web tamam) |
+| G-9 | Sevk fişi | Fiş oluşturma, PDF/yazdırma | M | Bekliyor (web tamam) |
+| G-10 | Tahsilat düzenleme, sevk fişi sil/düzenle | Cari hareketinde düzenle | S | Bekliyor (web tamam) |
+| G-11 | Faturada ödeme durumu yerine cari bakiye | Satış belgesinde bakiye | S | Bekliyor (web tamam) |
+| G-13 | Usta modunda müşteri adı | Sunucu kuralı mobile de uygulanır; ekranda gizleme | S | Bekliyor |
+| G-14 | İptal edilen siparişi kalıcı silme | Gelen sipariş detayında "Kalıcı sil" | S | Bekliyor |
+| G-15 | Firma ağı / firma kodu yalnız sahipte | Ayarlar'da kodu, "Bağla" düğmelerini gizleme | S | Bekliyor |
+| G-16 | Raporlar: Satış ve Alış | Raporlar → Satış ve Alış ekranı, PDF paylaşma | M | Bekliyor (plan hazır) |
+
+## Tamamlananlar
+
+| No | Başlık | Alan | PR |
+| --- | --- | --- | --- |
+| G-2 | Portal müşterisi kendi şifresini değiştirebilsin | Web + mobil | [#39](https://github.com/ozkulfurkan/taban/pull/39) |
+| G-3 | Hammadde siparişinde shore seçimi | Web + mobil + API | [#40](https://github.com/ozkulfurkan/taban/pull/40) |
+| G-4 | Shore değeri elle girilebilsin | Web + mobil + API | [#40](https://github.com/ozkulfurkan/taban/pull/40) |
+| G-5 | Portalda daha önce alınan ürünler üstte | Web + mobil + API | [#39](https://github.com/ozkulfurkan/taban/pull/39) |
+| G-6 | Bildirim kutusu | Web + mobil + API | [#41](https://github.com/ozkulfurkan/taban/pull/41) |
+| G-7 | Koli etiketi, 1. aşama | Web | [#54](https://github.com/ozkulfurkan/taban/pull/54) |
+| G-12 | Usta (üretim) kullanıcısı | Web + mobil | [#76](https://github.com/ozkulfurkan/taban/pull/76), [#78](https://github.com/ozkulfurkan/taban/pull/78) |
 
 ---
 
@@ -138,14 +165,14 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
   - Ürün ve gelen sipariş detayından Koli Etiketi.
   - İki kip: tek numara koli ("37 No × 40 çift") ve asorti koli ("36×1 37×2 …").
   - Etikette müşteri, renk, sipariş no, "Koli 1/3" ve tekrar etmeyen barkod.
-  - Durum: PR açıldı [#54](https://github.com/ozkulfurkan/taban/pull/54); migration Neon onayı bekliyor.
+  - Durum: tamamlandı [#54](https://github.com/ozkulfurkan/taban/pull/54).
 - **2. aşama (mobil, sonraki derlemeye):**
   - Ürün ve sipariş ekranından koli etiketi (PDF / AirPrint).
   - Kamerayla koli barkodunu okutup içeriği görme.
   - İleride sevkiyatta ve stok sayımında okutma.
 - **Etkilenen alanlar:** web, mobil, API, veritabanı
 - **Büyüklük:** M (web) + M (mobil)
-- **Durum:** 1. aşama incelemede, 2. aşama bekliyor
+- **Durum:** 1. aşama (web) tamamlandı [#54](https://github.com/ozkulfurkan/taban/pull/54), 2. aşama (mobil) bekliyor
 
 ## G-8 · Müşteri portalı geliştirmeleri (mobil karşılıkları)
 - **Tarih:** 24.11.2026
@@ -200,7 +227,7 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 - **Önerilen çözüm:** Web'de yapıldı (PR #76). Mobilde yapılan: panelde Siparişler kutucuğu `orders-view`/`material-orders` ile açılır, kullanıcı formunda yeni izinler. Eksik: mobil sipariş ekranında salt okunur kullanıcıya düzenleme düğmeleri gizlenmeli (sunucu zaten 403 veriyor) ve "Yeni hammadde siparişi" (bağlı tedarikçi seç → katalog).
 - **Etkilenen alanlar:** mobil
 - **Büyüklük:** S
-- **Durum:** Tamam (mobil kalan kısım PR #78; derleme bekliyor)
+- **Durum:** Tamamlandı ([#76](https://github.com/ozkulfurkan/taban/pull/76), [#78](https://github.com/ozkulfurkan/taban/pull/78)); 28.11 derlemesine girdi
 
 ## G-13 · Usta modunda müşteri adını göster / gizle
 - **Tarih:** 29.11.2026
@@ -230,6 +257,22 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 - **Etkilenen alanlar:** web / mobil / API (veritabanı yok)
 - **Büyüklük:** S
 - **Durum:** Bekliyor
+
+## G-16 · Raporlar: Satış ve Alış raporu
+- **Tarih:** 29.11.2026
+- **İstek:** "Projeme bir Satış ve Ciro Raporu modülü eklemek istiyorum: seçilen tarih aralığında toplam ciroyu her döviz türünde ayrı ayrı, toplam kaç çift ayakkabı ve kaç kg hammadde sattığımı ve bunları ürün bazında görmek." Sonra: "Raporlar menüsünde Satış ve Alış raporu. İçerisinde ürüne göre listeleme, müşteri kategorisine göre listeleme şeklinde filtreler olsun. Sonrasında başka raporlar da eklenebilir şekilde kurgulayalım." Dashboard'da "Kasım ayında şu kadar kg hammadde, şu kadar çift taban sattınız" bilgisi; mobilde Raporlar menüsünde, web'de menüye Raporlar sayfası.
+- **Kararlar:** ülke/şehir, temsilci ve ihracat filtreleri bu sürümde yok; ödeme durumu en eskiden kapatma ile; satışta yalnız faturalar; ürünler birime göre (çift / kg ayrı, ton → kg).
+- **Önerilen çözüm (özet):**
+  - Genişletilebilir rapor altyapısı; ilk rapor Satış / Alış / Karşılaştırma.
+  - Listeleme: ürüne, müşteri (tedarikçi) kategorisine ya da cariye göre.
+  - Döviz başına net/brüt ciro ve hedef dövizde genel toplam; birim başına miktar; önceki dönemle karşılaştırma.
+  - Grafikler, sıralanabilir tablo ve belge detayı, Excel/PDF dışa aktarma, favori filtreler.
+  - Yeni tablolar: TCMB günlük kur (`ExchangeRate`) ve kayıtlı filtreler (`SavedReport`). Fatura ve alış kalemine birim kopyası.
+  - Dashboard'a "Bu ay satılan / alınan" kartı.
+  - Ayrıntılı plan: [plans/raporlar-satis-alis.md](plans/raporlar-satis-alis.md)
+- **Etkilenen alanlar:** web / mobil / API / veritabanı
+- **Büyüklük:** L (web) + M (mobil)
+- **Durum:** Bekliyor (plan hazır, onay bekliyor)
 
 <!--
 Kayıt şablonu:
