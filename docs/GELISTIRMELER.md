@@ -219,6 +219,18 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 - **Büyüklük:** S
 - **Durum:** Bekliyor
 
+## G-15 · Firma ağı ve firma kodu yalnız firma sahibinde
+- **Tarih:** 29.11.2026
+- **İstek:** "Usta gibi görüntüleyici moddaki kullanıcılar için firma kodu, firma ağı gibi alanlar gözükmesin. Herhangi firma ağına müşteri ya da tedarikçi ekleme yetkisi yok, sadece company owner'lar bunu yapabilir."
+- **Mevcut durum:** Firma kodunu yenileme ve bağlantı isteğini onaylama/reddetme zaten yalnız yöneticide. Ancak bağlantı isteği gönderme (`POST /api/network/links`) ve bağlantıyı kaldırma (`DELETE /api/network/links/[id]`) her firma kullanıcısına açık; usta da `material-orders` izni `/api/network/` yolunun tamamını açtığı için yapabiliyor (`lib/access.ts`). Firma kodu (`GET /api/network/code`) herkese görünüyor (mobil Ayarlar, web firma ağı bileşeni).
+- **Önerilen çözüm:**
+  - Sunucu: bağlantı isteği gönderme, kaldırma, firma kodunu görme ve yenileme yalnız firma sahibi/yöneticide (`hasFullAccess`). Usta için `/api/network/` erişimi yalnız bağlantı listesini okuma, katalog, sipariş verme ve verilen siparişler/mesajlarla sınırlanır.
+  - Ekran (web + mobil): yönetici olmayan kullanıcıda Ayarlar'daki firma kodu, Firma Ağı menüsü/kutucuğu, cari formundaki "SoleCost kodu ile bağla" alanı ve cari kartındaki "Bağla" düğmesi gizlenir.
+  - Bağlı tedarikçiden sipariş verme (usta için "Yeni hammadde siparişi") açık kalır.
+- **Etkilenen alanlar:** web / mobil / API (veritabanı yok)
+- **Büyüklük:** S
+- **Durum:** Bekliyor
+
 <!--
 Kayıt şablonu:
 
