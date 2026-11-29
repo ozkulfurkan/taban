@@ -96,9 +96,11 @@ export async function record(mod, outDir) {
   if (mod.prepare) await mod.prepare();
   const tmp = join(outDir, `_rec_${mod.slug}`); rmSync(tmp, { recursive: true, force: true });
   // Mobil web çıktısı (:8090) demo API'ye (:3001) başka kökenden bağlanır; yalnız kayıt tarayıcısında CORS kapatılır
-  const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM_PATH || '/opt/pw-browsers/chromium', args: mod.slug === 'mobil' ? ['--disable-web-security'] : [] });
+  const mobile = mod.mobile ?? mod.slug === 'mobil';
+  const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM_PATH || '/opt/pw-browsers/chromium', args: mobile ? ['--disable-web-security'] : [] });
   const states = {};
-  const state = async who => (states[who] ??= await loginState(browser, who));
+  // as: 'none' → oturumsuz (kayıt / giriş sayfası anlatımı)
+  const state = async who => (who === 'none' ? undefined : (states[who] ??= await loginState(browser, who)));
 
   const ctx = await browser.newContext({ timezoneId: 'Europe/Istanbul',
     baseURL: WEB, viewport: VIEW, locale: 'tr-TR', storageState: await state(mod.as ?? 'staff'),
@@ -113,6 +115,8 @@ export async function record(mod, outDir) {
 
   const h = {
     p, wait, pos,
+    /** setContent ile açılan sayfaya imleç ve altyazı katmanını ekler */
+    overlay: OVERLAY,
     /** Ekrandaki açıklama (numaralı adım). ms: okuma süresi */
     say: async (text, ms = 2600) => { n += 1; if (process.env.STEPS) console.log('  ·', n, text.slice(0, 60)); await p.evaluate(([a, b, c]) => window.__setCap?.(a, b, c), [n, text, mod.title]); await wait(ms); },
     /** Numarasız not */
@@ -141,6 +145,8 @@ export async function record(mod, outDir) {
     card: async (kicker, title, lines, foot, ms = 4500) => { await h.hide(); await p.setContent(card(kicker, title, lines, foot)); await wait(ms); },
     /** Mobil uygulamayı telefon çerçevesinde açar (sol), açıklamalar sağda; iç çerçeveyi döndürür */
     phone: async url => {
+      // Önceki web sayfasının içerik güvenliği politikası (CSP) çerçeveyi engellemesin: boş sayfadan başla
+      await p.goto('about:blank');
       await p.setContent(`<!doctype html><html><head><meta charset="utf-8"><style>
         html,body{margin:0;height:100%;background:${BRAND};font-family:Inter,Arial,sans-serif;overflow:hidden}
         .ph{position:absolute;left:150px;top:14px;width:332px;height:692px;border-radius:44px;background:#111;padding:12px;box-shadow:0 20px 60px rgba(0,0,0,.35)}
