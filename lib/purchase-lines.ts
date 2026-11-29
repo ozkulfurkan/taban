@@ -5,6 +5,7 @@
 // Her kalem bir PurchaseMaterial satırı olarak saklanır (kgAmount = miktar).
 import type { Prisma } from '@prisma/client';
 import { parseAmount, round2 } from './money';
+import { productUnits } from './item-units';
 
 type Tx = Prisma.TransactionClient;
 
@@ -57,10 +58,13 @@ async function changeSubcontractorStock(tx: Tx, subcontractorId: string, materia
 
 // Kalemleri kaydeder ve stoğu değiştirir: alışta artar (dir=1), alış iadesinde azalır (dir=-1).
 export async function applyPurchaseLines(tx: Tx, companyId: string, purchaseId: string, lines: PurchaseLine[], dir: 1 | -1 = 1) {
+  // Alış anındaki birim (raporlar): hammadde kg, ürün kendi birimi
+  const units = await productUnits(tx, companyId, lines.map(l => l.productId));
   for (const l of lines) {
     await tx.purchaseMaterial.create({
       data: {
         purchaseId,
+        unit: l.productId ? units.get(l.productId) ?? null : 'kg',
         productId: l.productId,
         materialId: l.materialId,
         subcontractorId: l.subcontractorId,

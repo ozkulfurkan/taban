@@ -123,6 +123,7 @@ model Company {
   productStockAdjustments ProductStockAdjustment[]
   statementShareLinks     StatementShareLink[]
   kolis                   Koli[]
+  savedReports            SavedReport[]
 }
 
 model User {
@@ -134,6 +135,7 @@ model User {
   language               String            @default("tr")
   currency               String            @default("USD")
   allowedPages           String[]          @default([])
+  savedReports           SavedReport[]
   resetToken             String?           @unique
   resetTokenExpiry       DateTime?
   /// Şifre değişince bu tarihten önce açılmış oturumlar (web ve mobil) geçersiz olur
@@ -448,6 +450,7 @@ model Invoice {
 
   @@unique([companyId, invoiceNo])
   @@index([companyId, date])
+  @@index([companyId, status, date])
   @@index([customerId])
 }
 
@@ -459,6 +462,8 @@ model InvoiceItem {
   product          Product? @relation(fields: [productId], references: [id])
   description      String
   quantity         Float
+  // Satış anındaki birim (ürün kartından kopya; rapor geçmişi ürün değişse de bozulmasın)
+  unit             String?
   unitPrice        Float
   discount         Float    @default(0)
   total            Float
@@ -490,6 +495,7 @@ model Purchase {
 
   @@unique([companyId, invoiceNo])
   @@index([companyId, date])
+  @@index([companyId, status, date])
   @@index([supplierId])
 }
 
@@ -502,6 +508,8 @@ model PurchaseMaterial {
   productId       String?
   product         Product?       @relation(fields: [productId], references: [id])
   kgAmount        Float          @default(0)
+  // Alış anındaki birim: hammadde kg, ürün kendi birimi
+  unit            String?
   pricePerKg      Float?
   subcontractorId String?
   subcontractor   Subcontractor? @relation(fields: [subcontractorId], references: [id])
@@ -1419,4 +1427,30 @@ model PrintSettings {
   copies         Int      @default(1)
   postByDefault  Boolean  @default(true)
   updatedAt      DateTime @updatedAt
+}
+
+// Günlük TCMB döviz satış kuru (1 birim döviz kaç TL). Raporlarda belge tarihindeki kur için.
+model ExchangeRate {
+  currency  String
+  date      DateTime @db.Date
+  rate      Float
+  source    String   @default("TCMB")
+  createdAt DateTime @default(now())
+
+  @@id([currency, date])
+}
+
+// Raporlarda kullanıcının kaydettiği filtre setleri (favori rapor)
+model SavedReport {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      String
+  name      String
+  params    Json
+  createdAt DateTime @default(now())
+
+  @@index([companyId, userId, kind])
 }

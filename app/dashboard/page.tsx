@@ -89,7 +89,23 @@ function KpiContent({ data }: { data: any }) {
           <p className={`text-xs mt-1.5 ${k.accent ? 'text-white/65' : 'text-ink-500'}`}>{k.unit}</p>
         </div>
       ))}
+      <MonthlyQty data={data?.monthlyQtyByUnit} />
     </div>
+  );
+}
+
+/** Bu ay satılan / alınan miktarlar birim başına (çift, kg ayrı); tıklayınca Satış ve Alış raporu */
+function MonthlyQty({ data }: { data?: { sold: Array<{ unit: string; qty: number }>; bought: Array<{ unit: string; qty: number }> } }) {
+  if (!data || (!data.sold.length && !data.bought.length)) return null;
+  const month = new Date().toLocaleDateString('tr-TR', { month: 'long', timeZone: 'Europe/Istanbul' });
+  const q = (a: Array<{ unit: string; qty: number }>) => a.map(x => `${x.qty.toLocaleString('tr-TR', { maximumFractionDigits: 1 })} ${x.unit}`).join(' · ');
+  return (
+    <Link href="/raporlar/satis-alis" data-testid="dashboard-monthly-qty"
+      className="col-span-2 lg:col-span-4 rounded-lg p-3 bg-ink-50 ring-1 ring-inset ring-ink-200/70 hover:ring-brand-300 flex flex-wrap gap-x-6 gap-y-1 text-sm">
+      {data.sold.length > 0 && <span><span className="text-ink-500">{month.charAt(0).toLocaleUpperCase('tr') + month.slice(1)} ayında sattınız: </span><span className="font-semibold text-ink-900">{q(data.sold)}</span></span>}
+      {data.bought.length > 0 && <span><span className="text-ink-500">Aldınız: </span><span className="font-semibold text-ink-900">{q(data.bought)}</span></span>}
+      <span className="ml-auto text-brand-700">Rapor →</span>
+    </Link>
   );
 }
 

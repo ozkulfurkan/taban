@@ -52,6 +52,7 @@ const ALL_PAGES = [
   { key: 'sevkiyat', label: 'Sevkiyat (sevk fişi)' },
   { key: 'fason', label: 'Fason' },
   { key: 'personnel', label: 'Personel Takip' },
+  { key: 'reports', label: 'Raporlar' },
   { key: 'settings', label: 'Ayarlar' },
 ];
 

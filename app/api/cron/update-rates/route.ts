@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { sendDailySummaries } from '@/lib/daily-summary';
+import { backfillRates, parseTcmbXml, saveRates } from '@/lib/exchange-rates';
 
 export async function GET(req: NextRequest) {
   // Vercel Cron Jobs sends Authorization: Bearer <CRON_SECRET>
@@ -43,6 +44,12 @@ export async function GET(req: NextRequest) {
     await prisma.company.updateMany({
       data: { usdToTry: usd, eurToTry: eur },
     });
+
+    // Günlük kur geçmişi (raporlarda belge tarihindeki kur); son 10 günde eksik gün varsa arşivden tamamlanır
+    const day = parseTcmbXml(xml);
+    if (day) await saveRates(day).catch(e => console.error('rates-save', e));
+    const tenDaysAgo = new Date(Date.now() - 10 * 86_400_000).toISOString().slice(0, 10);
+    await backfillRates(tenDaysAgo, new Date().toISOString().slice(0, 10), 15).catch(e => console.error('rates-backfill', e));
 
     const dateMatch = xml.match(/Date="([^"]+)"/);
 

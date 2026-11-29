@@ -42,6 +42,8 @@ jobs:
       # Testlerde e-posta ve anlık bildirim gönderilmez, bu dosyaya yazılır (kime gittiği doğrulanır)
       NOTIFY_OUTBOX: /tmp/notify-outbox.jsonl
       CRON_SECRET: ci-only-cron-secret
+      # Rapor testleri TCMB'ye bağlanmaz (kur tablosu test verisiyle sabit)
+      RATES_OFFLINE: '1'
 
     steps:
       - uses: actions/checkout@v4

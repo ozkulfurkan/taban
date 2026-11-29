@@ -4,6 +4,8 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getAuthSession, unauthorized } from '@/lib/helpers';
 import { round2 } from '@/lib/money';
+import { monthlyQtyByUnit as monthlyQty } from '@/lib/reports/sales-purchases';
+import { istanbulToday, presetRange } from '@/lib/reports/period';
 
 export async function GET() {
   try {
@@ -141,7 +143,11 @@ export async function GET() {
       }),
     ]);
 
+    // Bu ay satılan / alınan miktarlar birim başına (rapor hesabıyla aynı): "Kasım: 12.400 çift · 38.750 kg"
+    const monthlyQtyByUnit = await monthlyQty(companyId, presetRange('month').from, istanbulToday()).catch(() => ({ sold: [], bought: [] }));
+
     return NextResponse.json({
+      monthlyQtyByUnit,
       negativeStock: { materials: negativeMaterials, products: negativeProducts },
       materialCount,
       calcCount,

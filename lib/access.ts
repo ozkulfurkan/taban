@@ -30,6 +30,8 @@ export const PAGE_KEYS: Array<[string, string | string[]]> = [
   // Gelen siparişler: tam izin ya da salt okunur görüntüleme (usta)
   ['/orders', ['orders', 'orders-view']],
   ['/sevkiyat', 'sevkiyat'],
+  // Raporlar (satış ve alış tutarları): firma yöneticisi ya da "Raporlar" izni
+  ['/raporlar', 'reports'],
 ];
 
 // API öneki → izin anahtarı. Sadece hassas ve başka modüllerin
@@ -46,6 +48,7 @@ const API_PAGE_KEYS: Array<[string, string | string[]]> = [
   ['/api/portal/catalog', 'orders'],
   // Sevk fişi: Sevkiyat ekranı (nakliyeci) ve sipariş detayındaki sevkiyat (Siparişler izni)
   ['/api/dispatches', ['sevkiyat', 'orders']],
+  ['/api/reports', 'reports'],
 ];
 
 // Portal kullanıcılarının (müşteri / fasoncu) erişebileceği API'ler.
@@ -62,11 +65,12 @@ const PORTAL_API_PREFIXES = [
 ];
 
 // VIEWER rolünün yazma yapabileceği API'ler (kendi profili, destek talepleri).
-const VIEWER_WRITE_ALLOWED = ['/api/auth/', '/api/settings', '/api/support/', '/api/mobile/push-token', '/api/account/deletion', '/api/notifications'];
+const VIEWER_WRITE_ALLOWED = ['/api/auth/', '/api/settings', '/api/support/', '/api/mobile/push-token', '/api/account/deletion', '/api/notifications', '/api/reports/saved'];
 
 // Düzenleyicinin silebileceği API'ler (kendi oturumu, kendi destek talepleri).
 // Ekstre linkini kapatmak kayıt silmek değildir; düzenleyici de linki yenileyip kapatabilir.
-const EDITOR_DELETE_ALLOWED = ['/api/auth/', '/api/support/', '/api/statement-links', '/api/mobile/push-token'];
+// Kendi kayıtlı rapor filtresini silmek de kayıt silmek sayılmaz.
+const EDITOR_DELETE_ALLOWED = ['/api/auth/', '/api/support/', '/api/statement-links', '/api/mobile/push-token', '/api/reports/saved'];
 
 export const ASSIGNABLE_ROLES = ['COMPANY_OWNER', 'EDITOR', 'VIEWER'] as const;
 
