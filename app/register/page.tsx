@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
-import { UserPlus, Eye, EyeOff, Loader2, Mail, CheckCircle2, ArrowRight, RotateCcw, XCircle } from '@/app/components/icons';
+import { UserPlus, Eye, EyeOff, Loader2, Mail, CheckCircle2, ArrowRight, RotateCcw, XCircle, PlayCircle, X } from '@/app/components/icons';
 import Link from 'next/link';
 import { useLanguage } from '@/lib/i18n/language-context';
 import { AuthShell } from '@/app/components/auth-shell';
@@ -229,6 +229,8 @@ export default function RegisterPage() {
   const [loading, setLoading] = useState(false);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [registeredEmail, setRegisteredEmail] = useState('');
+  // Kayıt videosu (public/egitim/kayit.mp4): kayıt, e-posta doğrulama (Spam), web ve mobil giriş
+  const [showVideo, setShowVideo] = useState(false);
 
   const rules = passwordRules(form.password);
   const passwordValid = rules.minLength && rules.hasLetter && rules.hasNumber;
@@ -277,6 +279,23 @@ export default function RegisterPage() {
         )}
       </AnimatePresence>
         <div>
+          <button type="button" onClick={() => setShowVideo(true)} data-testid="register-video"
+            className="mb-5 w-full flex items-center gap-3 rounded-lg border border-brand-100 bg-brand-50 hover:bg-brand-100 px-3 py-2.5 text-left transition-colors">
+            <PlayCircle className="w-7 h-7 text-brand-700 flex-shrink-0" />
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold text-brand-800">{t('auth', 'registerVideo')}</span>
+              <span className="block text-xs text-ink-500">{t('auth', 'registerVideoDesc')}</span>
+            </span>
+          </button>
+          {showVideo && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={() => setShowVideo(false)} role="dialog" aria-label="Kayıt videosu">
+              <div className="relative w-full max-w-4xl" onClick={e => e.stopPropagation()}>
+                <button type="button" onClick={() => setShowVideo(false)} aria-label="Kapat"
+                  className="absolute -top-10 right-0 p-2 text-white/90 hover:text-white"><X className="w-6 h-6" /></button>
+                <video src="/egitim/kayit.mp4" controls autoPlay playsInline className="w-full rounded-xl bg-black shadow-2xl" data-testid="register-video-player" />
+              </div>
+            </div>
+          )}
 
           {error && (
             <motion.div
