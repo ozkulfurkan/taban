@@ -62,7 +62,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
     const entry = await prisma.$transaction(async (tx) => {
       const created = await tx.purchaseMaterial.create({
-        data: { purchaseId: params.id, materialId, kgAmount: kg, pricePerKg: pricePerKg ? parseFloat(pricePerKg) : null, subcontractorId },
+        data: { purchaseId: params.id, materialId, kgAmount: kg, unit: 'kg', pricePerKg: pricePerKg ? parseFloat(pricePerKg) : null, subcontractorId },
         include: {
           material: { select: { id: true, name: true, currency: true, stock: true } },
           subcontractor: { select: { id: true, name: true } },
@@ -86,7 +86,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
   const [entry] = await prisma.$transaction([
     prisma.purchaseMaterial.create({
-      data: { purchaseId: params.id, materialId, kgAmount: kg, pricePerKg: pricePerKg ? parseFloat(pricePerKg) : null },
+      data: { purchaseId: params.id, materialId, kgAmount: kg, unit: 'kg', pricePerKg: pricePerKg ? parseFloat(pricePerKg) : null },
       include: {
         material: { select: { id: true, name: true, currency: true, stock: true } },
         subcontractor: { select: { id: true, name: true } },

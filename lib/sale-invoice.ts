@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { nowUtc, parseDateInput } from '@/lib/time';
 import { validateInvoiceInput } from '@/lib/invoice-input';
 import { nextDocumentNumber, documentYear } from '@/lib/doc-number';
+import { withSaleUnits } from './item-units';
 
 export type SaleInvoiceResult =
   | { ok: true; invoice: any; negativeStock: Array<{ id: string; name: string; code: string | null; stock: number; unit: string | null }> }
@@ -34,6 +35,8 @@ export async function createSaleInvoice(companyId: string, userId: string | null
     return { ok: false, error: `${manualNo} numaralı fatura zaten var`, status: 409 };
   }
 
+  // Kaleme satış anındaki birim yazılır (raporlar)
+  const linesWithUnit = await withSaleUnits(prisma, companyId, lines);
   const invoice = await prisma.$transaction(async (tx) => {
     const resolvedInvoiceNo = manualNo ?? await nextDocumentNumber('invoice', companyId, ftrPrefix, { db: tx });
     return tx.invoice.create({
@@ -53,7 +56,7 @@ export async function createSaleInvoice(companyId: string, userId: string | null
         isReturn,
         notes: rest.notes || null,
         createdById: userId || null,
-        items: { create: lines },
+        items: { create: linesWithUnit },
       },
       include: { items: true, customer: true },
     });

@@ -8,6 +8,7 @@ import { parseDateInput } from '@/lib/time';
 import { validateInvoiceInput } from '@/lib/invoice-input';
 import { deleteSaleInvoice } from '@/lib/invoice-delete';
 import { customerBalanceOf } from '@/lib/party-balance';
+import { withSaleUnits } from '@/lib/item-units';
 
 async function getInvoice(id: string, companyId: string) {
   return prisma.invoice.findFirst({
@@ -157,7 +158,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 
       await tx.invoiceItem.deleteMany({ where: { invoiceId: params.id } });
       await tx.invoiceItem.createMany({
-        data: input!.lines.map(line => ({ ...line, invoiceId: params.id })),
+        data: (await withSaleUnits(tx, user.companyId, input!.lines)).map(line => ({ ...line, invoiceId: params.id })),
       });
 
       // Yeni hammadde stoğunu düş (stok daha önce düşüldüyse, sadece SOLE_MANUFACTURER)
