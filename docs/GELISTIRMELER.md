@@ -202,6 +202,14 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 - **Büyüklük:** S
 - **Durum:** Tamam (mobil kalan kısım PR #78; derleme bekliyor)
 
+## G-13 · Usta modunda müşteri adını göster / gizle
+- **Tarih:** 29.11.2026
+- **İstek:** "Siparişler usta modunda açılırken müşteri adı gözüksün veya gözükmesin diye seçilebilsin."
+- **Önerilen çözüm:** Kullanıcı formunda Usta profiline "Müşteri adını göster" seçeneği; yeni sayfa izni (`orders-customer`) olarak `allowedPages` içinde tutulur, veritabanı değişikliği gerekmez. İzin yoksa sunucu `/api/orders` (liste ve detay), sipariş PDF/yazdırma ve ürün bazında özette müşteri adı, portal e-postası ve firma ağı alıcı adını boş döner; ekranda "Müşteri" yerine sipariş no ve termin görünür. Web ve mobil aynı kuralla çalışır.
+- **Etkilenen alanlar:** web / mobil / API (veritabanı yok)
+- **Büyüklük:** S
+- **Durum:** Bekliyor
+
 <!--
 Kayıt şablonu:
 
