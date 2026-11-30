@@ -13,6 +13,7 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-14 | İptal edilen siparişi kalıcı silme | "Kalıcı sil" ve "İptal edilenleri temizle" | S | Tamamlandı [#82](https://github.com/ozkulfurkan/taban/pull/82) |
 | G-15 | Firma ağı ve firma kodu yalnız firma sahibinde | Sunucu yetkisi, menü ve alanları gizleme | S | Tamamlandı [#82](https://github.com/ozkulfurkan/taban/pull/82) |
 | G-16 | Raporlar: Satış ve Alış raporu | Raporlar menüsü, kur tablosu, rapor ekranı, dışa aktarma, dashboard kartı ([plan](plans/raporlar-satis-alis.md)) | L | Tamamlandı [#83](https://github.com/ozkulfurkan/taban/pull/83) |
+| G-17 | Siparişte gereken hammadde (kg) | Sipariş detayında Gerekli / Stok / Eksik, yeni siparişte tahmini kg, föyde hammadde | S | Bekliyor |
 
 ## Mobilde bekleyenler
 
@@ -28,6 +29,7 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-14 | İptal edilen siparişi kalıcı silme | Gelen sipariş detayında "Kalıcı sil" | S | Bekliyor |
 | G-15 | Firma ağı / firma kodu yalnız sahipte | Sunucu yetkisi mobilde de geçerli (#82); kalan: Ayarlar'da kodu ve "Bağla" düğmelerini yönetici olmayana gizleme | S | Bekliyor |
 | G-16 | Raporlar: Satış ve Alış | Raporlar → Satış ve Alış ekranı, PDF paylaşma | M | Bekliyor (plan hazır) |
+| G-17 | Siparişte gereken hammadde (kg) | Gelen sipariş detayında Gerekli / Stok / Eksik | S | Bekliyor |
 
 ## Tamamlananlar
 
@@ -273,6 +275,25 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 - **Etkilenen alanlar:** web / mobil / API / veritabanı
 - **Büyüklük:** L (web) + M (mobil)
 - **Durum:** Web tamamlandı [#83](https://github.com/ozkulfurkan/taban/pull/83); mobil bekliyor
+
+## G-17 · Siparişte gereken hammadde (kg)
+- **Tarih:** 30.11.2026
+- **İstek:** "Burada tabancı sipariş oluşturduğunda gereken hammadde kg yazmalı." (gelen sipariş detayı, Hammadde Seçimleri bölümü)
+- **Mevcut durum:**
+  - Sipariş detayında Hammadde Seçimleri satırındaki kg değeri hammaddenin **stoğu**; etiketsiz olduğu için gereken miktar gibi okunuyor.
+  - Gereken kg zaten hesaplanıyor (`calcMaterialReqs`, `app/orders/[id]/page.tsx`: parça gramı × (1 + fire %) × çift; paket siparişte kalem kalem). Ancak "Hammadde Gereksinimi" tablosu yalnız sipariş **Üretimde** iken görünüyor.
+- **Önerilen çözüm:**
+  - Web sipariş detayı:
+    - Hammadde Seçimleri satırında "Gerekli: X kg · Stok: Y kg"; stok yetmiyorsa kırmızı "Eksik: Z kg".
+    - Hammadde Gereksinimi tablosu sipariş alındığından itibaren görünür; sevk edilmiş ve iptal edilmiş siparişte gizli.
+  - Yeni sipariş formu (elle sipariş): bedenler girilirken seçilen hammaddeler için tahmini gereken kg anında görünür.
+  - Sipariş föyü (PDF / yazdır): hammadde ve gereken kg satırı.
+  - İsteğe bağlı: Gelen siparişler "Ürün bazında" görünümünde bekleyen siparişlerin toplam hammadde ihtiyacı (hammadde başına kg).
+  - Mobil: gelen sipariş detayında aynı Gerekli / Stok / Eksik bilgisi.
+  - Usta (salt okunur) da görür; fiyat içermez.
+- **Etkilenen alanlar:** web / mobil (API değişikliği yok; reçete sipariş detayında zaten geliyor)
+- **Büyüklük:** S (web) + S (mobil)
+- **Durum:** Bekliyor
 
 <!--
 Kayıt şablonu:
