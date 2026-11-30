@@ -30,6 +30,7 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-15 | Firma ağı / firma kodu yalnız sahipte | Sunucu yetkisi mobilde de geçerli (#82); kalan: Ayarlar'da kodu ve "Bağla" düğmelerini yönetici olmayana gizleme | S | Bekliyor |
 | G-16 | Raporlar: Satış ve Alış | Raporlar → Satış ve Alış ekranı, PDF paylaşma | M | Bekliyor (plan hazır) |
 | G-17 | Siparişte gereken hammadde (kg) | Gelen sipariş detayında Gerekli / Stok / Eksik | S | Bekliyor |
+| G-18 | Farklı dövizde tahsilat/ödeme: cariye kaydedilecek tutar elle | Tahsilat ve ödeme ekranında düzenlenebilir cari tutarı, kurla iki yönlü bağ (web gibi) | S | Bekliyor |
 
 ## Tamamlananlar
 
@@ -293,6 +294,22 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
   - Usta (salt okunur) da görür; fiyat içermez.
 - **Etkilenen alanlar:** web / mobil (API değişikliği yok; reçete sipariş detayında zaten geliyor)
 - **Büyüklük:** S (web) + S (mobil)
+- **Durum:** Bekliyor
+
+## G-18 · Mobil: farklı dövizde tahsilat/ödemede cariye kaydedilecek tutar elle girilebilsin
+- **Tarih:** 01.12.2026
+- **İstek:** "Bu ekran ödeme yap ekranı. Aynı şekilde tahsilat alırken de farklı döviz tipinde ödeme hesaba girilecek tutar elle girilebilsin."
+- **Mevcut durum:**
+  - Mobil tahsilat/ödeme ekranında (`mobile/src/app/(app)/cariler/[kind]/[id]/hareket.tsx`) kasa/banka dövizi carininkinden farklıysa yalnız "Tutar (hesap dövizi)" ve "Kur" girilebiliyor; "Cariye kaydedilecek" tutar yalnız hesaplanıp gösteriliyor.
+  - Web'de ("Kaydedilecek tutar") bu alan düzenlenebilir ve kurla iki yönlü bağlı.
+- **Önerilen çözüm** (web ile aynı; tahsilat ve ödeme aynı ekran):
+  - Üç alan: hesaptan çıkan / hesaba giren tutar (hesap dövizi), kur, **cariye kaydedilecek tutar** (cari dövizi, düzenlenebilir).
+  - İki yönlü bağ: tutar ya da kur değişince cari tutarı, cari tutarı değişince kur yeniden hesaplanır (kur = hesap tutarı / cari tutarı, 4 hane). TCMB önerisi ilk değer.
+  - Kayıt mevcut alanlarla: `amount` = cari tutarı, `originalAmount` = hesap tutarı, `exchangeRate`, açıklamada kur notu. API ve veritabanı değişmez.
+  - Üç değer de 0'dan büyük olmalı. Kur TCMB önerisinden %10'dan fazla saparsa "Kuru kontrol edin" uyarısı çıkar; kayıt engellenmez.
+  - Tahsilat ve ödeme düzenleme ekranına (G-10) da aynı alan eklenir.
+- **Etkilenen alanlar:** mobil
+- **Büyüklük:** S
 - **Durum:** Bekliyor
 
 <!--
