@@ -91,6 +91,7 @@ export function ShipQtyInputs({ lines, value, onChange, remaining = false, sizes
             />
             <span className="text-xs text-ink-500 w-8">{l.unit}</span>
             {!remaining && <span className={`text-xs font-medium w-28 text-right ${diffClass(l.ordered, Number.isFinite(shipped) ? shipped : l.ordered)}`}>{diff || ' '}</span>}
+            {remaining && Number.isFinite(shipped) && shipped > l.ordered && <span className="text-xs font-semibold text-amber-700" data-testid={`ship-qty-extra-${l.index}`}>fazla +{formatQty(shipped - l.ordered, l.unit)}</span>}
           </div>
         );
       })}
@@ -117,15 +118,20 @@ export function SizeProgress({ lines, shipments, closed = false, t = s => s }: {
     <div className="space-y-3" data-testid="size-progress">
       {rem.map(l => {
         const rs = remainingSizes(l, priorSizes);
+        // Fazla sevk: sevk edilen siparişi aştığında (kalan 0'da kalır)
+        const sent = prior[l.index] ?? 0;
+        const extraTotal = Math.max(0, Math.round((sent - l.ordered) * 1000) / 1000);
         const title = [l.productCode, l.productName].filter(Boolean).join(' · ') || t('Ürün');
         const head = (
           <p className="text-sm text-ink-700 flex justify-between gap-2 flex-wrap">
             <span className="font-medium">{lines.length > 1 ? title : t('Sevk durumu')}</span>
-            <span className="text-xs text-ink-500">{t('Sipariş')} {formatQty(l.ordered, l.unit)} · {t('Sevk edilen')} {formatQty(prior[l.index] ?? 0, l.unit)} · <strong className={l.remaining > 0 ? leftCls : 'text-emerald-700'} data-testid={`size-progress-remaining-${l.index}`}>{l.remaining > 0 || !closed ? `${leftLabel} ${formatQty(l.remaining, l.unit)}` : t('Tamamı sevk edildi')}</strong></span>
+            <span className="text-xs text-ink-500">{t('Sipariş')} {formatQty(l.ordered, l.unit)} · {t('Sevk edilen')} {formatQty(sent, l.unit)} · {extraTotal > 0 && <strong className="text-amber-700" data-testid={`size-progress-extra-${l.index}`}>{t('Fazla sevk')} +{formatQty(extraTotal, l.unit)} · </strong>}<strong className={l.remaining > 0 ? leftCls : 'text-emerald-700'} data-testid={`size-progress-remaining-${l.index}`}>{l.remaining > 0 || !closed ? `${leftLabel} ${formatQty(l.remaining, l.unit)}` : t('Tamamı sevk edildi')}</strong></span>
           </p>
         );
         if (!rs || !l.sizes) return <div key={l.index}>{head}</div>;
         const keys = Object.keys(l.sizes).sort((a, b) => a.localeCompare(b, 'tr', { numeric: true }));
+        const extraOf = (k: string) => Math.max(0, (priorSizes[l.index]?.sizes[k] ?? 0) - l.sizes![k]);
+        const anyExtra = keys.some(k => extraOf(k) > 0);
         const row = (label: string, get: (k: string) => number, cls = '', id?: string) => (
           <tr className={cls} data-testid={id}>
             <td className="py-1 pr-3 text-xs text-ink-500 whitespace-nowrap">{label}</td>
@@ -141,7 +147,9 @@ export function SizeProgress({ lines, shipments, closed = false, t = s => s }: {
                 <tbody className="divide-y divide-ink-100">
                   {row(t('Sipariş'), k => l.sizes![k], 'text-ink-500')}
                   {row(t('Sevk edilen'), k => priorSizes[l.index]?.sizes[k] ?? 0, 'text-ink-800')}
-                  {row(leftLabel, k => rs[k], `font-semibold ${leftCls}`, `size-remaining-${l.index}`)}
+                  {/* Kapanmış siparişte kalan varsa "Gönderilmeyecek"; hiç kalmadıysa düz "Kalan 0" */}
+                  {row(closed && l.remaining > 0 ? leftLabel : t('Kalan'), k => rs[k], `font-semibold ${closed && l.remaining > 0 ? leftCls : l.remaining > 0 ? 'text-amber-700' : 'text-emerald-700'}`, `size-remaining-${l.index}`)}
+                  {anyExtra && row(t('Fazla'), k => extraOf(k), 'font-semibold text-amber-700', `size-extra-${l.index}`)}
                 </tbody>
               </table>
             </div>
@@ -169,18 +177,19 @@ export function SizeGrid({ sizes: rs, value: sv, onChange, testPrefix }: {
   return (
     <div className="flex flex-wrap gap-1.5">
       {keys.map(k => (
-        <label key={k} className={`w-[68px] text-center rounded-md border px-1 py-1 ${rs[k] > 0 ? 'border-ink-200' : 'border-ink-100 opacity-50'}`}>
+        <label key={k} className={`w-[68px] text-center rounded-md border px-1 py-1 ${rs[k] > 0 ? 'border-ink-200' : 'border-ink-100 bg-ink-50/60'}`}>
           <span className="block text-xs font-semibold text-ink-700">{k}</span>
           <DecimalInput
             value={sv[k] ?? ''}
             integer
-            disabled={rs[k] <= 0}
             placeholder={String(rs[k])}
             onChange={e => onChange({ ...sv, [k]: e.target.value })}
             data-testid={`${testPrefix}-${k}`}
             className="w-full px-1 py-1 border border-ink-200 rounded text-sm text-center bg-white focus:ring-2 focus:ring-emerald-500 outline-none"
           />
-          <span className="block text-[10px] text-ink-400">kalan {rs[k]}</span>
+          {Number(sv[k]) > rs[k]
+            ? <span className="block text-[10px] font-semibold text-amber-700" data-testid={`${testPrefix}-${k}-extra`}>fazla +{Number(sv[k]) - rs[k]}</span>
+            : <span className="block text-[10px] text-ink-400">kalan {rs[k]}</span>}
         </label>
       ))}
     </div>

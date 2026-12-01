@@ -239,8 +239,8 @@ test('kısmi sevkiyat: durum değişmez, kalan izlenir; son sevkte Sevk Edildi; 
   expect(o.status).toBe('ORDER_RECEIVED');
   expect(o.shipments).toHaveLength(1);
   expect(o.shipment.deliveryNoteNo).toBe('K-1');
-  // Fazla sevk (kalan 8 × 1,5 = 12'yi aşan) reddedilir
-  expect((await A.owner.put(`/api/orders/${id}`, { data: { shipment: { mode: 'new', shipmentDate: '2026-11-26', items: [{ index: 0, shipped: 13 }] } } })).status()).toBe(400);
+  // Geçersiz (negatif) sevk miktarı reddedilir; fazla sevke sınır yok (ayrı testte)
+  expect((await A.owner.put(`/api/orders/${id}`, { data: { shipment: { mode: 'new', shipmentDate: '2026-11-26', items: [{ index: 0, shipped: -1 }] } } })).status()).toBe(400);
   // İkinci sevk: boş kalem = kalan (8); son sevkiyat
   const p2 = await A.owner.put(`/api/orders/${id}`, { data: { shipment: { mode: 'new', final: true, shipmentDate: '2026-11-27', deliveryNoteNo: 'K-2' } } });
   expect(p2.status(), await p2.text()).toBe(200);

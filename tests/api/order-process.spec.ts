@@ -23,7 +23,7 @@ test.afterAll(async () => { await cleanup(); });
 
 async function placeOrder() {
   const r = await buyer.owner.post(`/api/network/links/${linkId}/orders`, {
-    data: { orderItems: [{ productId: kgA, quantity: 1000 }, { productId: kgB, quantity: 250.5 }], requestedDeliveryDate: '2026-12-01' },
+    data: { orderItems: [{ productId: kgA, quantity: 1000 }, { productId: kgB, quantity: 250.5 }], requestedDeliveryDate: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10) },
   });
   expect(r.status(), await r.text()).toBe(201);
   return (await r.json()).id as string;

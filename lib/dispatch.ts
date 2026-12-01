@@ -10,7 +10,7 @@ import { nextDocumentNumber, documentYear } from '@/lib/doc-number';
 import { canPrice, resolvePrices } from '@/lib/dispatch-prices';
 import { createSaleInvoice } from '@/lib/sale-invoice';
 import { saveShipment } from '@/lib/order-notify';
-import { remainingLines, remainingSizes, shipLines, shippedSizesSoFar, shippedSoFar, OVER_SHIP_FACTOR } from '@/lib/shipment';
+import { remainingLines, remainingSizes, shipLines, shippedSizesSoFar, shippedSoFar } from '@/lib/shipment';
 import type { ShipLine } from '@/lib/shipment';
 import { cleanQuantity } from '@/lib/order-units';
 import { dispatchTotals } from '@/lib/dispatch-print-html';
@@ -80,7 +80,6 @@ function lineSizes(raw: unknown, sl: ShipLine, prior: ReturnType<typeof shippedS
     const n = Number(String(v).replace(',', '.'));
     if (!Number.isFinite(n) || n < 0 || !Number.isInteger(n)) return { error: `${label} ${k} numara: geçerli bir çift sayısı girin` };
     if (!(k in sl.sizes)) return { error: `${label}: ${k} numara siparişte yok` };
-    if (n > (rs[k] ?? 0) * OVER_SHIP_FACTOR + 1e-9) return { error: `${label} ${k} numara: sevk (${n} çift) kalan miktarın (${rs[k] ?? 0} çift) üzerinde` };
     if (n > 0) out[k] = n;
   }
   return { sizes: out };
@@ -147,7 +146,8 @@ async function prepareDispatch(user: User, body: any, ex: Exclude = {}): Promise
     const qtyRaw = sz.sizes ? Object.values(sz.sizes).reduce((a, b) => a + b, 0) : Number(String(l.qty ?? '').replace(',', '.'));
     const qty = cleanQuantity(qtyRaw, unit);
     if (qty == null || qty <= 0) return { ok: false, error: `${i + 1}. kalem: miktar geçersiz`, status: 400 };
-    const name = str(l.name, 200) ?? sl?.productName ?? p?.name ?? sl?.productCode ?? null;
+    // Boş ad ('') bir sonraki kaynağa düşer: ürünü olmayan, yalnız kodlu sipariş kalemi de fişe girer
+    const name = str(l.name, 200) || sl?.productName || p?.name || sl?.productCode || null;
     if (!name) return { ok: false, error: `${i + 1}. kalem: ürün adı boş`, status: 400 };
     // Fiyat: yetkili kullanıcı elle girebilir; değilse yalnızca kayıtlı fiyat kullanılır
     const manual = pricing && l.unitPrice !== undefined && l.unitPrice !== null && l.unitPrice !== '' ? Number(String(l.unitPrice).replace(',', '.')) : null;
@@ -162,16 +162,10 @@ async function prepareDispatch(user: User, body: any, ex: Exclude = {}): Promise
     });
   }
 
-  // Sipariş kalemleri: aynı kalem iki kez seçilmesin; fazla sevk sınırı
+  // Sipariş kalemleri: aynı kalem iki kez seçilmesin (fazla sevke sınır yok)
   for (const o of orders) {
-    const mine = lines.filter(l => l.orderId === o.id);
-    const idx = mine.map(l => l.orderLineIndex);
+    const idx = lines.filter(l => l.orderId === o.id).map(l => l.orderLineIndex);
     if (new Set(idx).size !== idx.length) return { ok: false, error: `${o.orderNo}: aynı kalem iki kez seçildi`, status: 400 };
-    const rem = remainingLines(shipLines(o), shippedSoFar(o.shipments));
-    for (const l of mine) {
-      const r = rem.find(x => x.index === l.orderLineIndex)!;
-      if (l.qty > r.remaining * OVER_SHIP_FACTOR + 1e-9) return { ok: false, error: `${o.orderNo} · ${l.name}: sevk miktarı kalan miktarın çok üzerinde`, status: 400 };
-    }
   }
   return {
     ok: true,
