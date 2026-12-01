@@ -1,8 +1,9 @@
 // Sevk irsaliyesi (bilgi amaçlı sevk belgesi) HTML'i. Saf modül: web (yazdır / PDF olarak kaydet) ve mobil
 // (@shared/delivery-note-html → expo-print) aynı çıktıyı üretir.
 import { formatQty } from './order-units';
+import { sizesText } from './shipment';
 
-export type DeliveryNoteLine = { productCode?: string | null; productName?: string | null; unit?: string | null; ordered?: number | null; shipped: number };
+export type DeliveryNoteLine = { productCode?: string | null; productName?: string | null; unit?: string | null; ordered?: number | null; shipped: number; sentSizes?: Record<string, number> | null };
 export type DeliveryNoteInput = {
   company: { name: string; phone?: string | null; address?: string | null; taxId?: string | null; logoUrl?: string | null };
   customer: { name: string; address?: string | null; taxId?: string | null };
@@ -23,7 +24,7 @@ export function deliveryNoteHtml(d: DeliveryNoteInput) {
   const unit = d.lines.every(l => (l.unit ?? 'çift') === (d.lines[0]?.unit ?? 'çift')) ? d.lines[0]?.unit ?? 'çift' : null;
   const rows = d.lines.map((l, i) => `<tr>
     <td>${i + 1}</td>
-    <td><b>${esc(l.productCode)}</b>${l.productName ? ` · ${esc(l.productName)}` : ''}</td>
+    <td><b>${esc(l.productCode)}</b>${l.productName ? ` · ${esc(l.productName)}` : ''}${sizesText(l.sentSizes) ? `<div class="sz">Numaralar: ${esc(sizesText(l.sentSizes))}</div>` : ''}</td>
     <td class="r">${l.ordered != null ? esc(formatQty(l.ordered, l.unit)) : '—'}</td>
     <td class="r"><b>${esc(formatQty(l.shipped, l.unit))}</b></td>
   </tr>`).join('');
@@ -32,6 +33,7 @@ export function deliveryNoteHtml(d: DeliveryNoteInput) {
 @page { size: A4; margin: 14mm; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body { font-family: Arial, Helvetica, sans-serif; color: #231E19; font-size: 11pt; }
+.sz { font-size: 11px; color: #555; margin-top: 2px; }
 header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #6B1A2C; padding-bottom: 10px; }
 header img { max-height: 48px; max-width: 160px; margin-bottom: 6px; }
 .co b { font-size: 14pt; } .co div { font-size: 9pt; color: #5E554C; margin-top: 2px; }

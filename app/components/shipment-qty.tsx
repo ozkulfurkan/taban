@@ -3,7 +3,7 @@
 // Sevk edilen miktar tablosu: sipariş edilen / sevk edilen / fark (satıcı ve alıcı ekranları)
 import DecimalInput from '@/app/components/decimal-input';
 import { formatQty, unitDecimals } from '@/lib/order-units';
-import { formatDiff, shipDiff, type ShipLine, type ShippedLine } from '@/lib/shipment';
+import { formatDiff, remainingLines, remainingSizes, shipDiff, shippedSizesSoFar, shippedSoFar, sizesText, type ShipLine, type ShippedLine } from '@/lib/shipment';
 
 const diffClass = (ordered: number, shipped: number) => {
   const { diff } = shipDiff(ordered, shipped);
@@ -24,7 +24,10 @@ export function ShippedTable({ items, testId, partial = false, t = s => s }: { i
         <tbody className="divide-y divide-ink-100">
           {items.map(i => (
             <tr key={i.index}>
-              <td className="py-2 text-ink-700">{[i.productCode, i.productName].filter(Boolean).join(' · ') || '—'}</td>
+              <td className="py-2 text-ink-700">
+                {[i.productCode, i.productName].filter(Boolean).join(' · ') || '—'}
+                {sizesText(i.sentSizes) && <span className="block text-xs text-ink-400" data-testid="shipped-sizes">{t('Numaralar')}: {sizesText(i.sentSizes)}</span>}
+              </td>
               <td className="text-right text-ink-500 whitespace-nowrap">{formatQty(i.ordered, i.unit)}</td>
               <td className="text-right font-semibold text-ink-800 whitespace-nowrap">{formatQty(i.shipped, i.unit)}</td>
               {!partial && <td className={`text-right text-xs font-medium whitespace-nowrap ${diffClass(i.ordered, i.shipped)}`}>{formatDiff(i.ordered, i.shipped, i.unit) || t('tam')}</td>}
@@ -46,8 +49,12 @@ export function ShippedTable({ items, testId, partial = false, t = s => s }: { i
 
 /** Sevkiyat formunda kalem başına sevk edilen miktar girişi; boş bırakılırsa sipariş miktarı */
 // remaining: kısmi sevkiyat formu — satırlardaki miktar siparişin kalanıdır; boş kalem kalanın tamamı, fark gösterilmez
-export function ShipQtyInputs({ lines, value, onChange, remaining = false }: {
+// sizes: kalem başına numara bazında kalan (G-21); verilen çift kalemde numara numara giriş yapılır.
+// sizeValue[index][numara]: boş = o numaranın kalanının tamamı, 0 = o numara bu sevkiyatta gitmez
+export function ShipQtyInputs({ lines, value, onChange, remaining = false, sizes, sizeValue = {}, onSizeChange }: {
   lines: ShipLine[]; value: Record<number, string>; onChange: (v: Record<number, string>) => void; remaining?: boolean;
+  sizes?: Record<number, Record<string, number> | null>;
+  sizeValue?: Record<number, Record<string, string>>; onSizeChange?: (v: Record<number, Record<string, string>>) => void;
 }) {
   return (
     <div className="space-y-2" data-testid="ship-qty">
@@ -56,6 +63,37 @@ export function ShipQtyInputs({ lines, value, onChange, remaining = false }: {
         const raw = value[l.index];
         const shipped = raw === undefined || raw === '' ? l.ordered : Number(raw);
         const diff = Number.isFinite(shipped) ? formatDiff(l.ordered, shipped, l.unit) : '';
+        const rs = sizes?.[l.index];
+        if (rs && onSizeChange) {
+          const sv = sizeValue[l.index] ?? {};
+          const keys = Object.keys(rs).sort((a, b) => a.localeCompare(b, 'tr', { numeric: true }));
+          const sum = keys.reduce((a, k) => { const v = sv[k]; const n = v === undefined || v === '' ? rs[k] : Number(v); return a + (Number.isFinite(n) ? n : 0); }, 0);
+          return (
+            <div key={l.index} className="rounded-lg border border-ink-100 p-2" data-testid={`ship-sizes-${l.index}`}>
+              <div className="flex items-center justify-between gap-2 text-sm">
+                <span className="text-ink-700 truncate">{[l.productCode, l.productName].filter(Boolean).join(' · ') || 'Ürün'}</span>
+                <span className="text-xs text-ink-500 whitespace-nowrap">Bu sevkiyat: <strong data-testid={`ship-sizes-total-${l.index}`}>{formatQty(sum, l.unit)}</strong> / kalan {formatQty(l.ordered, l.unit)}</span>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {keys.map(k => (
+                  <label key={k} className={`w-[68px] text-center rounded-md border px-1 py-1 ${rs[k] > 0 ? 'border-ink-200' : 'border-ink-100 opacity-50'}`}>
+                    <span className="block text-xs font-semibold text-ink-700">{k}</span>
+                    <DecimalInput
+                      value={sv[k] ?? ''}
+                      integer
+                      disabled={rs[k] <= 0}
+                      placeholder={String(rs[k])}
+                      onChange={e => onSizeChange({ ...sizeValue, [l.index]: { ...sv, [k]: e.target.value } })}
+                      data-testid={`ship-size-${l.index}-${k}`}
+                      className="w-full px-1 py-1 border border-ink-200 rounded text-sm text-center focus:ring-2 focus:ring-emerald-500 outline-none"
+                    />
+                    <span className="block text-[10px] text-ink-400">kalan {rs[k]}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          );
+        }
         return (
           <div key={l.index} className="flex items-center gap-2 flex-wrap">
             <span className="flex-1 min-w-[140px] text-sm text-ink-700 truncate">{[l.productCode, l.productName].filter(Boolean).join(' · ') || 'Ürün'}</span>
@@ -74,8 +112,56 @@ export function ShipQtyInputs({ lines, value, onChange, remaining = false }: {
         );
       })}
       <p className="text-xs text-ink-400">{remaining
-        ? 'Boş bırakılan kalemin kalanının tamamı sevk edilir. Fatura sevk edilen miktarla oluşur.'
+        ? `Boş bırakılan kalemin kalanının tamamı sevk edilir.${sizes && Object.values(sizes).some(Boolean) ? ' Numarada boş kutu o numaranın kalanı kadar, 0 o numara gönderilmez demektir.' : ''} Fatura sevk edilen miktarla oluşur.`
         : 'Boş bırakılan kalem sipariş miktarı kadar sevk edilmiş sayılır. Fatura sevk edilen miktarla oluşur.'}</p>
+    </div>
+  );
+}
+
+/**
+ * Sipariş / sevk edilen / kalan (G-21): çift kalemde numara numara, diğerlerinde kalem toplamı.
+ * Sipariş detayı ve müşteri portalı aynı tabloyu kullanır.
+ */
+export function SizeProgress({ lines, shipments, t = s => s }: { lines: ShipLine[]; shipments: Array<{ items?: unknown }>; t?: (s: string) => string }) {
+  if (!shipments?.length || !lines.length) return null;
+  const prior = shippedSoFar(shipments);
+  const priorSizes = shippedSizesSoFar(shipments);
+  const rem = remainingLines(lines, prior);
+  return (
+    <div className="space-y-3" data-testid="size-progress">
+      {rem.map(l => {
+        const rs = remainingSizes(l, priorSizes);
+        const title = [l.productCode, l.productName].filter(Boolean).join(' · ') || t('Ürün');
+        const head = (
+          <p className="text-sm text-ink-700 flex justify-between gap-2 flex-wrap">
+            <span className="font-medium">{lines.length > 1 ? title : t('Sevk durumu')}</span>
+            <span className="text-xs text-ink-500">{t('Sipariş')} {formatQty(l.ordered, l.unit)} · {t('Sevk edilen')} {formatQty(prior[l.index] ?? 0, l.unit)} · <strong className={l.remaining > 0 ? 'text-amber-700' : 'text-emerald-700'} data-testid={`size-progress-remaining-${l.index}`}>{t('Kalan')} {formatQty(l.remaining, l.unit)}</strong></span>
+          </p>
+        );
+        if (!rs || !l.sizes) return <div key={l.index}>{head}</div>;
+        const keys = Object.keys(l.sizes).sort((a, b) => a.localeCompare(b, 'tr', { numeric: true }));
+        const row = (label: string, get: (k: string) => number, cls = '', id?: string) => (
+          <tr className={cls} data-testid={id}>
+            <td className="py-1 pr-3 text-xs text-ink-500 whitespace-nowrap">{label}</td>
+            {keys.map(k => <td key={k} className="text-center px-1" data-size={k}>{get(k)}</td>)}
+          </tr>
+        );
+        return (
+          <div key={l.index}>
+            {head}
+            <div className="overflow-x-auto mt-1">
+              <table className="text-sm">
+                <thead><tr><th className="text-left text-xs text-ink-400 font-normal pr-3">{t('Numara')}</th>{keys.map(k => <th key={k} className="text-center px-2 text-xs font-semibold text-ink-600 min-w-[36px]">{k}</th>)}</tr></thead>
+                <tbody className="divide-y divide-ink-100">
+                  {row(t('Sipariş'), k => l.sizes![k], 'text-ink-500')}
+                  {row(t('Sevk edilen'), k => priorSizes[l.index]?.sizes[k] ?? 0, 'text-ink-800')}
+                  {row(t('Kalan'), k => rs[k], 'font-semibold text-amber-700', `size-remaining-${l.index}`)}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }

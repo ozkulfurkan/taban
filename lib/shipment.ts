@@ -4,11 +4,26 @@ import { formatQty, orderUnit, unitDecimals } from './order-units';
 
 export type ShipLine = {
   index: number; productId: string | null; productCode: string; productName: string; unit: string; ordered: number;
+  /** Çift kalemde sipariş edilen numara dağılımı (G-21) */
+  sizes?: Record<string, number>;
 };
-export type ShippedLine = ShipLine & { shipped: number };
+/** sizes: bu sevkiyatta numara başına gönderilen çift (numarasız eski sevkiyatlarda yok) */
+export type ShippedLine = ShipLine & { shipped: number; sentSizes?: Record<string, number> };
+
+/** Numara dağılımını temizler: yalnız pozitif tam sayılar */
+export function cleanSizes(raw: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+      const n = Math.round(Number(v));
+      if (k.trim() && Number.isFinite(n) && n > 0) out[k.trim()] = n;
+    }
+  }
+  return out;
+}
 
 type OrderLike = {
-  orderItems?: unknown; unit?: string | null; totalQuantity: number;
+  orderItems?: unknown; unit?: string | null; totalQuantity: number; sizeDistribution?: unknown;
   productId?: string | null; productCode?: string | null; product?: { name?: string | null; code?: string | null } | null;
 };
 
@@ -16,18 +31,26 @@ type OrderLike = {
 export function shipLines(o: OrderLike): ShipLine[] {
   const items = Array.isArray(o.orderItems) ? (o.orderItems as any[]) : [];
   if (items.length) {
-    return items.map((i, index) => ({
-      index,
-      productId: i?.productId ?? null,
-      productCode: String(i?.productCode ?? ''),
-      productName: String(i?.productName ?? ''),
-      unit: orderUnit(i?.unit ?? o.unit),
-      ordered: Number(i?.totalQuantity) || 0,
-    }));
+    return items.map((i, index) => {
+      const unit = orderUnit(i?.unit ?? o.unit);
+      const sizes = unit === 'çift' ? cleanSizes(i?.sizeDistribution) : {};
+      return {
+        index,
+        productId: i?.productId ?? null,
+        productCode: String(i?.productCode ?? ''),
+        productName: String(i?.productName ?? ''),
+        unit,
+        ordered: Number(i?.totalQuantity) || 0,
+        ...(Object.keys(sizes).length ? { sizes } : {}),
+      };
+    });
   }
+  const unit = orderUnit(o.unit);
+  const sizes = unit === 'çift' ? cleanSizes(o.sizeDistribution) : {};
   return [{
     index: 0, productId: o.productId ?? null, productCode: o.productCode || o.product?.code || '',
-    productName: o.product?.name || '', unit: orderUnit(o.unit), ordered: Number(o.totalQuantity) || 0,
+    productName: o.product?.name || '', unit, ordered: Number(o.totalQuantity) || 0,
+    ...(Object.keys(sizes).length ? { sizes } : {}),
   }];
 }
 
@@ -45,6 +68,22 @@ export function buildShipped(lines: ShipLine[], input: Record<number, unknown> |
   for (const l of lines) {
     const raw = input?.[l.index];
     let shipped: number;
+    // Numara numara sevk (G-21): { sizes: { "36": 25, … } } — yalnız siparişteki numaralar, tam sayı
+    if (raw && typeof raw === 'object' && 'sizes' in (raw as any)) {
+      const rs = (raw as any).sizes;
+      if (!rs || typeof rs !== 'object') return { error: `${l.productCode || l.productName || 'Kalem'}: numara dağılımı geçersiz` };
+      const sent: Record<string, number> = {};
+      for (const [k, v] of Object.entries(rs as Record<string, unknown>)) {
+        if (v === '' || v === null || v === undefined) continue;
+        const n = Number(String(v).replace(',', '.'));
+        if (!Number.isFinite(n) || n < 0 || !Number.isInteger(n)) return { error: `${l.productCode || l.productName || 'Kalem'} ${k} numara: geçerli bir çift sayısı girin` };
+        if (l.sizes && !(k in l.sizes)) return { error: `${l.productCode || l.productName || 'Kalem'}: ${k} numara siparişte yok` };
+        if (n > 0) sent[k] = n;
+      }
+      shipped = Object.values(sent).reduce((a, b) => a + b, 0);
+      items.push({ ...l, shipped, sentSizes: sent });
+      continue;
+    }
     if (raw === undefined || raw === null || raw === '') shipped = l.ordered;
     else {
       const n = typeof raw === 'string' ? Number(raw.replace(/\s/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')) : Number(raw);
@@ -95,3 +134,38 @@ export function remainingLines(lines: ShipLine[], prior: Record<number, number>)
 
 /** Sevk edilen miktar kalanın bu katını aşamaz (fazla sevk payı) */
 export const OVER_SHIP_FACTOR = 1.5;
+
+/**
+ * Önceki sevkiyatlarda kalem ve numara başına sevk edilen (G-21). Kalemin numarasız (eski / toplam girilmiş) bir
+ * sevkiyatı varsa o kalem için numara bazında kalan bilinemez: known = false.
+ */
+export function shippedSizesSoFar(shipments: Array<{ items?: unknown }>): Record<number, { known: boolean; sizes: Record<string, number> }> {
+  const out: Record<number, { known: boolean; sizes: Record<string, number> }> = {};
+  for (const s of shipments) {
+    for (const i of (Array.isArray(s.items) ? s.items : []) as any[]) {
+      const idx = Number(i?.index); const q = Number(i?.shipped);
+      if (!Number.isInteger(idx) || !(q > 0)) continue;
+      const cur = out[idx] ?? { known: true, sizes: {} };
+      const sent = cleanSizes(i?.sentSizes);
+      if (!Object.keys(sent).length) cur.known = false;
+      for (const [k, v] of Object.entries(sent)) cur.sizes[k] = (cur.sizes[k] ?? 0) + v;
+      out[idx] = cur;
+    }
+  }
+  return out;
+}
+
+/** Kalemin numara başına kalanı; numara dağılımı yoksa ya da eski numarasız sevkiyat varsa null */
+export function remainingSizes(line: ShipLine, prior: Record<number, { known: boolean; sizes: Record<string, number> }>): Record<string, number> | null {
+  if (!line.sizes || !Object.keys(line.sizes).length) return null;
+  const p = prior[line.index];
+  if (p && !p.known) return null;
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(line.sizes)) out[k] = Math.max(0, v - (p?.sizes[k] ?? 0));
+  return out;
+}
+
+/** "36×25 37×25" (sıfırlar yazılmaz) */
+export function sizesText(sizes: Record<string, number> | null | undefined) {
+  return Object.entries(sizes ?? {}).filter(([, v]) => v > 0).sort(([a], [b]) => a.localeCompare(b, 'tr', { numeric: true })).map(([k, v]) => `${k}×${v}`).join(' ');
+}
