@@ -14,6 +14,7 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-15 | Firma ağı ve firma kodu yalnız firma sahibinde | Sunucu yetkisi, menü ve alanları gizleme | S | Tamamlandı [#82](https://github.com/ozkulfurkan/taban/pull/82) |
 | G-16 | Raporlar: Satış ve Alış raporu | Raporlar menüsü, kur tablosu, rapor ekranı, dışa aktarma, dashboard kartı ([plan](plans/raporlar-satis-alis.md)) | L | Tamamlandı [#83](https://github.com/ozkulfurkan/taban/pull/83) |
 | G-17 | Siparişte gereken hammadde (kg) | Sipariş detayında Gerekli / Stok / Eksik, yeni siparişte tahmini kg, föyde hammadde | S | Bekliyor |
+| G-19 | Hammaddeci maliyet hesaplayıcıda sabit hammadde satırları kaldırılsın | Tek boş satırla başlama, firmanın kendi geçmiş adlarından öneri | S | Bekliyor (gece) |
 
 ## Mobilde bekleyenler
 
@@ -311,6 +312,18 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 - **Etkilenen alanlar:** mobil
 - **Büyüklük:** S
 - **Durum:** Bekliyor
+
+## G-19 · Hammaddeci maliyet hesaplayıcıda sabit hammadde satırları kaldırılsın
+- **Tarih:** 01.12.2026
+- **İstek:** "Hammaddeci modunda maliyet hesaplama modülünde SBS, Kristal, Yağ, Kalsit vs. yazılı geliyor. Onlar gelmesin, çünkü her hammaddeci TPR hammadde üretmiyor. Ürünleri kendi eklesin."
+- **Mevcut durum:** `app/hesaplayici/new/page.tsx` içindeki sabit `DEFAULT_ITEMS` (SBS, Kristal, Yağ, Kalsit, Titandiyoksit, Optik Beyaz Boya); yeni hesaplama bu 6 satırla başlıyor.
+- **Önerilen çözüm:**
+  - `DEFAULT_ITEMS` kaldırılır; yeni hesaplama tek boş satırla başlar.
+  - Malzeme adı alanında öneri listesi: firmanın daha önce kaydettiği hesaplamalardaki malzeme adları (`GET /api/hesaplayici`); sabit ad yok.
+  - Boş adlı satırlar kayıtta atlanır. Kayıtlı hesaplamalar etkilenmez.
+- **Etkilenen alanlar:** web (mobilde bu ekran yok; veritabanı yok)
+- **Büyüklük:** S
+- **Durum:** Bekliyor (gece çalıştırılacak)
 
 <!--
 Kayıt şablonu:
