@@ -235,7 +235,7 @@ export default function PortalOrderDetailPage() {
         {order.shipments?.length > 0 && (
           <div className="bg-white rounded-xl p-5 shadow-card border border-ink-200/80">
             <h2 className="font-semibold text-ink-700 mb-3">{tp('Sevkiyat Bilgileri')}</h2>
-            <div className="mb-4 pb-4 border-b border-ink-100"><SizeProgress lines={shipLines(order)} shipments={order.shipments} t={tp} /></div>
+            <div className="mb-4 pb-4 border-b border-ink-100"><SizeProgress lines={shipLines(order)} shipments={order.shipments} closed={order.status === 'SHIPPED'} t={tp} /></div>
             <ShipmentList shipments={order.shipments} noteEndpoint={`/api/portal/me/orders/${order.id}/delivery-note`} t={tp} complete={order.status === 'SHIPPED'} />
           </div>
         )}
