@@ -13,6 +13,7 @@ import { isOrderStatus, notifyOrderStatus, notifyOrderTermin, saveShipment } fro
 import { partVariantMaterialIds, rejectForeignRefs } from '@/lib/tenant';
 import { hasFullAccess, hidesOrderCustomer } from '@/lib/access';
 import { purgeOrder } from '@/lib/order-purge';
+import { dispatchFromShipment } from '@/lib/dispatch';
 import { redactOrderCustomer } from '@/lib/order-redact';
 
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
@@ -64,9 +65,27 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   // "Satışa Çevir": müşterinin para biriminde fiyatlar (özel fiyat → liste fiyatı, kurla çevrilmiş); yalnız fiyat yetkisine
   const productIds = [order.productId, ...(Array.isArray(order.orderItems) ? (order.orderItems as any[]).map(i => i?.productId) : [])].filter((x): x is string => typeof x === 'string' && !!x);
   const prices = canPrice(user) && order.customerId ? await resolvePrices(user.companyId, order.customerId, productIds) : {};
-  const body = withLastShipment({ ...order, itemProducts, messaging: !!counterparty, counterparty, prices });
+  // G-23: sevkiyatların sevk fişi ve cari durumu (işlendi / fiyat bekliyor / işlenmedi)
+  const dispatchIds = order.shipments.map(x => x.dispatchId).filter((x): x is string => !!x);
+  const dispatches = dispatchIds.length
+    ? await prisma.dispatch.findMany({ where: { id: { in: dispatchIds }, companyId: user.companyId }, select: { id: true, no: true, status: true, lines: true, invoice: { select: { id: true, invoiceNo: true } } } })
+    : [];
+  const showPrices = canPrice(user);
+  const shipments = order.shipments.map(x => {
+    const d = dispatches.find(y => y.id === x.dispatchId);
+    const missing = d && !d.invoice
+      ? ((Array.isArray(d.lines) ? d.lines : []) as any[]).map((l, i) => ({ i, name: String(l?.name ?? ''), qty: Number(l?.qty) || 0, unit: l?.unit ?? null, unitPrice: showPrices ? l?.unitPrice ?? null : undefined })).filter(l => showPrices ? l.unitPrice == null : true)
+      : [];
+    return { ...x, dispatch: d ? { id: d.id, no: d.no, status: d.status, invoiceId: d.invoice?.id ?? null, invoiceNo: d.invoice?.invoiceNo ?? null, missing } : null };
+  });
+  const body = withLastShipment({ ...order, shipments, itemProducts, messaging: !!counterparty, counterparty, prices });
   // Usta için "müşteri adını gizle": müşteri bilgisi ve yazışma gösterilmez
-  if (hidesOrderCustomer(user)) return NextResponse.json({ ...redactOrderCustomer(body), messaging: false, counterparty: null });
+  if (hidesOrderCustomer(user)) {
+    const r = redactOrderCustomer(body) as any;
+    // Cari bilgisi (sevk fişi, satış no) da gösterilmez
+    const strip = (x: any) => (x ? { ...x, dispatch: null } : x);
+    return NextResponse.json({ ...r, shipments: (r.shipments ?? []).map(strip), shipment: strip(r.shipment), messaging: false, counterparty: null });
+  }
   return NextResponse.json(body);
 }
 
@@ -92,6 +111,11 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
   }
   if (shipment && existing.status === 'CANCELLED') return NextResponse.json({ error: 'İptal edilmiş sipariş sevk edilemez' }, { status: 400 });
   if (shipment && !shipment.shipmentDate) return NextResponse.json({ error: 'Sevk tarihi gerekli' }, { status: 400 });
+  // Sevk fişi açılmış sevkiyat fişten düzenlenir (fiş sevkiyatı yeniden yazar; cari ve stok fişe göre güncellenir)
+  if (shipment?.shipmentId) {
+    const own = await prisma.orderShipment.findFirst({ where: { id: String(shipment.shipmentId), orderId: params.id }, select: { dispatchId: true } });
+    if (own?.dispatchId) return NextResponse.json({ error: 'Bu sevkiyatın sevk fişi var; düzenlemeyi sevk fişinden yapın', dispatchId: own.dispatchId }, { status: 409 });
+  }
 
   const updateData: any = {};
   const statusChanged = !!status && status !== existing.status;
@@ -133,6 +157,13 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
   if (shipment) {
     const r = await saveShipment(order, shipment);
     if (r.error) return NextResponse.json({ error: r.error }, { status: 400 });
+    // G-23: sipariş ekranından girilen yeni sevkiyat sevk fişi olarak da kaydedilir (Sevkiyat ekranında görünür);
+    // "Cari hesaba işle" seçiliyse ayrı bir satış olarak cariye işlenir. Fiş açılamazsa sevkiyat geçerli kalır, neden döner.
+    let dispatchInfo: { dispatchId?: string; posted?: boolean; reason?: string } = {};
+    if (shipment.mode === 'new' && r.shipment) {
+      const d = await dispatchFromShipment(user, params.id, r.shipment.id, { post: !!shipment.post });
+      dispatchInfo = d.ok ? { dispatchId: d.dispatch.id, posted: d.posted, reason: d.reason } : { reason: d.error };
+    }
     const fresh = await prisma.soleOrder.findUnique({
       where: { id: params.id },
       include: {
@@ -143,7 +174,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
         statusHistory: { orderBy: { createdAt: 'asc' } },
       },
     });
-    return NextResponse.json(withLastShipment(fresh!));
+    return NextResponse.json({ ...withLastShipment(fresh!), dispatch: dispatchInfo });
   }
 
   return NextResponse.json(withLastShipment(order));

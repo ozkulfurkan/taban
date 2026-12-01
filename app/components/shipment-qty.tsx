@@ -66,31 +66,14 @@ export function ShipQtyInputs({ lines, value, onChange, remaining = false, sizes
         const rs = sizes?.[l.index];
         if (rs && onSizeChange) {
           const sv = sizeValue[l.index] ?? {};
-          const keys = Object.keys(rs).sort((a, b) => a.localeCompare(b, 'tr', { numeric: true }));
-          const sum = keys.reduce((a, k) => { const v = sv[k]; const n = v === undefined || v === '' ? rs[k] : Number(v); return a + (Number.isFinite(n) ? n : 0); }, 0);
+          const sum = sizeTotal(rs, sv);
           return (
             <div key={l.index} className="rounded-lg border border-ink-100 p-2" data-testid={`ship-sizes-${l.index}`}>
               <div className="flex items-center justify-between gap-2 text-sm">
                 <span className="text-ink-700 truncate">{[l.productCode, l.productName].filter(Boolean).join(' · ') || 'Ürün'}</span>
                 <span className="text-xs text-ink-500 whitespace-nowrap">Bu sevkiyat: <strong data-testid={`ship-sizes-total-${l.index}`}>{formatQty(sum, l.unit)}</strong> / kalan {formatQty(l.ordered, l.unit)}</span>
               </div>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {keys.map(k => (
-                  <label key={k} className={`w-[68px] text-center rounded-md border px-1 py-1 ${rs[k] > 0 ? 'border-ink-200' : 'border-ink-100 opacity-50'}`}>
-                    <span className="block text-xs font-semibold text-ink-700">{k}</span>
-                    <DecimalInput
-                      value={sv[k] ?? ''}
-                      integer
-                      disabled={rs[k] <= 0}
-                      placeholder={String(rs[k])}
-                      onChange={e => onSizeChange({ ...sizeValue, [l.index]: { ...sv, [k]: e.target.value } })}
-                      data-testid={`ship-size-${l.index}-${k}`}
-                      className="w-full px-1 py-1 border border-ink-200 rounded text-sm text-center focus:ring-2 focus:ring-emerald-500 outline-none"
-                    />
-                    <span className="block text-[10px] text-ink-400">kalan {rs[k]}</span>
-                  </label>
-                ))}
-              </div>
+              <div className="mt-2"><SizeGrid sizes={rs} value={sv} onChange={v => onSizeChange({ ...sizeValue, [l.index]: v })} testPrefix={`ship-size-${l.index}`} /></div>
             </div>
           );
         }
@@ -165,6 +148,41 @@ export function SizeProgress({ lines, shipments, closed = false, t = s => s }: {
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/** Numara kutularının toplamı: boş kutu o numaranın kalanı kadar sayılır */
+export function sizeTotal(rs: Record<string, number>, sv: Record<string, string>) {
+  return Object.keys(rs).reduce((a, k) => { const v = sv[k]; const n = v === undefined || v === '' ? rs[k] : Number(v); return a + (Number.isFinite(n) ? n : 0); }, 0);
+}
+/** Gönderilecek dağılım: boş kutu = kalanın tamamı */
+export function sizeSend(rs: Record<string, number>, sv: Record<string, string>) {
+  return Object.fromEntries(Object.entries(rs).map(([k, r]) => [k, sv[k] === undefined || sv[k] === '' ? r : Number(sv[k])]));
+}
+
+/** Numara numara miktar kutuları (sevkiyat formu ve sevk fişi). rs: numara başına kalan; boş = kalan, 0 = gönderilmez */
+export function SizeGrid({ sizes: rs, value: sv, onChange, testPrefix }: {
+  sizes: Record<string, number>; value: Record<string, string>; onChange: (v: Record<string, string>) => void; testPrefix: string;
+}) {
+  const keys = Object.keys(rs).sort((a, b) => a.localeCompare(b, 'tr', { numeric: true }));
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {keys.map(k => (
+        <label key={k} className={`w-[68px] text-center rounded-md border px-1 py-1 ${rs[k] > 0 ? 'border-ink-200' : 'border-ink-100 opacity-50'}`}>
+          <span className="block text-xs font-semibold text-ink-700">{k}</span>
+          <DecimalInput
+            value={sv[k] ?? ''}
+            integer
+            disabled={rs[k] <= 0}
+            placeholder={String(rs[k])}
+            onChange={e => onChange({ ...sv, [k]: e.target.value })}
+            data-testid={`${testPrefix}-${k}`}
+            className="w-full px-1 py-1 border border-ink-200 rounded text-sm text-center bg-white focus:ring-2 focus:ring-emerald-500 outline-none"
+          />
+          <span className="block text-[10px] text-ink-400">kalan {rs[k]}</span>
+        </label>
+      ))}
     </div>
   );
 }

@@ -11,6 +11,7 @@ import { canPrice, resolvePrices } from '@/lib/dispatch-prices';
 import { createSaleInvoice } from '@/lib/sale-invoice';
 import { saveShipment } from '@/lib/order-notify';
 import { remainingLines, remainingSizes, shipLines, shippedSizesSoFar, shippedSoFar, OVER_SHIP_FACTOR } from '@/lib/shipment';
+import type { ShipLine } from '@/lib/shipment';
 import { cleanQuantity } from '@/lib/order-units';
 import { dispatchTotals } from '@/lib/dispatch-print-html';
 import { deleteSaleInvoice } from '@/lib/invoice-delete';
@@ -19,6 +20,8 @@ export type DispatchLine = {
   productId?: string | null; code?: string | null; name: string; unit?: string | null; qty: number;
   unitPrice?: number | null; priceSource?: 'special' | 'list' | 'manual' | null;
   orderId?: string | null; orderLineIndex?: number | null; invoiced?: boolean;
+  /** Numara numara sevk (G-21/G-23): numara → çift; qty bunların toplamıdır */
+  sizes?: Record<string, number> | null;
 };
 type User = { id?: string; companyId: string; role?: string; allowedPages?: string[]; name?: string | null };
 type Fail = { ok: false; error: string; status: number };
@@ -35,7 +38,7 @@ export async function openLines(user: User, customerId: string, excludeDispatchI
     },
     select: {
       id: true, orderNo: true, status: true, createdAt: true, requestedDeliveryDate: true, confirmedDeliveryDate: true, invoiceId: true,
-      orderItems: true, unit: true, totalQuantity: true, productId: true, productCode: true, color: true,
+      orderItems: true, sizeDistribution: true, unit: true, totalQuantity: true, productId: true, productCode: true, color: true,
       product: { select: { name: true, code: true } },
       shipments: { select: { items: true, invoiceId: true, dispatchId: true } },
     },
@@ -51,18 +54,40 @@ export async function openLines(user: User, customerId: string, excludeDispatchI
       orderLineIndex: l.index, productId: l.productId, code: l.productCode, name: l.productName || l.productCode, unit: l.unit,
       ordered: l.ordered, remaining: l.remaining, color: o.color ?? null,
       price: l.productId ? prices[l.productId] ?? null : null,
+      // Numara başına kalan (numarasız eski sevkiyatı olan kalemde null: toplam girilir)
+      sizes: remainingSizes(l, shippedSizesSoFar(o.shipments)),
     })),
   })).filter(o => o.lines.length);
 }
 
 type Prepared = {
   customerId: string; currency: string; date: Date; vatRate: number; lines: DispatchLine[];
-  orders: Array<{ id: string; status: string; orderNo: string; invoiceId: string | null; orderItems: unknown; unit: string | null; totalQuantity: number; productId: string | null; productCode: string | null; product: { name: string; code: string | null } | null; shipments: Array<{ items: unknown }> }>;
+  orders: Array<{ id: string; status: string; orderNo: string; invoiceId: string | null; orderItems: unknown; sizeDistribution: unknown; unit: string | null; totalQuantity: number; productId: string | null; productCode: string | null; product: { name: string; code: string | null } | null; shipments: Array<{ items: unknown }> }>;
   header: { carrier: string | null; vehiclePlate: string | null; driverName: string | null; notes: string | null };
 };
 
 /** Girdiyi doğrular ve fiş kalemlerini kurar. excludeDispatchId: düzenlenen fişin kendi sevkiyatları kalandan düşülmez. */
-async function prepareDispatch(user: User, body: any, excludeDispatchId?: string): Promise<{ ok: true; p: Prepared } | Fail> {
+type Exclude = { excludeDispatchId?: string; excludeShipmentId?: string };
+
+/** Fiş kalemindeki numara girdisi: geçerliyse temiz dağılım, numara takibi yoksa null */
+function lineSizes(raw: unknown, sl: ShipLine, prior: ReturnType<typeof shippedSizesSoFar>, label: string): { sizes: Record<string, number> | null } | { error: string } {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { sizes: null };
+  const rs = remainingSizes(sl, prior);
+  if (!rs || !sl.sizes) return { sizes: null };
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (v === '' || v === null || v === undefined) continue;
+    const n = Number(String(v).replace(',', '.'));
+    if (!Number.isFinite(n) || n < 0 || !Number.isInteger(n)) return { error: `${label} ${k} numara: geçerli bir çift sayısı girin` };
+    if (!(k in sl.sizes)) return { error: `${label}: ${k} numara siparişte yok` };
+    if (n > (rs[k] ?? 0) * OVER_SHIP_FACTOR + 1e-9) return { error: `${label} ${k} numara: sevk (${n} çift) kalan miktarın (${rs[k] ?? 0} çift) üzerinde` };
+    if (n > 0) out[k] = n;
+  }
+  return { sizes: out };
+}
+
+async function prepareDispatch(user: User, body: any, ex: Exclude = {}): Promise<{ ok: true; p: Prepared } | Fail> {
+  const { excludeDispatchId, excludeShipmentId } = ex;
   const customerId = str(body?.customerId, 64);
   if (!customerId) return { ok: false, error: 'Müşteri seçin', status: 400 };
   const customer = await prisma.customer.findFirst({ where: { id: customerId, companyId: user.companyId }, select: { id: true, currency: true } });
@@ -85,15 +110,16 @@ async function prepareDispatch(user: User, body: any, excludeDispatchId?: string
   const found = orderIds.length
     ? await prisma.soleOrder.findMany({
         where: { companyId: user.companyId, id: { in: orderIds } },
-        select: { id: true, customerId: true, status: true, invoiceId: true, orderNo: true, orderItems: true, sizeDistribution: true, unit: true, totalQuantity: true, productId: true, productCode: true, product: { select: { name: true, code: true } }, shipments: { select: { items: true, dispatchId: true } } },
+        select: { id: true, customerId: true, status: true, invoiceId: true, orderNo: true, orderItems: true, sizeDistribution: true, unit: true, totalQuantity: true, productId: true, productCode: true, product: { select: { name: true, code: true } }, shipments: { select: { id: true, items: true, dispatchId: true } } },
       })
     : [];
   if (found.length !== orderIds.length) return { ok: false, error: 'Sipariş bulunamadı', status: 404 };
   if (found.some(o => o.customerId !== customerId)) return { ok: false, error: 'Sipariş bu müşteriye ait değil', status: 400 };
   // Düzenlemede: bu fişle "Sevk Edildi" olmuş sipariş açık sayılır
-  const mineShipped = (o: (typeof found)[number]) => !!excludeDispatchId && o.shipments.some(x => x.dispatchId === excludeDispatchId);
+  const excluded = (x: { id: string; dispatchId: string | null }) => (!!excludeDispatchId && x.dispatchId === excludeDispatchId) || (!!excludeShipmentId && x.id === excludeShipmentId);
+  const mineShipped = (o: (typeof found)[number]) => o.shipments.some(excluded);
   if (found.some(o => o.status === 'CANCELLED' || (o.status === 'SHIPPED' && !mineShipped(o)))) return { ok: false, error: 'Sevk edilmiş ya da iptal edilmiş siparişe sevk girilemez', status: 400 };
-  const orders = found.map(o => ({ ...o, shipments: o.shipments.filter(x => !excludeDispatchId || x.dispatchId !== excludeDispatchId) }));
+  const orders = found.map(o => ({ ...o, shipments: o.shipments.filter(x => !excluded(x)) }));
 
   // Sipariş kaleminin ürünü (istemci productId göndermese de fiyat ve stok için kullanılır)
   const lineProductIds = raw.flatMap(l => {
@@ -115,7 +141,11 @@ async function prepareDispatch(user: User, body: any, excludeDispatchId?: string
     const pid = l.productId || sl?.productId || null;
     const p = pid ? products.find(x => x.id === pid) : null;
     const unit = sl?.unit ?? p?.unit ?? str(l.unit, 20) ?? 'adet';
-    const qty = cleanQuantity(Number(String(l.qty ?? '').replace(',', '.')), unit);
+    // Numara numara girildiyse miktar numaraların toplamıdır
+    const sz = order && sl ? lineSizes(l.sizes, sl, shippedSizesSoFar(order.shipments), `${order.orderNo} · ${sl.productCode || sl.productName || 'Kalem'}`) : { sizes: null };
+    if ('error' in sz) return { ok: false, error: sz.error, status: 400 };
+    const qtyRaw = sz.sizes ? Object.values(sz.sizes).reduce((a, b) => a + b, 0) : Number(String(l.qty ?? '').replace(',', '.'));
+    const qty = cleanQuantity(qtyRaw, unit);
     if (qty == null || qty <= 0) return { ok: false, error: `${i + 1}. kalem: miktar geçersiz`, status: 400 };
     const name = str(l.name, 200) ?? sl?.productName ?? p?.name ?? sl?.productCode ?? null;
     if (!name) return { ok: false, error: `${i + 1}. kalem: ürün adı boş`, status: 400 };
@@ -128,6 +158,7 @@ async function prepareDispatch(user: User, body: any, excludeDispatchId?: string
     lines.push({
       productId: p?.id ?? null, code: str(l.code, 50) ?? sl?.productCode ?? p?.code ?? null, name, unit, qty, unitPrice, priceSource,
       orderId: order?.id ?? null, orderLineIndex: sl ? sl.index : null, invoiced: !!order?.invoiceId,
+      ...(sz.sizes ? { sizes: sz.sizes } : {}),
     });
   }
 
@@ -162,7 +193,9 @@ async function writeShipments(dispatch: { id: string; no: string; notes: string 
     const rem = remainingLines(lines, shippedSoFar(fresh.shipments));
     const priorSizes = shippedSizesSoFar(fresh.shipments);
     const items = lines.map(s => {
-      const qty = mine.find(l => l.orderLineIndex === s.index)?.qty ?? 0;
+      const dl = mine.find(l => l.orderLineIndex === s.index);
+      if (dl?.sizes) return { index: s.index, sizes: dl.sizes };
+      const qty = dl?.qty ?? 0;
       const rs = remainingSizes(s, priorSizes);
       const left = rem.find(r => r.index === s.index)?.remaining ?? 0;
       if (rs && qty > 0 && Math.abs(qty - left) < 1e-9) return { index: s.index, sizes: rs };
@@ -227,12 +260,81 @@ export async function createDispatch(user: User, body: any): Promise<{ ok: true;
   return finish(user, dispatch.id, !!body?.post);
 }
 
+/**
+ * Sipariş ekranından girilen sevkiyat için sevk fişi açar (G-23). Fiş, sevkiyatın kalemleri ve numaralarıyla kurulur;
+ * sevkiyat yeniden yazılmaz, fişe bağlanır (müşteriye ikinci bildirim gitmez). post: fiyatlar tamsa cariye işlenir.
+ * Fiş açıldıktan sonra sevkiyat fişe aittir: düzenleme ve silme sevk fişinden yapılır.
+ */
+export async function dispatchFromShipment(user: User, orderId: string, shipmentId: string, opts: { post?: boolean } = {}): Promise<{ ok: true; dispatch: any; posted: boolean; reason?: string; negativeStock: any[] } | Fail> {
+  const order = await prisma.soleOrder.findFirst({
+    where: { id: orderId, companyId: user.companyId },
+    select: { id: true, customerId: true, invoiceId: true, company: { select: { vatRate: true } }, shipments: { where: { id: shipmentId }, select: { id: true, items: true, shipmentDate: true, deliveryNoteNo: true, carrier: true, trackingNo: true, notes: true, dispatchId: true, invoiceId: true } } },
+  });
+  if (!order) return { ok: false, error: 'Sipariş bulunamadı', status: 404 };
+  const sh = order.shipments[0];
+  if (!sh) return { ok: false, error: 'Sevkiyat bulunamadı', status: 404 };
+  if (sh.dispatchId) return { ok: false, error: 'Bu sevkiyatın sevk fişi zaten var', status: 409 };
+  if (sh.invoiceId) return { ok: false, error: 'Bu sevkiyat cariye işlendi', status: 409 };
+  if (order.invoiceId) return { ok: false, error: 'Sipariş "Satışa çevir" ile faturalandı; sevkiyatı ayrıca cariye işlenemez', status: 409 };
+  const items = (Array.isArray(sh.items) ? sh.items : []) as any[];
+  const lines = items.filter(i => Number(i?.shipped) > 0).map(i => ({
+    orderId: order.id, orderLineIndex: Number(i.index), qty: Number(i.shipped),
+    ...(i?.sentSizes && typeof i.sentSizes === 'object' ? { sizes: i.sentSizes } : {}),
+  }));
+  if (!lines.length) return { ok: false, error: 'Sevkiyatta sevk edilen kalem yok', status: 400 };
+  const prep = await prepareDispatch(user, {
+    customerId: order.customerId, date: sh.shipmentDate.toISOString(), vatRate: order.company?.vatRate ?? 0, lines,
+    carrier: sh.carrier, vehiclePlate: sh.trackingNo, notes: sh.notes,
+  }, { excludeShipmentId: sh.id });
+  if (!prep.ok) return prep;
+  const { p } = prep;
+  // Fiş tarihi sevkiyatın tarihidir (gün içindeki saat korunur)
+  p.date = sh.shipmentDate;
+  const totals = dispatchTotals(p.lines.filter(l => !l.invoiced).map(l => ({ name: l.name, qty: l.qty, unitPrice: l.unitPrice })), p.vatRate);
+  const dispatch = await prisma.$transaction(async tx => {
+    // Aynı anda iki istek: sevkiyatı önce sahiplenen fiş açar
+    const no = await nextDocumentNumber('dispatch', user.companyId, `SVK-${documentYear(p.date)}-`, { db: tx });
+    const d = await tx.dispatch.create({
+      data: {
+        companyId: user.companyId, customerId: p.customerId, no, date: p.date, currency: p.currency, vatRate: p.vatRate, ...p.header,
+        lines: p.lines as any, subtotal: totals.subtotal, total: totals.total, status: 'DRAFT', createdById: user.id ?? null,
+      },
+    });
+    const claimed = await tx.orderShipment.updateMany({ where: { id: sh.id, dispatchId: null, invoiceId: null }, data: { dispatchId: d.id, deliveryNoteNo: sh.deliveryNoteNo || no } });
+    if (!claimed.count) throw new Error('SHIPMENT_TAKEN');
+    return d;
+  }).catch(e => { if (e?.message === 'SHIPMENT_TAKEN') return null; throw e; });
+  if (!dispatch) return { ok: false, error: 'Bu sevkiyatın sevk fişi az önce açıldı', status: 409 };
+  return finish(user, dispatch.id, !!opts.post);
+}
+
+/** Sipariş ekranından "Cariye işle": fiş yoksa açılır, sonra (eksik fiyatlar verilerek) cariye işlenir */
+export async function postShipment(user: User, orderId: string, shipmentId: string, prices?: Record<string, unknown>): Promise<{ ok: true; dispatchId: string; posted: boolean; reason?: string; invoice?: any; negativeStock: any[] } | Fail> {
+  const sh = await prisma.orderShipment.findFirst({ where: { id: shipmentId, orderId, order: { companyId: user.companyId } }, select: { id: true, dispatchId: true, invoiceId: true } });
+  if (!sh) return { ok: false, error: 'Sevkiyat bulunamadı', status: 404 };
+  if (sh.invoiceId) return { ok: false, error: 'Bu sevkiyat cariye işlendi', status: 409 };
+  if (!canPrice(user)) return { ok: false, error: 'Fiyat yetkiniz olmadığı için cariye işlenemez; yöneticiniz işleyebilir', status: 403 };
+  let dispatchId = sh.dispatchId;
+  if (!dispatchId) {
+    const r = await dispatchFromShipment(user, orderId, shipmentId, { post: false });
+    if (!r.ok) return r;
+    dispatchId = r.dispatch.id as string;
+  }
+  const r = await postDispatch(user, dispatchId, prices);
+  if (!r.ok) {
+    // Fiyat eksikliği gibi nedenlerde fiş taslak kalır; ekran nedeni ve fişi gösterir
+    if (r.status === 400) return { ok: true, dispatchId, posted: false, reason: r.error, negativeStock: [] };
+    return r;
+  }
+  return { ok: true, dispatchId, posted: true, invoice: r.invoice, negativeStock: r.negativeStock };
+}
+
 /** Sevk fişini düzenler: önce yeni girdi doğrulanır, sonra eski etkiler geri alınıp fiş aynı numarayla yeniden yazılır */
 export async function updateDispatch(user: User & { companyType?: string | null }, id: string, body: any): Promise<{ ok: true; dispatch: any; posted: boolean; reason?: string; negativeStock: any[] } | Fail> {
   const chk = await editable(user, id);
   if (!chk.ok) return chk;
   const old = chk.d;
-  const prep = await prepareDispatch(user, body, id);
+  const prep = await prepareDispatch(user, body, { excludeDispatchId: id });
   if (!prep.ok) return prep;
   const { p } = prep;
   await revertDispatch(user, old, 'düzenlendi');
