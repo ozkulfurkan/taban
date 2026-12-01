@@ -5,16 +5,12 @@ import { useRouter } from 'next/navigation';
 import AppShell from '@/app/components/app-shell';
 import { Plus, Trash2, Loader2, ArrowLeft, RefreshCw } from '@/app/components/icons';
 import Link from 'next/link';
-import DecimalInput from '@/app/components/decimal-input';
+import NumberInput from '@/app/components/number-input';
+import { MATERIAL_NAMES_ID, MaterialNamesList, useMaterialNames } from '../name-suggestions';
 
-const DEFAULT_ITEMS = [
-  { name: 'SBS', qty: 0, currency: 'TRY', unitPriceExVat: 0, unitPriceInVat: 0 },
-  { name: 'Kristal', qty: 0, currency: 'TRY', unitPriceExVat: 0, unitPriceInVat: 0 },
-  { name: 'Yağ', qty: 0, currency: 'TRY', unitPriceExVat: 0, unitPriceInVat: 0 },
-  { name: 'Kalsit', qty: 0, currency: 'TRY', unitPriceExVat: 0, unitPriceInVat: 0 },
-  { name: 'Titandiyoksit', qty: 0, currency: 'TRY', unitPriceExVat: 0, unitPriceInVat: 0 },
-  { name: 'Optik Beyaz Boya', qty: 0, currency: 'TRY', unitPriceExVat: 0, unitPriceInVat: 0 },
-];
+// Hazır hammadde satırı yok (G-19): her hammaddeci kendi malzemelerini ekler; yeni hesaplama tek boş satırla başlar.
+// Ad yazarken firmanın daha önce kaydettiği hesaplamalardaki malzeme adları önerilir.
+const EMPTY_ITEM = { name: '', qty: 0, currency: 'TRY', unitPriceExVat: 0, unitPriceInVat: 0 };
 
 type Item = { name: string; qty: number; currency: string; unitPriceExVat: number; unitPriceInVat: number };
 
@@ -41,6 +37,7 @@ const fmt4 = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 4
 export default function NewHesaplayiciPage() {
   const router = useRouter();
   const uid = useId();
+  const materialNames = useMaterialNames();
 
   const [name, setName] = useState('');
   const [notes, setNotes] = useState('');
@@ -49,7 +46,7 @@ export default function NewHesaplayiciPage() {
   const [kdvRate, setKdvRate] = useState(0.20);
   const [laborPerKg, setLaborPerKg] = useState(0);
   const [laborCur, setLaborCur] = useState('TRY');
-  const [items, setItems] = useState<Item[]>(DEFAULT_ITEMS.map(i => ({ ...i })));
+  const [items, setItems] = useState<Item[]>([{ ...EMPTY_ITEM }]);
   const [saving, setSaving] = useState(false);
   const [kurFetching, setKurFetching] = useState(false);
   const [error, setError] = useState('');
@@ -161,10 +158,10 @@ export default function NewHesaplayiciPage() {
               <div className="flex items-center justify-between mb-1">
                 <label className="text-xs font-medium text-ink-600">USD Kuru (₺)</label>
               </div>
-              <DecimalInput
+              <NumberInput
                 min="0" step="0.01"
-                value={kurUsd || ''}
-                onChange={e => setKurUsd(parseFloat(e.target.value) || 0)}
+                value={kurUsd}
+                onValueChange={setKurUsd}
                 placeholder="0.00"
                 className="w-full border border-ink-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-brand-600 outline-none"
               />
@@ -178,10 +175,10 @@ export default function NewHesaplayiciPage() {
                   TCMB
                 </button>
               </div>
-              <DecimalInput
+              <NumberInput
                 min="0" step="0.01"
-                value={kurEur || ''}
-                onChange={e => setKurEur(parseFloat(e.target.value) || 0)}
+                value={kurEur}
+                onValueChange={setKurEur}
                 placeholder="0.00"
                 className="w-full border border-ink-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-brand-600 outline-none"
               />
@@ -234,18 +231,20 @@ export default function NewHesaplayiciPage() {
           </div>
 
           <div className="divide-y divide-ink-100">
+            <MaterialNamesList names={materialNames} />
             {items.map((item, idx) => (
               <div key={`${uid}-${idx}`} className="grid grid-cols-[2fr_100px_90px_130px_130px_40px] gap-2 items-center px-4 py-2">
                 <input
                   value={item.name}
                   onChange={e => updateItem(idx, 'name', e.target.value)}
                   placeholder="Malzeme adı"
+                  list={MATERIAL_NAMES_ID}
                   className="border border-ink-200 rounded-lg px-2 py-1.5 text-sm focus:ring-2 focus:ring-brand-600 outline-none w-full"
                 />
-                <DecimalInput
+                <NumberInput
                   min="0" step="0.001"
-                  value={item.qty || ''}
-                  onChange={e => updateItem(idx, 'qty', e.target.value)}
+                  value={item.qty}
+                  onValueChange={n => updateItem(idx, 'qty', n)}
                   placeholder="0"
                   className="border border-ink-200 rounded-lg px-2 py-1.5 text-sm focus:ring-2 focus:ring-brand-600 outline-none w-full text-right"
                 />
@@ -258,17 +257,17 @@ export default function NewHesaplayiciPage() {
                   <option value="USD">USD</option>
                   <option value="EUR">EUR</option>
                 </select>
-                <DecimalInput
+                <NumberInput
                   min="0" step="0.0001"
-                  value={item.unitPriceExVat || ''}
-                  onChange={e => updateItem(idx, 'unitPriceExVat', e.target.value)}
+                  value={item.unitPriceExVat}
+                  onValueChange={n => updateItem(idx, 'unitPriceExVat', n)}
                   placeholder="0.00"
                   className="border border-ink-200 rounded-lg px-2 py-1.5 text-sm focus:ring-2 focus:ring-brand-600 outline-none w-full text-right"
                 />
-                <DecimalInput
+                <NumberInput
                   min="0" step="0.0001"
-                  value={item.unitPriceInVat || ''}
-                  onChange={e => updateItem(idx, 'unitPriceInVat', e.target.value)}
+                  value={item.unitPriceInVat}
+                  onValueChange={n => updateItem(idx, 'unitPriceInVat', n)}
                   placeholder="0.00"
                   className="border border-ink-200 rounded-lg px-2 py-1.5 text-sm focus:ring-2 focus:ring-brand-600 outline-none w-full text-right"
                 />
@@ -289,10 +288,10 @@ export default function NewHesaplayiciPage() {
           <div className="flex items-center gap-3 max-w-sm">
             <div className="flex-1">
               <label className="block text-xs font-medium text-ink-600 mb-1">kg Başına İşçilik</label>
-              <DecimalInput
+              <NumberInput
                 min="0" step="0.01"
-                value={laborPerKg || ''}
-                onChange={e => setLaborPerKg(parseFloat(e.target.value) || 0)}
+                value={laborPerKg}
+                onValueChange={setLaborPerKg}
                 placeholder="0.00"
                 className="w-full border border-ink-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-brand-600 outline-none"
               />
