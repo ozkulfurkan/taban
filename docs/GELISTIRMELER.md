@@ -19,6 +19,7 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-21 | Numara bazında kısmi sevkiyat ve kalan sipariş | Sevkiyatta numara numara miktar, detayda Sipariş / Sevk / Kalan, "Kalanı kapat", portalda kalan, sevk fişinde numaralar | M | Tamamlandı [#88](https://github.com/ozkulfurkan/taban/pull/88) |
 | G-22 | Hammaddeci hesaplayıcıda ondalıklı fiyat/miktar girilemiyor (hata) | Fiyat ve miktar kutularında "12,5" yazılabilsin; yeni ve kayıtlı hesaplama | S | Tamamlandı [#86](https://github.com/ozkulfurkan/taban/pull/86) |
 | G-23 | Her kısmi sevkiyat ayrı satış olarak cariye | Sipariş ekranındaki sevkiyat sevk fişi açar, "Cari hesaba işle"; sevkiyat kartında cari durumu ve fiyat girişi; sevk fişinde numara numara giriş | M | Tamamlandı [#90](https://github.com/ozkulfurkan/taban/pull/90) |
+| G-24 | Uçtan uca test raporu düzeltmeleri ([rapor](TEST-RAPORU-2026-12.md)) | PR-1 H-1..H-5; PR-2 H-6..H-12, H-13/14/16/18; öneriler B-5, B-1, B-7/8, B-11/12, B-3, B-4, B-10 | L | Başladı |
 
 ## Mobilde bekleyenler
 
@@ -402,4 +403,20 @@ Kayıt şablonu:
 - Sevk fişinde numara numara giriş; numaralar fiş çıktısında.
 
 **Mobil:** gelen sipariş sevkiyatında aynı seçenek ve durum gösterimi (bekliyor).
+
+## G-24 · Uçtan uca test raporu düzeltmeleri
+**Tarih:** 01.12.2026 · **Rapor:** [TEST-RAPORU-2026-12.md](TEST-RAPORU-2026-12.md)
+
+Kullanıcının madde madde seçimleri:
+- **H-1** Taban Hesaplama: hammadde fiyatı kurla çevrilsin.
+- **H-2** E-posta: yalnız yeni kayıtlar küçük harf; giriş harf büyüklüğünden bağımsız (mevcut kayıtlara SQL yok).
+- **H-3** Fatura KDV: firma varsayılanı.
+- **H-4** TL varsayılan + kur 1 iken uyarı.
+- **H-5** Şifremi unuttum: nötr mesaj.
+- **H-6** Varsayılan Türkçe + giriş/kayıtta TR/EN anahtarı.
+- **H-7** Alışta KDV seçilebilsin (varsayılan firma oranı).
+- **H-8/H-9** Hesaplamada etiket, formül, kâr marjı 0–99.
+- **H-10..H-12** Esnek girdi kuralları.
+- **H-13, H-14, H-16, H-18** Küçük düzeltmeler (H-15, H-17 yapılmayacak).
+- **Öneriler:** B-5 tek tıkla Tahsilat Al; B-1 ilk giriş; B-7/B-8 fatura kalemi satırda + KDV üstte; B-11/B-12 rapor ve müşteri formu sadeleştirme; B-3 tek maliyet hesaplama (eski kayıtlar okunur + ürüne dönüştür); B-4 modül seçimi (herkeste hepsi açık); B-10 mobilde kart görünümü.
 
