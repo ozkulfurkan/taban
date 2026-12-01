@@ -4,6 +4,7 @@ import { canEditOrders, hasFullAccess, hidesOrderCustomer } from '@/lib/access';
 import { formatQty, isPairUnit } from '@/lib/order-units';
 import { nextStatuses, statusLabel } from '@/lib/order-status';
 import { remainingLines, shipLines, shippedSoFar } from '@/lib/shipment';
+import { fmtKg, materialNeeds, orderJobs } from '@/lib/material-needs';
 import { ShipmentList } from '@/app/components/shipment-list';
 import { OrderMessages } from '@/app/components/order-messages';
 import { ShipQtyInputs } from '@/app/components/shipment-qty';
@@ -23,36 +24,9 @@ import { KoliLabelModal, type KoliSource } from '@/app/components/koli-label-mod
 const fmt = (d: string | null | undefined) =>
   d ? new Date(d).toLocaleDateString('tr-TR') : '—';
 
-function calcMaterialReqs(order: any, materialsList: any[]): Array<{ materialId: string; name: string; requiredKg: number; currentStock: number }> {
-  const map = new Map<string, { materialId: string; name: string; requiredKg: number; currentStock: number }>();
-  const pvData: Array<{ partId: string; materialId: string }> =
-    Array.isArray(order.partVariantsData) ? order.partVariantsData : [];
-
-  // Paket siparişte her kalem kendi ürün reçetesi ve miktarıyla hesaplanır
-  const jobs: Array<{ product: any; qty: number }> = Array.isArray(order.orderItems) && order.orderItems.length
-    ? (order.orderItems as any[]).map(i => ({ product: (order.itemProducts ?? []).find((p: any) => p.id === i.productId), qty: Number(i.totalQuantity) || 0 }))
-    : [{ product: order.product, qty: order.totalQuantity }];
-
-  for (const { product, qty } of jobs) for (const part of product?.parts ?? []) {
-    const matId = pvData.find(pv => pv.partId === part.id)?.materialId ?? part.materialId;
-    if (!matId) continue;
-    const mat = materialsList.find((m: any) => m.id === matId) ?? part.material;
-    if (!mat) continue;
-    const kgNeeded = (part.gramsPerPiece * (1 + part.wasteRate / 100) * qty) / 1000;
-    const existing = map.get(matId);
-    if (existing) {
-      existing.requiredKg += kgNeeded;
-    } else {
-      map.set(matId, {
-        materialId: matId,
-        name: mat.name,
-        requiredKg: kgNeeded,
-        currentStock: mat.stock ?? 0,
-      });
-    }
-  }
-
-  return Array.from(map.values()).map(m => ({ ...m, requiredKg: Math.round(m.requiredKg * 1000) / 1000 }));
+// Hammadde ihtiyacı (kg): lib/material-needs.ts (yeni sipariş formu ve föy aynı hesabı kullanır)
+function calcMaterialReqs(order: any, materialsList: any[]) {
+  return materialNeeds(orderJobs(order), order.partVariantsData, materialsList);
 }
 
 export default function OrderDetailPage() {
@@ -260,7 +234,10 @@ export default function OrderDetailPage() {
   const source = order.link
     ? `SoleCost · ${order.link.buyerCompany?.name ?? 'bağlı firma'}`
     : order.portalCustomer ? `Portal · ${order.portalCustomer.email}` : 'Firma içi kayıt';
-  const materialReqs = order.status === 'IN_PRODUCTION' ? calcMaterialReqs(order, materialsList) : [];
+  // Hammadde ihtiyacı sipariş alındığından itibaren (sevk edilen ve iptal edilen hariç) görünür
+  const openOrder = order.status !== 'SHIPPED' && order.status !== 'CANCELLED';
+  const materialReqs = openOrder ? calcMaterialReqs(order, materialsList) : [];
+  const needOf = (materialId: string) => materialReqs.find(m => m.materialId === materialId);
 
   return (
     <>
@@ -377,11 +354,21 @@ export default function OrderDetailPage() {
                         <div key={pv.partId} className="flex items-center gap-2">
                           <span className="w-20 flex-shrink-0 text-xs font-semibold text-ink-500 bg-ink-100 px-2 py-1.5 rounded-lg text-center">{part?.name ?? '—'}</span>
                           <span className="text-sm font-medium text-ink-700">{mat?.name ?? pv.materialId}</span>
-                          {mat?.stock !== undefined && (
-                            <span className={`ml-auto text-xs font-medium px-2 py-1 rounded-lg ${mat.stock <= 0 ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-700'}`}>
-                              {mat.stock.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg
-                            </span>
-                          )}
+                          {(() => {
+                            // Gerekli (bu sipariş) ve stok ayrı yazılır; stok yetmezse eksik kırmızı
+                            const need = needOf(pv.materialId);
+                            const stock = need?.currentStock ?? mat?.stock;
+                            return (
+                              <span className="ml-auto flex flex-wrap justify-end items-center gap-1.5 text-xs" data-testid="order-material-need">
+                                {need && <span className="font-semibold text-ink-700 bg-ink-100 px-2 py-1 rounded-lg">Gerekli: {fmtKg(need.requiredKg)}</span>}
+                                {stock !== undefined && stock !== null && (
+                                  <span className={`font-medium px-2 py-1 rounded-lg ${need && need.shortKg > 0 ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-700'}`}>
+                                    Stok: {fmtKg(stock)}{need && need.shortKg > 0 ? ` · Eksik: ${fmtKg(need.shortKg)}` : ''}
+                                  </span>
+                                )}
+                              </span>
+                            );
+                          })()}
                         </div>
                       );
                     })}
@@ -567,8 +554,8 @@ export default function OrderDetailPage() {
                 refreshKey={msgKey} onChanged={() => { loadOrder(); setMsgKey(k => k + 1); }} />
             )}
 
-            {/* Hammadde Gereksinimleri (IN_PRODUCTION) */}
-            {order.status === 'IN_PRODUCTION' && materialReqs.length > 0 && (
+            {/* Hammadde Gereksinimi: sipariş alındığından itibaren (sevk edilen / iptal hariç) */}
+            {openOrder && materialReqs.length > 0 && (
               <div className="bg-white rounded-xl shadow-card overflow-hidden border border-ink-200/80">
                 <div className="bg-amber-50 border-b border-amber-100 px-4 py-3 flex items-center gap-2">
                   <Package className="w-4 h-4 text-amber-600" />
@@ -793,6 +780,32 @@ export default function OrderDetailPage() {
                 </table>
               </div>
             </div>
+            {/* Föyde hammadde ihtiyacı (üretim için) */}
+            {(() => {
+              const reqs = calcMaterialReqs(order, materialsList);
+              if (!reqs.length) return null;
+              return (
+                <div className="space-y-1" data-testid="print-material-needs">
+                  <p className="text-xs font-semibold text-ink-400 uppercase tracking-wide">Hammadde İhtiyacı</p>
+                  <table className="w-full text-sm border border-ink-200 rounded-lg overflow-hidden">
+                    <thead className="bg-ink-50"><tr>
+                      <th className="px-3 py-2 text-left text-xs font-semibold text-ink-500 border-b">Hammadde</th>
+                      <th className="px-3 py-2 text-right text-xs font-semibold text-ink-500 border-b">Gerekli</th>
+                      <th className="px-3 py-2 text-right text-xs font-semibold text-ink-500 border-b">Stok</th>
+                    </tr></thead>
+                    <tbody className="divide-y divide-ink-100">
+                      {reqs.map(m => (
+                        <tr key={m.materialId}>
+                          <td className="px-3 py-2">{m.name}</td>
+                          <td className="px-3 py-2 text-right font-semibold">{fmtKg(m.requiredKg)}</td>
+                          <td className="px-3 py-2 text-right">{fmtKg(m.currentStock)}{m.shortKg > 0 ? ` (eksik ${fmtKg(m.shortKg)})` : ''}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              );
+            })()}
             {order.notes && (
               <div className="space-y-1">
                 <p className="text-xs font-semibold text-ink-400 uppercase tracking-wide">Notlar</p>

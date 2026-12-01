@@ -7,6 +7,7 @@ import SizeTable from '@/app/portal/components/size-table';
 import { Loader2, Save, AlertTriangle } from '@/app/components/icons';
 import BackLink from '@/app/components/back-link';
 import { cleanQuantity, formatQty, isPairUnit, orderUnit, unitDecimals } from '@/lib/order-units';
+import { fmtKg, partNeedKg } from '@/lib/material-needs';
 
 export default function NewOrderPage() {
   const router = useRouter();
@@ -155,6 +156,7 @@ export default function NewOrderPage() {
                   const selectedMatId = partMaterials[part.id] ?? '';
                   const selectedMat = materials.find((m: any) => m.id === selectedMatId);
                   const stock = selectedMat?.stock ?? part.material?.stock ?? null;
+                  const need = selectedMatId && totalQty > 0 ? Math.round(partNeedKg(part, totalQty) * 1000) / 1000 : null;
                   return (
                     <div key={part.id} className="space-y-1.5">
                       <span className="text-xs font-semibold text-ink-600 uppercase tracking-wide">{part.name}</span>
@@ -167,14 +169,22 @@ export default function NewOrderPage() {
                           <option value="">— Seç —</option>
                           {materials.map((m: any) => <option key={m.id} value={m.id}>{m.name}</option>)}
                         </select>
-                        <div className={`w-28 flex-shrink-0 px-2.5 py-2 border rounded-lg text-xs text-right font-medium ${
+                        <div title="Stok" className={`w-28 flex-shrink-0 px-2.5 py-2 border rounded-lg text-xs text-right font-medium ${
                           stock === null ? 'bg-ink-50 border-ink-200 text-ink-400' :
-                          stock <= 0 ? 'bg-red-50 border-red-200 text-red-600' :
+                          stock <= 0 || (need != null && need > stock) ? 'bg-red-50 border-red-200 text-red-600' :
                           'bg-emerald-50 border-emerald-200 text-emerald-700'
                         }`}>
                           {stock !== null ? `${stock.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg` : '—'}
                         </div>
                       </div>
+                      {/* Bu sipariş için gereken hammadde (gram × fire × miktar) */}
+                      {need != null && (
+                        <p className="text-xs text-ink-600" data-testid="new-order-material-need">
+                          Gerekli: <b>{fmtKg(need)}</b>
+                          {stock !== null && need > stock && <span className="text-red-600"> · Eksik: {fmtKg(Math.round((need - stock) * 1000) / 1000)}</span>}
+                          {stock !== null && <span className="text-ink-400"> · Stok: {fmtKg(stock)}</span>}
+                        </p>
+                      )}
                     </div>
                   );
                 })}
