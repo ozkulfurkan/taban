@@ -4,7 +4,7 @@ import { sendMail } from '@/lib/mail';
 import { orderRecipients, pushToPortalCustomer, pushToUsers } from '@/lib/push';
 import { statusLabel } from '@/lib/order-status';
 import { formatQty } from '@/lib/order-units';
-import { OVER_SHIP_FACTOR, buildShipped, formatDiff, remainingLines, shipLines, shippedSoFar, type ShippedLine } from '@/lib/shipment';
+import { OVER_SHIP_FACTOR, buildShipped, formatDiff, remainingLines, remainingSizes, shipLines, shippedSizesSoFar, shippedSoFar, sizesText, type ShippedLine } from '@/lib/shipment';
 
 // Sipariş durumu değişince siparişi verene e-posta: portal müşterisi ya da bağlı SoleCost
 // firmasında siparişi veren kullanıcı. Tüm durum değiştiren uçlar bunu kullanır.
@@ -191,17 +191,17 @@ export const isOrderStatus = (s: unknown): s is OrderStatus => typeof s === 'str
  */
 export async function saveShipment(order: {
   id: string; status: string; orderItems?: unknown; unit?: string | null; totalQuantity: number;
-  productId?: string | null; productCode?: string | null;
+  productId?: string | null; productCode?: string | null; sizeDistribution?: unknown;
 }, s: {
   shipmentDate: string; deliveryNoteNo?: string | null; carrier?: string | null; trackingNo?: string | null; notes?: string | null;
-  items?: Record<number, unknown> | Array<{ index: number; shipped: unknown }>;
+  items?: Record<number, unknown> | Array<{ index: number; shipped?: unknown; sizes?: unknown }>;
   shipmentId?: string | null; mode?: 'new' | 'edit'; final?: boolean;
 }) {
   if (order.status === 'CANCELLED') return { error: 'İptal edilmiş sipariş sevk edilemez' };
   const shipmentDate = new Date(s.shipmentDate);
   if (!s.shipmentDate || isNaN(shipmentDate.getTime())) return { error: 'Geçerli bir sevk tarihi girin' };
   const input: Record<number, unknown> = Array.isArray(s.items)
-    ? Object.fromEntries(s.items.map(i => [Number(i?.index), i?.shipped]))
+    ? Object.fromEntries(s.items.map(i => [Number(i?.index), i?.sizes && typeof i.sizes === 'object' ? { sizes: i.sizes } : i?.shipped]))
     : (s.items ?? {});
 
   const existing = await prisma.orderShipment.findMany({ where: { orderId: order.id }, orderBy: [{ shipmentDate: 'asc' }, { createdAt: 'asc' }] });
@@ -222,6 +222,19 @@ export async function saveShipment(order: {
     const r = rem.find(l => l.index === it.index)!;
     if (it.shipped > r.remaining * OVER_SHIP_FACTOR + 1e-9 && it.shipped > 0) {
       return { error: `${r.productCode || r.productName || 'Kalem'}: sevk miktarı kalan miktarın (${formatQty(r.remaining, r.unit)}) çok üzerinde` };
+    }
+  }
+  // Numara bazında: her numaranın kalanı aşılamaz (fazla sevk payı numara başına da geçerli)
+  const priorSizes = shippedSizesSoFar(existing.filter(x => x.id !== target?.id));
+  for (const it of built.items) {
+    if (!it.sentSizes) continue;
+    const l = lines.find(x => x.index === it.index)!;
+    const rs = remainingSizes(l, priorSizes);
+    if (!rs) { delete it.sentSizes; continue; } // eski numarasız sevkiyat var: toplam üzerinden izlenir
+    for (const [k, v] of Object.entries(it.sentSizes)) {
+      if (v > (rs[k] ?? 0) * OVER_SHIP_FACTOR + 1e-9) {
+        return { error: `${l.productCode || l.productName || 'Kalem'} ${k} numara: sevk (${v} çift) kalan miktarın (${rs[k] ?? 0} çift) üzerinde` };
+      }
     }
   }
   const after = remainingLines(lines, { ...prior, ...Object.fromEntries(built.items.map(i => [i.index, (prior[i.index] ?? 0) + i.shipped])) });
@@ -252,7 +265,8 @@ export async function saveShipment(order: {
     await notifyOrderShipped(orderId, data, built.items);
   } else if (!final && !target) {
     // Kısmi sevk: durum değişmez, geçmişe yazılır ve müşteriye bildirilir
-    const note = `Kısmi sevk${data.deliveryNoteNo ? ` (İrsaliye: ${data.deliveryNoteNo})` : ''}: ${formatQty(built.total, order.unit)} · toplam ${formatQty(allShipped, order.unit)} / ${formatQty(order.totalQuantity, order.unit)}`;
+    const sizeNote = built.items.map(i => sizesText(i.sentSizes)).filter(Boolean).join(' / ');
+    const note = `Kısmi sevk${data.deliveryNoteNo ? ` (İrsaliye: ${data.deliveryNoteNo})` : ''}: ${formatQty(built.total, order.unit)}${sizeNote ? ` [${sizeNote}]` : ''} · toplam ${formatQty(allShipped, order.unit)} / ${formatQty(order.totalQuantity, order.unit)}`;
     await prisma.orderStatusHistory.create({ data: { orderId, status: order.status as OrderStatus, note } });
     await notifyOrderShipped(orderId, data, built.items, true);
   }

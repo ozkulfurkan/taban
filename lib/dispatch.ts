@@ -10,7 +10,7 @@ import { nextDocumentNumber, documentYear } from '@/lib/doc-number';
 import { canPrice, resolvePrices } from '@/lib/dispatch-prices';
 import { createSaleInvoice } from '@/lib/sale-invoice';
 import { saveShipment } from '@/lib/order-notify';
-import { remainingLines, shipLines, shippedSoFar, OVER_SHIP_FACTOR } from '@/lib/shipment';
+import { remainingLines, remainingSizes, shipLines, shippedSizesSoFar, shippedSoFar, OVER_SHIP_FACTOR } from '@/lib/shipment';
 import { cleanQuantity } from '@/lib/order-units';
 import { dispatchTotals } from '@/lib/dispatch-print-html';
 import { deleteSaleInvoice } from '@/lib/invoice-delete';
@@ -85,7 +85,7 @@ async function prepareDispatch(user: User, body: any, excludeDispatchId?: string
   const found = orderIds.length
     ? await prisma.soleOrder.findMany({
         where: { companyId: user.companyId, id: { in: orderIds } },
-        select: { id: true, customerId: true, status: true, invoiceId: true, orderNo: true, orderItems: true, unit: true, totalQuantity: true, productId: true, productCode: true, product: { select: { name: true, code: true } }, shipments: { select: { items: true, dispatchId: true } } },
+        select: { id: true, customerId: true, status: true, invoiceId: true, orderNo: true, orderItems: true, sizeDistribution: true, unit: true, totalQuantity: true, productId: true, productCode: true, product: { select: { name: true, code: true } }, shipments: { select: { items: true, dispatchId: true } } },
       })
     : [];
   if (found.length !== orderIds.length) return { ok: false, error: 'Sipariş bulunamadı', status: 404 };
@@ -156,9 +156,19 @@ async function writeShipments(dispatch: { id: string; no: string; notes: string 
   let notes = dispatch.notes;
   for (const o of p.orders) {
     const mine = p.lines.filter(l => l.orderId === o.id);
-    const fresh = await prisma.soleOrder.findUniqueOrThrow({ where: { id: o.id }, select: { id: true, status: true, orderItems: true, unit: true, totalQuantity: true, productId: true, productCode: true } });
-    const items = shipLines(o).map(s => ({ index: s.index, shipped: mine.find(l => l.orderLineIndex === s.index)?.qty ?? 0 }));
-    const r = await saveShipment(fresh as any, {
+    const fresh = await prisma.soleOrder.findUniqueOrThrow({ where: { id: o.id }, select: { id: true, status: true, orderItems: true, sizeDistribution: true, unit: true, totalQuantity: true, productId: true, productCode: true, shipments: { select: { items: true } } } });
+    // Kalemin kalanının tamamı sevk ediliyorsa numara dağılımı da (kalan numaralar) yazılır; kısmi miktarda toplam izlenir
+    const lines = shipLines(fresh);
+    const rem = remainingLines(lines, shippedSoFar(fresh.shipments));
+    const priorSizes = shippedSizesSoFar(fresh.shipments);
+    const items = lines.map(s => {
+      const qty = mine.find(l => l.orderLineIndex === s.index)?.qty ?? 0;
+      const rs = remainingSizes(s, priorSizes);
+      const left = rem.find(r => r.index === s.index)?.remaining ?? 0;
+      if (rs && qty > 0 && Math.abs(qty - left) < 1e-9) return { index: s.index, sizes: rs };
+      return { index: s.index, shipped: qty };
+    });
+    const r = await saveShipment(fresh, {
       shipmentDate: p.date.toISOString(), mode: 'new', deliveryNoteNo: dispatch.no,
       carrier: p.header.carrier, trackingNo: p.header.vehiclePlate, notes: p.header.notes, items,
     });

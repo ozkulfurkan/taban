@@ -23,7 +23,7 @@ export async function deliveryNoteData(where: Record<string, unknown>, shipmentI
     customer: { name: order.customer?.name ?? '', address: order.customer?.address ?? null, taxId: order.customer?.taxId ?? null },
     orderNo: order.orderNo,
     shipment: { shipmentDate: s.shipmentDate, deliveryNoteNo: s.deliveryNoteNo, carrier: s.carrier, trackingNo: s.trackingNo, notes: s.notes },
-    lines: items.map(i => ({ productCode: i?.productCode ?? '', productName: i?.productName ?? '', unit: i?.unit ?? 'çift', ordered: i?.ordered ?? null, shipped: Number(i?.shipped) || 0 })),
+    lines: items.map(i => ({ productCode: i?.productCode ?? '', productName: i?.productName ?? '', unit: i?.unit ?? 'çift', ordered: i?.ordered ?? null, shipped: Number(i?.shipped) || 0, sentSizes: i?.sentSizes ?? null })),
     sequence: { index: idx + 1, count: order.shipments.length },
   };
 }

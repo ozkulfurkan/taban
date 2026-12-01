@@ -3,11 +3,11 @@
 import { canEditOrders, hasFullAccess, hidesOrderCustomer } from '@/lib/access';
 import { formatQty, isPairUnit } from '@/lib/order-units';
 import { nextStatuses, statusLabel } from '@/lib/order-status';
-import { remainingLines, shipLines, shippedSoFar } from '@/lib/shipment';
+import { remainingLines, remainingSizes, shipLines, shippedSizesSoFar, shippedSoFar } from '@/lib/shipment';
 import { fmtKg, materialNeeds, orderJobs } from '@/lib/material-needs';
 import { ShipmentList } from '@/app/components/shipment-list';
 import { OrderMessages } from '@/app/components/order-messages';
-import { ShipQtyInputs } from '@/app/components/shipment-qty';
+import { ShipQtyInputs, SizeProgress } from '@/app/components/shipment-qty';
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import AppShell from '@/app/components/app-shell';
@@ -38,6 +38,8 @@ export default function OrderDetailPage() {
   const [shipForm, setShipForm] = useState({ shipmentDate: '', deliveryNoteNo: '', carrier: '', trackingNo: '', notes: '' });
   const [actionError, setActionError] = useState('');
   const [shipQty, setShipQty] = useState<Record<number, string>>({});
+  // G-21: numara numara sevk girişi (kalem → numara → çift; boş = o numaranın kalanı)
+  const [shipSizes, setShipSizes] = useState<Record<number, Record<string, string>>>({});
   // Kısmi sevkiyat: null = yeni sevkiyat, id = mevcut sevkiyatı düzenle
   const [shipTarget, setShipTarget] = useState<string | null>(null);
   const [shipFinal, setShipFinal] = useState(true);
@@ -157,7 +159,14 @@ export default function OrderDetailPage() {
           ...(shipTarget ? { shipmentId: shipTarget } : { mode: 'new' }),
           final: shipFinal,
           // DecimalInput noktalı ondalık tutar ("490.5"); boş = sipariş miktarı
-          items: shipLines(order).map(l => ({ index: l.index, shipped: shipQty[l.index] ? Number(shipQty[l.index]) : undefined })),
+          items: shipLines(order).map(l => {
+            const rs = formSizes[l.index];
+            if (rs) {
+              const sv = shipSizes[l.index] ?? {};
+              return { index: l.index, sizes: Object.fromEntries(Object.entries(rs).map(([k, v]) => [k, sv[k] === undefined || sv[k] === '' ? v : Number(sv[k])])) };
+            }
+            return { index: l.index, shipped: shipQty[l.index] ? Number(shipQty[l.index]) : undefined };
+          }),
         },
       }),
     });
@@ -220,6 +229,27 @@ export default function OrderDetailPage() {
   const formLines = remainingLines(shipLines(order), shippedSoFar(shipments.filter(x => x.id !== shipTarget)))
     .map(l => ({ ...l, ordered: l.remaining }));
   const totalRemaining = remainingLines(shipLines(order), shippedSoFar(shipments)).reduce((a, l) => a + l.remaining, 0);
+  // Numara bazında kalan (düzenlenen sevkiyat hariç); eski numarasız sevkiyatı olan kalemde null (toplam girilir)
+  const priorSizes = shippedSizesSoFar(shipments.filter(x => x.id !== shipTarget));
+  const formSizes: Record<number, Record<string, number> | null> = Object.fromEntries(shipLines(order).map(l => [l.index, remainingSizes(l, priorSizes)]));
+  // Numara girişi değişince: tüm numaraların kalanı gidiyorsa "son sevkiyat" işaretli, değilse kısmi
+  const changeSizes = (v: Record<number, Record<string, string>>) => {
+    setShipSizes(v);
+    const full = shipLines(order).every(l => {
+      const rs = formSizes[l.index];
+      if (!rs) return true;
+      return Object.entries(rs).every(([k, r]) => { const x = v[l.index]?.[k]; return x === undefined || x === '' || Number(x) >= r; });
+    });
+    setShipFinal(full);
+  };
+  const handleCloseRemaining = () => {
+    setConfirmModal({ message: 'Kalan miktar sevk edilmeyecek ve sipariş "Sevk Edildi" olarak kapanacak. Müşteriye bildirim gider. Devam edilsin mi?', onConfirm: async () => {
+      setActionError('');
+      const r = await fetch(`/api/orders/${params?.id}/close-remaining`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      if (!r.ok) setActionError((await r.json().catch(() => ({}))).error || 'Sipariş kapatılamadı');
+      loadOrder();
+    }});
+  };
   const openShipForm = (sh: any | null) => {
     setShipTarget(sh?.id ?? null);
     setShipForm({
@@ -227,6 +257,11 @@ export default function OrderDetailPage() {
       deliveryNoteNo: sh?.deliveryNoteNo ?? '', carrier: sh?.carrier ?? '', trackingNo: sh?.trackingNo ?? '', notes: sh?.notes ?? '',
     });
     setShipQty(Array.isArray(sh?.items) ? Object.fromEntries(sh.items.map((i: any) => [i.index, String(i.shipped)])) : {});
+    // Düzenlemede numaralar sevkiyatın kendi numaralarıyla dolar (gönderilmeyen numara 0)
+    setShipSizes(Array.isArray(sh?.items) ? Object.fromEntries(sh.items.filter((i: any) => i.sentSizes).map((i: any) => {
+      const l = shipLines(order).find(x => x.index === i.index);
+      return [i.index, Object.fromEntries(Object.keys(l?.sizes ?? {}).map(k => [k, String(i.sentSizes[k] ?? 0)]))];
+    })) : {});
     // Yeni sevkiyat varsayılan olarak kalanın tamamı: son sevkiyat işaretli gelir
     setShipFinal(sh ? order.status === 'SHIPPED' && sh.id === shipments[shipments.length - 1]?.id : true);
     setShowShipForm(true);
@@ -493,7 +528,11 @@ export default function OrderDetailPage() {
             {/* Shipment */}
             <div className="bg-white rounded-xl p-5 shadow-card border border-ink-200/80">
               <div className="flex items-center justify-between mb-4">
-                <h2 className="font-semibold text-ink-700">Sevkiyat</h2>
+                <h2 className="font-semibold text-ink-700 flex items-center gap-2">Sevkiyat
+                  {shipments.length > 0 && totalRemaining > 0 && order.status !== 'SHIPPED' && order.status !== 'CANCELLED' && (
+                    <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-amber-50 text-amber-700" data-testid="partial-badge">Kısmi sevk edildi</span>
+                  )}
+                </h2>
                 {editable && !showShipForm && order.status !== 'CANCELLED' && order.status !== 'SHIPPED' && (totalRemaining > 0 || shipments.length === 0) && (
                   <Link href={`/sevkiyat/yeni?orderId=${order.id}`} data-testid="order-dispatch"
                     className="ml-auto mr-2 flex items-center gap-1.5 px-3 py-1.5 bg-brand-700 hover:bg-brand-800 text-white rounded-lg text-sm font-medium"
@@ -509,9 +548,17 @@ export default function OrderDetailPage() {
                 )}
               </div>
               {!showShipForm && (
-                shipments.length ? (
+                shipments.length ? (<>
+                  <div className="mb-4 pb-4 border-b border-ink-100"><SizeProgress lines={shipLines(order)} shipments={shipments} /></div>
+                  {editable && totalRemaining > 0 && order.status !== 'SHIPPED' && order.status !== 'CANCELLED' && (
+                    <button type="button" onClick={handleCloseRemaining} data-testid="close-remaining"
+                      className="mb-4 px-3 py-1.5 border border-ink-200 rounded-lg text-xs font-medium text-ink-600 hover:bg-ink-50"
+                      title="Kalan miktar gönderilmeyecekse siparişi eksik olarak kapatır">
+                      Kalanı kapat (gönderilmeyecek)
+                    </button>
+                  )}
                   <ShipmentList shipments={shipments} noteEndpoint={hideCustomer ? undefined : `/api/orders/${order.id}/delivery-note`} onEdit={editable ? sh => openShipForm(sh) : undefined} complete={order.status === 'SHIPPED'} />
-                ) : <p className="text-sm text-ink-400">Henüz sevkiyat yok.</p>
+                </>) : <p className="text-sm text-ink-400">Henüz sevkiyat yok.</p>
               )}
               {showShipForm && (
                 <form onSubmit={handleShipment} className="grid grid-cols-2 gap-4">
@@ -527,7 +574,7 @@ export default function OrderDetailPage() {
                         className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" />
                     </div>
                   ))}
-                  <div className="col-span-2"><ShipQtyInputs lines={formLines} value={shipQty} onChange={setShipQty} remaining={shipments.length > 0 || !shipFinal} /></div>
+                  <div className="col-span-2"><ShipQtyInputs lines={formLines} value={shipQty} onChange={setShipQty} remaining={shipments.length > 0 || !shipFinal} sizes={formSizes} sizeValue={shipSizes} onSizeChange={changeSizes} /></div>
                   <label className="col-span-2 flex items-start gap-2 text-sm text-ink-700">
                     <input type="checkbox" checked={shipFinal} onChange={e => setShipFinal(e.target.checked)} className="mt-0.5" data-testid="ship-final" />
                     <span>Son sevkiyat (sipariş tamamlandı)
