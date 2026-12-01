@@ -3,7 +3,7 @@ import { duplicateGuarded } from '@/lib/request-dedup';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
-import { parseDateInput, parseDateInputOrNow } from '@/lib/time';
+import { parseDateInput, parseDocDate } from '@/lib/time';
 import { parseAmount, round2 } from '@/lib/money';
 import { logAction, getIp } from '@/lib/audit-logger';
 import { rejectForeignRefs } from '@/lib/tenant';
@@ -99,7 +99,7 @@ async function create(req: NextRequest) {
         companyId: user.companyId,
         supplierId,
         invoiceNo: resolvedInvoiceNo,
-        date: parseDateInputOrNow(date),
+        date: parseDocDate(date) ?? new Date(),
         currency: currency || 'TRY',
         total: computedTotal,
         notes: notes || null,

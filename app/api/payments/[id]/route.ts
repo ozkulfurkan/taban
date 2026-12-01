@@ -5,7 +5,7 @@ import { prisma } from '@/lib/prisma';
 import { logAction, getIp } from '@/lib/audit-logger';
 import { applyPaymentEffects, releaseCheque } from '@/lib/payment-effects';
 import { parseAmount, round2 } from '@/lib/money';
-import { parseDateInput } from '@/lib/time';
+import { keepTimeOfDay, parseDateInput } from '@/lib/time';
 import { rejectForeignRefs } from '@/lib/tenant';
 
 export async function DELETE(_: NextRequest, { params }: { params: { id: string } }) {
@@ -83,7 +83,8 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
   if ((originalAmount !== null && !(originalAmount > 0)) || (exchangeRate !== null && !(exchangeRate > 0))) {
     return NextResponse.json({ error: 'Döviz tutarı veya kur geçersiz' }, { status: 400 });
   }
-  const date = has('date') && body.date ? parseDateInput(body.date) : old.date;
+  // Gün değişirse eski saat korunur
+  const date = has('date') && body.date ? keepTimeOfDay(String(body.date), old.date) : old.date;
   if (!date) return NextResponse.json({ error: 'Tarih geçersiz' }, { status: 400 });
   const accountId = has('accountId') ? (body.accountId || null) : old.accountId;
   const notes = has('notes') ? (typeof body.notes === 'string' ? body.notes.trim().slice(0, 1000) || null : null) : old.notes;

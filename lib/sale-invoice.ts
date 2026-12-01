@@ -1,7 +1,7 @@
 // Satış / satış iadesi kaydı: fatura ekranı (/api/invoices) ve sevk fişi (lib/dispatch.ts) aynı kodu kullanır.
 // Belge numarası, kalem doğrulaması, ürün stoğu ve (taban üreticisinde) reçeteden hammadde düşümü burada.
 import { prisma } from '@/lib/prisma';
-import { nowUtc, parseDateInput } from '@/lib/time';
+import { nowUtc, parseDateInput, parseDocDate } from '@/lib/time';
 import { validateInvoiceInput } from '@/lib/invoice-input';
 import { nextDocumentNumber, documentYear } from '@/lib/doc-number';
 import { withSaleUnits } from './item-units';
@@ -27,7 +27,8 @@ export async function createSaleInvoice(companyId: string, userId: string | null
   const input = validateInvoiceInput({ ...body, items });
   if (!input.ok) return { ok: false, error: input.error, status: 400 };
   const { lines, vatRate, subtotal, vatAmount, total } = input;
-  const invoiceDate = parseDateInput(rest.date) ?? nowUtc();
+  // Yalnız gün gelirse saat eklenir (00:00'a düşmez)
+  const invoiceDate = parseDocDate(rest.date) ?? nowUtc();
   // Yıl fatura tarihinden alınır (2027 tarihli fatura FTR-2027- ile başlar)
   const ftrPrefix = `${isReturn ? 'IAD' : 'FTR'}-${documentYear(invoiceDate)}-`;
   const manualNo = typeof rest.invoiceNo === 'string' && rest.invoiceNo.trim() ? rest.invoiceNo.trim() : null;
