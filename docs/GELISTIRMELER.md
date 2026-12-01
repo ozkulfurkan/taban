@@ -18,6 +18,7 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-20 | Belgelerin saati 00:00 kaydediliyor | Satış, alış, tahsilat/ödeme, çek, sevk fişi gerçek saatle; eski kayıtlara kayıt anının saati (SQL) | S | Tamamlandı [#87](https://github.com/ozkulfurkan/taban/pull/87) |
 | G-21 | Numara bazında kısmi sevkiyat ve kalan sipariş | Sevkiyatta numara numara miktar, detayda Sipariş / Sevk / Kalan, "Kalanı kapat", portalda kalan, sevk fişinde numaralar | M | Tamamlandı [#88](https://github.com/ozkulfurkan/taban/pull/88) |
 | G-22 | Hammaddeci hesaplayıcıda ondalıklı fiyat/miktar girilemiyor (hata) | Fiyat ve miktar kutularında "12,5" yazılabilsin; yeni ve kayıtlı hesaplama | S | Tamamlandı [#86](https://github.com/ozkulfurkan/taban/pull/86) |
+| G-23 | Her kısmi sevkiyat ayrı satış olarak cariye | Sipariş ekranındaki sevkiyat sevk fişi açar, "Cari hesaba işle"; sevkiyat kartında cari durumu ve fiyat girişi; sevk fişinde numara numara giriş | M | PR [#90](https://github.com/ozkulfurkan/taban/pull/90) |
 
 ## Mobilde bekleyenler
 
@@ -36,6 +37,7 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-17 | Siparişte gereken hammadde (kg) | Gelen sipariş detayında Gerekli / Stok / Eksik | S | Bekliyor |
 | G-18 | Farklı dövizde tahsilat/ödeme: cariye kaydedilecek tutar elle | Tahsilat ve ödeme ekranında düzenlenebilir cari tutarı, kurla iki yönlü bağ (web gibi) | S | Bekliyor |
 | G-21 | Numara bazında kısmi sevkiyat ve kalan sipariş | Sevkiyat penceresinde numara girişi; portalda gönderilen ve kalan | M | Bekliyor |
+| G-23 | Her kısmi sevkiyat ayrı satış olarak cariye | Gelen sipariş sevkiyatında "Cari hesaba işle", sevkiyatın cari durumu ve fiyat girişi | S | Bekliyor (web tamam) |
 
 ## Tamamlananlar
 
@@ -387,3 +389,17 @@ Kayıt şablonu:
 - **Büyüklük:** S / M / L
 - **Durum:** Bekliyor
 -->
+
+## G-23 · Her kısmi sevkiyat ayrı satış olarak cariye işlensin
+**Tarih:** 01.12.2026
+
+**İstek:** "Bu şekilde sevk ettiğimde her kısmi sevki cariye nasıl işleyeceğim. Ayrı ayrı işlenmesi lazım." Plan geri bildirimi: "Sevk edilen fişler sevkiyat ekranına düşsün. Sipariş detay sayfasında da cariye işlensin ama işlenmediyse fiyat girilmediyse vs orda da gözüksün."
+
+**Çözüm (web, [#90](https://github.com/ozkulfurkan/taban/pull/90)):**
+- Sipariş ekranından girilen her sevkiyat bir sevk fişi açar (Sevkiyat ekranında görünür); "Cari hesaba işle" ile ayrı satış olur.
+- Sipariş detayında her sevkiyatın cari durumu görünür: işlendi (satış no), fiyat bekliyor (fiyat orada girilir), işlenmedi ("Cariye işle").
+- Fişi olan sevkiyat sevk fişinden düzenlenir.
+- Sevk fişinde numara numara giriş; numaralar fiş çıktısında.
+
+**Mobil:** gelen sipariş sevkiyatında aynı seçenek ve durum gösterimi (bekliyor).
+
