@@ -17,6 +17,7 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-19 | Hammaddeci maliyet hesaplayıcıda sabit hammadde satırları kaldırılsın | Tek boş satırla başlama, firmanın kendi geçmiş adlarından öneri | S | Bekliyor (gece) |
 | G-20 | Belgelerin saati 00:00 kaydediliyor | Satış, alış, tahsilat/ödeme, çek, sevk fişi gerçek saatle; eski kayıtlara kayıt anının saati (SQL) | S | Bekliyor (gece) |
 | G-21 | Numara bazında kısmi sevkiyat ve kalan sipariş | Sevkiyatta numara numara miktar, detayda Sipariş / Sevk / Kalan, "Kalanı kapat", portalda kalan, sevk fişinde numaralar | M | Bekliyor |
+| G-22 | Hammaddeci hesaplayıcıda ondalıklı fiyat/miktar girilemiyor (hata) | Fiyat ve miktar kutularında "12,5" yazılabilsin; yeni ve kayıtlı hesaplama | S | Bekliyor (gece) |
 
 ## Mobilde bekleyenler
 
@@ -365,6 +366,15 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 - **Etkilenen alanlar:** web / mobil / API (veritabanı değişmez)
 - **Büyüklük:** M (web) + M (mobil)
 - **Durum:** Bekliyor
+
+## G-22 · Hammaddeci hesaplayıcıda ondalıklı sayı girilemiyor (hata)
+- **Tarih:** 01.12.2026
+- **İstek:** "Hammaddeci modunda hesaplama sayfasında ondalıklı sayılarla giriş yapamıyorum, fiyatlar kısmında."
+- **Neden:** `app/hesaplayici/new/page.tsx` ve `app/hesaplayici/[id]/page.tsx` içinde `updateItem` yazılan değeri hemen sayıya çeviriyor (`Number(value)`) ve kutu bu sayıyı gösteriyor (`value={item.unitPriceExVat || ''}`). "12," yazınca değer "12." → 12 olur ve virgül anında silinir; "0,05" gibi değerler de yazılamaz. Aynı durum miktar ve KDV dahil fiyat kutusunda da var.
+- **Önerilen çözüm:** Kutularda yazılan metin ayrı tutulur (ör. `qtyText`, `priceExText`, `priceInText`), hesap metinden çözülen sayıyla yapılır; KDV hariç ↔ dahil karşılığı karşı kutuya yazılır ama kullanıcının yazdığı kutu bozulmaz. Kayıtta sayıya çevrilir. Yeni ve kayıtlı hesaplama sayfalarının ikisinde; G-19 ile aynı sayfada birlikte yapılır. Testlerle "12,5", "0,0625", "1.234,56" girişleri doğrulanır.
+- **Etkilenen alanlar:** web
+- **Büyüklük:** S
+- **Durum:** Bekliyor (gece, G-19 ile birlikte)
 
 <!--
 Kayıt şablonu:
