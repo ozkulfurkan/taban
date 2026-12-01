@@ -113,9 +113,9 @@ test('firma ayrımı ve doğrulama', async () => {
   expect((await B.owner.get(`/api/dispatches/${mine.id}`)).status()).toBe(404);
   expect((await B.owner.post(`/api/dispatches/${mine.id}/post`, { data: {} })).status()).toBe(404);
   expect(JSON.stringify(await (await B.owner.get('/api/dispatches')).json())).not.toContain(mine.id);
-  // Başka müşterinin siparişi, fazla sevk, geçersiz miktar
+  // Başka müşterinin siparişi, geçersiz miktar (fazla sevke sınır yok)
   expect((await A.owner.post('/api/dispatches', { data: { customerId: custUsd, lines: [{ orderId: o, orderLineIndex: 0, name: 'x', qty: 1 }] } })).status()).toBe(400);
-  expect((await A.owner.post('/api/dispatches', { data: { customerId: cust, lines: [{ orderId: o, orderLineIndex: 0, name: 'x', qty: 50 }] } })).status()).toBe(400);
+  expect((await A.owner.post('/api/dispatches', { data: { customerId: cust, lines: [{ orderId: o, orderLineIndex: 0, name: 'x', qty: 0 }] } })).status()).toBe(400);
   expect((await A.owner.post('/api/dispatches', { data: { customerId: cust, lines: [{ productId: pSpecial, name: 'x', qty: -2 }] } })).status()).toBe(400);
   expect((await A.owner.post('/api/dispatches', { data: { customerId: cust, lines: [] } })).status()).toBe(400);
 });
@@ -193,7 +193,7 @@ test('fiş düzenlenir: miktar ve fiyat değişince satış aynı fiş numarası
   const ord = await prisma.soleOrder.findUniqueOrThrow({ where: { id: o }, include: { shipments: true } });
   expect([ord.status, ord.shipments.length, ord.shipments[0].totalQuantity]).toEqual(['SHIPPED', 1, 10]);
   // Geçersiz düzenleme hiçbir şeyi bozmaz
-  expect((await A.owner.put(`/api/dispatches/${d.id}`, { data: { customerId: cust, lines: [{ orderId: o, orderLineIndex: 0, name: 'x', qty: 500 }] } })).status()).toBe(400);
+  expect((await A.owner.put(`/api/dispatches/${d.id}`, { data: { customerId: cust, lines: [{ orderId: o, orderLineIndex: 0, name: 'x', qty: -1 }] } })).status()).toBe(400);
   expect((await prisma.dispatch.findUniqueOrThrow({ where: { id: d.id } })).invoiceId).toBe(u.invoice.id);
 });
 

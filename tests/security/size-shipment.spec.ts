@@ -41,10 +41,10 @@ test('25\'er çift iki kısmi sevk: numara bazında kalan, ikincisinde sipariş 
   expect(o.shipments[0].items[0].shipped).toBe(125);
   // Kısmi sevk geçmişe numaralarla yazılır
   expect(o.statusHistory.map((h: any) => h.note).join('\n')).toContain('36×25');
-  // Bir numaranın kalanından fazlası gönderilemez (50 × 1,5 sınırı numara başına: kalan 25 → en çok 37)
-  const over = await ship(id, { '36': 60 });
-  expect(over.status()).toBe(400);
-  expect((await over.json()).error).toContain('36 numara');
+  // Negatif çift reddedilir (fazla sevke sınır yok: ayrı testte)
+  const bad = await ship(id, { '36': -1 });
+  expect(bad.status()).toBe(400);
+  expect((await bad.json()).error).toContain('36 numara');
   // Siparişte olmayan numara ve kesirli çift reddedilir
   expect((await ship(id, { '45': 1 })).status()).toBe(400);
   expect((await ship(id, { '36': 2.5 })).status()).toBe(400);
@@ -88,4 +88,28 @@ test('eski numarasız sevkiyat: toplamla devam eder, numara girişi toplam olara
   const last = o.shipments.at(-1).items[0];
   expect(last.shipped).toBe(10);
   expect(last.sentSizes).toBeUndefined();
+});
+
+test('kalan 0 olan numaraya ilave sevk: 36×50 sonra 37×50 + 36×10 (fazla sevk); sevk edilmiş siparişe ek sevk', async () => {
+  const id = (await prisma.soleOrder.create({ data: {
+    companyId: A.companyId, customerId: custId, portalCustomerId: pcId, productId, productCode: 'SZ', unit: 'çift',
+    orderNo: `SZ-X-${RUN}`, sizeDistribution: { '36': 50, '37': 50 }, totalQuantity: 100, status: 'IN_PRODUCTION',
+  } })).id;
+  expect((await ship(id, { '36': 50 }, { final: false })).status()).toBe(200);
+  // 36'nın kalanı 0: yine de 10 çift ilave edilir, 37'nin tamamı gider; final verilmez → kalan bitince otomatik "Sevk Edildi"
+  const r = await A.owner.put(`/api/orders/${id}`, { data: { shipment: { shipmentDate: new Date().toISOString(), mode: 'new', items: [{ index: 0, sizes: { '36': 10, '37': 50 } }] } } });
+  expect(r.status(), await r.text()).toBe(200);
+  let o = await portalOrder(id);
+  expect(o.status).toBe('SHIPPED');
+  expect(o.shipments[1].items[0]).toMatchObject({ shipped: 60, sentSizes: { '36': 10, '37': 50 } });
+  // Sevk fişi ve satış 60 çift üzerinden (sipariş ekranından girilen sevkiyat fiş açar)
+  const sh = await prisma.orderShipment.findFirstOrThrow({ where: { orderId: id, totalQuantity: 60 } });
+  const d = await prisma.dispatch.findUniqueOrThrow({ where: { id: sh.dispatchId! } });
+  expect((d.lines as any[])[0]).toMatchObject({ qty: 60, sizes: { '36': 10, '37': 50 } });
+  // Sevk edilmiş siparişe ek sevk de girilebilir; geçmişe "Ek sevk" yazılır
+  const r2 = await A.owner.put(`/api/orders/${id}`, { data: { shipment: { shipmentDate: new Date().toISOString(), mode: 'new', final: true, items: [{ index: 0, sizes: { '37': 5 } }] } } });
+  expect(r2.status(), await r2.text()).toBe(200);
+  o = await portalOrder(id);
+  expect(o.shipments).toHaveLength(3);
+  expect(o.statusHistory.at(-1).note).toContain('Ek sevk');
 });

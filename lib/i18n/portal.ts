@@ -192,6 +192,8 @@ const EN: Record<string, string> = {
   'Numara': 'Size',
   'Sevk durumu': 'Shipment status',
   'Gönderilmeyecek': 'Not to be shipped',
+  'Fazla': 'Extra',
+  'Fazla sevk': 'Extra shipped',
   'Tamamı sevk edildi': 'Fully shipped',
   'Doğrulanıyor...': 'Verifying...',
   'E-posta Doğrulandı': 'Email verified',

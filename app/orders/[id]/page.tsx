@@ -554,7 +554,8 @@ export default function OrderDetailPage() {
                     <Printer className="w-4 h-4" /> Sevk fişi kes
                   </Link>
                 )}
-                {editable && !showShipForm && order.status !== 'CANCELLED' && (totalRemaining > 0 || shipments.length === 0) && (
+                {/* Kalan 0 olsa da ek (fazla) sevk girilebilir */}
+                {editable && !showShipForm && order.status !== 'CANCELLED' && (
                   <button data-testid="ship-open" onClick={() => openShipForm(null)}
                     className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg text-sm font-medium">
                     <Truck className="w-4 h-4" /> {shipments.length ? 'Yeni Sevkiyat' : 'Sevkiyat Ekle'}

@@ -135,7 +135,7 @@ test('sevk fişinde numara numara giriş: sevkiyata numaralar yazılır, doğrul
   const send = (sizes: Record<string, unknown>) => A.owner.post('/api/dispatches', { data: { customerId: cust, vatRate: 20, post: false, lines: [{ orderId: id, orderLineIndex: 0, qty: 999, sizes }] } });
   expect((await send({ '40': 2.5 })).status()).toBe(400);
   expect((await send({ '45': 1 })).status()).toBe(400);
-  expect((await send({ '40': 80 })).status()).toBe(400);
+  expect((await send({ '40': -3 })).status()).toBe(400);
   const r = await send({ '40': 20, '41': 0, '42': '5' });
   expect(r.status(), await r.text()).toBe(201);
   const d = await r.json();
@@ -152,3 +152,17 @@ test('sevk fişinde numara numara giriş: sevkiyata numaralar yazılır, doğrul
   const ol2 = await (await A.owner.get(`/api/dispatches/open-lines?customerId=${cust}`)).json();
   expect(ol2.orders.find((x: any) => x.orderId === id).lines[0].sizes).toEqual({ '40': 20, '41': 40, '42': 50 });
 });
+
+test('ürünü olmayan, yalnız kodlu sipariş kalemi: sevkiyat fiş açar (ad = ürün kodu)', async () => {
+  const id = (await prisma.soleOrder.create({ data: {
+    companyId: A.companyId, customerId: cust, productCode: 'KODLU', unit: 'çift',
+    orderNo: `SC-K-${RUN}`, sizeDistribution: { '40': 5 }, totalQuantity: 5, status: 'IN_PRODUCTION',
+  } })).id;
+  const r = await ship(A.owner, id, { '40': 5 }, false);
+  expect(r.status(), await r.text()).toBe(200);
+  const di = (await r.json()).dispatch;
+  expect(di.dispatchId, JSON.stringify(di)).toBeTruthy();
+  const d = await prisma.dispatch.findUniqueOrThrow({ where: { id: di.dispatchId } });
+  expect((d.lines as any[])[0].name).toBe('KODLU');
+});
+
