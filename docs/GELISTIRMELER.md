@@ -15,6 +15,7 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-16 | Raporlar: Satış ve Alış raporu | Raporlar menüsü, kur tablosu, rapor ekranı, dışa aktarma, dashboard kartı ([plan](plans/raporlar-satis-alis.md)) | L | Tamamlandı [#83](https://github.com/ozkulfurkan/taban/pull/83) |
 | G-17 | Siparişte gereken hammadde (kg) | Sipariş detayında Gerekli / Stok / Eksik, yeni siparişte tahmini kg, föyde hammadde | S | Bekliyor |
 | G-19 | Hammaddeci maliyet hesaplayıcıda sabit hammadde satırları kaldırılsın | Tek boş satırla başlama, firmanın kendi geçmiş adlarından öneri | S | Bekliyor (gece) |
+| G-20 | Belgelerin saati 00:00 kaydediliyor | Satış, alış, tahsilat/ödeme, çek, sevk fişi gerçek saatle; eski kayıtlara kayıt anının saati (SQL) | S | Bekliyor (gece) |
 
 ## Mobilde bekleyenler
 
@@ -322,6 +323,24 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
   - Malzeme adı alanında öneri listesi: firmanın daha önce kaydettiği hesaplamalardaki malzeme adları (`GET /api/hesaplayici`); sabit ad yok.
   - Boş adlı satırlar kayıtta atlanır. Kayıtlı hesaplamalar etkilenmez.
 - **Etkilenen alanlar:** web (mobilde bu ekran yok; veritabanı yok)
+- **Büyüklük:** S
+- **Durum:** Bekliyor (gece çalıştırılacak)
+
+## G-20 · Belgelerin saati 00:00 kaydediliyor
+- **Tarih:** 01.12.2026
+- **İstek:** "Bütün satışların saati 00:00 olarak kaydediliyor. Burada da düzeltme şart."
+- **Karar:** gece listesi; eski kayıtlara kayıt anının saati verilecek.
+- **Mevcut durum:**
+  - Formlar tarihi yalnız gün olarak gönderiyor (`type="date"`, mobil de "YYYY-MM-DD").
+  - Sunucu `parseDateInput` (`lib/time.ts`) ile bunu İstanbul gece yarısına çeviriyor: satış `lib/sale-invoice.ts`, alış `app/api/purchases/route.ts`, tahsilat/ödeme `app/api/payments/route.ts`, çek `app/api/cek/route.ts` ve `cek/bulk`, sevk fişi `lib/dispatch.ts`.
+  - Listeler saati gösterdiği için hepsi 00:00 görünüyor. Fatura düzenleme orijinal saati zaten koruyor.
+- **Önerilen çözüm:**
+  - `lib/time.ts` → `parseDocDate(value)`: yalnız gün gelirse, bugünse şu an; başka günse o gün + şu anki İstanbul saati; saatli değer aynen.
+  - Satış/iade, alış/alış iadesi, tahsilat/ödeme, çek, sevk fişi oluşturmada bu kullanılır. Düzenlemede gün değişirse saat korunur (ödeme ve alış düzenleme de fatura gibi).
+  - Mobil aynı sunucu kuralından yararlanır; mobil derleme gerekmez.
+  - Eski kayıtlar: tek seferlik SQL (Neon'da çalıştırılır). Saati tam İstanbul 00:00 olan kayıtlara günü değiştirmeden `createdAt` saati (İstanbul) verilir. Tekrar çalıştırılması güvenli.
+  - Testler: `parseDocDate` birim testi; yeni satış, alış ve ödemenin saati 00:00 değil ve günü doğru; rapor ve ekstre gün filtreleri etkilenmez.
+- **Etkilenen alanlar:** web / API / veri düzeltmesi (mobil otomatik)
 - **Büyüklük:** S
 - **Durum:** Bekliyor (gece çalıştırılacak)
 
