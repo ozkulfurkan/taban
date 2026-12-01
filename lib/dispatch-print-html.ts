@@ -3,6 +3,7 @@
 // İki biçim: "full" (boş kâğıda başlık, tablo ve imza alanlarıyla tam fiş) ve "preprinted" (matbu forma yalnızca değerler,
 // alan konumları ayarlardan). Kâğıt boyu: A4, A5, sürekli form 240×140 / 240×280 ya da özel.
 import { formatQty } from './order-units';
+import { sizesText } from './shipment';
 
 export type PaperKind = 'A4' | 'A5' | 'CF240x140' | 'CF240x280' | 'CUSTOM';
 export const PAPERS: Record<Exclude<PaperKind, 'CUSTOM'>, { label: string; w: number; h: number }> = {
@@ -60,7 +61,9 @@ export function normalizePrintConfig(s: Partial<PrintConfig> | null | undefined)
   };
 }
 
-export type DispatchPrintLine = { code?: string | null; name: string; unit?: string | null; qty: number; unitPrice?: number | null };
+export type DispatchPrintLine = { code?: string | null; name: string; unit?: string | null; qty: number; unitPrice?: number | null; sizes?: Record<string, number> | null };
+/** Ürün adı ve numara numara sevkte numaralar aynı satırda (sabit satır yüksekliği bozulmasın) */
+const lineName = (l: DispatchPrintLine) => { const z = sizesText(l.sizes); return z ? `${l.name} (${z})` : l.name; };
 export type DispatchPrintInput = {
   company: { name: string; address?: string | null; phone?: string | null; taxId?: string | null };
   customer: { name: string; address?: string | null; taxId?: string | null };
@@ -113,7 +116,7 @@ function fullPage(d: DispatchPrintInput, c: PrintConfig, rows: DispatchPrintLine
   const unit = (l: DispatchPrintLine) => l.unit || 'adet';
   const body = rows.map((l, i) => {
     const t = totals.lineTotals[startIndex + i];
-    return `<tr style="height:${c.lineHeightMm}mm"><td>${startIndex + i + 1}</td><td>${esc(l.code)}</td><td>${esc(l.name)}</td>
+    return `<tr style="height:${c.lineHeightMm}mm"><td>${startIndex + i + 1}</td><td>${esc(l.code)}</td><td>${esc(lineName(l))}</td>
       <td class="r">${esc(formatQty(l.qty, l.unit).replace(/\s*\S+$/, ''))}</td><td>${esc(unit(l))}</td>
       ${showP ? `<td class="r">${l.unitPrice != null ? money(l.unitPrice) : ''}</td><td class="r">${t != null ? money(t) : ''}</td>` : ''}</tr>`;
   }).join('');
@@ -157,7 +160,7 @@ function preprintedPage(d: DispatchPrintInput, c: PrintConfig, rows: DispatchPri
   rows.forEach((l, i) => {
     const y = F.lines.y + i * c.lineHeightMm;
     const t = totals.lineTotals[startIndex + i];
-    out.push(at({ x: F.colCode.x, y }, esc(l.code)), at({ x: F.colName.x, y }, esc(l.name)),
+    out.push(at({ x: F.colCode.x, y }, esc(l.code)), at({ x: F.colName.x, y }, esc(lineName(l))),
       at({ x: F.colQty.x, y }, esc(formatQty(l.qty, l.unit).replace(/\s*\S+$/, '')), true), at({ x: F.colUnit.x, y }, esc(l.unit || 'adet')));
     if (c.showPrices) {
       if (l.unitPrice != null) out.push(at({ x: F.colPrice.x, y }, money(l.unitPrice), true));

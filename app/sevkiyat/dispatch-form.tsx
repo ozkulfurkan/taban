@@ -9,6 +9,7 @@ import BackLink from '@/app/components/back-link';
 import { Loader2, Plus, Printer, Trash2, Truck, AlertTriangle } from '@/app/components/icons';
 import { printDispatch } from '@/app/components/dispatch-print';
 import { dispatchTotals } from '@/lib/dispatch-print-html';
+import { SizeGrid, sizeSend, sizeTotal } from '@/app/components/shipment-qty';
 import { formatQty, unitDecimals } from '@/lib/order-units';
 
 type Price = { unitPrice: number; source: 'special' | 'list'; converted: boolean; originalCurrency: string } | null;
@@ -16,6 +17,8 @@ type Row = {
   key: string; on: boolean; productId: string | null; code: string; name: string; unit: string;
   qty: string; price: string; source: 'special' | 'list' | 'manual' | null; converted?: boolean;
   orderId?: string; orderNo?: string; orderLineIndex?: number; remaining?: number; invoiced?: boolean; status?: string;
+  /** Numara takibi (G-23): numara başına kalan ve girilen çift (boş = kalan); varsa miktar bunların toplamıdır */
+  sizes?: Record<string, number> | null; sizeQty?: Record<string, string>;
 };
 
 const money = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -82,9 +85,12 @@ export function DispatchForm({ editId }: { editId?: string }) {
       for (const o of d.orders ?? []) for (const l of o.lines) {
         const p: Price = l.price;
         const was = mine.find(x => x.orderId === o.orderId && x.orderLineIndex === l.orderLineIndex);
+        // Numara girişi: numaralı kalemde; numarasız kaydedilmiş eski fiş kalemi toplamla kalır
+        const sizes: Record<string, number> | null = l.sizes && (!was || was.sizes) ? l.sizes : null;
+        const sizeQty: Record<string, string> = sizes && was?.sizes ? Object.fromEntries(Object.keys(sizes).map(k => [k, String(was.sizes[k] ?? 0)])) : {};
         list.push({
           key: `${o.orderId}:${l.orderLineIndex}`, on: editing ? !!was : only ? only === o.orderId : o.status === 'READY_FOR_SHIPMENT', productId: l.productId, code: l.code, name: l.name, unit: l.unit,
-          qty: String(was ? was.qty : l.remaining).replace('.', ','),
+          qty: String(sizes ? sizeTotal(sizes, sizeQty) : was ? was.qty : l.remaining).replace('.', ','), sizes, sizeQty,
           price: was?.unitPrice != null ? fmtPrice(was.unitPrice) : p ? fmtPrice(p.unitPrice) : '',
           source: was?.unitPrice != null ? was.priceSource ?? null : p?.source ?? null, converted: was?.unitPrice != null ? false : p?.converted,
           orderId: o.orderId, orderNo: o.orderNo, orderLineIndex: l.orderLineIndex, remaining: l.remaining, invoiced: o.invoiced, status: o.status,
@@ -136,6 +142,7 @@ export function DispatchForm({ editId }: { editId?: string }) {
           lines: chosen.map(r => ({
             productId: r.productId, code: r.code, name: r.name, unit: r.unit, qty: num(r.qty),
             unitPrice: canPrice && r.price.trim() ? num(r.price) : undefined, orderId: r.orderId, orderLineIndex: r.orderLineIndex,
+            ...(r.sizes ? { sizes: sizeSend(r.sizes, r.sizeQty ?? {}) } : {}),
           })),
         }),
       });
@@ -221,11 +228,14 @@ export function DispatchForm({ editId }: { editId?: string }) {
                           <tr key={r.key} className={r.on ? '' : 'opacity-50'} data-testid="sv-row">
                             <td className="px-3 py-2"><input type="checkbox" checked={r.on} onChange={e => set(r.key, { on: e.target.checked })} aria-label={`${r.name} sevk et`} /></td>
                             <td className="px-3 py-2"><span className="font-semibold text-brand-700 mr-1">{r.code}</span>{r.name}
-                              {r.invoiced && <span className="block text-[11px] text-amber-700">Bu sipariş zaten satışa çevrildi; hesaba tekrar işlenmez</span>}</td>
+                              {r.invoiced && <span className="block text-[11px] text-amber-700">Bu sipariş zaten satışa çevrildi; hesaba tekrar işlenmez</span>}
+                              {r.sizes && <div className="mt-2" data-testid="sv-sizes"><SizeGrid sizes={r.sizes} value={r.sizeQty ?? {}} testPrefix={`sv-size-${r.orderNo}-${r.orderLineIndex}`}
+                                onChange={v => set(r.key, { sizeQty: v, qty: String(sizeTotal(r.sizes!, v)), on: true })} /></div>}</td>
                             <td className="px-3 py-2 text-right text-ink-500 whitespace-nowrap">{r.remaining != null ? formatQty(r.remaining, r.unit) : '—'}</td>
                             <td className="px-3 py-2"><div className="flex items-center gap-1 justify-end">
                               <input value={r.qty} onChange={e => set(r.key, { qty: e.target.value, on: true })} inputMode={unitDecimals(r.unit) ? 'decimal' : 'numeric'}
-                                className="w-24 px-2 py-1.5 border border-ink-200 rounded-lg text-right" data-testid="sv-qty" aria-label={`${r.name} miktar`} />
+                                readOnly={!!r.sizes} title={r.sizes ? 'Numaraların toplamı' : undefined}
+                                className={`w-24 px-2 py-1.5 border border-ink-200 rounded-lg text-right ${r.sizes ? 'bg-ink-50 text-ink-600' : ''}`} data-testid="sv-qty" aria-label={`${r.name} miktar`} />
                               <span className="text-xs text-ink-500 w-8">{r.unit}</span></div></td>
                             {canPrice && <>
                               <td className="px-3 py-2"><input value={r.price} onChange={e => set(r.key, { price: e.target.value, source: 'manual' })} inputMode="decimal"

@@ -12,8 +12,9 @@ type Shipment = { id: string; dispatchId?: string | null; shipmentDate: string; 
 // Siparişin sevkiyatları (kısmi sevkiyat): her biri için bilgiler, kalemler ve irsaliye çıktısı.
 // noteEndpoint: irsaliye verisi ucu (…/delivery-note; verilmezse irsaliye düğmesi gösterilmez); t: portal çevirisi (yoksa Türkçe)
 // complete: sipariş "Sevk Edildi" mi; tek ve tamamlanmış sevkiyatta sipariş/fark tablosu, aksi halde kısmi görünüm
-export function ShipmentList({ shipments, noteEndpoint, t = s => s, onEdit, complete = true }: {
-  shipments: Shipment[]; noteEndpoint?: string; t?: (s: string) => string; onEdit?: (s: Shipment) => void; complete?: boolean;
+// extra: kartın altına sevkiyata özel içerik (sipariş detayında cari durumu)
+export function ShipmentList({ shipments, noteEndpoint, t = s => s, onEdit, complete = true, extra }: {
+  shipments: Shipment[]; noteEndpoint?: string; t?: (s: string) => string; onEdit?: (s: Shipment) => void; complete?: boolean; extra?: (s: Shipment) => React.ReactNode;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -54,6 +55,7 @@ export function ShipmentList({ shipments, noteEndpoint, t = s => s, onEdit, comp
             ))}
           </dl>
           {Array.isArray(s.items) && <div className="mt-3 pt-3 border-t border-ink-100"><ShippedTable items={s.items} partial={shipments.length > 1 || !complete} t={t} /></div>}
+          {extra && <div className="mt-3">{extra(s)}</div>}
         </div>
       ))}
       {error && <p className="text-sm text-red-600">{error}</p>}

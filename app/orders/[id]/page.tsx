@@ -7,7 +7,8 @@ import { remainingLines, remainingSizes, shipLines, shippedSizesSoFar, shippedSo
 import { fmtKg, materialNeeds, orderJobs } from '@/lib/material-needs';
 import { ShipmentList } from '@/app/components/shipment-list';
 import { OrderMessages } from '@/app/components/order-messages';
-import { ShipQtyInputs, SizeProgress } from '@/app/components/shipment-qty';
+import { ShipQtyInputs, SizeProgress, sizeSend } from '@/app/components/shipment-qty';
+import { ShipmentCari } from './shipment-cari';
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import AppShell from '@/app/components/app-shell';
@@ -43,6 +44,9 @@ export default function OrderDetailPage() {
   // Kısmi sevkiyat: null = yeni sevkiyat, id = mevcut sevkiyatı düzenle
   const [shipTarget, setShipTarget] = useState<string | null>(null);
   const [shipFinal, setShipFinal] = useState(true);
+  // G-23: yeni sevkiyat sevk fişi olarak da kaydedilir; işaretliyse ayrı satış olarak cariye işlenir
+  const [shipPost, setShipPost] = useState(true);
+  const [notice, setNotice] = useState('');
   const [msgKey, setMsgKey] = useState(0);
   const [saving, setSaving] = useState(false);
   const [confirmModal, setConfirmModal] = useState<{ message: string; onConfirm: () => void } | null>(null);
@@ -158,12 +162,12 @@ export default function OrderDetailPage() {
           ...shipForm,
           ...(shipTarget ? { shipmentId: shipTarget } : { mode: 'new' }),
           final: shipFinal,
+          ...(shipTarget ? {} : { post: shipPost && !hideCustomer && !order.invoiceId }),
           // DecimalInput noktalı ondalık tutar ("490.5"); boş = sipariş miktarı
           items: shipLines(order).map(l => {
             const rs = formSizes[l.index];
             if (rs) {
-              const sv = shipSizes[l.index] ?? {};
-              return { index: l.index, sizes: Object.fromEntries(Object.entries(rs).map(([k, v]) => [k, sv[k] === undefined || sv[k] === '' ? v : Number(sv[k])])) };
+              return { index: l.index, sizes: sizeSend(rs, shipSizes[l.index] ?? {}) };
             }
             return { index: l.index, shipped: shipQty[l.index] ? Number(shipQty[l.index]) : undefined };
           }),
@@ -171,7 +175,12 @@ export default function OrderDetailPage() {
       }),
     });
     setShipping(false);
-    if (!res.ok) { setActionError((await res.json().catch(() => ({}))).error || 'Sevkiyat kaydedilemedi'); return; }
+    const saved = await res.json().catch(() => ({}));
+    if (!res.ok) { setActionError(saved.error || 'Sevkiyat kaydedilemedi'); return; }
+    const di = saved?.dispatch ?? {};
+    setNotice(di.dispatchId
+      ? (di.posted ? 'Sevkiyat kaydedildi, sevk fişi açıldı ve cariye işlendi.' : `Sevkiyat kaydedildi ve sevk fişi açıldı.${di.reason ? ` Cariye işlenmedi: ${di.reason}` : ''}`)
+      : di.reason ? `Sevkiyat kaydedildi; sevk fişi açılamadı: ${di.reason}` : '');
     setShowShipForm(false);
     loadOrder();
   };
@@ -251,6 +260,8 @@ export default function OrderDetailPage() {
     }});
   };
   const openShipForm = (sh: any | null) => {
+    if (sh?.dispatchId) { router.push(`/sevkiyat/${sh.dispatchId}/duzenle`); return; }
+    setShipPost(true);
     setShipTarget(sh?.id ?? null);
     setShipForm({
       shipmentDate: sh?.shipmentDate ? new Date(sh.shipmentDate).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
@@ -326,11 +337,11 @@ export default function OrderDetailPage() {
                     </button>
                   )
             )}
-            {!editable ? null : postedShipment ? (
+            {!editable ? null : shipments.some((x: any) => x.dispatchId) && !postedShipment ? null : postedShipment ? (
               <Link href={`/invoices/${postedShipment.invoiceId}`} data-testid="order-posted"
                 className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-sm font-medium hover:bg-emerald-200"
                 title="Sevkiyat sevk fişiyle cari hesaba işlendi; sipariş ayrıca satışa çevrilmez">
-                <CheckCircle className="w-4 h-4" /> Sevk fişiyle hesaba işlendi
+                <CheckCircle className="w-4 h-4" /> Sevkiyatlar cariye işlendi
               </Link>
             ) : order.invoiceId ? (
               <Link href={`/invoices/${order.invoiceId}`}
@@ -346,6 +357,9 @@ export default function OrderDetailPage() {
           </div>
         </div>
 
+        {notice && (
+          <div role="status" className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg px-3 py-2.5 text-sm" data-testid="order-notice">{notice}</div>
+        )}
         {actionError && (
           <div role="alert" className="bg-red-50 border border-red-200 text-red-700 rounded-lg px-3 py-2.5 text-sm">{actionError}</div>
         )}
@@ -557,7 +571,8 @@ export default function OrderDetailPage() {
                       Kalanı kapat (gönderilmeyecek)
                     </button>
                   )}
-                  <ShipmentList shipments={shipments} noteEndpoint={hideCustomer ? undefined : `/api/orders/${order.id}/delivery-note`} onEdit={editable ? sh => openShipForm(sh) : undefined} complete={order.status === 'SHIPPED'} />
+                  <ShipmentList shipments={shipments} noteEndpoint={hideCustomer ? undefined : `/api/orders/${order.id}/delivery-note`} onEdit={editable ? sh => openShipForm(sh) : undefined} complete={order.status === 'SHIPPED'}
+                    extra={editable && !hideCustomer ? (sh: any) => <ShipmentCari orderId={order.id} s={sh} orderInvoiced={!!order.invoiceId} onDone={loadOrder} /> : undefined} />
                 </>) : <p className="text-sm text-ink-400">Henüz sevkiyat yok.</p>
               )}
               {showShipForm && (
@@ -581,6 +596,14 @@ export default function OrderDetailPage() {
                       <span className="block text-xs text-ink-500">{shipFinal ? 'Kaydedince sipariş "Sevk Edildi" olur ve müşteriye bildirim gider.' : 'Kısmi sevk: durum değişmez, müşteriye kısmi sevk bildirimi gider.'}</span>
                     </span>
                   </label>
+                  {!shipTarget && !hideCustomer && !order.invoiceId && (
+                    <label className="col-span-2 flex items-start gap-2 text-sm text-ink-700">
+                      <input type="checkbox" checked={shipPost} onChange={e => setShipPost(e.target.checked)} className="mt-0.5" data-testid="ship-post" />
+                      <span>Cari hesaba işle
+                        <span className="block text-xs text-ink-500">Sevkiyat sevk fişi olarak da kaydedilir (Sevkiyat ekranında görünür). İşaretliyse bu sevkiyat ayrı bir satış olarak müşterinin carisine işlenir; fiyatı eksikse sevkiyat kartında girip işleyebilirsiniz.</span>
+                      </span>
+                    </label>
+                  )}
                   <div className="col-span-2 flex gap-2">
                     <button type="button" onClick={() => setShowShipForm(false)}
                       className="px-4 py-2 border border-ink-200 rounded-lg text-sm text-ink-600 hover:bg-ink-50">İptal</button>
