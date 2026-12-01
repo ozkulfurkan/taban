@@ -5,7 +5,7 @@
 // - Çift işleme yok: tamamı "Satışa Çevir" ile faturalanmış siparişin kalemi tekrar işlenmez; hesaba işlenmiş sevkiyatı olan
 //   sipariş "Satışa Çevir" ile ikinci kez faturalanamaz (mark-converted).
 import { prisma } from '@/lib/prisma';
-import { nowUtc, parseDateInput } from '@/lib/time';
+import { nowUtc, parseDateInput, parseDocDate } from '@/lib/time';
 import { nextDocumentNumber, documentYear } from '@/lib/doc-number';
 import { canPrice, resolvePrices } from '@/lib/dispatch-prices';
 import { createSaleInvoice } from '@/lib/sale-invoice';
@@ -70,7 +70,7 @@ async function prepareDispatch(user: User, body: any, excludeDispatchId?: string
   const raw: any[] = Array.isArray(body?.lines) ? body.lines : [];
   if (!raw.length) return { ok: false, error: 'Sevk edilecek en az bir kalem seçin', status: 400 };
   if (raw.length > 200) return { ok: false, error: 'Bir fişte en fazla 200 kalem olabilir', status: 400 };
-  const date = body?.date ? parseDateInput(body.date) : nowUtc();
+  const date = body?.date ? parseDocDate(body.date) : nowUtc();
   if (!date) return { ok: false, error: 'Tarih geçersiz', status: 400 };
   const vatRate = Number(body?.vatRate ?? 0);
   if (!Number.isFinite(vatRate) || vatRate < 0 || vatRate > 100) return { ok: false, error: 'KDV oranı 0 ile 100 arasında olmalı', status: 400 };

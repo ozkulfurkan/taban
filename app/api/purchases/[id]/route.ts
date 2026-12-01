@@ -3,7 +3,7 @@ import { supplierBalanceOf } from '@/lib/party-balance';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
-import { parseDateInput } from '@/lib/time';
+import { keepTimeOfDay, parseDateInput } from '@/lib/time';
 import { rejectForeignRefs } from '@/lib/tenant';
 import { logAction, getIp } from '@/lib/audit-logger';
 import { validatePurchaseLines, applyPurchaseLines, reversePurchaseLines, purchaseStatus } from '@/lib/purchase-lines';
@@ -62,7 +62,8 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 
   let newDate: Date | undefined;
   if (date) {
-    const d = parseDateInput(date);
+    // Gün değişirse eski saat korunur
+    const d = keepTimeOfDay(String(date), existing.date);
     if (!d) return NextResponse.json({ error: 'Alış tarihi geçersiz' }, { status: 400 });
     newDate = d;
   }

@@ -5,7 +5,7 @@ import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
 import { rejectForeignRefs } from '@/lib/tenant';
 import { parseAmount, round2 } from '@/lib/money';
-import { parseDateInput, parseDateInputOrNow } from '@/lib/time';
+import { parseDateInput, parseDocDate } from '@/lib/time';
 import { logAction, getIp } from '@/lib/audit-logger';
 import { pageParams, pageResult, dateRange } from '@/lib/pagination';
 
@@ -119,7 +119,7 @@ async function create(req: NextRequest) {
         originalAmount,
         originalCurrency: originalCurrency || null,
         exchangeRate,
-        date: parseDateInputOrNow(date),
+        date: parseDocDate(date) ?? new Date(),
         method: method || 'Nakit',
         notes: notes || null,
       },

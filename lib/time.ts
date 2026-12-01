@@ -69,3 +69,30 @@ export function formatDateTime(value?: string | Date | number | null, locale = '
     timeStyle: 'short',
   }).format(new Date(value));
 }
+
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+/** İstanbul saatine göre gün içindeki milisaniye */
+const istanbulTimeOfDay = (d: Date) => (d.getTime() + ISTANBUL_OFFSET_MS) % (24 * 60 * 60 * 1000);
+
+/**
+ * Belge tarihi (satış, alış, tahsilat/ödeme, çek, sevk fişi): formlar yalnız günü gönderir ("YYYY-MM-DD").
+ * Gün bugünse şu an, başka günse o gün + şu anki İstanbul saati kullanılır; böylece belge 00:00'a düşmez
+ * ve aynı gün içindeki sıra giriş sırasını izler. Saatli değer gelirse aynen kullanılır; geçersizse null.
+ */
+export function parseDocDate(value?: string | null, now: Date = new Date()): Date | null {
+  if (!value) return now;
+  if (!DATE_ONLY.test(value)) return parseDateInput(value);
+  const dayStart = parseDateInput(value);
+  if (!dayStart) return null;
+  return new Date(dayStart.getTime() + istanbulTimeOfDay(now));
+}
+
+/**
+ * Belge düzenlenirken yeni gün seçildiyse eski saat korunur (sıra bozulmasın). Saatli değer aynen; geçersizse null.
+ */
+export function keepTimeOfDay(value: string, original: Date): Date | null {
+  if (!DATE_ONLY.test(value)) return parseDateInput(value);
+  const dayStart = parseDateInput(value);
+  if (!dayStart) return null;
+  return new Date(dayStart.getTime() + istanbulTimeOfDay(original));
+}

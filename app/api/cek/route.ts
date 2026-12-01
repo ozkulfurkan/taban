@@ -3,7 +3,7 @@ import { duplicateGuarded } from '@/lib/request-dedup';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
-import { parseDateInputOrNow, parseDateInput } from '@/lib/time';
+import { parseDocDate, parseDateInput } from '@/lib/time';
 import { logAction, getIp } from '@/lib/audit-logger';
 import { rejectForeignRefs } from '@/lib/tenant';
 
@@ -92,7 +92,7 @@ async function create(req: NextRequest) {
       borclu,
       islem: islem || 'Müşteriden Alınan Çek Kaydı',
       aciklama: aciklama || null,
-      islemTarihi: parseDateInputOrNow(islemTarihi),
+      islemTarihi: parseDocDate(islemTarihi) ?? new Date(),
       vadesi: parseDateInput(vadesi) ?? new Date(),
       tutar: parseFloat(tutar),
       currency: currency || 'TRY',
