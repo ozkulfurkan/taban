@@ -122,11 +122,14 @@ export function ShipQtyInputs({ lines, value, onChange, remaining = false, sizes
  * Sipariş / sevk edilen / kalan (G-21): çift kalemde numara numara, diğerlerinde kalem toplamı.
  * Sipariş detayı ve müşteri portalı aynı tabloyu kullanır.
  */
-export function SizeProgress({ lines, shipments, t = s => s }: { lines: ShipLine[]; shipments: Array<{ items?: unknown }>; t?: (s: string) => string }) {
+// closed: sipariş kapandı ("Sevk Edildi"); kalan artık beklenmez, "Gönderilmeyecek" olarak gösterilir
+export function SizeProgress({ lines, shipments, closed = false, t = s => s }: { lines: ShipLine[]; shipments: Array<{ items?: unknown }>; closed?: boolean; t?: (s: string) => string }) {
   if (!shipments?.length || !lines.length) return null;
   const prior = shippedSoFar(shipments);
   const priorSizes = shippedSizesSoFar(shipments);
   const rem = remainingLines(lines, prior);
+  const leftLabel = closed ? t('Gönderilmeyecek') : t('Kalan');
+  const leftCls = closed ? 'text-ink-500' : 'text-amber-700';
   return (
     <div className="space-y-3" data-testid="size-progress">
       {rem.map(l => {
@@ -135,7 +138,7 @@ export function SizeProgress({ lines, shipments, t = s => s }: { lines: ShipLine
         const head = (
           <p className="text-sm text-ink-700 flex justify-between gap-2 flex-wrap">
             <span className="font-medium">{lines.length > 1 ? title : t('Sevk durumu')}</span>
-            <span className="text-xs text-ink-500">{t('Sipariş')} {formatQty(l.ordered, l.unit)} · {t('Sevk edilen')} {formatQty(prior[l.index] ?? 0, l.unit)} · <strong className={l.remaining > 0 ? 'text-amber-700' : 'text-emerald-700'} data-testid={`size-progress-remaining-${l.index}`}>{t('Kalan')} {formatQty(l.remaining, l.unit)}</strong></span>
+            <span className="text-xs text-ink-500">{t('Sipariş')} {formatQty(l.ordered, l.unit)} · {t('Sevk edilen')} {formatQty(prior[l.index] ?? 0, l.unit)} · <strong className={l.remaining > 0 ? leftCls : 'text-emerald-700'} data-testid={`size-progress-remaining-${l.index}`}>{l.remaining > 0 || !closed ? `${leftLabel} ${formatQty(l.remaining, l.unit)}` : t('Tamamı sevk edildi')}</strong></span>
           </p>
         );
         if (!rs || !l.sizes) return <div key={l.index}>{head}</div>;
@@ -155,7 +158,7 @@ export function SizeProgress({ lines, shipments, t = s => s }: { lines: ShipLine
                 <tbody className="divide-y divide-ink-100">
                   {row(t('Sipariş'), k => l.sizes![k], 'text-ink-500')}
                   {row(t('Sevk edilen'), k => priorSizes[l.index]?.sizes[k] ?? 0, 'text-ink-800')}
-                  {row(t('Kalan'), k => rs[k], 'font-semibold text-amber-700', `size-remaining-${l.index}`)}
+                  {row(leftLabel, k => rs[k], `font-semibold ${leftCls}`, `size-remaining-${l.index}`)}
                 </tbody>
               </table>
             </div>

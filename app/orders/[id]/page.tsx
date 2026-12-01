@@ -549,7 +549,7 @@ export default function OrderDetailPage() {
               </div>
               {!showShipForm && (
                 shipments.length ? (<>
-                  <div className="mb-4 pb-4 border-b border-ink-100"><SizeProgress lines={shipLines(order)} shipments={shipments} /></div>
+                  <div className="mb-4 pb-4 border-b border-ink-100"><SizeProgress lines={shipLines(order)} shipments={shipments} closed={order.status === 'SHIPPED'} /></div>
                   {editable && totalRemaining > 0 && order.status !== 'SHIPPED' && order.status !== 'CANCELLED' && (
                     <button type="button" onClick={handleCloseRemaining} data-testid="close-remaining"
                       className="mb-4 px-3 py-1.5 border border-ink-200 rounded-lg text-xs font-medium text-ink-600 hover:bg-ink-50"
