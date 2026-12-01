@@ -13,9 +13,10 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-14 | İptal edilen siparişi kalıcı silme | "Kalıcı sil" ve "İptal edilenleri temizle" | S | Tamamlandı [#82](https://github.com/ozkulfurkan/taban/pull/82) |
 | G-15 | Firma ağı ve firma kodu yalnız firma sahibinde | Sunucu yetkisi, menü ve alanları gizleme | S | Tamamlandı [#82](https://github.com/ozkulfurkan/taban/pull/82) |
 | G-16 | Raporlar: Satış ve Alış raporu | Raporlar menüsü, kur tablosu, rapor ekranı, dışa aktarma, dashboard kartı ([plan](plans/raporlar-satis-alis.md)) | L | Tamamlandı [#83](https://github.com/ozkulfurkan/taban/pull/83) |
-| G-17 | Siparişte gereken hammadde (kg) | Sipariş detayında Gerekli / Stok / Eksik, yeni siparişte tahmini kg, föyde hammadde | S | Bekliyor |
+| G-17 | Siparişte gereken hammadde (kg) | Sipariş detayında Gerekli / Stok / Eksik, yeni siparişte tahmini kg, föyde hammadde | S | Bekliyor (gece) |
 | G-19 | Hammaddeci maliyet hesaplayıcıda sabit hammadde satırları kaldırılsın | Tek boş satırla başlama, firmanın kendi geçmiş adlarından öneri | S | Bekliyor (gece) |
 | G-20 | Belgelerin saati 00:00 kaydediliyor | Satış, alış, tahsilat/ödeme, çek, sevk fişi gerçek saatle; eski kayıtlara kayıt anının saati (SQL) | S | Bekliyor (gece) |
+| G-21 | Numara bazında kısmi sevkiyat ve kalan sipariş | Sevkiyatta numara numara miktar, detayda Sipariş / Sevk / Kalan, "Kalanı kapat", portalda kalan, sevk fişinde numaralar | M | Bekliyor |
 
 ## Mobilde bekleyenler
 
@@ -33,6 +34,7 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-16 | Raporlar: Satış ve Alış | Raporlar → Satış ve Alış ekranı, PDF paylaşma | M | Bekliyor (plan hazır) |
 | G-17 | Siparişte gereken hammadde (kg) | Gelen sipariş detayında Gerekli / Stok / Eksik | S | Bekliyor |
 | G-18 | Farklı dövizde tahsilat/ödeme: cariye kaydedilecek tutar elle | Tahsilat ve ödeme ekranında düzenlenebilir cari tutarı, kurla iki yönlü bağ (web gibi) | S | Bekliyor |
+| G-21 | Numara bazında kısmi sevkiyat ve kalan sipariş | Sevkiyat penceresinde numara girişi; portalda gönderilen ve kalan | M | Bekliyor |
 
 ## Tamamlananlar
 
@@ -343,6 +345,26 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 - **Etkilenen alanlar:** web / API / veri düzeltmesi (mobil otomatik)
 - **Büyüklük:** S
 - **Durum:** Bekliyor (gece çalıştırılacak)
+
+## G-21 · Numara bazında kısmi sevkiyat ve kalan sipariş
+- **Tarih:** 01.12.2026
+- **İstek:** "Tabancı veya ayakkabıcı 36 numaradan 40 numaraya 50'şer çift sipariş eklenmiş. Fakat 25'er çift sevk edecek ya da bazı numaraları önden sevk edecek. Kalan siparişler gözükecek."
+- **Kararlar (01.12):** sevkiyatta numara numara miktar girilir; yalnız gerçekleşen sevkler ve kalan (ileriye dönük plan yok); kalan sipariş detayında ve müşteri portalında görünür; hepsi gidince otomatik kapanır, ayrıca "Kalanı kapat" ile elle kapatılabilir.
+- **Mevcut durum:** Kısmi sevkiyat var ama kalem (ürün) toplamı üzerinden: `OrderShipment.items: [{ index, shipped }]`, kalan hesabı `lib/shipment.ts` (`shippedSoFar`, `remainingLines`). Sevkiyatta numara bilgisi yok.
+- **Önerilen çözüm:**
+  - Veri (veritabanı değişmez): sevkiyat kalemine `sizes: { "36": 25, … }`; `shipped` = toplam. Eski numarasız sevkiyatlar toplam olarak geçerli. kg/metre kalemlerde bugünkü toplam giriş kalır.
+  - Hesap (`lib/shipment.ts`, ortak): kalem ve numara başına sipariş / sevk / kalan; kalanı aşan numara uyarısı, kesirli/negatif çift reddi.
+  - Web sevkiyat formu: çift kalemlerde numara numara giriş (varsayılan kalanın tamamı); paket siparişte kalem kalem.
+  - Sipariş detayı: beden tablosunda Sipariş / Sevk edilen / Kalan; sevkiyat listesinde her sevkin numaraları; "Kısmi sevk edildi" görünümü.
+  - "Kalanı kapat": kalan iptal sayılır, sipariş "Sevk Edildi (eksik kapandı)", durum geçmişine not, müşteriye bildirim. Yalnız sipariş düzenleme yetkisinde.
+  - Müşteri portalı (web + mobil): numara bazında gönderilen ve kalan.
+  - Sevk fişi ve irsaliye: siparişten fişte numara bazında kalan gelir; fiş/irsaliye PDF'inde numaralar.
+  - İleride: sevkiyattaki numaralar koli etiketine öneri olarak gelebilir.
+  - Mobil: gelen sipariş sevkiyat penceresinde numara girişi, portal tarafında kalan (derleme gerekir).
+  - Testler: numara bazında kalan, eski sevkiyat uyumu, iki kısmi sevkle otomatik kapanma, "Kalanı kapat", portal yanıtı, firma ayrımı.
+- **Etkilenen alanlar:** web / mobil / API (veritabanı değişmez)
+- **Büyüklük:** M (web) + M (mobil)
+- **Durum:** Bekliyor
 
 <!--
 Kayıt şablonu:
