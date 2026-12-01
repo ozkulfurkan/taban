@@ -16,7 +16,7 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-17 | Siparişte gereken hammadde (kg) | Sipariş detayında Gerekli / Stok / Eksik, yeni siparişte tahmini kg, föyde hammadde | S | Tamamlandı [#85](https://github.com/ozkulfurkan/taban/pull/85) |
 | G-19 | Hammaddeci maliyet hesaplayıcıda sabit hammadde satırları kaldırılsın | Tek boş satırla başlama, firmanın kendi geçmiş adlarından öneri | S | Tamamlandı [#86](https://github.com/ozkulfurkan/taban/pull/86) |
 | G-20 | Belgelerin saati 00:00 kaydediliyor | Satış, alış, tahsilat/ödeme, çek, sevk fişi gerçek saatle; eski kayıtlara kayıt anının saati (SQL) | S | PR [#87](https://github.com/ozkulfurkan/taban/pull/87) (SQL çalıştırılınca birleşir) |
-| G-21 | Numara bazında kısmi sevkiyat ve kalan sipariş | Sevkiyatta numara numara miktar, detayda Sipariş / Sevk / Kalan, "Kalanı kapat", portalda kalan, sevk fişinde numaralar | M | PR [#88](https://github.com/ozkulfurkan/taban/pull/88) |
+| G-21 | Numara bazında kısmi sevkiyat ve kalan sipariş | Sevkiyatta numara numara miktar, detayda Sipariş / Sevk / Kalan, "Kalanı kapat", portalda kalan, sevk fişinde numaralar | M | Tamamlandı [#88](https://github.com/ozkulfurkan/taban/pull/88) |
 | G-22 | Hammaddeci hesaplayıcıda ondalıklı fiyat/miktar girilemiyor (hata) | Fiyat ve miktar kutularında "12,5" yazılabilsin; yeni ve kayıtlı hesaplama | S | Tamamlandı [#86](https://github.com/ozkulfurkan/taban/pull/86) |
 
 ## Mobilde bekleyenler
