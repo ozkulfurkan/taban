@@ -61,9 +61,11 @@ export function normalizePrintConfig(s: Partial<PrintConfig> | null | undefined)
   };
 }
 
-export type DispatchPrintLine = { code?: string | null; name: string; unit?: string | null; qty: number; unitPrice?: number | null; sizes?: Record<string, number> | null };
+export type DispatchPrintLine = { code?: string | null; name: string; unit?: string | null; qty: number; unitPrice?: number | null; sizes?: Record<string, number> | null; color?: string | null };
+/** Ürün adı ve rengi: "Taban · Siyah" */
+const nameColor = (l: DispatchPrintLine) => (l.color ? `${l.name} · ${l.color}` : l.name);
 /** Ürün adı ve numara numara sevkte numaralar aynı satırda (sabit satır yüksekliği bozulmasın) */
-const lineName = (l: DispatchPrintLine) => { const z = sizesText(l.sizes); return z ? `${l.name} (${z})` : l.name; };
+const lineName = (l: DispatchPrintLine) => { const z = sizesText(l.sizes); return z ? `${nameColor(l)} (${z})` : nameColor(l); };
 export type DispatchPrintInput = {
   company: { name: string; address?: string | null; phone?: string | null; taxId?: string | null };
   customer: { name: string; address?: string | null; taxId?: string | null };
@@ -82,6 +84,7 @@ export function dispatchPrintInput(d: any): DispatchPrintInput {
     lines: (Array.isArray(d.lines) ? d.lines : []).map((l: any) => ({
       code: l?.code, name: l?.name, unit: l?.unit, qty: l?.qty, unitPrice: l?.unitPrice,
       sizes: l?.sizes && typeof l.sizes === 'object' && !Array.isArray(l.sizes) ? l.sizes : null,
+      color: typeof l?.color === 'string' && l.color ? l.color : null,
     })),
   };
 }
@@ -157,7 +160,7 @@ function fullPage(d: DispatchPrintInput, c: PrintConfig, rows: DispatchPrintLine
     const sizeRow = sz.length ? `<tr data-sizes="1"><td></td><td colspan="${cols - 1}" style="padding-bottom:1mm">
       <table style="border-collapse:collapse;font-size:0.9em"><tr><td style="border:0.2mm solid #000;padding:0.3mm 1.2mm">Numara</td>${sz.map(([k]) => `<td style="border:0.2mm solid #000;padding:0.3mm 1.2mm;text-align:center;min-width:7mm"><b>${esc(k)}</b></td>`).join('')}</tr>
       <tr><td style="border:0.2mm solid #000;padding:0.3mm 1.2mm">Adet</td>${sz.map(([, n]) => `<td style="border:0.2mm solid #000;padding:0.3mm 1.2mm;text-align:center">${esc(n)}</td>`).join('')}</tr></table></td></tr>` : '';
-    return `<tr style="height:${c.lineHeightMm}mm"><td>${startIndex + i + 1}</td><td>${esc(l.code)}</td><td>${esc(sz.length ? l.name : lineName(l))}</td>
+    return `<tr style="height:${c.lineHeightMm}mm"><td>${startIndex + i + 1}</td><td>${esc(l.code)}</td><td>${esc(sz.length ? nameColor(l) : lineName(l))}</td>
       <td class="r">${esc(formatQty(l.qty, l.unit).replace(/\s*\S+$/, ''))}</td><td>${esc(unit(l))}</td>
       ${showP ? `<td class="r">${l.unitPrice != null ? money(l.unitPrice) : ''}</td><td class="r">${t != null ? money(t) : ''}</td>` : ''}</tr>${sizeRow}`;
   }).join('');

@@ -20,6 +20,8 @@ export interface DocLine {
   discount: string; // yüzde
   notes: string;
   partVariantsData?: Array<{ partId: string; materialId: string }>;
+  /** Asorti (numara → çift); sunucu yalnız toplam miktara eşitse saklar */
+  sizes?: Record<string, number>;
 }
 
 let seq = 0;
@@ -55,6 +57,7 @@ export function lineFromInvoiceItem(i: any): DocLine {
     discount: toPriceInput(i.discount ?? 0),
     notes: i.notes ?? '',
     partVariantsData: Array.isArray(i.partVariantsData) && i.partVariantsData.length ? i.partVariantsData : undefined,
+    sizes: i.sizes && typeof i.sizes === 'object' && !Array.isArray(i.sizes) ? i.sizes : undefined,
   };
 }
 
@@ -87,6 +90,7 @@ export function invoiceItemsPayload(lines: DocLine[]) {
     discount: fromPriceInput(l.discount || '0'),
     notes: l.notes || null,
     partVariantsData: l.partVariantsData ?? null,
+    ...(l.sizes ? { sizes: l.sizes } : {}),
   }));
 }
 

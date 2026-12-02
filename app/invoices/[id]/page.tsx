@@ -338,6 +338,25 @@ export default function InvoiceDetailPage() {
                             <td className="px-3 py-2.5 text-right font-medium text-ink-700">{fmt(net)}</td>
                             <td className="px-3 py-2.5 text-right text-ink-500">{fmt(kdv)}</td>
                           </tr>
+                          {item.sizes && typeof item.sizes === 'object' && Object.keys(item.sizes).length > 0 && (
+                            <tr key={`${item.id}-sizes`}>
+                              <td></td>
+                              <td colSpan={7} className="px-3 pb-2.5 pt-0">
+                                <table className="text-xs border border-ink-200 rounded" data-testid="invoice-sizes">
+                                  <tbody>
+                                    <tr className="bg-ink-50">
+                                      <td className="px-2 py-1 text-ink-500 border-r border-ink-200">Numara</td>
+                                      {Object.keys(item.sizes).sort((a, b) => a.localeCompare(b, 'tr', { numeric: true })).map(k => <td key={k} className="px-2 py-1 text-center font-semibold text-ink-700 min-w-[2.25rem]">{k}</td>)}
+                                    </tr>
+                                    <tr>
+                                      <td className="px-2 py-1 text-ink-500 border-r border-ink-200">Çift</td>
+                                      {Object.keys(item.sizes).sort((a, b) => a.localeCompare(b, 'tr', { numeric: true })).map(k => <td key={k} className="px-2 py-1 text-center text-ink-700 tabular-nums" data-size={k}>{item.sizes[k]}</td>)}
+                                    </tr>
+                                  </tbody>
+                                </table>
+                              </td>
+                            </tr>
+                          )}
                           {isExpanded && parts.length > 0 && (
                             <tr key={`${item.id}-parts`} className="bg-brand-50/40">
                               <td></td>

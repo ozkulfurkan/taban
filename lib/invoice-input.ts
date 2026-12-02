@@ -1,5 +1,6 @@
 import { parseAmount, parseAmountOr, invoiceTotals } from '@/lib/money';
 import { parseDateInput } from '@/lib/time';
+import { cleanSizes } from '@/lib/shipment';
 
 // Fatura oluşturma/düzenleme girdisinin sunucu tarafı doğrulaması.
 // Ekrandaki formlar da bu kurallara uyar; API'ye doğrudan gelen hatalı veri
@@ -17,11 +18,22 @@ export type NormalizedLine = {
   total: number;
   notes: string | null;
   partVariantsData?: any;
+  /** Asorti: numara → çift (yalnız toplamı miktara eşitse saklanır) */
+  sizes?: Record<string, number>;
 };
 
 type Result =
   | { ok: true; lines: NormalizedLine[]; vatRate: number; subtotal: number; vatAmount: number; total: number }
   | { ok: false; error: string };
+
+/** Kalemin asortisi: temiz numara dağılımı; toplamı miktara eşit değilse (miktar elle değişti) yok sayılır */
+export function invoiceSizes(raw: unknown, quantity: number): Record<string, number> | undefined {
+  const sizes = cleanSizes(raw);
+  const keys = Object.keys(sizes);
+  if (!keys.length) return undefined;
+  const sum = keys.reduce((a, k) => a + sizes[k], 0);
+  return Math.abs(sum - quantity) < 1e-9 ? sizes : undefined;
+}
 
 export function validateInvoiceInput(body: any, opts: { defaultVatRate?: number } = {}): Result {
   const items = body?.items;
@@ -59,6 +71,7 @@ export function validateInvoiceInput(body: any, opts: { defaultVatRate?: number 
       discount,
       notes: i.notes || null,
       partVariantsData: Array.isArray(i.partVariantsData) && i.partVariantsData.length > 0 ? i.partVariantsData : undefined,
+      sizes: invoiceSizes(i.sizes, quantity),
     });
   }
 
@@ -71,4 +84,22 @@ export function validateInvoiceInput(body: any, opts: { defaultVatRate?: number 
     vatAmount: totals.vatAmount,
     total: totals.total,
   };
+}
+
+/**
+ * Asortisi kayıtlı olmayan eski fatura kalemleri (G-26 öncesi): fatura bir sevk fişinden işlendiyse
+ * numaralar fişin kalemlerinden alınır. Eşleşme ürün + miktar; her fiş kalemi bir kez kullanılır.
+ */
+export function sizesFromDispatch<T extends { productId?: string | null; quantity: number; sizes?: unknown }>(
+  items: T[], dispatchLines: Array<{ productId?: string | null; qty?: number; sizes?: unknown; invoiced?: boolean }>,
+): Array<T & { sizes?: unknown }> {
+  const pool = dispatchLines.filter(l => !l.invoiced && invoiceSizes(l.sizes, Number(l.qty) || 0));
+  const used = new Set<number>();
+  return items.map(it => {
+    if (invoiceSizes(it.sizes, it.quantity)) return it;
+    const k = pool.findIndex((l, i) => !used.has(i) && (l.productId ?? null) === (it.productId ?? null) && Math.abs((Number(l.qty) || 0) - it.quantity) < 1e-9);
+    if (k < 0) return it;
+    used.add(k);
+    return { ...it, sizes: pool[k].sizes };
+  });
 }

@@ -82,3 +82,13 @@ test('yazdırma girdisi: API sevk fişindeki numara dağılımı korunur ve tabl
   assert.deepEqual(input.lines.map(l => l.sizes), [{ '38': 10, '39': 10 }, null]);
   assert.match(dispatchPrintHtml(input, { paper: 'A5' }), /data-sizes="1"[\s\S]*Numara/);
 });
+
+test('renk: fişte "Ad · Renk", yazdırma girdisi rengi korur', () => {
+  const input = dispatchPrintInput({ company: { name: 'F' }, customer: { name: 'M' }, no: 'S', date: '2026-12-02',
+    lines: [{ code: 'TB', name: 'Taban', unit: 'çift', qty: 2, color: 'Siyah', sizes: { '40': 2 } }, { name: 'Terlik', qty: 1, color: 'Mavi' }] });
+  assert.deepEqual(input.lines.map(l => l.color), ['Siyah', 'Mavi']);
+  const html = dispatchPrintHtml(input, { paper: 'A5' });
+  assert.match(html, /Taban · Siyah/);
+  assert.match(html, /Terlik · Mavi/);
+  assert.match(dispatchPrintHtml(input, { mode: 'preprinted' }), /Taban · Siyah \(40/);
+});
