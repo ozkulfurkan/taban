@@ -86,6 +86,28 @@ export function dispatchTotals(lines: DispatchPrintLine[], vatRate = 0) {
   return { lineTotals, subtotal, vat, total: r2(subtotal + vat), missingPrice: lineTotals.some(t => t == null) };
 }
 
+/** Numara numara sevkte numaraların sıralı listesi (yoksa boş) */
+export function sortedSizes(sizes: Record<string, number> | null | undefined): Array<[string, number]> {
+  if (!sizes || typeof sizes !== 'object') return [];
+  return Object.entries(sizes).filter(([, n]) => Number(n) > 0).sort(([a], [b]) => a.localeCompare(b, 'tr', { numeric: true }));
+}
+
+/** Düz kâğıtta numaralı kalem altına numara tablosu basıldığı için 2 satır yer kaplar */
+export function paginateWeighted<T extends { sizes?: Record<string, number> | null }>(items: T[], perPage: number): T[][] {
+  const max = Math.max(1, Math.floor(perPage));
+  const pages: T[][] = [];
+  let cur: T[] = [];
+  let used = 0;
+  for (const it of items) {
+    const w = sortedSizes(it.sizes).length ? 2 : 1;
+    if (cur.length && used + w > max) { pages.push(cur); cur = []; used = 0; }
+    cur.push(it);
+    used += w;
+  }
+  if (cur.length) pages.push(cur);
+  return pages.length ? pages : [[]];
+}
+
 /** Kalemleri sayfalara böler */
 export function paginate<T>(items: T[], perPage: number): T[][] {
   const n = Math.max(1, Math.floor(perPage));
@@ -116,9 +138,15 @@ function fullPage(d: DispatchPrintInput, c: PrintConfig, rows: DispatchPrintLine
   const unit = (l: DispatchPrintLine) => l.unit || 'adet';
   const body = rows.map((l, i) => {
     const t = totals.lineTotals[startIndex + i];
-    return `<tr style="height:${c.lineHeightMm}mm"><td>${startIndex + i + 1}</td><td>${esc(l.code)}</td><td>${esc(lineName(l))}</td>
+    const sz = sortedSizes(l.sizes);
+    const cols = 5 + (showP ? 2 : 0);
+    // Numara numara sevk: her numaradan kaç adet gittiği tablo olarak kalemin altında
+    const sizeRow = sz.length ? `<tr data-sizes="1"><td></td><td colspan="${cols - 1}" style="padding-bottom:1mm">
+      <table style="border-collapse:collapse;font-size:0.9em"><tr><td style="border:0.2mm solid #000;padding:0.3mm 1.2mm">Numara</td>${sz.map(([k]) => `<td style="border:0.2mm solid #000;padding:0.3mm 1.2mm;text-align:center;min-width:7mm"><b>${esc(k)}</b></td>`).join('')}</tr>
+      <tr><td style="border:0.2mm solid #000;padding:0.3mm 1.2mm">Adet</td>${sz.map(([, n]) => `<td style="border:0.2mm solid #000;padding:0.3mm 1.2mm;text-align:center">${esc(n)}</td>`).join('')}</tr></table></td></tr>` : '';
+    return `<tr style="height:${c.lineHeightMm}mm"><td>${startIndex + i + 1}</td><td>${esc(l.code)}</td><td>${esc(sz.length ? l.name : lineName(l))}</td>
       <td class="r">${esc(formatQty(l.qty, l.unit).replace(/\s*\S+$/, ''))}</td><td>${esc(unit(l))}</td>
-      ${showP ? `<td class="r">${l.unitPrice != null ? money(l.unitPrice) : ''}</td><td class="r">${t != null ? money(t) : ''}</td>` : ''}</tr>`;
+      ${showP ? `<td class="r">${l.unitPrice != null ? money(l.unitPrice) : ''}</td><td class="r">${t != null ? money(t) : ''}</td>` : ''}</tr>${sizeRow}`;
   }).join('');
   const last = pageNo === pageCount;
   const cur = esc(d.currency ?? '');
@@ -178,7 +206,7 @@ function preprintedPage(d: DispatchPrintInput, c: PrintConfig, rows: DispatchPri
 export function dispatchPrintHtml(d: DispatchPrintInput, cfg: Partial<PrintConfig> | null | undefined) {
   const c = normalizePrintConfig(cfg);
   const totals = dispatchTotals(d.lines, d.vatRate ?? 0);
-  const pages = paginate(d.lines, c.maxLines);
+  const pages = c.mode === 'preprinted' ? paginate(d.lines, c.maxLines) : paginateWeighted(d.lines, c.maxLines);
   const one = pages.map((rows, i) => {
     const start = pages.slice(0, i).reduce((a, p) => a + p.length, 0);
     return c.mode === 'preprinted'

@@ -14,6 +14,7 @@ import { normalizeOrderItems } from '@/lib/orders';
 import { orderRecipients, pushToUsers } from '@/lib/push';
 import { formatQty } from '@/lib/order-units';
 import { hidesOrderCustomer } from '@/lib/access';
+import { orderRemaining } from '@/lib/order-remaining';
 import { redactOrderCustomer } from '@/lib/order-redact';
 
 const MAX_ORDERS = 1000;
@@ -59,7 +60,7 @@ export async function GET(req: NextRequest) {
       portalCustomer: { select: { id: true, name: true, email: true } },
       // Bağlı SoleCost firmasından gelen sipariş (firma ağı)
       link: { select: { id: true, buyerCompany: { select: { name: true } } } },
-      product: { select: { id: true, name: true, code: true } },
+      product: { select: { id: true, name: true, code: true, parts: { select: { gramsPerPiece: true, wasteRate: true } } } },
       shipments: { orderBy: SHIPMENT_ORDER },
       ...STAFF_MESSAGE_INCLUDE,
     },
@@ -70,7 +71,15 @@ export async function GET(req: NextRequest) {
   const total = orders.length < MAX_ORDERS ? orders.length : await prisma.soleOrder.count({ where });
   // Usta için "müşteri adını gizle" seçiliyse müşteriye ait bilgiler çıkarılır; müşteri filtresi de yok sayılır
   const hide = hidesOrderCustomer(user);
-  const rows = orders.map(o => withMessageInfo(withLastShipment(o)));
+  // Kalan miktar ve kalan için hammadde kg (paket siparişte kalem ürünlerinin reçetesi)
+  const itemIds = Array.from(new Set(orders.flatMap(o => (Array.isArray(o.orderItems) ? (o.orderItems as any[]) : []).map(i => i?.productId)).filter((x): x is string => typeof x === 'string')));
+  const itemProducts = itemIds.length
+    ? await prisma.product.findMany({ where: { id: { in: itemIds }, companyId: user.companyId }, select: { id: true, parts: { select: { gramsPerPiece: true, wasteRate: true } } } })
+    : [];
+  const rows = orders.map(o => {
+    const { product, ...rest } = o;
+    return withMessageInfo(withLastShipment({ ...rest, product: product ? { id: product.id, name: product.name, code: product.code } : null, ...orderRemaining(o, itemProducts) }));
+  });
   return NextResponse.json(hide ? rows.map(redactOrderCustomer) : rows, { headers: { 'X-Total-Count': String(total) } });
 }
 

@@ -59,3 +59,18 @@ test('kur çevirisi: USD → TRY ve TRY → EUR', () => {
   assert.equal(convertCurrency(90, 'TRY', 'EUR', r), 2);
   assert.ok(Number.isNaN(convertCurrency(1, 'GBP', 'TRY', r)));
 });
+
+test('numara numara sevk: düz kâğıtta numara/adet tablosu, sayfa bölmede 2 satır sayılır', () => {
+  const d = { ...input(1), lines: [{ code: 'TB', name: 'Taban', unit: 'çift', qty: 50, unitPrice: 10, sizes: { '40': 10, '38': 10, '39': 30 } }] };
+  const html = dispatchPrintHtml(d, { paper: 'A4' });
+  assert.match(html, /data-sizes="1"/);
+  // Numaralar sıralı, adetler altında
+  assert.match(html, /<b>38<\/b>[\s\S]*<b>39<\/b>[\s\S]*<b>40<\/b>/);
+  assert.match(html, />Adet<\/td>[\s\S]*>10<\/td>[\s\S]*>30<\/td>[\s\S]*>10<\/td>/);
+  assert.doesNotMatch(html, /Taban \(38/);
+  // 3 numaralı kalem, sayfa başına 4 satır → 2 sayfa
+  const many = { ...input(3), lines: input(3).lines.map(l => ({ ...l, sizes: { '38': 1 } })) };
+  assert.equal((dispatchPrintHtml(many, { maxLines: 4 }).match(/class="page"/g) ?? []).length, 2);
+  // Matbu formda sabit satır: tek satır metin kalır
+  assert.match(dispatchPrintHtml(d, { mode: 'preprinted' }), /Taban \(38/);
+});
