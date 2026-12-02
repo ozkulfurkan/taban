@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { cleanModules } from '@/lib/modules';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { MAX_LOGO_BYTES, decodeImage, toDataUrl } from '@/lib/product-image';
@@ -35,7 +36,7 @@ export async function PUT(req: NextRequest) {
     if (!companyId) return NextResponse.json({ error: 'No company' }, { status: 400 });
 
     const body = await req.json();
-    const { name, address, taxId, phone, bankInfo, logoUrl, usdToTry, eurToTry, vatRate, companyType, dailySummaryEmail, portalShowPrices } = body ?? {};
+    const { name, address, taxId, phone, bankInfo, logoUrl, usdToTry, eurToTry, vatRate, companyType, dailySummaryEmail, portalShowPrices, disabledModules } = body ?? {};
 
     // Logo: yalnızca gerçek JPEG/PNG/WebP (tür içerikten okunur); SVG ve dış adres kabul edilmez
     let logo: string | null | undefined = undefined;
@@ -65,6 +66,7 @@ export async function PUT(req: NextRequest) {
         ...(vatRate !== undefined ? { vatRate: parseFloat(vatRate) || 0 } : {}),
         ...(typeof dailySummaryEmail === 'boolean' ? { dailySummaryEmail } : {}),
         ...(typeof portalShowPrices === 'boolean' ? { portalShowPrices } : {}),
+        ...(disabledModules !== undefined ? { disabledModules: cleanModules(disabledModules) } : {}),
         ...(companyType !== undefined && VALID_COMPANY_TYPES.includes(companyType) ? { companyType } : {}),
       },
     });

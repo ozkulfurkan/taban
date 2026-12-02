@@ -41,7 +41,7 @@ async function assertTokenStillValid(token: any) {
 
   const dbUser = await prisma.user.findUnique({
     where: { id: token.sub },
-    select: { role: true, companyId: true, allowedPages: true, passwordChangedAt: true, deletionScheduledAt: true, company: { select: { name: true, companyType: true, deletionScheduledAt: true } } },
+    select: { role: true, companyId: true, allowedPages: true, passwordChangedAt: true, deletionScheduledAt: true, company: { select: { name: true, companyType: true, deletionScheduledAt: true, disabledModules: true } } },
   });
   if (!dbUser) throw new Error('SESSION_REVOKED');
   if (issuedBeforePasswordChange(token, dbUser.passwordChangedAt)) throw new Error('SESSION_REVOKED');
@@ -56,6 +56,7 @@ async function assertTokenStillValid(token: any) {
   }
   token.companyName = dbUser.company?.name ?? token.companyName;
   token.companyType = dbUser.company?.companyType ?? token.companyType;
+  token.disabledModules = dbUser.company?.disabledModules ?? [];
 }
 
 export async function authorizePortalCustomer(credentials: Record<string, string> | undefined, req?: any) {
@@ -277,6 +278,7 @@ export const authOptions: NextAuthOptions = {
           session.user.companyId = token.companyId;
           session.user.companyName = token.companyName;
           (session.user as any).companyType = token.companyType ?? 'SOLE_MANUFACTURER';
+          (session.user as any).disabledModules = (token as any).disabledModules ?? [];
           session.user.language = token.language;
           session.user.currency = token.currency;
           (session.user as any).allowedPages = token.allowedPages ?? [];
