@@ -19,7 +19,7 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-21 | Numara bazında kısmi sevkiyat ve kalan sipariş | Sevkiyatta numara numara miktar, detayda Sipariş / Sevk / Kalan, "Kalanı kapat", portalda kalan, sevk fişinde numaralar | M | Tamamlandı [#88](https://github.com/ozkulfurkan/taban/pull/88) |
 | G-22 | Hammaddeci hesaplayıcıda ondalıklı fiyat/miktar girilemiyor (hata) | Fiyat ve miktar kutularında "12,5" yazılabilsin; yeni ve kayıtlı hesaplama | S | Tamamlandı [#86](https://github.com/ozkulfurkan/taban/pull/86) |
 | G-23 | Her kısmi sevkiyat ayrı satış olarak cariye | Sipariş ekranındaki sevkiyat sevk fişi açar, "Cari hesaba işle"; sevkiyat kartında cari durumu ve fiyat girişi; sevk fişinde numara numara giriş | M | Tamamlandı [#90](https://github.com/ozkulfurkan/taban/pull/90) |
-| G-24 | Uçtan uca test raporu düzeltmeleri ([rapor](TEST-RAPORU-2026-12.md)) | PR-1 H-1..H-5; PR-2 H-6..H-12, H-13/14/16/18; öneriler B-5, B-1, B-7/8, B-11/12, B-3, B-4, B-10 | L | Tamamlandı: PR-1 [#92](https://github.com/ozkulfurkan/taban/pull/92), B-5 [#94](https://github.com/ozkulfurkan/taban/pull/94), B-1 [#95](https://github.com/ozkulfurkan/taban/pull/95), B-11/12 [#96](https://github.com/ozkulfurkan/taban/pull/96), B-10 [#98](https://github.com/ozkulfurkan/taban/pull/98), B-3 [#99](https://github.com/ozkulfurkan/taban/pull/99). SQL bekliyor: PR-2 [#93](https://github.com/ozkulfurkan/taban/pull/93), B-4 [#97](https://github.com/ozkulfurkan/taban/pull/97). B-7/8 [#100](https://github.com/ozkulfurkan/taban/pull/100) #93'ün üzerinde |
+| G-24 | Uçtan uca test raporu düzeltmeleri ([rapor](TEST-RAPORU-2026-12.md)) | PR-1 H-1..H-5; PR-2 H-6..H-12, H-13/14/16/18; öneriler B-5, B-1, B-7/8, B-11/12, B-3, B-4, B-10 | L | Tamamlandı: PR-1 [#92](https://github.com/ozkulfurkan/taban/pull/92), PR-2 [#93](https://github.com/ozkulfurkan/taban/pull/93), B-5 [#94](https://github.com/ozkulfurkan/taban/pull/94), B-1 [#95](https://github.com/ozkulfurkan/taban/pull/95), B-11/12 [#96](https://github.com/ozkulfurkan/taban/pull/96), B-4 [#97](https://github.com/ozkulfurkan/taban/pull/97), B-10 [#98](https://github.com/ozkulfurkan/taban/pull/98), B-3 [#99](https://github.com/ozkulfurkan/taban/pull/99), B-7/8 [#100](https://github.com/ozkulfurkan/taban/pull/100) |
 
 ## Mobilde bekleyenler
 
@@ -38,7 +38,7 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-17 | Siparişte gereken hammadde (kg) | Gelen sipariş detayında Gerekli / Stok / Eksik | S | Bekliyor |
 | G-18 | Farklı dövizde tahsilat/ödeme: cariye kaydedilecek tutar elle | Tahsilat ve ödeme ekranında düzenlenebilir cari tutarı, kurla iki yönlü bağ (web gibi) | S | Bekliyor |
 | G-21 | Numara bazında kısmi sevkiyat ve kalan sipariş | Sevkiyat penceresinde numara girişi; portalda gönderilen ve kalan | M | Bekliyor |
-| G-24 (B-4) | Modül seçimi | Kapatılan modüller (oturumdaki `disabledModules`) ana sayfa ve menüde gizlenir | S | Bekliyor (web #97) |
+| G-24 (B-4) | Modül seçimi | Kapatılan modüller (oturumdaki `disabledModules`) ana sayfa ve menüde gizlenir | S | Bekliyor (web tamam) |
 | G-24 (B-5) | Tek tıkla Tahsilat Al / Ödeme Yap | Cari detayında doğrudan düğme, kasa otomatik | S | Bekliyor (web tamam) |
 | G-23 | Her kısmi sevkiyat ayrı satış olarak cariye | Gelen sipariş sevkiyatında "Cari hesaba işle", sevkiyatın cari durumu ve fiyat girişi | S | Bekliyor (web tamam) |
 
