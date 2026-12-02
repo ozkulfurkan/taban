@@ -5,7 +5,7 @@ import { prisma } from '@/lib/prisma';
 import { logAction, getIp } from '@/lib/audit-logger';
 import { rejectForeignRefs } from '@/lib/tenant';
 import { parseDateInput } from '@/lib/time';
-import { validateInvoiceInput } from '@/lib/invoice-input';
+import { sizesFromDispatch, validateInvoiceInput } from '@/lib/invoice-input';
 import { deleteSaleInvoice } from '@/lib/invoice-delete';
 import { customerBalanceOf } from '@/lib/party-balance';
 import { withSaleUnits } from '@/lib/item-units';
@@ -44,7 +44,13 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   if (!invoice) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   // Tahsilatlar faturaya değil cariye işlenir: ekranda müşterinin güncel bakiyesi gösterilir
   const customerBalance = invoice.customerId ? await customerBalanceOf(user.companyId, invoice.customerId) : null;
-  return NextResponse.json({ ...invoice, customerBalance });
+  // Asortisi kayıtlı olmayan eski kalemler: faturanın işlendiği sevk fişinden
+  let items = invoice.items;
+  if (items.some(i => !i.sizes)) {
+    const d = await prisma.dispatch.findFirst({ where: { invoiceId: invoice.id, companyId: user.companyId }, select: { lines: true } });
+    if (d && Array.isArray(d.lines)) items = sizesFromDispatch(items, d.lines as any[]) as typeof items;
+  }
+  return NextResponse.json({ ...invoice, items, customerBalance });
 }
 
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {

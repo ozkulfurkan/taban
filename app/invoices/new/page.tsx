@@ -38,8 +38,14 @@ export default function NewInvoicePage() {
       const s = shipped?.find(x => x.index === index);
       return s ? Number(s.shipped) : fallback;
     };
+    // Asorti: sevkiyatta gönderilen numaralar, yoksa siparişin numara dağılımı (sunucu toplam tutmazsa saklamaz)
+    const sizesOf = (index: number, dist: unknown) => {
+      const s = shipped?.find(x => x.index === index);
+      const z = s ? s.sentSizes : dist;
+      return z && typeof z === 'object' && !Array.isArray(z) && Object.keys(z).length ? (z as Record<string, number>) : undefined;
+    };
     if (Array.isArray(order?.orderItems) && order.orderItems.length) {
-      return (order.orderItems as any[]).map((item, index) => ({ item, qty: shippedQty(index, item.totalQuantity) })).filter(x => x.qty > 0).map(({ item, qty }) => {
+      return (order.orderItems as any[]).map((item, index) => ({ item, index, qty: shippedQty(index, item.totalQuantity) })).filter(x => x.qty > 0).map(({ item, index, qty }) => {
         const p = item.productId ? products.find(x => x.id === item.productId) : undefined;
         const name = [item.productCode, item.productName || p?.name].filter(Boolean).join(' ') || 'Ürün';
         return emptyLine({
@@ -47,6 +53,7 @@ export default function NewInvoicePage() {
           description: item.color ? `${name} — ${item.color}` : name,
           quantity: String(qty),
           unitPrice: priceOf(p?.id),
+          sizes: sizesOf(index, item.sizeDistribution),
         });
       });
     }
@@ -54,10 +61,11 @@ export default function NewInvoicePage() {
       const p = products.find(x => x.id === order.productId);
       return [emptyLine({
         itemType: 'product', productId: order.productId,
-        description: order.productCode || p?.name || '',
+        description: [order.productCode || p?.name || '', order.color].filter(Boolean).join(' — '),
         quantity: String(shippedQty(0, order.totalQuantity) || 1),
         unitPrice: priceOf(order.productId),
         partVariantsData: Array.isArray(order.partVariantsData) && order.partVariantsData.length ? order.partVariantsData : undefined,
+        sizes: sizesOf(0, order.sizeDistribution),
       })];
     }
     if (prefillProductId) {

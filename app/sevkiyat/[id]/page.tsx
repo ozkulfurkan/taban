@@ -89,7 +89,7 @@ function Detail() {
           <tbody className="divide-y divide-ink-100">
             {d.lines.map((l: any, i: number) => (
               <tr key={i}>
-                <td className="px-4 py-2"><b className="text-brand-700 mr-1">{l.code}</b>{l.name}{l.invoiced && <span className="block text-[11px] text-ink-400">Sipariş daha önce satışa çevrildi</span>}</td>
+                <td className="px-4 py-2"><b className="text-brand-700 mr-1">{l.code}</b>{l.name}{l.color && <span className="text-ink-500" data-testid="sv-line-color"> · {l.color}</span>}{l.invoiced && <span className="block text-[11px] text-ink-400">Sipariş daha önce satışa çevrildi</span>}</td>
                 <td className="px-4 py-2 text-right whitespace-nowrap">{formatQty(l.qty, l.unit)}</td>
                 {d.canPrice && <>
                   <td className="px-4 py-2 text-right">{l.unitPrice != null ? money(l.unitPrice)

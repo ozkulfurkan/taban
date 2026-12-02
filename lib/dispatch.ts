@@ -22,11 +22,20 @@ export type DispatchLine = {
   orderId?: string | null; orderLineIndex?: number | null; invoiced?: boolean;
   /** Numara numara sevk (G-21/G-23): numara → çift; qty bunların toplamıdır */
   sizes?: Record<string, number> | null;
+  /** Kalemin rengi (sipariş kaleminden ya da elle) */
+  color?: string | null;
 };
 type User = { id?: string; companyId: string; role?: string; allowedPages?: string[]; name?: string | null };
 type Fail = { ok: false; error: string; status: number };
 
 const str = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
+
+/** Sipariş kaleminin rengi: paket siparişte kalemin kendi rengi, tekli siparişte siparişin rengi */
+export function orderLineColor(o: { orderItems?: unknown; color?: string | null }, index: number): string | null {
+  const items = Array.isArray(o.orderItems) ? (o.orderItems as any[]) : [];
+  const c = items.length ? items[index]?.color : o.color;
+  return typeof c === 'string' && c.trim() ? c.trim().slice(0, 60) : null;
+}
 
 /** Müşterinin açık siparişlerinin kalan kalemleri (sevk ekranı için) */
 export async function openLines(user: User, customerId: string, excludeDispatchId?: string) {
@@ -52,7 +61,7 @@ export async function openLines(user: User, customerId: string, excludeDispatchI
     termin: o.confirmedDeliveryDate ?? o.requestedDeliveryDate,
     lines: remainingLines(shipLines(o), shippedSoFar(o.shipments)).filter(l => l.remaining > 0).map(l => ({
       orderLineIndex: l.index, productId: l.productId, code: l.productCode, name: l.productName || l.productCode, unit: l.unit,
-      ordered: l.ordered, remaining: l.remaining, color: o.color ?? null,
+      ordered: l.ordered, remaining: l.remaining, color: orderLineColor(o, l.index),
       price: l.productId ? prices[l.productId] ?? null : null,
       // Numara başına kalan (numarasız eski sevkiyatı olan kalemde null: toplam girilir)
       sizes: remainingSizes(l, shippedSizesSoFar(o.shipments)),
@@ -62,7 +71,7 @@ export async function openLines(user: User, customerId: string, excludeDispatchI
 
 type Prepared = {
   customerId: string; currency: string; date: Date; vatRate: number; lines: DispatchLine[];
-  orders: Array<{ id: string; status: string; orderNo: string; invoiceId: string | null; orderItems: unknown; sizeDistribution: unknown; unit: string | null; totalQuantity: number; productId: string | null; productCode: string | null; product: { name: string; code: string | null } | null; shipments: Array<{ items: unknown }> }>;
+  orders: Array<{ id: string; status: string; orderNo: string; invoiceId: string | null; orderItems: unknown; sizeDistribution: unknown; unit: string | null; totalQuantity: number; productId: string | null; productCode: string | null; color?: string | null; product: { name: string; code: string | null } | null; shipments: Array<{ items: unknown }> }>;
   header: { carrier: string | null; vehiclePlate: string | null; driverName: string | null; notes: string | null };
 };
 
@@ -109,7 +118,7 @@ async function prepareDispatch(user: User, body: any, ex: Exclude = {}): Promise
   const found = orderIds.length
     ? await prisma.soleOrder.findMany({
         where: { companyId: user.companyId, id: { in: orderIds } },
-        select: { id: true, customerId: true, status: true, invoiceId: true, orderNo: true, orderItems: true, sizeDistribution: true, unit: true, totalQuantity: true, productId: true, productCode: true, product: { select: { name: true, code: true } }, shipments: { select: { id: true, items: true, dispatchId: true } } },
+        select: { id: true, customerId: true, status: true, invoiceId: true, orderNo: true, orderItems: true, sizeDistribution: true, unit: true, totalQuantity: true, productId: true, productCode: true, color: true, product: { select: { name: true, code: true } }, shipments: { select: { id: true, items: true, dispatchId: true } } },
       })
     : [];
   if (found.length !== orderIds.length) return { ok: false, error: 'Sipariş bulunamadı', status: 404 };
@@ -148,6 +157,8 @@ async function prepareDispatch(user: User, body: any, ex: Exclude = {}): Promise
     if (qty == null || qty <= 0) return { ok: false, error: `${i + 1}. kalem: miktar geçersiz`, status: 400 };
     // Boş ad ('') bir sonraki kaynağa düşer: ürünü olmayan, yalnız kodlu sipariş kalemi de fişe girer
     const name = str(l.name, 200) || sl?.productName || p?.name || sl?.productCode || null;
+    // Renk: formda girilen; boşsa sipariş kaleminin rengi
+    const color = str(l.color, 60) ?? (order && sl ? orderLineColor(order, sl.index) : null);
     if (!name) return { ok: false, error: `${i + 1}. kalem: ürün adı boş`, status: 400 };
     // Fiyat: yetkili kullanıcı elle girebilir; değilse yalnızca kayıtlı fiyat kullanılır
     const manual = pricing && l.unitPrice !== undefined && l.unitPrice !== null && l.unitPrice !== '' ? Number(String(l.unitPrice).replace(',', '.')) : null;
@@ -159,6 +170,7 @@ async function prepareDispatch(user: User, body: any, ex: Exclude = {}): Promise
       productId: p?.id ?? null, code: str(l.code, 50) ?? sl?.productCode ?? p?.code ?? null, name, unit, qty, unitPrice, priceSource,
       orderId: order?.id ?? null, orderLineIndex: sl ? sl.index : null, invoiced: !!order?.invoiceId,
       ...(sz.sizes ? { sizes: sz.sizes } : {}),
+      ...(color ? { color } : {}),
     });
   }
 
@@ -397,7 +409,7 @@ export async function postDispatch(user: User, id: string, prices?: Record<strin
     const r = await createSaleInvoice(user.companyId, user.id ?? null, {
       customerId: d.customerId, date: d.date.toISOString(), vatRate: d.vatRate, currency: d.currency,
       irsaliyeNo: d.no, sevkTarihi: d.date.toISOString(), notes: `Sevk fişi ${d.no}${d.notes ? ` · ${d.notes}` : ''}`,
-      items: billable.map(({ l }) => ({ description: [l.code, l.name].filter(Boolean).join(' · '), productId: l.productId ?? null, quantity: l.qty, unitPrice: l.unitPrice })),
+      items: billable.map(({ l }) => ({ description: [l.code, l.name, l.color].filter(Boolean).join(' · '), productId: l.productId ?? null, quantity: l.qty, unitPrice: l.unitPrice, ...(l.sizes ? { sizes: l.sizes } : {}) })),
     });
     if (!r.ok) { await prisma.dispatch.update({ where: { id }, data: { status: 'DRAFT' } }); return r; }
     const totals = dispatchTotals(billable.map(({ l }) => ({ name: l.name, qty: l.qty, unitPrice: l.unitPrice })), d.vatRate);

@@ -471,6 +471,8 @@ model InvoiceItem {
   total            Float
   notes            String?
   partVariantsData Json? // [{ partId, variantId }] - sale-time variant selections
+  // Asorti (numara → çift); sevk fişinden ve siparişten gelen satışta
+  sizes            Json?
 
   @@index([invoiceId])
   @@index([productId])

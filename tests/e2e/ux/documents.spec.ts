@@ -27,6 +27,8 @@ async function expectSameLayout(page: Page) {
 }
 
 async function addFromSearch(page: Page, text: string, qty: string) {
+  // Cari (USD) yüklenmeden seçilen kalemde fiyat eşleşmez ve ayrıntı penceresi açılır; önce para birimi gelsin
+  await expect(page.getByText('USD', { exact: true }).first()).toBeVisible();
   await page.getByRole('textbox', { name: /arayın/ }).fill(text);
   const before = await page.locator('[data-testid^="line-qty-"]').count();
   await page.getByRole('listbox').getByRole('option').first().click();

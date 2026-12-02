@@ -19,6 +19,8 @@ type Row = {
   orderId?: string; orderNo?: string; orderLineIndex?: number; remaining?: number; invoiced?: boolean; status?: string;
   /** Numara takibi (G-23): numara başına kalan ve girilen çift (boş = kalan); varsa miktar bunların toplamıdır */
   sizes?: Record<string, number> | null; sizeQty?: Record<string, string>;
+  /** Renk (sipariş kaleminden gelir, düzenlenebilir) */
+  color?: string;
 };
 
 const money = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -94,12 +96,13 @@ export function DispatchForm({ editId }: { editId?: string }) {
           price: was?.unitPrice != null ? fmtPrice(was.unitPrice) : p ? fmtPrice(p.unitPrice) : '',
           source: was?.unitPrice != null ? was.priceSource ?? null : p?.source ?? null, converted: was?.unitPrice != null ? false : p?.converted,
           orderId: o.orderId, orderNo: o.orderNo, orderLineIndex: l.orderLineIndex, remaining: l.remaining, invoiced: o.invoiced, status: o.status,
+          color: (was ? was.color : l.color) ?? '',
         });
       }
       // Siparişsiz kalemler
       mine.filter(x => !x.orderId).forEach((x, i) => list.push({
         key: `p:${x.productId ?? 'x'}:${i}`, on: true, productId: x.productId ?? null, code: x.code ?? '', name: x.name, unit: x.unit || 'çift',
-        qty: String(x.qty).replace('.', ','), price: x.unitPrice != null ? fmtPrice(x.unitPrice) : '', source: x.priceSource ?? null,
+        qty: String(x.qty).replace('.', ','), price: x.unitPrice != null ? fmtPrice(x.unitPrice) : '', source: x.priceSource ?? null, color: x.color ?? '',
       }));
       setRows(list);
     }).catch(() => setError('Açık siparişler yüklenemedi')).finally(() => setLoading(false));
@@ -143,6 +146,7 @@ export function DispatchForm({ editId }: { editId?: string }) {
             productId: r.productId, code: r.code, name: r.name, unit: r.unit, qty: num(r.qty),
             unitPrice: canPrice && r.price.trim() ? num(r.price) : undefined, orderId: r.orderId, orderLineIndex: r.orderLineIndex,
             ...(r.sizes ? { sizes: sizeSend(r.sizes, r.sizeQty ?? {}) } : {}),
+            color: (r.color ?? '').trim() || undefined,
           })),
         }),
       });
@@ -228,6 +232,8 @@ export function DispatchForm({ editId }: { editId?: string }) {
                           <tr key={r.key} className={r.on ? '' : 'opacity-50'} data-testid="sv-row">
                             <td className="px-3 py-2"><input type="checkbox" checked={r.on} onChange={e => set(r.key, { on: e.target.checked })} aria-label={`${r.name} sevk et`} /></td>
                             <td className="px-3 py-2"><span className="font-semibold text-brand-700 mr-1">{r.code}</span>{r.name}
+                              <input value={r.color ?? ''} onChange={e => set(r.key, { color: e.target.value })} maxLength={60} placeholder="Renk"
+                                className="block mt-1 w-40 px-2 py-1 border border-ink-200 rounded-lg text-xs" data-testid="sv-color" aria-label={`${r.name} renk`} />
                               {r.invoiced && <span className="block text-[11px] text-amber-700">Bu sipariş zaten satışa çevrildi; hesaba tekrar işlenmez</span>}
                               {r.sizes && <div className="mt-2" data-testid="sv-sizes"><SizeGrid sizes={r.sizes} value={r.sizeQty ?? {}} testPrefix={`sv-size-${r.orderNo}-${r.orderLineIndex}`}
                                 onChange={v => set(r.key, { sizeQty: v, qty: String(sizeTotal(r.sizes!, v)), on: true })} /></div>}</td>
