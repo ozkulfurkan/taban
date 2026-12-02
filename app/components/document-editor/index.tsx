@@ -319,7 +319,7 @@ export default function DocumentEditor({
                 )}
                 {rateMissing && (
                   <p className="mt-1 text-xs text-amber-700" data-testid="doc-rate-missing">
-                    Döviz kuru girilmemiş (1 {header.currency} = 1 TL). <a href="/settings" className="underline">Ayarlar'dan güncelleyin</a>
+                    Döviz kuru girilmemiş (1 {header.currency} = 1 TL). <a href="/settings" className="underline">Ayarlar&apos;dan güncelleyin</a>
                   </p>
                 )}
               </div>
