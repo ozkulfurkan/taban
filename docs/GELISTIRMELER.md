@@ -21,6 +21,7 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-23 | Her kısmi sevkiyat ayrı satış olarak cariye | Sipariş ekranındaki sevkiyat sevk fişi açar, "Cari hesaba işle"; sevkiyat kartında cari durumu ve fiyat girişi; sevk fişinde numara numara giriş | M | Tamamlandı [#90](https://github.com/ozkulfurkan/taban/pull/90) |
 | G-24 | Uçtan uca test raporu düzeltmeleri ([rapor](TEST-RAPORU-2026-12.md)) | PR-1 H-1..H-5; PR-2 H-6..H-12, H-13/14/16/18; öneriler B-5, B-1, B-7/8, B-11/12, B-3, B-4, B-10 | L | Tamamlandı: PR-1 [#92](https://github.com/ozkulfurkan/taban/pull/92), PR-2 [#93](https://github.com/ozkulfurkan/taban/pull/93), B-5 [#94](https://github.com/ozkulfurkan/taban/pull/94), B-1 [#95](https://github.com/ozkulfurkan/taban/pull/95), B-11/12 [#96](https://github.com/ozkulfurkan/taban/pull/96), B-4 [#97](https://github.com/ozkulfurkan/taban/pull/97), B-10 [#98](https://github.com/ozkulfurkan/taban/pull/98), B-3 [#99](https://github.com/ozkulfurkan/taban/pull/99), B-7/8 [#100](https://github.com/ozkulfurkan/taban/pull/100) |
 | G-25 | Sevkiyat: fişte numara tablosu, kartta doğru kalan, listede kalan çift + kg | Sevk fişi numara/adet tablosu; sevkiyat kartında sevkten sonraki kalan; Gelen Siparişler'de Kalan sütunu (çift + kg) | S | [#101](https://github.com/ozkulfurkan/taban/pull/101) |
+| G-26 | Sevk fişinde kalem rengi, satış detayında asorti | Fiş kalemi siparişin rengini taşır (formda düzenlenir, çıktıda "Ürün · Renk"); satışa numara dağılımı yazılır, detayda Numara/Çift tablosu | M | [#103](https://github.com/ozkulfurkan/taban/pull/103) SQL bekliyor |
 
 ## Mobilde bekleyenler
 
@@ -42,6 +43,7 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-24 (B-4) | Modül seçimi | Kapatılan modüller (oturumdaki `disabledModules`) ana sayfa ve menüde gizlenir | S | Bekliyor (web tamam) |
 | G-24 (B-5) | Tek tıkla Tahsilat Al / Ödeme Yap | Cari detayında doğrudan düğme, kasa otomatik | S | Bekliyor (web tamam) |
 | G-25 | Gelen siparişte kalan çift + kg | Gelen sipariş listesinde kalan çift ve kg (API `remainingQty`, `remainingKg` hazır) | S | Bekliyor (web tamam) |
+| G-26 | Satış detayında asorti ve renk | Mobil satış belgesinde kalem altında numara/çift (API `items[].sizes` hazır) | S | Bekliyor (web #103) |
 | G-23 | Her kısmi sevkiyat ayrı satış olarak cariye | Gelen sipariş sevkiyatında "Cari hesaba işle", sevkiyatın cari durumu ve fiyat girişi | S | Bekliyor (web tamam) |
 
 ## Tamamlananlar
