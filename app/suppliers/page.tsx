@@ -8,7 +8,7 @@ import Link from 'next/link';
 import { matchesText } from '@/lib/search';
 
 export default function SuppliersPage() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const [suppliers, setSuppliers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -76,7 +76,7 @@ export default function SuppliersPage() {
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div>
             <h1 className="page-title">{t('suppliers', 'title')}</h1>
-            <p className="text-ink-500 text-sm">{suppliers.length} {t('suppliers', 'title').toLowerCase()}</p>
+            <p className="text-ink-500 text-sm">{suppliers.length} {language === 'en' ? t('suppliers', 'title').toLowerCase() : 'tedarikçi'}</p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             <button

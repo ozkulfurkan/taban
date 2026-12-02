@@ -58,7 +58,7 @@ export default function NewProductPage() {
         }),
       });
       const data = await res.json();
-      if (data.id) router.replace('/products/' + data.id + '?edit=true');
+      if (data.id) router.replace('/products/' + data.id + '?edit=true&created=1');
     } catch (e) { console.error(e); }
     finally { setSaving(false); }
   };

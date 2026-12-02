@@ -103,3 +103,11 @@ export async function reversePurchaseLines(tx: Tx, companyId: string, purchaseId
 export function purchaseStatus(paidAmount: number, total: number) {
   return paidAmount <= 0 ? 'PENDING' : paidAmount < total - 0.005 ? 'PARTIAL' : 'PAID';
 }
+
+/** Alış KDV oranı: 0–100, geçersizse 0 */
+export function cleanVatRate(v: unknown) {
+  const n = Number(typeof v === 'string' ? v.replace(',', '.') : v);
+  return Number.isFinite(n) && n >= 0 && n <= 100 ? n : 0;
+}
+/** Kalem toplamı (KDV hariç) → KDV dahil belge toplamı */
+export const withVat = (net: number, vatRate: number) => Math.round(net * (1 + vatRate / 100) * 100) / 100;

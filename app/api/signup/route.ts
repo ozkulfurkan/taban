@@ -28,6 +28,10 @@ export async function POST(req: NextRequest) {
     if (!email || !password) {
       return NextResponse.json({ error: 'E-posta ve şifre zorunludur' }, { status: 400 });
     }
+    // Ad ve firma adı en fazla 120 karakter (test raporu H-12)
+    if ((typeof name === 'string' && name.trim().length > 120) || (typeof companyName === 'string' && companyName.trim().length > 120)) {
+      return NextResponse.json({ error: 'Ad ve firma adı en fazla 120 karakter olabilir' }, { status: 400 });
+    }
     const pwErr = passwordError(password, { email });
     if (pwErr) return NextResponse.json({ error: pwErr }, { status: 400 });
 

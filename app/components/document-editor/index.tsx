@@ -156,7 +156,8 @@ export default function DocumentEditor({
 
   const setField = (k: keyof DocHeader, v: string) => { setHeader(h => ({ ...h, [k]: v })); setTouched(true); };
 
-  const vatRate = isPurchase ? 0 : parseFloat(header.vatRate) || 0;
+  // Alışta da KDV seçilir (test raporu H-7); kalemler KDV hariç, toplam KDV dahil
+  const vatRate = parseFloat(header.vatRate) || 0;
   const totals = useMemo(() => docTotals(lines, vatRate), [lines, vatRate]);
 
   const { guard } = useLeaveGuard(!saving && (touched || (mode === 'new' && lines.length > 0)));
@@ -501,7 +502,7 @@ export default function DocumentEditor({
 
             {(lines.length > 0 || !isPurchase) && (
               <div className="border-t pt-4 space-y-2">
-                {!isPurchase && (
+                {(
                   <div className="flex items-center justify-between">
                     <label className="text-sm text-ink-500" htmlFor="doc-vat">{tx('vatRate')}</label>
                     <select id="doc-vat" value={header.vatRate} onChange={e => setField('vatRate', e.target.value)}
@@ -510,13 +511,13 @@ export default function DocumentEditor({
                     </select>
                   </div>
                 )}
-                {!isPurchase && (
+                {(
                   <div className="flex justify-between text-sm text-ink-600"><span>{tx('subtotal')}</span><span className="tabular-nums">{fmtMoney(totals.subtotal)} {header.currency}</span></div>
                 )}
                 {vatRate > 0 && (
                   <div className="flex justify-between text-sm text-ink-600"><span>{tx('vat')} (%{vatRate})</span><span className="tabular-nums">{fmtMoney(totals.vatAmount)} {header.currency}</span></div>
                 )}
-                <div className={`flex justify-between text-base font-bold text-ink-800 ${isPurchase ? '' : 'border-t pt-2'}`}>
+                <div className="flex justify-between text-base font-bold text-ink-800 border-t pt-2">
                   <span>{tx('grandTotal')}</span><span className="tabular-nums">{fmtMoney(totals.total)} {header.currency}</span>
                 </div>
               </div>

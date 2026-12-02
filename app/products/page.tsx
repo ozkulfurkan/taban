@@ -19,7 +19,7 @@ interface PortalModalState {
 }
 
 export default function ProductsPage() {
-  const { t, formatCurrency } = useLanguage();
+  const { t, formatCurrency, language } = useLanguage();
   const router = useRouter();
   const [products, setProducts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -204,7 +204,7 @@ export default function ProductsPage() {
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div>
             <h1 className="page-title">{t('products', 'title')}</h1>
-            <p className="text-ink-500 text-sm">{products.length} {t('products', 'title').toLowerCase()}</p>
+            <p className="text-ink-500 text-sm">{products.length} {language === 'en' ? t('products', 'title').toLowerCase() : 'ürün'}</p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             <button onClick={() => setCatModalOpen(true)} className="flex items-center gap-1.5 px-3 py-2 border border-ink-200 bg-white hover:bg-ink-50 text-ink-600 rounded-lg text-sm font-medium transition-colors">

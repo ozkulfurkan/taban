@@ -83,6 +83,9 @@ test('alış tedarikçi sayfasından aynı ekranla açılır, kaydedilir ve düz
   await page.getByRole('link', { name: /Yeni Alış|New Purchase/ }).click();
   await expect(page).toHaveURL(/\/purchases\/new\?supplierId=/);
   await addFromSearch(page, `Belge Kauçuk ${RUN}`, '10');
+  // Alışta da KDV seçilir, firmanın oranıyla açılır (test raporu H-7); bu test KDV'siz tutar karşılaştırır
+  await expect(page.locator('#doc-vat')).toBeVisible();
+  await page.locator('#doc-vat').selectOption('0');
   await page.getByRole('button', { name: 'Alışı Kaydet' }).click();
   await expect(page).toHaveURL(new RegExp(`/suppliers/${f.supplier.id}`));
 
@@ -113,6 +116,7 @@ test('tedarikçi sayfasından iade: aynı ekran, stok düşer, listede İade roz
   await expect(page).toHaveURL(new RegExp(`/purchases/return\\?supplierId=${f.supplier.id}`));
   await expectSameLayout(page);
   await addFromSearch(page, `Belge Kauçuk ${RUN}`, '4');
+  await page.locator('#doc-vat').selectOption('0'); // KDV'siz karşılaştırma (alış KDV'siz kaydedildi)
   await page.getByRole('button', { name: 'İadeyi Kaydet' }).click();
   await expect(page).toHaveURL(new RegExp(`/suppliers/${f.supplier.id}$`));
 

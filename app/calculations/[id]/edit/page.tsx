@@ -10,6 +10,8 @@ import DecimalInput from '@/app/components/decimal-input';
 import { useMaterialPrice } from '@/app/calculations/use-material-price';
 import BackLink from '@/app/components/back-link';
 
+const fmtG = (n: number) => n.toLocaleString('tr-TR', { maximumFractionDigits: 2 });
+
 interface PartForm {
   partName: string;
   materialId: string;
@@ -111,11 +113,14 @@ export default function EditCalculationPage() {
   const paintCostVal = parseFloat(paintCost) || 0;
   const totalCost = totalMaterialCost + laborCost + paintCostVal;
   const pm = parseFloat(profitMargin) || 0;
-  const sellingPrice = pm >= 100 ? totalCost * 2 : totalCost / (1 - pm / 100);
+  // Kâr marjı satış fiyatı üzerinden: 0–99 arası; dışında satış fiyatı hesaplanmaz, kaydedilmez
+  const marginInvalid = !(pm >= 0 && pm < 100);
+  const sellingPrice = marginInvalid ? 0 : totalCost / (1 - pm / 100);
   const vat = parseFloat(vatRate) || 0;
   const sellingPriceWithVat = sellingPrice * (1 + vat / 100);
 
   const handleSubmit = async () => {
+    if (marginInvalid) return;
     if (!name || !parts.some((p) => p.materialId && p.grossWeight)) return;
     setSaving(true);
     try {
@@ -200,6 +205,7 @@ export default function EditCalculationPage() {
                 <div className="p-5 space-y-4">
                   {parts.map((part, idx) => {
                     const { netWeight, cost } = calcPartCost(part);
+                    const mat = materials.find((m: any) => m.id === part.materialId);
                     return (
                       <motion.div key={idx} initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} className="p-4 bg-ink-50 rounded-lg space-y-3">
                         <div className="flex items-center justify-between">
@@ -234,7 +240,7 @@ export default function EditCalculationPage() {
                           </div>
                         </div>
                         <div className="flex justify-between text-xs text-ink-500 pt-1">
-                          <span>{t('calculation', 'netWeight')}: {netWeight.toFixed(2)}g</span>
+                          <span data-testid="calc-part-formula">{part.grossWeight ? `${fmtG(parseFloat(part.grossWeight) || 0)} g + %${fmtG(parseFloat(part.wasteRate) || 0)} fire = ${fmtG(netWeight)} g` : `${t('calculation', 'netWeight')}: 0 g`}{mat ? ` × ${formatCurrency(priceOf(mat))}/kg` : ''}</span>
                           <span className="font-semibold text-brand-700">{t('calculation', 'materialCost')}: {formatCurrency(cost)}</span>
                         </div>
                       </motion.div>
@@ -340,6 +346,7 @@ export default function EditCalculationPage() {
                 <span>%</span>
               </div>
             </div>
+            {marginInvalid && <p className="text-xs text-amber-200 text-right" data-testid="calc-margin-invalid">Kâr marjı 0 ile 99 arasında olmalı</p>}
           </div>
           <div className="mt-4 pt-4 border-t border-white/20 space-y-2">
             <div className="flex justify-between text-lg">

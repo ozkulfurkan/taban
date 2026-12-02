@@ -39,6 +39,7 @@ export default function EditPurchasePage() {
     date: at.date,
     time: at.time,
     currency: purchase.currency,
+    vatRate: String(purchase.vatRate ?? 0),
     notes: purchase.notes ?? '',
     subcontractorId: pms.find(p => p.subcontractorId)?.subcontractorId ?? '',
   };

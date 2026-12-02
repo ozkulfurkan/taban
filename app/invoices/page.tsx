@@ -17,7 +17,7 @@ const STATUS_LABELS: Record<string, { label: string; color: string }> = {
 };
 
 export default function InvoicesPage() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const searchParams = useSearchParams();
   const customerIdParam = searchParams?.get('customerId') ?? null;
 
@@ -75,7 +75,7 @@ export default function InvoicesPage() {
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div>
             <h1 className="page-title">{t('invoices', 'title')}</h1>
-            <p className="text-ink-500 text-sm">{total.toLocaleString('tr-TR')} {t('invoices', 'title').toLowerCase()}</p>
+            <p className="text-ink-500 text-sm">{total.toLocaleString('tr-TR')} {language === 'en' ? t('invoices', 'title').toLowerCase() : 'fatura'}</p>
           </div>
           <div className="flex items-center gap-3 flex-wrap">
             {/* Search */}

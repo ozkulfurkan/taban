@@ -78,6 +78,8 @@ function DestekLink() {
 
 // ── What's New Modal ─────────────────────────────────────────────────────────
 const WHATS_NEW_VERSION = 'whats_new_v20260510';
+/** Sürüm notunun yayın günü: bundan sonra açılan hesaplara gösterilmez */
+const WHATS_NEW_DATE = Date.parse('2026-05-11T00:00:00Z');
 
 const WHATS_NEW_FIXES = [
   'Müşteri bakiyesi, detay sayfasındaki bakiye ile artık aynı değeri gösteriyor.',
@@ -312,7 +314,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (status === 'authenticated' && pathname === '/dashboard') {
       try {
-        if (!localStorage.getItem(WHATS_NEW_VERSION)) setShowWhatsNew(true);
+        if (!localStorage.getItem(WHATS_NEW_VERSION)) {
+          // Sürüm notu yalnız o sürümden önce açılmış hesaplara: yeni hesap eski "düzeltmeler" listesini görmez
+          fetch('/api/company').then(r => r.json()).then(c => {
+            const created = c?.createdAt ? new Date(c.createdAt).getTime() : 0;
+            if (created && created > WHATS_NEW_DATE) { try { localStorage.setItem(WHATS_NEW_VERSION, '1'); } catch {} return; }
+            setShowWhatsNew(true);
+          }).catch(() => setShowWhatsNew(true));
+        }
       } catch {}
     }
   }, [status, pathname]);
