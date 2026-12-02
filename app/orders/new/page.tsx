@@ -52,10 +52,10 @@ function Picker({ items, value, onChange, placeholder, tid, empty }: {
       <input value={q} onChange={e => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (list[0]) onChange(list[0].id); } }}
-        placeholder={placeholder} data-testid={`${tid}-search`} role="combobox" aria-expanded={open} autoComplete="off"
+        placeholder={placeholder} data-testid={`${tid}-search`} role="combobox" aria-expanded={open} aria-controls={`${tid}-list`} autoComplete="off"
         className={`${inputCls} pl-9`} />
       {open && (
-        <ul className="absolute z-30 mt-1 w-full max-h-72 overflow-auto rounded-xl border border-ink-200 bg-white shadow-lg" role="listbox">
+        <ul id={`${tid}-list`} className="absolute z-30 mt-1 w-full max-h-72 overflow-auto rounded-xl border border-ink-200 bg-white shadow-lg" role="listbox">
           {list.length === 0 && <li className="px-3 py-3 text-sm text-ink-500">{empty}</li>}
           {list.map(i => (
             <li key={i.id} role="option" aria-selected={false}>
