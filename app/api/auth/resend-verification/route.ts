@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
+import { findUserByEmail, normalizeEmail } from '@/lib/user-email';
 import { prisma } from '@/lib/prisma';
 import { sendMail } from '@/lib/mail';
 import { rateLimit, getRateLimitKey } from '@/lib/rate-limit';
@@ -19,7 +20,7 @@ export async function POST(req: NextRequest) {
     const { email } = await req.json();
     if (!email) return NextResponse.json({ error: 'Email required' }, { status: 400 });
 
-    const user = await prisma.user.findUnique({ where: { email } });
+    const user = await findUserByEmail(email);
     if (!user) return NextResponse.json({ ok: true }); // silent — don't reveal existence
     if (user.emailVerified) return NextResponse.json({ error: 'already_verified' }, { status: 400 });
 

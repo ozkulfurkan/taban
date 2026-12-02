@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { convertCurrency } from '@/lib/dispatch-prices';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getAuthSession, unauthorized, calcNetWeight, calcMaterialCost, calcLaborSalaryBased, calcSellingPrice } from '@/lib/helpers';
@@ -53,7 +54,9 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
       const mat = await prisma.material.findFirst({ where: { id: part.materialId, companyId: existing.companyId } });
       if (!mat) continue;
       const netW = calcNetWeight(part.grossWeight ?? 0, part.wasteRate ?? 0);
-      const cost = calcMaterialCost(netW, mat.pricePerKg);
+      // Hammadde kendi para biriminde; hesaplamanın para birimine firmanın kuruyla çevrilir
+      const price = convertCurrency(mat.pricePerKg, mat.currency ?? 'USD', currency ?? 'USD', { usdToTry, eurToTry });
+      const cost = calcMaterialCost(netW, Number.isFinite(price) ? price : mat.pricePerKg);
       totalMaterialCost += cost;
       partsData.push({
         materialId: part.materialId,

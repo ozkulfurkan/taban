@@ -23,7 +23,7 @@ export default function MaterialsPage() {
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
-  const [form, setForm] = useState({ name: '', category: '', supplier: '', pricePerKg: '', currency: 'USD', description: '' });
+  const [form, setForm] = useState({ name: '', category: '', supplier: '', pricePerKg: '', currency: 'TRY', description: '' });
   const [saving, setSaving] = useState(false);
   const [nameError, setNameError] = useState('');
 

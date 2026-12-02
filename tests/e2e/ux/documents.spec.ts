@@ -49,6 +49,9 @@ test('satış kaydı ve düzenleme aynı ekranda', async ({ page }) => {
   await page.goto(`/invoices/new?customerId=${f.customer.id}`);
   await addFromSearch(page, `BT${RUN}`, '3');
   await page.getByLabel('İrsaliye No').fill('IRS-UI');
+  // Yeni fatura firmanın KDV oranıyla açılır (test raporu H-3); bu test tutarları KDV'siz karşılaştırır
+  await expect(page.locator('#doc-vat')).not.toHaveValue('');
+  await page.locator('#doc-vat').selectOption('0');
   await page.getByRole('button', { name: 'Faturayı Kaydet' }).click();
   // Ürünün parça bilgisi yok ama stok yeterli: onay penceresi çıkmaz
   await expect(page).toHaveURL(new RegExp(`/customers/${f.customer.id}`));

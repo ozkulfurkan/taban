@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { findUserByEmail, normalizeEmail } from '@/lib/user-email';
 import { prisma } from '@/lib/prisma';
 import crypto from 'crypto';
 import { sendMail } from '@/lib/mail';
 import { LIMITS, clientIp, normEmail, isLimited, recordAttempt } from '@/lib/login-throttle';
+
+const NEUTRAL = 'Bu adres kayıtlıysa şifre sıfırlama bağlantısı gönderildi. Gelen kutunuzu ve Spam klasörünü kontrol edin.';
 
 export async function POST(req: NextRequest) {
   const { email } = await req.json();
@@ -18,10 +21,9 @@ export async function POST(req: NextRequest) {
   }
   await recordAttempt(acctKey, ipKey);
 
-  const user = await prisma.user.findUnique({ where: { email } });
-  if (!user) {
-    return NextResponse.json({ error: 'Bu e-posta adresi sistemde kayıtlı değil.' }, { status: 404 });
-  }
+  // Kayıtlı olmayan adreste de aynı yanıt: hangi e-postanın kayıtlı olduğu dışarıdan öğrenilemesin
+  const user = await findUserByEmail(email);
+  if (!user) return NextResponse.json({ ok: true, message: NEUTRAL });
 
   const token = crypto.randomBytes(32).toString('hex');
   const expiry = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24h
@@ -62,7 +64,7 @@ export async function POST(req: NextRequest) {
 
   const responseBody: any = {
     ok: true,
-    message: 'Şifre sıfırlama bağlantısı e-posta olarak gönderildi. E-posta gelmezse spam klasörünü kontrol edin.',
+    message: NEUTRAL,
   };
 
   if (previewUrl) {
