@@ -360,7 +360,25 @@ function Report() {
       {/* Tablo */}
       {rows && (
         <div className="card overflow-hidden">
-          <div className="overflow-x-auto">
+          {/* B-10: telefonda satırlar kart olarak (ad, miktar, tutar, pay) */}
+          <div className="sm:hidden divide-y divide-ink-100" data-testid="mobile-cards">
+            {rows.rows.length === 0 && <p className="px-4 py-10 text-center text-ink-400 text-sm">Bu filtrelerle kayıt yok.</p>}
+            {rows.rows.map((r: any) => (
+              <button key={r.key} type="button" onClick={() => openDetail(r.key, r.name)} className="w-full text-left px-4 py-3 hover:bg-brand-50/40">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-medium text-ink-800 truncate">{isProduct && r.code ? `${r.code} · ` : ''}{r.name}</p>
+                    <p className="text-xs text-ink-500 mt-0.5">{r.qty != null ? fmtQty(r.qty, r.unit) : r.qtyByUnit.map((q: any) => fmtQty(q.qty, q.unit)).join(' · ') || '—'} · {r.docCount} belge</p>
+                  </div>
+                  <div className="text-right flex-shrink-0">
+                    <p className={`font-semibold tabular-nums ${r.revenueTarget < 0 ? 'text-red-600' : 'text-ink-800'}`}>{fmtMoney(r.revenueTarget, target)}</p>
+                    <p className="text-xs text-ink-400">%{r.share.toLocaleString('tr-TR')}</p>
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
+          <div className="hidden sm:block overflow-x-auto">
             <table className="w-full text-sm" data-testid="report-table">
               <thead className="bg-ink-50 border-b border-ink-200">
                 <tr>
