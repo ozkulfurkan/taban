@@ -45,6 +45,7 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-24 (B-5) | Tek tıkla Tahsilat Al / Ödeme Yap | Cari detayında doğrudan düğme, kasa otomatik | S | Bekliyor (web tamam) |
 | G-25 | Gelen siparişte kalan çift + kg | Gelen sipariş listesinde kalan çift ve kg (API `remainingQty`, `remainingKg` hazır) | S | Bekliyor (web tamam) |
 | G-26 | Satış detayında asorti ve renk | Mobil satış belgesinde kalem altında numara/çift (API `items[].sizes` hazır) | S | Bekliyor (web tamam) |
+| G-27 (PR-1) | Sevkiyatta numara girişi ve özet | Mobil sevkiyatta numara numara giriş (boş = gönderilmez, Kalanın hepsi), kaydetmeden önce özet, cariye işlenmeyecek uyarısı | M | Bekliyor (web [#104](https://github.com/ozkulfurkan/taban/pull/104)) |
 | G-23 | Her kısmi sevkiyat ayrı satış olarak cariye | Gelen sipariş sevkiyatında "Cari hesaba işle", sevkiyatın cari durumu ve fiyat girişi | S | Bekliyor (web tamam) |
 
 ## Tamamlananlar
