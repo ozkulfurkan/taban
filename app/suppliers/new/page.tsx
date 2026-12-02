@@ -15,6 +15,7 @@ export default function NewSupplierPage() {
   const { t } = useLanguage();
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [showMore, setShowMore] = useState(false);
   const [form, setForm] = useState({ name: '', taxId: '', email: '', phone: '', address: '', currency: 'TRY', notes: '' });
   const [categoryId, setCategoryId] = useState('');
   const [networkCode, setNetworkCode] = useState('');
@@ -128,6 +129,15 @@ export default function NewSupplierPage() {
               <input value={form.taxId} onChange={e => set('taxId', e.target.value)} className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" />
             </div>
 
+            {/* B-12: zorunlu olan yalnız ad ve para birimi; diğerleri isteğe bağlı bölümde */}
+            <div className="sm:col-span-2">
+              <button type="button" onClick={() => setShowMore(v => !v)} data-testid="party-more" aria-expanded={showMore}
+                className="w-full flex items-center justify-between px-3 py-2 rounded-lg border border-dashed border-ink-200 text-sm text-ink-600 hover:bg-ink-50">
+                <span>Fatura bilgileri ve diğer alanlar <span className="text-ink-400">(isteğe bağlı: kategori, vergi no, telefon, e-posta, adres, not)</span></span>
+                <span aria-hidden className="text-ink-400">{showMore ? '▴' : '▾'}</span>
+              </button>
+            </div>
+            {showMore && (<>
             {/* Kategori */}
             <div className="sm:col-span-2">
               <label className="block text-xs font-medium text-ink-600 mb-1">Kategori</label>
@@ -173,6 +183,7 @@ export default function NewSupplierPage() {
               <label className="block text-xs font-medium text-ink-600 mb-1">{t('suppliers', 'notes')}</label>
               <textarea value={form.notes} onChange={e => set('notes', e.target.value)} rows={2} className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none resize-none" />
             </div>
+            </>)}
           </div>
           <div className="flex gap-3 pt-2">
             <Link href="/suppliers" className="px-4 py-2 border border-ink-200 rounded-lg text-sm text-ink-600 hover:bg-ink-50 transition-colors inline-flex items-center justify-center">{t('common', 'cancel')}</Link>

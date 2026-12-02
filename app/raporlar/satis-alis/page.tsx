@@ -74,6 +74,7 @@ const json = async (url: string) => { const r = await fetch(url); const d = awai
 
 function Report() {
   const { state: s, set } = useReportState();
+  const [showFilters, setShowFilters] = useState(false);
   const [options, setOptions] = useState<Options | null>(null);
   const [report, setReport] = useState<any>(null);
   const [rows, setRows] = useState<any>(null);
@@ -251,7 +252,12 @@ function Report() {
       {/* Filtreler */}
       <div className="card p-4 space-y-3">
         <PeriodPicker preset={s.preset} from={s.from} to={s.to} onChange={v => set({ preset: v.preset, from: v.preset === 'custom' ? v.from : null, to: v.preset === 'custom' ? v.to : null })} />
-        <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2">
+        {/* B-11: dönem her zaman görünür; diğer filtreler "Filtreler" düğmesinin altında */}
+        <button type="button" onClick={() => setShowFilters(v => !v)} data-testid="filters-toggle" aria-expanded={showFilters}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-ink-200 bg-white hover:bg-ink-50 text-sm font-medium text-ink-700">
+          Filtreler{chips.length ? ` (${chips.length})` : ''} <span aria-hidden className="text-ink-400">{showFilters ? '▴' : '▾'}</span>
+        </button>
+        {showFilters && <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2" data-testid="filters-panel">
           {visibleKeys.map(k => (
             <MultiSelect key={k} label={LABEL[k]} options={opt[k]} value={s.lists[k]} onChange={v => set({ [k]: v })} testId={`filter-${k}`} />
           ))}
@@ -267,7 +273,7 @@ function Report() {
               <option key={`today:${t}`} value={`today:${t}`}>{t} · bugünün kuru</option>,
             ])}
           </select>
-        </div>
+        </div>}
         <FilterChips chips={chips} onClear={clearAll} />
       </div>
 
