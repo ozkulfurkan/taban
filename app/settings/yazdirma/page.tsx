@@ -18,7 +18,7 @@ const SAMPLE: DispatchPrintInput = {
   no: 'SVK-2026-0001', date: new Date(), carrier: 'Kendi aracımız', vehiclePlate: '34 ABC 123', driverName: 'Ali Veli', notes: 'Örnek not',
   currency: 'TRY', vatRate: 20,
   lines: [
-    { code: 'TBN-001', name: 'Campus Taban Siyah', unit: 'çift', qty: 120, unitPrice: 95 },
+    { code: 'TBN-001', name: 'Campus Taban Siyah', unit: 'çift', qty: 120, unitPrice: 95, sizes: { '38': 20, '39': 30, '40': 40, '41': 30 } },
     { code: 'TBN-004', name: 'Bot Tabanı Heavy', unit: 'çift', qty: 60, unitPrice: 140 },
     { code: 'HM-EVA', name: 'EVA Granül', unit: 'kg', qty: 250.5, unitPrice: 42.5 },
   ],
