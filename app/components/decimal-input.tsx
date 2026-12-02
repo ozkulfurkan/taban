@@ -28,7 +28,9 @@ const DecimalInput = forwardRef<HTMLInputElement, Props>(function DecimalInput({
       autoComplete="off"
       {...rest}
       onChange={e => {
-        const norm = normalizeDecimal(e.target.value);
+        let norm = normalizeDecimal(e.target.value);
+        // min 0 ya da üstüyse eksi yazılamaz (sevk ve sipariş adetleri)
+        if (min != null && Number(min) >= 0) norm = norm.replace('-', '');
         if (norm !== e.target.value) e.target.value = norm;
         onChange?.(e);
       }}

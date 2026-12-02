@@ -60,6 +60,7 @@ export default function NewOrderPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.customerId) { setErrorMsg('Müşteri seçin'); return; }
+    if (!form.productId) { setErrorMsg('Ürün seçin'); return; }
     if (totalQty === 0) { setErrorMsg(pair ? 'En az 1 adet girin' : `Geçerli bir miktar girin (${unit})`); return; }
 
     const partVariantsData = Object.entries(partMaterials)
@@ -99,6 +100,8 @@ export default function NewOrderPage() {
   };
 
   const parts: any[] = selectedProduct?.parts ?? [];
+  // G-27 A-6: kaydet pasifken neyin eksik olduğu yazılır
+  const missing = [!form.customerId && 'müşteri', !form.productId && 'ürün', totalQty === 0 && (pair ? 'numara adetleri' : 'miktar')].filter(Boolean) as string[];
 
   return (
     <AppShell>
@@ -109,11 +112,14 @@ export default function NewOrderPage() {
             <BackLink variant="icon" href="/orders" label="Siparişler" />
             <h1 className="page-title">Yeni Sipariş</h1>
           </div>
-          <button type="submit" disabled={saving || totalQty === 0 || !form.customerId}
-            className="flex items-center gap-2 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl font-semibold text-sm transition-colors">
-            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-            {saving ? 'Kaydediliyor...' : 'Siparişi Oluştur'}
-          </button>
+          <div className="flex items-center gap-3">
+            {missing.length > 0 && <span className="text-sm text-ink-500" data-testid="order-missing">Eksik: {missing.join(', ')}</span>}
+            <button type="submit" disabled={saving || missing.length > 0}
+              className="flex items-center gap-2 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl font-semibold text-sm transition-colors">
+              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+              {saving ? 'Kaydediliyor...' : 'Siparişi Oluştur'}
+            </button>
+          </div>
         </div>
 
         {/* Top row: Müşteri | Ürün | Termin */}
@@ -128,8 +134,8 @@ export default function NewOrderPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-ink-500 mb-1">Ürün</label>
-              <select value={form.productId} onChange={e => handleProductChange(e.target.value)}
+              <label className="block text-xs font-medium text-ink-500 mb-1">Ürün *</label>
+              <select required value={form.productId} onChange={e => handleProductChange(e.target.value)}
                 className="w-full px-3 py-2.5 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none bg-white">
                 <option value="">— Katalogdan Seç —</option>
                 {products.map((p: any) => <option key={p.id} value={p.id}>{p.code ? `${p.code} — ` : ''}{p.name}</option>)}

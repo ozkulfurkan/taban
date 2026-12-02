@@ -9,7 +9,8 @@ import BackLink from '@/app/components/back-link';
 import { Loader2, Plus, Printer, Trash2, Truck, AlertTriangle } from '@/app/components/icons';
 import { printDispatch } from '@/app/components/dispatch-print';
 import { dispatchTotals } from '@/lib/dispatch-print-html';
-import { SizeGrid, sizeSend, sizeTotal } from '@/app/components/shipment-qty';
+import { SizeGrid, sizeSend, sizeTotal, sizeTooMuch } from '@/app/components/shipment-qty';
+import { ShipConfirm } from '@/app/components/ship-confirm';
 import { formatQty, unitDecimals } from '@/lib/order-units';
 
 type Price = { unitPrice: number; source: 'special' | 'list'; converted: boolean; originalCurrency: string } | null;
@@ -17,7 +18,7 @@ type Row = {
   key: string; on: boolean; productId: string | null; code: string; name: string; unit: string;
   qty: string; price: string; source: 'special' | 'list' | 'manual' | null; converted?: boolean;
   orderId?: string; orderNo?: string; orderLineIndex?: number; remaining?: number; invoiced?: boolean; status?: string;
-  /** Numara takibi (G-23): numara başına kalan ve girilen çift (boş = kalan); varsa miktar bunların toplamıdır */
+  /** Numara takibi (G-23): numara başına kalan ve girilen çift (boş kutu = gönderilmez, G-27 B-1); varsa miktar bunların toplamıdır */
   sizes?: Record<string, number> | null; sizeQty?: Record<string, string>;
   /** Renk (sipariş kaleminden gelir, düzenlenebilir) */
   color?: string;
@@ -44,6 +45,8 @@ export function DispatchForm({ editId }: { editId?: string }) {
   const [post, setPost] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // G-27 B-4: kaydetmeden önce sade özet
+  const [ask, setAsk] = useState(false);
   const sending = useRef(false);
   // Düzenleme: mevcut fiş
   const [existing, setExisting] = useState<any>(null);
@@ -131,11 +134,21 @@ export function DispatchForm({ editId }: { editId?: string }) {
   const missing = canPrice && post && totals.missingPrice;
   const matches = (products ?? []).filter(p => q.trim().length >= 2 && `${p.name} ${p.code ?? ''}`.toLocaleLowerCase('tr').includes(q.toLocaleLowerCase('tr'))).slice(0, 8);
 
-  const save = async () => {
-    if (sending.current) return;
+  // Özet: seçili kalemler; bu fişten sonra ilgili siparişlerde kalan
+  const touched = new Set(chosen.map(r => r.orderId).filter(Boolean));
+  const leftAfter = rows.filter(r => r.orderId && touched.has(r.orderId) && r.remaining != null)
+    .reduce((a, r) => a + Math.max(0, (r.remaining ?? 0) - (r.on ? num(r.qty) || 0 : 0)), 0);
+  const leftUnit = rows.find(r => r.orderId && touched.has(r.orderId))?.unit ?? 'çift';
+  const tooMuch = rows.some(r => r.on && r.sizes && sizeTooMuch(r.sizes, r.sizeQty ?? {}));
+
+  const save = () => {
     setError('');
     if (!customerId) { setError('Müşteri seçin'); return; }
-    if (!chosen.length) { setError('Sevk edilecek en az bir kalem seçin ve miktar girin'); return; }
+    if (!chosen.length) { setError(rows.some(r => r.on && r.sizes) ? 'Gönderdiğiniz numaraya adet yazın ya da "Kalanın hepsi" düğmesine basın.' : 'Sevk edilecek en az bir kalem seçin ve miktar girin'); return; }
+    setAsk(true);
+  };
+  const send = async () => {
+    if (sending.current) return;
     sending.current = true; setBusy(true);
     try {
       const r = await fetch(editId ? `/api/dispatches/${editId}` : '/api/dispatches', {
@@ -157,7 +170,7 @@ export function DispatchForm({ editId }: { editId?: string }) {
       await printDispatch(d.id).catch(() => {});
       router.replace(`/sevkiyat/${d.id}?yeni=1${note}`);
     } catch (e: any) {
-      setError(e?.message || 'Sevk fişi kaydedilemedi'); setBusy(false); sending.current = false;
+      setError(e?.message || 'Sevk fişi kaydedilemedi'); setBusy(false); setAsk(false); sending.current = false;
     }
   };
 
@@ -267,6 +280,19 @@ export function DispatchForm({ editId }: { editId?: string }) {
         </section>
       )}
 
+      {tooMuch && <p className="rounded-lg bg-red-50 text-red-700 px-3 py-2 text-sm" data-testid="sv-too-much">Bir numaraya kalanın çok üstünde adet yazdınız. Fazla gönderiyorsanız sorun yok; yanlışlıksa düzeltin.</p>}
+
+      {ask && (
+        <ShipConfirm customer={customer?.name ?? customers.find(c => c.id === customerId)?.name ?? 'Müşteri'} busy={busy}
+          lines={chosen.map(r => ({ name: [r.code, r.name].filter(Boolean).join(' · '), color: (r.color ?? '').trim() || null,
+            sizes: r.sizes ? sizeSend(r.sizes, r.sizeQty ?? {}) : null, qty: num(r.qty), unit: r.unit }))}
+          amount={canPrice ? { total: totals.total, currency: customer?.currency ?? 'TRY', missingPrice: totals.missingPrice } : null}
+          post={canPrice ? post : null}
+          leftAfter={touched.size ? { qty: Math.round(leftAfter * 1000) / 1000, unit: leftUnit } : null}
+          confirmLabel={editId ? 'Evet, kaydet' : 'Evet, kaydet ve yazdır'}
+          onBack={() => setAsk(false)} onConfirm={() => void send()} />
+      )}
+
       {customerId && (
         <div className="fixed bottom-0 inset-x-0 lg:left-64 z-30 bg-white/95 border-t border-ink-200 px-4 py-3">
           <div className="max-w-5xl flex flex-wrap items-center gap-4 justify-between">
@@ -284,6 +310,7 @@ export function DispatchForm({ editId }: { editId?: string }) {
               </button>
             </div>
           </div>
+          {canPrice && !post && <p className="max-w-5xl mt-1 text-xs font-semibold text-amber-700" data-testid="sv-nopost">Bu fiş cariye işlenmeyecek; müşterinin borcuna eklenmez.</p>}
           {missing && <p className="max-w-5xl mt-1 text-xs text-red-600">Fiyatı boş kalem var: girin ya da fiş &quot;Fiyat bekliyor&quot; olarak hesaba işlenmeden kaydedilir.</p>}
         </div>
       )}

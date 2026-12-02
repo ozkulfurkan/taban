@@ -7,7 +7,8 @@ import { remainingLines, remainingSizes, shipLines, shippedSizesSoFar, shippedSo
 import { fmtKg, materialNeeds, orderJobs } from '@/lib/material-needs';
 import { ShipmentList } from '@/app/components/shipment-list';
 import { OrderMessages } from '@/app/components/order-messages';
-import { ShipQtyInputs, SizeProgress, sizeSend } from '@/app/components/shipment-qty';
+import { ShipQtyInputs, SizeProgress, sizeSend, sizeTooMuch } from '@/app/components/shipment-qty';
+import { ShipConfirm, type ConfirmLine } from '@/app/components/ship-confirm';
 import { ShipmentCari } from './shipment-cari';
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
@@ -39,7 +40,7 @@ export default function OrderDetailPage() {
   const [shipForm, setShipForm] = useState({ shipmentDate: '', deliveryNoteNo: '', carrier: '', trackingNo: '', notes: '' });
   const [actionError, setActionError] = useState('');
   const [shipQty, setShipQty] = useState<Record<number, string>>({});
-  // G-21: numara numara sevk girişi (kalem → numara → çift; boş = o numaranın kalanı)
+  // G-21: numara numara sevk girişi (kalem → numara → çift; boş kutu = o numara gitmez, G-27 B-1)
   const [shipSizes, setShipSizes] = useState<Record<number, Record<string, string>>>({});
   // Kısmi sevkiyat: null = yeni sevkiyat, id = mevcut sevkiyatı düzenle
   const [shipTarget, setShipTarget] = useState<string | null>(null);
@@ -51,6 +52,8 @@ export default function OrderDetailPage() {
   const [saving, setSaving] = useState(false);
   const [confirmModal, setConfirmModal] = useState<{ message: string; onConfirm: () => void } | null>(null);
   const [shipping, setShipping] = useState(false);
+  // G-27 B-4: kaydetmeden önce gösterilen sade özet
+  const [shipAsk, setShipAsk] = useState<{ lines: ConfirmLine[]; left: number; unit: string } | null>(null);
   const [showShipForm, setShowShipForm] = useState(false);
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [showKoli, setShowKoli] = useState(false);
@@ -150,8 +153,28 @@ export default function OrderDetailPage() {
     loadOrder();
   };
 
+  // Formdaki girişten sevk edilecek kalemler (numaralı kalemde boş kutu = 0)
+  const shipItems = () => shipLines(order).map(l => {
+    const rs = formSizes[l.index];
+    if (rs) return { index: l.index, sizes: sizeSend(rs, shipSizes[l.index] ?? {}) };
+    return { index: l.index, shipped: shipQty[l.index] ? Number(shipQty[l.index]) : undefined };
+  });
   const handleShipment = async (e: React.FormEvent) => {
     e.preventDefault();
+    setActionError('');
+    const items = shipItems();
+    const all = formLines.map(l => {
+      const it: any = items.find(x => x.index === l.index);
+      const sizes: Record<string, number> | null = it?.sizes ?? null;
+      const qty: number = sizes ? Object.values(sizes).reduce((a, v) => a + v, 0) : it?.shipped ?? l.ordered;
+      const color = isPackage ? (order.orderItems[l.index]?.color ?? null) : (order.color ?? null);
+      return { name: [l.productCode, l.productName].filter(Boolean).join(' · ') || 'Ürün', color, sizes, qty, unit: l.unit, left: Math.max(0, l.ordered - qty) };
+    });
+    const lines: ConfirmLine[] = all.filter(l => l.qty > 0);
+    if (!lines.length) { setActionError('Gönderdiğiniz numaraya adet yazın ya da "Kalanın hepsi" düğmesine basın.'); return; }
+    setShipAsk({ lines, left: all.reduce((a, l) => a + l.left, 0), unit: formLines[0]?.unit ?? 'çift' });
+  };
+  const doShipment = async () => {
     setShipping(true);
     setActionError('');
     const res = await fetch(`/api/orders/${params?.id}`, {
@@ -163,18 +186,13 @@ export default function OrderDetailPage() {
           ...(shipTarget ? { shipmentId: shipTarget } : { mode: 'new' }),
           final: shipFinal,
           ...(shipTarget ? {} : { post: shipPost && !hideCustomer && !order.invoiceId }),
-          // DecimalInput noktalı ondalık tutar ("490.5"); boş = sipariş miktarı
-          items: shipLines(order).map(l => {
-            const rs = formSizes[l.index];
-            if (rs) {
-              return { index: l.index, sizes: sizeSend(rs, shipSizes[l.index] ?? {}) };
-            }
-            return { index: l.index, shipped: shipQty[l.index] ? Number(shipQty[l.index]) : undefined };
-          }),
+          // DecimalInput noktalı ondalık tutar ("490.5"); numarasız kalemde boş = kalan
+          items: shipItems(),
         },
       }),
     });
     setShipping(false);
+    setShipAsk(null);
     const saved = await res.json().catch(() => ({}));
     if (!res.ok) { setActionError(saved.error || 'Sevkiyat kaydedilemedi'); return; }
     const di = saved?.dispatch ?? {};
@@ -247,7 +265,7 @@ export default function OrderDetailPage() {
     const full = shipLines(order).every(l => {
       const rs = formSizes[l.index];
       if (!rs) return true;
-      return Object.entries(rs).every(([k, r]) => { const x = v[l.index]?.[k]; return x === undefined || x === '' || Number(x) >= r; });
+      return Object.entries(rs).every(([k, r]) => Number(v[l.index]?.[k] || 0) >= r);
     });
     setShipFinal(full);
   };
@@ -273,8 +291,8 @@ export default function OrderDetailPage() {
       const l = shipLines(order).find(x => x.index === i.index);
       return [i.index, Object.fromEntries(Object.keys(l?.sizes ?? {}).map(k => [k, String(i.sentSizes[k] ?? 0)]))];
     })) : {});
-    // Yeni sevkiyat varsayılan olarak kalanın tamamı: son sevkiyat işaretli gelir
-    setShipFinal(sh ? order.status === 'SHIPPED' && sh.id === shipments[shipments.length - 1]?.id : true);
+    // Yeni sevkiyat: numaralı kalemde kutular boş gelir (kısmi); numarasız kalemde boş kutu kalanın tamamıdır (son sevkiyat)
+    setShipFinal(sh ? order.status === 'SHIPPED' && sh.id === shipments[shipments.length - 1]?.id : !Object.values(formSizes).some(Boolean));
     setShowShipForm(true);
   };
   const source = order.link
@@ -534,7 +552,7 @@ export default function OrderDetailPage() {
                 <button type="submit" disabled={saving}
                   className="flex items-center gap-2 px-4 py-2 bg-brand-700 hover:bg-brand-800 disabled:opacity-60 text-white rounded-lg text-sm font-medium">
                   {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                  Kaydet
+                  Durumu kaydet
                 </button>
               </form>
             </div>}
@@ -591,6 +609,9 @@ export default function OrderDetailPage() {
                     </div>
                   ))}
                   <div className="col-span-2"><ShipQtyInputs lines={formLines} value={shipQty} onChange={setShipQty} remaining={shipments.length > 0 || !shipFinal} sizes={formSizes} sizeValue={shipSizes} onSizeChange={changeSizes} /></div>
+                  {shipLines(order).some(l => formSizes[l.index] && sizeTooMuch(formSizes[l.index]!, shipSizes[l.index] ?? {})) && (
+                    <p className="col-span-2 rounded-lg bg-red-50 text-red-700 px-3 py-2 text-sm" data-testid="ship-too-much">Bir numaraya kalanın çok üstünde adet yazdınız. Fazla gönderiyorsanız sorun yok; yanlışlıksa düzeltin.</p>
+                  )}
                   <label className="col-span-2 flex items-start gap-2 text-sm text-ink-700">
                     <input type="checkbox" checked={shipFinal} onChange={e => setShipFinal(e.target.checked)} className="mt-0.5" data-testid="ship-final" />
                     <span>Son sevkiyat (sipariş tamamlandı)
@@ -601,6 +622,7 @@ export default function OrderDetailPage() {
                     <label className="col-span-2 flex items-start gap-2 text-sm text-ink-700">
                       <input type="checkbox" checked={shipPost} onChange={e => setShipPost(e.target.checked)} className="mt-0.5" data-testid="ship-post" />
                       <span>Cari hesaba işle
+                        {!shipPost && <span className="block text-xs font-semibold text-amber-700" data-testid="ship-nopost">Bu sevkiyat cariye işlenmeyecek; müşterinin borcuna eklenmez.</span>}
                         <span className="block text-xs text-ink-500">Sevkiyat sevk fişi olarak da kaydedilir (Sevkiyat ekranında görünür). İşaretliyse bu sevkiyat ayrı bir satış olarak müşterinin carisine işlenir; fiyatı eksikse sevkiyat kartında girip işleyebilirsiniz.</span>
                       </span>
                     </label>
@@ -611,7 +633,7 @@ export default function OrderDetailPage() {
                     <button type="submit" disabled={shipping}
                       className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white rounded-lg text-sm font-medium">
                       {shipping ? <Loader2 className="w-4 h-4 animate-spin" /> : <Truck className="w-4 h-4" />}
-                      Kaydet
+                      Sevkiyatı kaydet
                     </button>
                   </div>
                 </form>
@@ -894,6 +916,13 @@ export default function OrderDetailPage() {
           </div>
         </div>
       </div>
+    )}
+    {shipAsk && (
+      <ShipConfirm customer={hideCustomer ? 'Sipariş' : order.customer?.name ?? 'Müşteri'} lines={shipAsk.lines} busy={shipping}
+        post={shipTarget || hideCustomer || order.invoiceId ? null : shipPost}
+        leftAfter={shipTarget ? null : { qty: shipAsk.left, unit: shipAsk.unit }}
+        confirmLabel={shipTarget ? 'Evet, kaydet' : 'Evet, gönder'}
+        onBack={() => setShipAsk(null)} onConfirm={() => void doShipment()} />
     )}
     {confirmModal && (
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
