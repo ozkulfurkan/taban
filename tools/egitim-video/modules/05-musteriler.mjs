@@ -25,9 +25,8 @@ export default {
     await p.waitForURL(/\/customers\/(?!new)[^/]+$/); await h.wait(1800);
     await h.say('Cari kartta bakiye, satışlar, tahsilatlar ve tüm hareketler tek ekranda görünür.', 3000);
     await h.point(p.getByRole('button', { name: /Tahsilat\/Ödeme/ }).first());
-    await h.say('Para aldığınızda "Tahsilat/Ödeme" → "Nakit / KK / Banka" seçin.', 1600);
-    await h.click(p.getByRole('button', { name: /Tahsilat\/Ödeme/ }).first());
-    await h.click(p.getByRole('button', { name: /Nakit \/ KK \/ Banka/ }).first(), 900);
+    await h.say('Para aldığınızda "Tahsilat Al" düğmesine basın; kasa otomatik seçilir.', 1600);
+    await h.click(p.getByTestId('tahsilat-al'), 900);
     const dialog = p.locator('form').last();
     const acc = dialog.locator('select').first();
     const opt = await acc.locator('option').evaluateAll(os => (os.find(o => /Kasa/.test(o.textContent) && o.value) ?? os.find(o => o.value))?.value);
@@ -41,5 +40,5 @@ export default {
     await h.click(eks, 1500);
     await h.say('Ekstrede tarih aralığı seçebilir, PDF alabilir ya da müşterinize bağlantı olarak gönderebilirsiniz.', 3400);
   },
-  recap: ['Ticari → Müşteriler → Yeni Müşteri', 'Tahsilat: cari kart → Tahsilat/Ödeme', 'Ekstre: PDF ya da paylaşım bağlantısı'],
+  recap: ['Ticari → Müşteriler → Yeni Müşteri', 'Tahsilat: cari kart → Tahsilat Al', 'Ekstre: PDF ya da paylaşım bağlantısı'],
 };
