@@ -9,7 +9,7 @@ import { formatDate } from '@/lib/time';
 import {
   TrendingUp, TrendingDown, BarChart2, DollarSign,
   ScrollText, ChevronRight, Loader2, AlertCircle,
-  Users, Package, FileText, Layers, ClipboardList, AlertTriangle,
+  Users, Package, FileText, Layers, ClipboardList, AlertTriangle, Settings, CheckCircle,
 } from '@/app/components/icons';
 import Link from 'next/link';
 import PendingOrdersWidget from '@/app/components/pending-orders-widget';
@@ -266,13 +266,6 @@ export default function DashboardPage() {
   const upcomingChecks: any[] = data?.upcomingChecks || [];
   const assetTotal = ASSET_KEYS.reduce((s, k) => s + (assets[k] || 0), 0);
 
-  const isEmpty =
-    !data ||
-    ((data.totalReceivables ?? 0) === 0 &&
-     (data.totalPayables ?? 0) === 0 &&
-     (data.monthlyCiro ?? 0) === 0 &&
-     Object.values(assets).every((v: any) => v === 0));
-
   const singleWidgets: Record<string, { title: string; icon: React.ReactNode; headerExtra?: React.ReactNode; content: React.ReactNode }> = {
     kpi: {
       title: 'Finansal Özet',
@@ -305,31 +298,8 @@ export default function DashboardPage() {
 
         <LinkRequests />
 
-        {/* Onboarding */}
-        {isEmpty && (
-          <div className="bg-brand-50 border border-brand-200 rounded-2xl p-5">
-            <p className="text-sm font-semibold text-brand-900 mb-3">Hesabınız hazır! Başlamak için aşağıdaki adımları takip edin:</p>
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              {[
-                { href: '/customers', icon: Users, color: 'bg-brand-100 text-brand-700', label: 'Müşteri Ekle', desc: 'İlk müşterinizi ekleyin' },
-                { href: '/materials', icon: Layers, color: 'bg-brand-100 text-brand-700', label: 'Hammadde Ekle', desc: 'Stok takibine başlayın' },
-                { href: '/products', icon: Package, color: 'bg-emerald-100 text-emerald-600', label: 'Ürün Ekle', desc: 'Ürün kataloğunuzu oluşturun' },
-                { href: '/invoices/new', icon: FileText, color: 'bg-amber-100 text-amber-600', label: 'Fatura Oluştur', desc: 'İlk faturanızı kesin' },
-              ].map(item => (
-                <Link key={item.href} href={item.href}
-                  className="flex items-start gap-3 p-3 bg-white rounded-xl border border-brand-100 hover:border-brand-300 hover:shadow-card transition-all">
-                  <div className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${item.color}`}>
-                    <item.icon className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-ink-800">{item.label}</p>
-                    <p className="text-xs text-ink-400">{item.desc}</p>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          </div>
-        )}
+        {/* Başlarken (B-1): adımlar tamamlandıkça işaretlenir, hepsi bitince kart kaybolur */}
+        <OnboardingSteps />
 
         {/* Eksi stok uyarısı */}
         {(data?.negativeStock?.materials?.length > 0 || data?.negativeStock?.products?.length > 0) && (
@@ -454,5 +424,51 @@ export default function DashboardPage() {
         </DndContext>
       </div>
     </AppShell>
+  );
+}
+
+function OnboardingSteps() {
+  const [steps, setSteps] = useState<Record<string, boolean> | null>(null);
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => {
+    try { if (localStorage.getItem('onboarding_hidden') === '1') { setHidden(true); return; } } catch {}
+    fetch('/api/onboarding').then(r => r.json()).then(d => { if (d?.steps) setSteps(d.steps); }).catch(() => {});
+  }, []);
+  if (hidden || !steps) return null;
+  const items = [
+    { key: 'company', href: '/settings', icon: Settings, label: 'Firma bilgileri ve kur', desc: 'Telefon/adres ve döviz kurunu girin' },
+    { key: 'customer', href: '/customers/new', icon: Users, label: 'Müşteri ekleyin', desc: 'İlk müşterinizi kaydedin' },
+    { key: 'material', href: '/materials', icon: Layers, label: 'Hammadde ekleyin', desc: 'Fiyat ve stok takibi için' },
+    { key: 'product', href: '/products/new', icon: Package, label: 'Ürün ekleyin', desc: 'Kataloğunuzu oluşturun' },
+    { key: 'invoice', href: '/invoices/new', icon: FileText, label: 'İlk satışı kaydedin', desc: 'Faturanızı kesin' },
+  ];
+  const done = items.filter(i => steps[i.key]).length;
+  if (done === items.length) return null;
+  return (
+    <div className="bg-brand-50 border border-brand-200 rounded-2xl p-5" data-testid="onboarding">
+      <div className="flex items-center justify-between gap-3 mb-3">
+        <p className="text-sm font-semibold text-brand-900">Başlarken · {done}/{items.length} adım tamamlandı</p>
+        <button type="button" onClick={() => { try { localStorage.setItem('onboarding_hidden', '1'); } catch {} setHidden(true); }}
+          className="text-xs text-ink-500 hover:text-ink-800">Gizle</button>
+      </div>
+      <div className="h-1.5 bg-brand-100 rounded-full mb-4 overflow-hidden"><div className="h-full bg-brand-600 rounded-full transition-all" style={{ width: `${(done / items.length) * 100}%` }} /></div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        {items.map((item, i) => {
+          const ok = !!steps[item.key];
+          return (
+            <Link key={item.key} href={item.href} data-testid={`onboarding-${item.key}`} data-done={ok ? '1' : '0'}
+              className={`flex items-start gap-3 p-3 rounded-xl border transition-all ${ok ? 'bg-white/60 border-emerald-200' : 'bg-white border-brand-100 hover:border-brand-300 hover:shadow-card'}`}>
+              <div className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${ok ? 'bg-emerald-100 text-emerald-700' : 'bg-brand-100 text-brand-700'}`}>
+                {ok ? <CheckCircle className="w-4 h-4" /> : <span className="text-sm font-semibold">{i + 1}</span>}
+              </div>
+              <div className="min-w-0">
+                <p className={`text-sm font-semibold ${ok ? 'text-ink-500 line-through' : 'text-ink-800'}`}>{item.label}</p>
+                <p className="text-xs text-ink-400">{item.desc}</p>
+              </div>
+            </Link>
+          );
+        })}
+      </div>
+    </div>
   );
 }
