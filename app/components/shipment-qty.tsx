@@ -1,4 +1,5 @@
 'use client';
+import { sizeAll, sizeBig, sizeCount, sizeTotal } from '@/lib/size-entry';
 
 // Sevk edilen miktar tablosu: sipariş edilen / sevk edilen / fark (satıcı ve alıcı ekranları)
 import DecimalInput from '@/app/components/decimal-input';
@@ -65,7 +66,7 @@ export function ShippedTable({ items, testId, partial = false, t = s => s }: { i
 /** Sevkiyat formunda kalem başına sevk edilen miktar girişi; boş bırakılırsa sipariş miktarı */
 // remaining: kısmi sevkiyat formu — satırlardaki miktar siparişin kalanıdır; boş kalem kalanın tamamı, fark gösterilmez
 // sizes: kalem başına numara bazında kalan (G-21); verilen çift kalemde numara numara giriş yapılır.
-// sizeValue[index][numara]: boş = o numaranın kalanının tamamı, 0 = o numara bu sevkiyatta gitmez
+// sizeValue[index][numara]: girilen çift; boş kutu = o numara bu sevkiyatta gitmez (G-27 B-1)
 export function ShipQtyInputs({ lines, value, onChange, remaining = false, sizes, sizeValue = {}, onSizeChange }: {
   lines: ShipLine[]; value: Record<number, string>; onChange: (v: Record<number, string>) => void; remaining?: boolean;
   sizes?: Record<number, Record<string, number> | null>;
@@ -111,7 +112,7 @@ export function ShipQtyInputs({ lines, value, onChange, remaining = false, sizes
         );
       })}
       <p className="text-xs text-ink-400">{remaining
-        ? `Boş bırakılan kalemin kalanının tamamı sevk edilir.${sizes && Object.values(sizes).some(Boolean) ? ' Numarada boş kutu o numaranın kalanı kadar, 0 o numara gönderilmez demektir.' : ''} Fatura sevk edilen miktarla oluşur.`
+        ? `${sizes && Object.values(sizes).some(Boolean) ? 'Gönderdiğiniz numaraya adet yazın; boş kutu gönderilmez. ' : ''}Numarasız kalemde boş kutu kalanın tamamıdır. Fatura sevk edilen miktarla oluşur.`
         : 'Boş bırakılan kalem sipariş miktarı kadar sevk edilmiş sayılır. Fatura sevk edilen miktarla oluşur.'}</p>
     </div>
   );
@@ -175,38 +176,50 @@ export function SizeProgress({ lines, shipments, closed = false, t = s => s }: {
   );
 }
 
-/** Numara kutularının toplamı: boş kutu o numaranın kalanı kadar sayılır */
-export function sizeTotal(rs: Record<string, number>, sv: Record<string, string>) {
-  return Object.keys(rs).reduce((a, k) => { const v = sv[k]; const n = v === undefined || v === '' ? rs[k] : Number(v); return a + (Number.isFinite(n) ? n : 0); }, 0);
-}
-/** Gönderilecek dağılım: boş kutu = kalanın tamamı */
-export function sizeSend(rs: Record<string, number>, sv: Record<string, string>) {
-  return Object.fromEntries(Object.entries(rs).map(([k, r]) => [k, sv[k] === undefined || sv[k] === '' ? r : Number(sv[k])]));
-}
+export { sizeTotal, sizeSend, sizeAll, sizeTooMuch } from '@/lib/size-entry';
 
-/** Numara numara miktar kutuları (sevkiyat formu ve sevk fişi). rs: numara başına kalan; boş = kalan, 0 = gönderilmez */
+/** Numara numara miktar kutuları (sevkiyat formu ve sevk fişi). rs: numara başına kalan; boş kutu = gönderilmez.
+ *  "Kalanın hepsi" her numaraya kalanı yazar, "Temizle" kutuları boşaltır. */
 export function SizeGrid({ sizes: rs, value: sv, onChange, testPrefix }: {
   sizes: Record<string, number>; value: Record<string, string>; onChange: (v: Record<string, string>) => void; testPrefix: string;
 }) {
   const keys = Object.keys(rs).sort((a, b) => a.localeCompare(b, 'tr', { numeric: true }));
+  const sum = sizeTotal(rs, sv);
   return (
+    <div className="space-y-1.5">
+    <div className="flex flex-wrap items-center gap-2">
+      <button type="button" onClick={() => onChange(sizeAll(rs))} data-testid={`${testPrefix}-all`}
+        className="px-3 py-1.5 rounded-lg bg-brand-700 hover:bg-brand-800 text-white text-xs font-semibold">Kalanın hepsi</button>
+      <button type="button" onClick={() => onChange({})} disabled={sum === 0} data-testid={`${testPrefix}-clear`}
+        className="px-3 py-1.5 rounded-lg border border-ink-200 text-ink-600 hover:bg-ink-50 disabled:opacity-40 text-xs font-medium">Temizle</button>
+      {sum === 0 && <span className="text-xs text-ink-500">Gönderdiğiniz numaraya adet yazın; boş kutu gönderilmez.</span>}
+    </div>
     <div className="flex flex-wrap gap-1.5">
-      {keys.map(k => (
-        <label key={k} className={`w-[68px] text-center rounded-md border px-1 py-1 ${rs[k] > 0 ? 'border-ink-200' : 'border-ink-100 bg-ink-50/60'}`}>
+      {keys.map(k => {
+        const v = sizeCount(sv[k]);
+        const big = sizeBig(rs[k], v);
+        return (
+        <label key={k} className={`w-[72px] text-center rounded-md border px-1 py-1 ${big ? 'border-red-300 bg-red-50' : v > 0 ? 'border-brand-300 bg-brand-50' : rs[k] > 0 ? 'border-ink-200' : 'border-ink-100 bg-ink-50/60'}`}>
           <span className="block text-xs font-semibold text-ink-700">{k}</span>
           <DecimalInput
             value={sv[k] ?? ''}
             integer
-            placeholder={String(rs[k])}
-            onChange={e => onChange({ ...sv, [k]: e.target.value })}
+            min="0"
+            placeholder="0"
+            onChange={e => onChange({ ...sv, [k]: e.target.value.replace(/[^0-9]/g, '') })}
             data-testid={`${testPrefix}-${k}`}
+            aria-label={`${k} numara`}
             className="w-full px-1 py-1 border border-ink-200 rounded text-sm text-center bg-white focus:ring-2 focus:ring-emerald-500 outline-none"
           />
-          {Number(sv[k]) > rs[k]
-            ? <span className="block text-[10px] font-semibold text-amber-700" data-testid={`${testPrefix}-${k}-extra`}>fazla +{Number(sv[k]) - rs[k]}</span>
+          {big
+            ? <span className="block text-[10px] font-semibold text-red-700" data-testid={`${testPrefix}-${k}-big`}>çok fazla?</span>
+            : v > rs[k]
+            ? <span className="block text-[10px] font-semibold text-amber-700" data-testid={`${testPrefix}-${k}-extra`}>fazla +{v - rs[k]}</span>
             : <span className="block text-[10px] text-ink-400">kalan {rs[k]}</span>}
         </label>
-      ))}
+        );
+      })}
+    </div>
     </div>
   );
 }
