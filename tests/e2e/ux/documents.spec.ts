@@ -28,11 +28,11 @@ async function expectSameLayout(page: Page) {
 
 async function addFromSearch(page: Page, text: string, qty: string) {
   await page.getByRole('textbox', { name: /arayın/ }).fill(text);
+  const before = await page.locator('[data-testid^="line-qty-"]').count();
   await page.getByRole('listbox').getByRole('option').first().click();
-  const dialog = page.getByRole('dialog');
-  await dialog.locator('input[inputmode="decimal"]').first().fill(qty);
-  await dialog.getByRole('button', { name: 'Ekle', exact: true }).click();
-  await expect(dialog).toHaveCount(0);
+  // Fiyatı bilinen kalem doğrudan satıra eklenir (B-7); miktar satırda girilir
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByTestId(`line-qty-${before}`).fill(qty);
 }
 
 test('satış, iade ve alış aynı ekran düzenini kullanır', async ({ page }) => {
@@ -65,10 +65,7 @@ test('satış kaydı ve düzenleme aynı ekranda', async ({ page }) => {
   await page.getByRole('link', { name: 'Düzenle' }).click();
   await expect(page).toHaveURL(new RegExp(`/invoices/${list[0].id}/edit`));
   await expectSameLayout(page);
-  await page.getByRole('row', { name: new RegExp(`Belge Taban ${RUN}`) }).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.locator('input[inputmode="decimal"]').first().fill('4');
-  await dialog.getByRole('button', { name: 'Güncelle' }).click();
+  await page.getByTestId('line-qty-0').fill('4');
   await page.getByRole('button', { name: 'Değişiklikleri Kaydet' }).click();
   await expect(page).toHaveURL(new RegExp(`/invoices/${list[0].id}$`));
   const inv = await (await page.request.get(`/api/invoices/${list[0].id}`)).json();
