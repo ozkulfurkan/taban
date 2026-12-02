@@ -89,7 +89,7 @@ function linesSql(companyId: string, p: ReportParams, range: { from: string; to:
       SELECT pu.id, COALESCE(pu."invoiceNo", ''), pu.date, pu."isReturn", pu.currency,
         pu."supplierId", s.name, s."categoryId", sc.name,
         'nolines' AS item_key, NULL, NULL, 'Kalemsiz alış', NULL, NULL,
-        '' AS raw_unit, 0, ABS(pu.total), 0
+        '' AS raw_unit, 0, ABS(pu.total) / (1 + pu."vatRate" / 100.0), pu."vatRate"
       FROM "Purchase" pu
       JOIN "Supplier" s ON s.id = pu."supplierId"
       LEFT JOIN "SupplierCategory" sc ON sc.id = s."categoryId"
@@ -102,7 +102,7 @@ function linesSql(companyId: string, p: ReportParams, range: { from: string; to:
         COALESCE('m:' || pm."materialId", 'p:' || pm."productId", 'line:' || pm.id) AS item_key, COALESCE(pm."materialId", pm."productId") AS item_id,
         p.code AS item_code, COALESCE(m.name, p.name, 'Kalem') AS item_name, p."categoryId" AS item_cat_id, COALESCE(m.category, pc.name) AS item_cat_name,
         lower(trim(COALESCE(pm.unit, CASE WHEN pm."materialId" IS NOT NULL THEN 'kg' ELSE p.unit END, ''))) AS raw_unit,
-        ABS(pm."kgAmount") AS qty_abs, ABS(pm."kgAmount" * COALESCE(pm."pricePerKg", 0)) AS net_abs, 0 AS vat_rate
+        ABS(pm."kgAmount") AS qty_abs, ABS(pm."kgAmount" * COALESCE(pm."pricePerKg", 0)) AS net_abs, pu."vatRate" AS vat_rate
       FROM "PurchaseMaterial" pm
       JOIN "Purchase" pu ON pu.id = pm."purchaseId"
       JOIN "Supplier" s ON s.id = pu."supplierId"

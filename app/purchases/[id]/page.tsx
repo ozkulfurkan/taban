@@ -269,8 +269,18 @@ export default function PurchaseDetailPage() {
                   <span>Toplam Miktar</span>
                   <span className="font-medium">{totalKg.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg</span>
                 </div>
+                {Number(purchase.vatRate) > 0 && (<>
+                  <div className="flex justify-between text-ink-600">
+                    <span>Ara Toplam (KDV hariç)</span>
+                    <span className="font-medium">{fmt(purchase.total / (1 + purchase.vatRate / 100))} {purchase.currency}</span>
+                  </div>
+                  <div className="flex justify-between text-ink-600" data-testid="purchase-vat">
+                    <span>KDV (%{purchase.vatRate})</span>
+                    <span className="font-medium">{fmt(purchase.total - purchase.total / (1 + purchase.vatRate / 100))} {purchase.currency}</span>
+                  </div>
+                </>)}
                 <div className="flex justify-between text-ink-600">
-                  <span>Brüt Toplam</span>
+                  <span>{Number(purchase.vatRate) > 0 ? 'Genel Toplam (KDV dahil)' : 'Brüt Toplam'}</span>
                   <span className="font-medium">{fmt(purchase.total)} {purchase.currency}</span>
                 </div>
               </div>

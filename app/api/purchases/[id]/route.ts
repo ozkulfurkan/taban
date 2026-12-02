@@ -6,7 +6,7 @@ import { prisma } from '@/lib/prisma';
 import { keepTimeOfDay, parseDateInput } from '@/lib/time';
 import { rejectForeignRefs } from '@/lib/tenant';
 import { logAction, getIp } from '@/lib/audit-logger';
-import { validatePurchaseLines, applyPurchaseLines, reversePurchaseLines, purchaseStatus } from '@/lib/purchase-lines';
+import { validatePurchaseLines, applyPurchaseLines, reversePurchaseLines, purchaseStatus, cleanVatRate, withVat } from '@/lib/purchase-lines';
 
 export async function GET(_: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
@@ -72,6 +72,9 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
     return NextResponse.json({ error: `${newNo} numaralı alış zaten var` }, { status: 409 });
   }
 
+  // KDV: gönderilmezse belgenin mevcut oranı; kalemler KDV hariç, toplam KDV dahil
+  const vatRate = body?.vatRate !== undefined ? cleanVatRate(body.vatRate) : (existing as any).vatRate ?? 0;
+  const newTotal = validated ? withVat(validated.total, vatRate) : undefined;
   await prisma.$transaction(async (tx) => {
     if (validated) {
       const dir = existing.isReturn ? -1 : 1;
@@ -84,7 +87,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
         ...(newNo !== undefined && { invoiceNo: newNo }),
         ...(newDate && { date: newDate }),
         ...(notes !== undefined && { notes: notes || null }),
-        ...(validated && { total: validated.total, status: purchaseStatus(existing.paidAmount, validated.total) as any }),
+        ...(validated && { total: newTotal!, vatRate, status: purchaseStatus(existing.paidAmount, newTotal!) as any }),
       },
     });
   });
@@ -94,7 +97,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
       companyId: user.companyId, userId: user.id, userName: user.name,
       action: 'UPDATE', entity: 'Purchase', entityId: existing.id,
       detail: `${existing.isReturn ? 'Alış iadesi' : 'Alış'} düzenlendi — ${newNo ?? existing.invoiceNo ?? existing.id}`,
-      meta: { oldTotal: existing.total, total: validated.total, currency: existing.currency },
+      meta: { oldTotal: existing.total, total: newTotal, vatRate, currency: existing.currency },
       ip: getIp(req),
     });
   }

@@ -17,18 +17,6 @@ test.describe('Varsayılanlar ve döviz çevirisi', () => {
     await expect(page.getByTestId('doc-rate-missing')).toBeVisible();
   });
 
-  test('maliyet hesaplama: 50 TL/kg hammadde, USD hesaplamada $0,26', async ({ page }) => {
-    await page.addInitScript("localStorage.setItem('app-currency', 'USD')");
-    await page.route('**/api/company', async r => {
-      const res = await r.fetch(); const body = await res.json();
-      await r.fulfill({ json: { ...body, usdToTry: 40, eurToTry: 45 } });
-    });
-    await page.route('**/api/materials', r => r.fulfill({ json: [{ id: 'm-tl', name: 'TPR TL', pricePerKg: 50, currency: 'TRY' }] }));
-    await page.goto('/calculations/new');
-    const sel = page.locator('select').filter({ hasText: 'TPR TL' }).first();
-    await expect(sel.locator('option', { hasText: 'TPR TL' })).toHaveText(/50,00 TL\/kg ≈ \$1,25\/kg/);
-    await sel.selectOption('m-tl');
-    await page.locator(`xpath=//label[contains(.,'Brüt')]/following::input[1]`).first().fill('200');
-    await expect(page.getByText('$0,26').first()).toBeVisible();
-  });
+  // Maliyet hesaplamada döviz çevirisi (H-1): eski "Taban Hesaplama" formu B-3 ile kaldırıldı; yeni hesap ürün kartında
+  // (app/products/[id]) yapılır ve zaten çeviriyor. Sunucu tarafı tests/security/rapor-fixes.spec.ts'te.
 });

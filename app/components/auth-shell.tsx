@@ -1,6 +1,9 @@
+'use client';
+
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { BrandMark } from './brand-mark';
+import { useLanguage } from '@/lib/i18n/language-context';
 
 // Giriş, kayıt ve şifre ekranlarının ortak çerçevesi.
 // Solda bordo marka paneli (dikiş çizgisi ve taban silüeti), sağda sade form alanı. Telefonda yalnızca form görünür.
@@ -16,11 +19,17 @@ export function AuthShell({ title, subtitle, children, footer, panelTitle, panel
   panelTitle?: ReactNode;
   panelPoints?: string[];
 }) {
-  const points = panelPoints ?? [
+  const { language } = useLanguage();
+  const en = language === 'en';
+  const points = panelPoints ?? (en ? [
+    'From costing to orders, accounts to cheques — in one place',
+    'Your customers order from the portal, you track it',
+    'Same data on web and mobile, instant notifications',
+  ] : [
     'Maliyetten siparişe, cari hesaptan çeke tek yerde',
     'Müşterileriniz portaldan sipariş verir, siz takip edersiniz',
     'Web ve mobilde aynı veriler, anlık bildirimler',
-  ];
+  ]);
   return (
     <div className="min-h-screen flex bg-ink-50">
       {/* Marka paneli */}
@@ -41,7 +50,9 @@ export function AuthShell({ title, subtitle, children, footer, panelTitle, panel
 
           <div className="max-w-md">
             <h2 className="font-display text-[2.6rem] leading-[1.08] font-medium" style={{ fontVariationSettings: "'opsz' 96, 'SOFT' 50" }}>
-              {panelTitle ?? <>Ayakkabının maliyeti,<br /><em className="italic font-normal text-[#EBC8CE]">kuruşu kuruşuna.</em></>}
+              {panelTitle ?? (en
+                ? <>Footwear costs,<br /><em className="italic font-normal text-[#EBC8CE]">to the last cent.</em></>
+                : <>Ayakkabının maliyeti,<br /><em className="italic font-normal text-[#EBC8CE]">kuruşu kuruşuna.</em></>)}
             </h2>
             <ul className="mt-10 space-y-4">
               {points.map((p, i) => (
@@ -53,13 +64,14 @@ export function AuthShell({ title, subtitle, children, footer, panelTitle, panel
             </ul>
           </div>
 
-          <p className="text-xs tracking-[0.18em] uppercase text-[#F6EDE4]/55">Ayakkabı sektörü için işletme yazılımı</p>
+          <p className="text-xs tracking-[0.18em] uppercase text-[#F6EDE4]/55">{en ? 'Business software for the footwear industry' : 'Ayakkabı sektörü için işletme yazılımı'}</p>
         </div>
       </aside>
 
       {/* Form alanı */}
       <main className="flex-1 flex flex-col items-center justify-center px-5 py-10 sm:px-10">
         <div className="w-full max-w-[400px]">
+          <LanguageSwitch />
           <Link href="/" className="lg:hidden flex items-center gap-2.5 mb-10">
             <BrandMark size={36} />
             <span className="font-display text-2xl font-semibold text-ink-900 tracking-tight">SoleCost</span>
@@ -89,3 +101,19 @@ export function AuthField({ label, children, hint }: { label: string; children: 
 
 export const authInput = 'input py-2.5 text-[15px]';
 export const authPrimary = 'btn-primary w-full py-3 text-[15px]';
+
+/** Giriş ekranlarında dil seçimi (varsayılan Türkçe) */
+function LanguageSwitch() {
+  const { language, setLanguage } = useLanguage();
+  return (
+    <div className="flex justify-end mb-4 text-xs font-medium" role="group" aria-label="Dil / Language" data-testid="auth-lang">
+      {(['tr', 'en'] as const).map((l, i) => (
+        <span key={l} className="flex items-center">
+          {i > 0 && <span className="mx-1.5 text-ink-300">|</span>}
+          <button type="button" onClick={() => setLanguage(l)} aria-pressed={language === l} data-testid={`auth-lang-${l}`}
+            className={language === l ? 'text-brand-700 font-semibold' : 'text-ink-400 hover:text-ink-700'}>{l.toUpperCase()}</button>
+        </span>
+      ))}
+    </div>
+  );
+}

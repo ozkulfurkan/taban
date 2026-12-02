@@ -406,6 +406,12 @@ export default function ProductDetailPage() {
         {/* Back */}
         <BackLink href="/products" label="Ürünler" />
 
+        {searchParams?.get('created') === '1' && (
+          <div role="status" className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg px-4 py-3 text-sm" data-testid="product-created">
+            <strong>Ürün kaydedildi.</strong> Maliyetini görmek için aşağıdan parçalarını (hammadde ve gramaj) ekleyin; isterseniz şimdilik bu adımı atlayabilirsiniz.
+          </div>
+        )}
+
         {product && (
           <ProductImageEditor productId={product.id} imageUpdatedAt={product.imageUpdatedAt ?? null} canEdit={canEditImage}
             onChange={v => setProduct((p: any) => ({ ...p, imageUpdatedAt: v }))} />

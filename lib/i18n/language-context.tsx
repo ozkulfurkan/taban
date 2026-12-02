@@ -30,7 +30,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     let stored: string | null = null;
     try { stored = localStorage.getItem('app-language'); } catch {}
     if (stored === 'en' || stored === 'tr') setLanguage(stored);
-    else if (typeof navigator !== 'undefined' && !navigator.language?.toLowerCase().startsWith('tr')) setLanguage('en');
+    // Tarayıcı dili Türkçe değilse de varsayılan Türkçe kalır (giriş/kayıtta TR | EN anahtarı ve Ayarlar'da seçilir)
     let storedCur: string | null = null;
     try { storedCur = localStorage.getItem('app-currency'); } catch {}
     if (storedCur) setCurrency(storedCur);

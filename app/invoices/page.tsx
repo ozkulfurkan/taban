@@ -17,7 +17,7 @@ const STATUS_LABELS: Record<string, { label: string; color: string }> = {
 };
 
 export default function InvoicesPage() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const searchParams = useSearchParams();
   const customerIdParam = searchParams?.get('customerId') ?? null;
 
@@ -75,7 +75,7 @@ export default function InvoicesPage() {
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div>
             <h1 className="page-title">{t('invoices', 'title')}</h1>
-            <p className="text-ink-500 text-sm">{total.toLocaleString('tr-TR')} {t('invoices', 'title').toLowerCase()}</p>
+            <p className="text-ink-500 text-sm">{total.toLocaleString('tr-TR')} {language === 'en' ? t('invoices', 'title').toLowerCase() : 'fatura'}</p>
           </div>
           <div className="flex items-center gap-3 flex-wrap">
             {/* Search */}
@@ -128,7 +128,25 @@ export default function InvoicesPage() {
             )}
           </div>
         ) : (
-          <div className="bg-white rounded-xl shadow-card overflow-x-auto border border-ink-200">
+          <>
+          {/* B-10: telefonda kart görünümü (tablo 640 px üstünde) */}
+          <div className="sm:hidden space-y-2" data-testid="mobile-cards">
+            {filtered.map(inv => (
+              <Link key={inv.id} href={`/invoices/${inv.id}`} className="block bg-white rounded-xl border border-ink-200 shadow-card px-4 py-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-medium text-ink-800 truncate">{inv.customer?.name ?? '—'}</p>
+                    <p className="text-xs text-ink-500 mt-0.5">{inv.invoiceNo}{inv.soleOrder?.orderNo ? ` · ${inv.soleOrder.orderNo}` : ''}</p>
+                  </div>
+                  <div className="text-right flex-shrink-0">
+                    <p className={`font-semibold tabular-nums ${inv.isReturn ? 'text-red-600' : 'text-ink-800'}`}>{inv.isReturn ? '−' : ''}{Math.abs(inv.total).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <span className="text-xs font-normal text-ink-400">{inv.currency}</span></p>
+                    <p className="text-xs text-ink-400">{new Date(inv.date).toLocaleDateString('tr-TR')}</p>
+                  </div>
+                </div>
+              </Link>
+            ))}
+          </div>
+          <div className="hidden sm:block bg-white rounded-xl shadow-card overflow-x-auto border border-ink-200">
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-ink-50 text-ink-500 text-[11px] font-semibold uppercase tracking-[0.08em] border-b border-ink-200">
@@ -252,6 +270,7 @@ export default function InvoicesPage() {
               </tbody>
             </table>
           </div>
+          </>
         )}
         {!loading && <Pager page={page} totalPages={totalPages} total={total} onChange={p => { setPage(p); window.scrollTo({ top: 0 }); }} />}
       </div>

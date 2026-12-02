@@ -8,7 +8,7 @@ import { parseAmount, round2 } from '@/lib/money';
 import { logAction, getIp } from '@/lib/audit-logger';
 import { rejectForeignRefs } from '@/lib/tenant';
 import { nextDocumentNumber, documentYear } from '@/lib/doc-number';
-import { validatePurchaseLines, applyPurchaseLines, type PurchaseLine } from '@/lib/purchase-lines';
+import { validatePurchaseLines, applyPurchaseLines, cleanVatRate, withVat, type PurchaseLine } from '@/lib/purchase-lines';
 
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
@@ -42,6 +42,8 @@ async function create(req: NextRequest) {
   const body = await req.json();
   const { supplierId, invoiceNo, date, total, notes, items = [] } = body;
   const isReturn = body.isReturn === true; // tedarikçiye mal iadesi
+  // KDV: kalemler KDV hariç girilir; belge toplamı (cari) KDV dahildir
+  const vatRate = cleanVatRate(body.vatRate);
   const foreign = await rejectForeignRefs(user.companyId, {
     supplier: supplierId,
     product: (items as any[]).map(i => i?.productId),
@@ -75,7 +77,7 @@ async function create(req: NextRequest) {
     const v = validatePurchaseLines(items);
     if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 });
     lines = v.lines;
-    computedTotal = v.total;
+    computedTotal = withVat(v.total, vatRate);
   } else if (isReturn) {
     return NextResponse.json({ error: 'İade için en az bir kalem girin' }, { status: 400 });
   } else {
@@ -102,6 +104,7 @@ async function create(req: NextRequest) {
         date: parseDocDate(date) ?? new Date(),
         currency: currency || 'TRY',
         total: computedTotal,
+        vatRate,
         notes: notes || null,
         isReturn,
       },
