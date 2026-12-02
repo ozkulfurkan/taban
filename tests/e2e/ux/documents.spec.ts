@@ -28,11 +28,11 @@ async function expectSameLayout(page: Page) {
 
 async function addFromSearch(page: Page, text: string, qty: string) {
   await page.getByRole('textbox', { name: /arayın/ }).fill(text);
+  const before = await page.locator('[data-testid^="line-qty-"]').count();
   await page.getByRole('listbox').getByRole('option').first().click();
-  const dialog = page.getByRole('dialog');
-  await dialog.locator('input[inputmode="decimal"]').first().fill(qty);
-  await dialog.getByRole('button', { name: 'Ekle', exact: true }).click();
-  await expect(dialog).toHaveCount(0);
+  // Fiyatı bilinen kalem doğrudan satıra eklenir (B-7); miktar satırda girilir
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByTestId(`line-qty-${before}`).fill(qty);
 }
 
 test('satış, iade ve alış aynı ekran düzenini kullanır', async ({ page }) => {
@@ -65,10 +65,7 @@ test('satış kaydı ve düzenleme aynı ekranda', async ({ page }) => {
   await page.getByRole('link', { name: 'Düzenle' }).click();
   await expect(page).toHaveURL(new RegExp(`/invoices/${list[0].id}/edit`));
   await expectSameLayout(page);
-  await page.getByRole('row', { name: new RegExp(`Belge Taban ${RUN}`) }).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.locator('input[inputmode="decimal"]').first().fill('4');
-  await dialog.getByRole('button', { name: 'Güncelle' }).click();
+  await page.getByTestId('line-qty-0').fill('4');
   await page.getByRole('button', { name: 'Değişiklikleri Kaydet' }).click();
   await expect(page).toHaveURL(new RegExp(`/invoices/${list[0].id}$`));
   const inv = await (await page.request.get(`/api/invoices/${list[0].id}`)).json();
@@ -83,6 +80,9 @@ test('alış tedarikçi sayfasından aynı ekranla açılır, kaydedilir ve düz
   await page.getByRole('link', { name: /Yeni Alış|New Purchase/ }).click();
   await expect(page).toHaveURL(/\/purchases\/new\?supplierId=/);
   await addFromSearch(page, `Belge Kauçuk ${RUN}`, '10');
+  // Alışta da KDV seçilir, firmanın oranıyla açılır (test raporu H-7); bu test KDV'siz tutar karşılaştırır
+  await expect(page.locator('#doc-vat')).toBeVisible();
+  await page.locator('#doc-vat').selectOption('0');
   await page.getByRole('button', { name: 'Alışı Kaydet' }).click();
   await expect(page).toHaveURL(new RegExp(`/suppliers/${f.supplier.id}`));
 
@@ -113,6 +113,7 @@ test('tedarikçi sayfasından iade: aynı ekran, stok düşer, listede İade roz
   await expect(page).toHaveURL(new RegExp(`/purchases/return\\?supplierId=${f.supplier.id}`));
   await expectSameLayout(page);
   await addFromSearch(page, `Belge Kauçuk ${RUN}`, '4');
+  await page.locator('#doc-vat').selectOption('0'); // KDV'siz karşılaştırma (alış KDV'siz kaydedildi)
   await page.getByRole('button', { name: 'İadeyi Kaydet' }).click();
   await expect(page).toHaveURL(new RegExp(`/suppliers/${f.supplier.id}$`));
 

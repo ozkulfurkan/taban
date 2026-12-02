@@ -1,3 +1,4 @@
+import { contactError } from '@/lib/contact-validate';
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
@@ -120,6 +121,8 @@ export async function POST(req: NextRequest) {
   if (!user.companyId) return NextResponse.json({ error: 'No company' }, { status: 400 });
 
   const body = await req.json();
+  const contactErr = contactError(body);
+  if (contactErr) return NextResponse.json({ error: contactErr }, { status: 400 });
   const inputError = partyInputError(body);
   if (inputError) return NextResponse.json({ error: inputError }, { status: 400 });
   body.name = body.name.trim();
@@ -141,7 +144,7 @@ export async function POST(req: NextRequest) {
       data: {
         companyId: user.companyId,
         name: body.name,
-        taxId: body.taxId || null,
+        taxId: typeof body.taxId === 'string' && body.taxId.trim() ? body.taxId.replace(/\s/g, '') : null,
         taxOffice: body.taxOffice || null,
         email: body.email || null,
         phone: body.phone || null,

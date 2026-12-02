@@ -108,7 +108,7 @@ function ImportModal({ onClose, onDone }: { onClose: () => void; onDone: () => v
 }
 
 export default function CustomersPage() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const [customers, setCustomers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -164,7 +164,7 @@ export default function CustomersPage() {
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div>
             <h1 className="page-title">{t('customers', 'title')}</h1>
-            <p className="text-ink-500 text-sm">{total} {t('customers', 'title').toLowerCase()}</p>
+            <p className="text-ink-500 text-sm">{total} {language === 'en' ? t('customers', 'title').toLowerCase() : 'müşteri'}</p>
           </div>
           <div className="flex items-center gap-2">
             <button onClick={() => setShowImport(true)}

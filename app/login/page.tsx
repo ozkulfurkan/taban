@@ -11,6 +11,8 @@ import { useLanguage } from '@/lib/i18n/language-context';
 import { AuthShell, AuthField, authInput, authPrimary } from '@/app/components/auth-shell';
 
 function UnverifiedEmailBanner({ email }: { email: string }) {
+  const { language } = useLanguage();
+  const L = (tr: string, en: string) => (language === 'en' ? en : tr);
   const [resendLoading, setResendLoading] = useState(false);
   const [resendSent, setResendSent] = useState(false);
 
@@ -38,8 +40,8 @@ function UnverifiedEmailBanner({ email }: { email: string }) {
       <div className="flex gap-3 p-4">
         <MailWarning className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
         <div className="flex-1 min-w-0">
-          <p className="text-amber-900 text-sm font-medium">E-posta adresiniz henüz doğrulanmamış.</p>
-          <p className="text-amber-800/80 text-xs mt-0.5">Lütfen gelen kutunuzu kontrol edin.</p>
+          <p className="text-amber-900 text-sm font-medium">{L('E-posta adresiniz henüz doğrulanmamış.', 'Your email is not verified yet.')}</p>
+          <p className="text-amber-800/80 text-xs mt-0.5">{L('Lütfen gelen kutunuzu (ve Spam klasörünü) kontrol edin.', 'Please check your inbox (and Spam folder).')}</p>
         </div>
       </div>
       <div className="px-4 pb-3">
@@ -56,7 +58,7 @@ function UnverifiedEmailBanner({ email }: { email: string }) {
             <RotateCcw className="w-3.5 h-3.5" />
           )}
           <span className={resendSent ? 'text-emerald-700' : ''}>
-            {resendSent ? 'Doğrulama Maili Gönderildi!' : 'Doğrulama Mailini Tekrar Gönder'}
+            {resendSent ? L('Doğrulama Maili Gönderildi!', 'Verification email sent!') : L('Doğrulama Mailini Tekrar Gönder', 'Resend verification email')}
           </span>
         </button>
       </div>
@@ -65,7 +67,8 @@ function UnverifiedEmailBanner({ email }: { email: string }) {
 }
 
 export default function LoginPage() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const L = (tr: string, en: string) => (language === 'en' ? en : tr);
   const router = useRouter();
   const searchParams = useSearchParams();
   const [email, setEmail] = useState('');
@@ -133,13 +136,13 @@ export default function LoginPage() {
             </Link>
           </p>
           <div className="pt-6 border-t border-ink-200">
-            <p className="section-title mb-3">Portallar</p>
+            <p className="section-title mb-3">{L('Portallar', 'Portals')}</p>
             <div className="grid grid-cols-2 gap-2">
               <Link href="/portal/login" className="btn-secondary text-[13px]">
-                <ExternalLink className="w-4 h-4" /> Müşteri portalı
+                <ExternalLink className="w-4 h-4" /> {L('Müşteri portalı', 'Customer portal')}
               </Link>
               <Link href="/portal/fason/login" className="btn-secondary text-[13px]">
-                <ExternalLink className="w-4 h-4" /> Fasoncu portalı
+                <ExternalLink className="w-4 h-4" /> {L('Fasoncu portalı', 'Subcontractor portal')}
               </Link>
             </div>
           </div>
@@ -192,7 +195,7 @@ export default function LoginPage() {
         </AuthField>
         <AuthField
           label={t('auth', 'password')}
-          hint={<Link href="/forgot-password" className="text-[13px] font-medium text-brand-700 hover:text-brand-800">Şifremi unuttum</Link>}
+          hint={<Link href="/forgot-password" className="text-[13px] font-medium text-brand-700 hover:text-brand-800">{L('Şifremi unuttum', 'Forgot password?')}</Link>}
         >
           <div className="relative">
             <input

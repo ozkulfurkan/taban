@@ -32,6 +32,7 @@ export function calcLaborSalaryBased(monthlySalary: number, workDays: number, da
 }
 
 export function calcSellingPrice(totalCost: number, profitMargin: number): number {
-  if (profitMargin >= 100) return totalCost * 2;
+  // Kâr marjı satış fiyatı üzerinden; %100 ve üstü tanımsız (rotalar 0–99 dışını reddeder)
+  if (!(profitMargin >= 0 && profitMargin < 100)) return NaN;
   return totalCost / (1 - (profitMargin ?? 0) / 100);
 }

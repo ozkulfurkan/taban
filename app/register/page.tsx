@@ -18,6 +18,8 @@ function SuccessModal({
 }) {
   const [countdown, setCountdown] = useState(3);
   const [resendLoading, setResendLoading] = useState(false);
+  const { language } = useLanguage();
+  const L = (tr: string, en: string) => (language === 'en' ? en : tr);
   const [resendSent, setResendSent] = useState(false);
 
   useEffect(() => {
@@ -108,7 +110,7 @@ function SuccessModal({
             transition={{ delay: 0.2 }}
             className="text-2xl font-bold text-ink-900 mb-4"
           >
-            Hesabınız Oluşturuldu 🎉
+            {L('Hesabınız Oluşturuldu', 'Your account is ready')} 🎉
           </motion.h2>
           <motion.div
             initial={{ opacity: 0, y: 8 }}
@@ -116,10 +118,10 @@ function SuccessModal({
             transition={{ delay: 0.3 }}
             className="space-y-1.5 text-ink-600 text-sm leading-relaxed"
           >
-            <p>E-posta adresinize doğrulama bağlantısı gönderdik.</p>
-            <p>Hesabınızı aktifleştirmek için lütfen e-postanızı kontrol edin.</p>
+            <p>{L('E-posta adresinize doğrulama bağlantısı gönderdik.', 'We sent a verification link to your email.')}</p>
+            <p>{L('Hesabınızı aktifleştirmek için lütfen e-postanızı kontrol edin (Spam klasörüne de bakın).', 'Please check your inbox (and Spam folder) to activate your account.')}</p>
             <p className="text-ink-500 text-xs mt-3">
-              Doğrulama tamamlandıktan sonra giriş yapabilirsiniz.
+              {L('Doğrulama tamamlandıktan sonra giriş yapabilirsiniz.', 'You can sign in after verifying.')}
             </p>
           </motion.div>
 
@@ -161,7 +163,7 @@ function SuccessModal({
             </span>
           </div>
           <span className="text-ink-400 text-xs">
-            saniye içinde giriş sayfasına yönlendiriliyorsunuz
+            {L('saniye içinde giriş sayfasına yönlendiriliyorsunuz', 'seconds until you are taken to sign in')}
           </span>
         </motion.div>
 
@@ -177,7 +179,7 @@ function SuccessModal({
             className="w-full py-3 bg-brand-700 hover:bg-brand-600 text-white rounded-xl font-medium transition-all duration-200 flex items-center justify-center gap-2 shadow-lg shadow-brand-700/25 hover:shadow-brand-600/30"
           >
             <ArrowRight className="w-4 h-4" />
-            Giriş Sayfasına Git
+            {L('Giriş Sayfasına Git', 'Go to Sign In')}
           </button>
           <button
             onClick={handleResend}
@@ -192,7 +194,7 @@ function SuccessModal({
               <RotateCcw className="w-4 h-4" />
             )}
             <span className={resendSent ? 'text-emerald-600' : ''}>
-              {resendSent ? 'Mail Gönderildi!' : 'Tekrar Mail Gönder'}
+              {resendSent ? L('Mail Gönderildi!', 'Email sent!') : L('Tekrar Mail Gönder', 'Resend email')}
             </span>
           </button>
         </motion.div>
@@ -313,6 +315,7 @@ export default function RegisterPage() {
               <label htmlFor="reg-name" className="block text-sm font-medium text-ink-700 mb-1.5">{t('auth', 'fullName')}</label>
               <input
                 id="reg-name"
+                maxLength={120}
                 autoComplete="name"
                 type="text"
                 value={form.name}
@@ -325,6 +328,7 @@ export default function RegisterPage() {
               <label htmlFor="reg-company" className="block text-sm font-medium text-ink-700 mb-1.5">{t('auth', 'companyName')}</label>
               <input
                 id="reg-company"
+                maxLength={120}
                 autoComplete="organization"
                 type="text"
                 value={form.companyName}

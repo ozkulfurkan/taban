@@ -484,6 +484,8 @@ model Purchase {
   date              DateTime
   currency          String             @default("USD")
   total             Float              @default(0)
+  /// KDV oranı (%); total KDV dahildir. Eski alışlar 0 (KDV'siz)
+  vatRate           Float              @default(0)
   paidAmount        Float              @default(0)
   status            InvoiceStatus      @default(PENDING)
   isReturn          Boolean            @default(false)

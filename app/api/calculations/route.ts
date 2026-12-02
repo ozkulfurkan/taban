@@ -49,6 +49,8 @@ export async function POST(req: NextRequest) {
     const usdToTry = company?.usdToTry ?? 1;
     const eurToTry = company?.eurToTry ?? 1;
 
+    const pmNum = Number(profitMargin ?? 0);
+    if (!(pmNum >= 0 && pmNum < 100)) return NextResponse.json({ error: 'Kâr marjı 0 ile 99 arasında olmalı' }, { status: 400 });
     let totalMaterialCost = 0;
     const partsData: any[] = [];
 

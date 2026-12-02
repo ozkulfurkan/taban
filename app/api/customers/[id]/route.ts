@@ -1,3 +1,4 @@
+import { contactError } from '@/lib/contact-validate';
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
@@ -58,11 +59,13 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
   if (inputError) return NextResponse.json({ error: inputError }, { status: 400 });
   try {
     // currency değiştirilmesine izin verme — oluşturulurken belirlenir, sonradan değişmez
+    const contactErr = contactError(body);
+    if (contactErr) return NextResponse.json({ error: contactErr }, { status: 400 });
     const customer = await prisma.customer.updateMany({
       where: { id: params.id, companyId: user.companyId },
       data: {
         name: body.name,
-        taxId: body.taxId || null,
+        taxId: typeof body.taxId === 'string' && body.taxId.trim() ? body.taxId.replace(/\s/g, '') : null,
         taxOffice: body.taxOffice || null,
         email: body.email || null,
         phone: body.phone || null,
