@@ -68,12 +68,15 @@ export default function NewProductPage() {
       <div className="max-w-2xl space-y-6">
         <div className="flex items-center gap-3">
           <BackLink variant="icon" href="/products" label="Ürünler" />
-          <h1 className="page-title">Yeni Ürün</h1>
+          <h1 className="page-title">{fromMaliyet ? 'Maliyet Hesaplama' : 'Yeni Ürün'}</h1>
         </div>
 
         {fromMaliyet && (
-          <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-sm text-amber-800">
-            💡 Maliyet hesaplamak için önce ürün bilgilerini kayıt edin.
+          <div className="bg-brand-50 border border-brand-200 rounded-xl px-4 py-3 text-sm text-brand-900 space-y-1" data-testid="maliyet-steps">
+            <p className="font-semibold">Maliyet 2 adımda hesaplanır:</p>
+            <p>1) Ürünün adını ve birimini girip kaydedin.</p>
+            <p>2) Açılan ürün kartında parçalarını (hammadde ve gram), işçiliği ve ek maliyetleri ekleyin; maliyet ve satış fiyatı orada hesaplanır.</p>
+            <p className="text-xs text-brand-700">Eski hesaplamalarınız <Link href="/calculations" className="underline">Hesaplama Geçmişi</Link>&apos;nde; oradan ürüne dönüştürebilirsiniz.</p>
           </div>
         )}
 
