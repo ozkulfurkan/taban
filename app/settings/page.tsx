@@ -10,6 +10,7 @@ import DecimalInput from '@/app/components/decimal-input';
 import { CompanyCodeCard } from '@/app/components/network';
 import { ChangePasswordCard } from '@/app/components/change-password-card';
 import { DailySummaryCard } from '@/app/components/daily-summary-card';
+import { ModulesCard } from '@/app/components/modules-card';
 
 interface BankEntry {
   bankName: string;
@@ -276,6 +277,7 @@ export default function SettingsPage() {
         {user?.companyId ? <CompanyCodeCard /> : null}
 
         {canEditCompany ? <DailySummaryCard /> : null}
+        {canEditCompany ? <ModulesCard /> : null}
 
         {/* Company Info */}
         {!companyLoading && (

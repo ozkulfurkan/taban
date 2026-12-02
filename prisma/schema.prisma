@@ -77,6 +77,8 @@ model Company {
   usdToTry                Float                    @default(1)
   eurToTry                Float                    @default(1)
   vatRate                 Float                    @default(20)
+  /// Menüde gizlenen modüller (B-4): fason, personel, portal, cek, sevkiyat, verilen, raporlar
+  disabledModules         String[]                 @default([])
   companyType             CompanyType              @default(SOLE_MANUFACTURER)
   // Firmalar arası bağlantı kodu (örn. SC-7K4P9Q); başka firma bununla tedarikçi olarak ekler
   code                    String?                  @unique

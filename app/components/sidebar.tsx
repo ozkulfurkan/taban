@@ -1,5 +1,6 @@
 'use client';
 
+import { hiddenByModule } from '@/lib/modules';
 import { useSession, signOut } from 'next-auth/react';
 import { canSeePage } from '@/lib/access';
 import Link from 'next/link';
@@ -29,7 +30,9 @@ export default function Sidebar() {
   const isOwner = user?.role === 'COMPANY_OWNER';
   const isMaterial = user?.companyType === 'MATERIAL_SUPPLIER';
 
-  const canSee = (href: string) => canSeePage(user, href.split('?')[0]);
+  // Kapatılan modüller (Ayarlar → Kullandığım modüller) menüde görünmez; sayfa erişimi değişmez
+  const disabledModules: string[] = user?.disabledModules ?? [];
+  const canSee = (href: string) => canSeePage(user, href.split('?')[0]) && !hiddenByModule(disabledModules, href);
 
   const sections: Section[] = [
     {
