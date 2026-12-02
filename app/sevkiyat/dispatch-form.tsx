@@ -177,6 +177,10 @@ export function DispatchForm({ editId }: { editId?: string }) {
   const input = 'w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none';
   const groups = Array.from(new Set(rows.map(r => r.orderNo ?? ''))) as string[];
   const statusOf = Object.fromEntries(rows.filter(r => r.orderNo).map(r => [r.orderNo, r.status]));
+  // G-27 B-8: siparişten gelindiyse aynı müşterinin diğer açık siparişleri tek dokunuşla aynı fişe eklenir
+  const fromOrder = !editId ? sp.get('orderId') : null;
+  const otherOrders = fromOrder ? Array.from(new Set(rows.filter(r => r.orderId && r.orderId !== fromOrder && !r.on).map(r => r.orderNo ?? ''))) : [];
+  const addOrders = (nos: string[]) => setRows(rs => rs.map(r => (r.orderNo && nos.includes(r.orderNo) ? { ...r, on: true } : r)));
 
   return (
     <div className="max-w-5xl space-y-4 pb-28">
@@ -224,6 +228,13 @@ export function DispatchForm({ editId }: { editId?: string }) {
               )}
             </div>
           </div>
+          {!loading && otherOrders.length > 0 && (
+            <div className="mx-4 mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-brand-200 bg-brand-50 px-3 py-2.5 text-sm" data-testid="sv-others">
+              <p className="flex-1 min-w-0 text-brand-900">Bu müşterinin <b>{otherOrders.length}</b> açık siparişi daha var ({otherOrders.join(', ')}). Aynı araçla gidiyorsa bu fişe ekleyin.</p>
+              <button type="button" onClick={() => addOrders(otherOrders)} data-testid="sv-add-others"
+                className="px-3 py-1.5 rounded-lg bg-brand-700 hover:bg-brand-800 text-white font-semibold">{otherOrders.length > 1 ? 'Hepsini bu fişe ekle' : 'Bu fişe ekle'}</button>
+            </div>
+          )}
           {loading ? <div className="py-10 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-brand-700" /></div>
             : rows.length === 0 ? <p className="px-4 py-8 text-sm text-ink-400 text-center">Bu müşterinin açık siparişi yok. Yukarıdan ürün ekleyerek siparişsiz sevk edebilirsiniz.</p>
             : (
@@ -237,7 +248,10 @@ export function DispatchForm({ editId }: { editId?: string }) {
                   </tr></thead>
                   {groups.map(g => (
                     <tbody key={g || 'free'} className="divide-y divide-ink-100">
-                      <tr className="bg-ink-50/60"><td colSpan={canPrice ? 7 : 5} className="px-3 py-1.5 text-xs font-semibold text-ink-600">{g ? `Sipariş ${g}` : 'Siparişsiz kalemler'}{g && statusOf[g] === 'READY_FOR_SHIPMENT' && <span className="ml-2 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[10px]">Sevke hazır</span>}</td></tr>
+                      <tr className="bg-ink-50/60"><td colSpan={canPrice ? 7 : 5} className="px-3 py-1.5 text-xs font-semibold text-ink-600">{g ? `Sipariş ${g}` : 'Siparişsiz kalemler'}{g && statusOf[g] === 'READY_FOR_SHIPMENT' && <span className="ml-2 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[10px]">Sevke hazır</span>}
+                        {g && rows.filter(r => r.orderNo === g).every(r => !r.on) && (
+                          <button type="button" onClick={() => addOrders([g])} data-testid={`sv-add-order-${g}`} className="ml-2 px-2 py-0.5 rounded border border-brand-300 bg-white text-brand-800 text-[11px] font-semibold hover:bg-brand-50">Bu fişe ekle</button>
+                        )}</td></tr>
                       {rows.filter(r => (r.orderNo ?? '') === g).map(r => {
                         const qn = num(r.qty);
                         const t = r.price.trim() && qn > 0 ? qn * num(r.price) : null;

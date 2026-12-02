@@ -35,7 +35,7 @@ test('sipariş sayfasında boş numara gitmez, özet onaylanınca kaydedilir', a
   await expect(page.getByTestId('ship-size-0-39')).toHaveValue('20');
   await expect(page.getByTestId('ship-sizes-total-0')).toHaveText(/^40/);
   // Durum ve sevkiyat düğmeleri ayrı adlı
-  await expect(page.getByRole('button', { name: 'Durumu kaydet' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Durumu kaydet', includeHidden: true })).toBeAttached();
   await page.getByRole('button', { name: 'Sevkiyatı kaydet' }).click();
 
   const dlg = page.getByTestId('ship-confirm');

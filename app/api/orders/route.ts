@@ -169,6 +169,8 @@ export async function POST(req: NextRequest) {
         unit: finalUnit,
         partVariantsData: Array.isArray(partVariantsData) && partVariantsData.length > 0 ? partVariantsData : undefined,
         status: 'ORDER_RECEIVED',
+        // G-27 E-2: firma içinde girilen sipariş onaylı açılır (onay yalnız portal / firma ağından gelen siparişte sorulur)
+        confirmedAt: new Date(),
         statusHistory: {
           create: { status: 'ORDER_RECEIVED', note: 'Sipariş oluşturuldu (admin)' },
         },
