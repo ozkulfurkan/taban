@@ -408,7 +408,7 @@ export default function OrdersPage() {
           <div className="bg-white rounded-xl shadow-card overflow-hidden border border-ink-200/80">
             <div className="overflow-x-auto">
               {/* Header */}
-              <div className="grid grid-cols-[24px_minmax(0,1.1fr)_minmax(0,1fr)_auto_auto] gap-x-2 sm:gap-x-0 sm:grid-cols-[32px_160px_1fr_1fr_110px_110px_80px_52px] items-center px-4 py-2.5 bg-ink-50 text-ink-500 text-[11px] font-semibold uppercase tracking-[0.08em] border-b border-ink-200">
+              <div className="grid grid-cols-[24px_minmax(0,1.1fr)_minmax(0,1fr)_auto_auto] gap-x-2 sm:gap-x-0 sm:grid-cols-[32px_160px_1fr_1fr_110px_110px_80px_110px_52px] items-center px-4 py-2.5 bg-ink-50 text-ink-500 text-[11px] font-semibold uppercase tracking-[0.08em] border-b border-ink-200">
                 <input
                   type="checkbox"
                   checked={allSelected}
@@ -422,6 +422,7 @@ export default function OrdersPage() {
                 <span className="hidden sm:block">Sipariş Tarihi</span>
                 <span>Termin</span>
                 <span className="text-right">Miktar</span>
+                <span className="hidden sm:block text-right">Kalan</span>
                 <span className="hidden sm:block"></span>
               </div>
 
@@ -440,7 +441,7 @@ export default function OrdersPage() {
                     <div
                       key={order.id}
                       onClick={() => router.push(`/orders/${order.id}`)}
-                      className={`grid grid-cols-[24px_minmax(0,1.1fr)_minmax(0,1fr)_auto_auto] gap-x-2 sm:gap-x-0 sm:grid-cols-[32px_160px_1fr_1fr_110px_110px_80px_52px] items-center px-4 py-3 border-l-4 ${STATUS_BORDER[order.status] ?? 'border-ink-300'} ${isSelected ? 'bg-brand-50/60' : 'hover:bg-ink-50/80'} cursor-pointer transition-colors`}
+                      className={`grid grid-cols-[24px_minmax(0,1.1fr)_minmax(0,1fr)_auto_auto] gap-x-2 sm:gap-x-0 sm:grid-cols-[32px_160px_1fr_1fr_110px_110px_80px_110px_52px] items-center px-4 py-3 border-l-4 ${STATUS_BORDER[order.status] ?? 'border-ink-300'} ${isSelected ? 'bg-brand-50/60' : 'hover:bg-ink-50/80'} cursor-pointer transition-colors`}
                     >
                       {/* Checkbox */}
                       <input
@@ -502,6 +503,26 @@ export default function OrdersPage() {
                       <div className="text-sm font-semibold text-ink-700 text-right">
                         {formatQty(order.totalQuantity, order.unit).split(' ')[0]}
                         <span className="text-xs font-normal text-ink-400 ml-0.5">{formatQty(0, order.unit).split(' ').slice(1).join(' ')}</span>
+                        {order.status !== 'SHIPPED' && order.status !== 'CANCELLED' && order.remainingQty != null && order.remainingQty !== order.totalQuantity && (
+                          <span className="sm:hidden block text-[11px] font-medium text-amber-700">Kalan {formatQty(order.remainingQty, order.unit).split(' ')[0]}</span>
+                        )}
+                      </div>
+
+                      {/* Kalan: sipariş − sevk edilen, altında kalan için hammadde kg */}
+                      <div className="hidden sm:block text-right" data-testid="order-remaining">
+                        {order.status === 'SHIPPED' || order.status === 'CANCELLED' || order.remainingQty == null ? <span className="text-ink-300">—</span> : (
+                          <>
+                            <span className={`text-sm font-semibold ${order.remainingQty < order.totalQuantity ? 'text-amber-700' : 'text-ink-700'}`}>
+                              {formatQty(order.remainingQty, order.unit).split(' ')[0]}
+                              <span className="text-xs font-normal text-ink-400 ml-0.5">{formatQty(0, order.unit).split(' ').slice(1).join(' ')}</span>
+                            </span>
+                            {order.remainingKg != null && order.unit !== 'kg' && (
+                              <span className="block text-[11px] text-ink-400 tabular-nums" data-testid="order-remaining-kg">
+                                {Number(order.remainingKg).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg
+                              </span>
+                            )}
+                          </>
+                        )}
                       </div>
 
                       {/* Düzenle */}

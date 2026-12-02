@@ -10,7 +10,10 @@ const diffClass = (ordered: number, shipped: number) => {
   return diff === 0 ? 'text-ink-400' : diff > 0 ? 'text-brand-700' : 'text-amber-600';
 };
 
-// partial: kısmi sevkiyat satırı — "sipariş" sütunu o anki kalanı gösterir, fark gösterilmez (planlı eksik sevk uyarı değildir).
+// Kısmi sevkiyat kaydında `ordered` sevkiyattan önceki kalandır; "Kalan" bu sevkiyattan SONRA kalan miktardır
+const leftAfter = (i: ShippedLine) => Math.max(0, Math.round(((Number(i.ordered) || 0) - (Number(i.shipped) || 0)) * 1000) / 1000);
+
+// partial: kısmi sevkiyat satırı — "Kalan" bu sevkiyattan sonra kalan miktar, fark gösterilmez (planlı eksik sevk uyarı değildir).
 // t: portal çevirisi
 export function ShippedTable({ items, testId, partial = false, t = s => s }: { items: ShippedLine[]; testId?: string; partial?: boolean; t?: (s: string) => string }) {
   const total = (k: 'ordered' | 'shipped') => items.reduce((s, i) => s + (Number(i[k]) || 0), 0);
@@ -19,7 +22,9 @@ export function ShippedTable({ items, testId, partial = false, t = s => s }: { i
     <div className="overflow-x-auto" data-testid={testId}>
       <table className="w-full text-sm">
         <thead><tr className="text-left text-xs text-ink-400 uppercase">
-          <th className="py-1.5">{t('Ürün')}</th><th className="text-right">{partial ? t('Kalan') : t('Sipariş')}</th><th className="text-right">{t('Sevk edilen')}</th>{!partial && <th className="text-right">{t('Fark')}</th>}
+          {partial
+            ? <><th className="py-1.5">{t('Ürün')}</th><th className="text-right">{t('Sevk edilen')}</th><th className="text-right pl-3">{t('Kalan')}</th></>
+            : <><th className="py-1.5">{t('Ürün')}</th><th className="text-right">{t('Sipariş')}</th><th className="text-right">{t('Sevk edilen')}</th><th className="text-right">{t('Fark')}</th></>}
         </tr></thead>
         <tbody className="divide-y divide-ink-100">
           {items.map(i => (
@@ -28,16 +33,26 @@ export function ShippedTable({ items, testId, partial = false, t = s => s }: { i
                 {[i.productCode, i.productName].filter(Boolean).join(' · ') || '—'}
                 {sizesText(i.sentSizes) && <span className="block text-xs text-ink-400" data-testid="shipped-sizes">{t('Numaralar')}: {sizesText(i.sentSizes)}</span>}
               </td>
-              <td className="text-right text-ink-500 whitespace-nowrap">{formatQty(i.ordered, i.unit)}</td>
-              <td className="text-right font-semibold text-ink-800 whitespace-nowrap">{formatQty(i.shipped, i.unit)}</td>
+              {partial ? <>
+                <td className="text-right font-semibold text-ink-800 whitespace-nowrap">{formatQty(i.shipped, i.unit)}</td>
+                <td className="text-right text-ink-500 whitespace-nowrap pl-3" data-testid="shipment-left">{formatQty(leftAfter(i), i.unit)}</td>
+              </> : <>
+                <td className="text-right text-ink-500 whitespace-nowrap">{formatQty(i.ordered, i.unit)}</td>
+                <td className="text-right font-semibold text-ink-800 whitespace-nowrap">{formatQty(i.shipped, i.unit)}</td>
+              </>}
               {!partial && <td className={`text-right text-xs font-medium whitespace-nowrap ${diffClass(i.ordered, i.shipped)}`}>{formatDiff(i.ordered, i.shipped, i.unit) || t('tam')}</td>}
             </tr>
           ))}
           {items.length > 1 && sameUnit && (
             <tr className="font-semibold">
               <td className="py-2 text-ink-600">{t('Toplam')}</td>
-              <td className="text-right text-ink-500 whitespace-nowrap">{formatQty(total('ordered'), items[0].unit)}</td>
-              <td className="text-right text-ink-800 whitespace-nowrap">{formatQty(total('shipped'), items[0].unit)}</td>
+              {partial ? <>
+                <td className="text-right text-ink-800 whitespace-nowrap">{formatQty(total('shipped'), items[0].unit)}</td>
+                <td className="text-right text-ink-500 whitespace-nowrap pl-3">{formatQty(items.reduce((a, i) => a + leftAfter(i), 0), items[0].unit)}</td>
+              </> : <>
+                <td className="text-right text-ink-500 whitespace-nowrap">{formatQty(total('ordered'), items[0].unit)}</td>
+                <td className="text-right text-ink-800 whitespace-nowrap">{formatQty(total('shipped'), items[0].unit)}</td>
+              </>}
               {!partial && <td className={`text-right text-xs whitespace-nowrap ${diffClass(total('ordered'), total('shipped'))}`}>{formatDiff(total('ordered'), total('shipped'), items[0].unit) || t('tam')}</td>}
             </tr>
           )}
