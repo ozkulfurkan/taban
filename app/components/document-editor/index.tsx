@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Plus, Pencil, Trash2, AlertTriangle, X, ChevronDown, Info } from '@/app/components/icons';
 import { matchesText } from '@/lib/search';
 import { fmtQty } from '@/lib/stock-display';
-import { fromPriceInput, toPriceInput } from '@/lib/price-input';
+import { fromPriceInput, toPriceInput, normalizePriceInput, blockDot } from '@/lib/price-input';
 import { CURRENCIES } from '@/lib/money';
 import { useLeaveGuard } from '@/lib/use-leave-guard';
 import { type DocKind, type DocLine, docTotals, emptyLine, lineNet, lineProblem, isPurchaseKind } from '@/lib/document-lines';
@@ -105,11 +105,12 @@ export default function DocumentEditor({
   // Firma ayarları: yeni belgede varsayılan KDV oranı; kur girilmemişse (1) dövizli belgede uyarı
   const [rates, setRates] = useState<{ usdToTry: number; eurToTry: number } | null>(null);
   const [rateAck, setRateAck] = useState(false);
+  const vatTouched = useRef(false); // kullanıcı KDV seçtiyse geç gelen firma oranı onu ezmesin
   useEffect(() => {
     fetch('/api/company').then(r => r.json()).then(c => {
       if (!c || c.error) return;
       setRates({ usdToTry: Number(c.usdToTry) || 1, eurToTry: Number(c.eurToTry) || 1 });
-      if (mode === 'new' && initialHeader?.vatRate === undefined && c.vatRate != null) setHeader(h => ({ ...h, vatRate: String(c.vatRate) }));
+      if (mode === 'new' && initialHeader?.vatRate === undefined && c.vatRate != null && !vatTouched.current) setHeader(h => ({ ...h, vatRate: String(c.vatRate) }));
     }).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -154,7 +155,11 @@ export default function DocumentEditor({
     }
   }, [header.partyId, party?.currency, isPurchase, mode]);
 
-  const setField = (k: keyof DocHeader, v: string) => { setHeader(h => ({ ...h, [k]: v })); setTouched(true); };
+  const setField = (k: keyof DocHeader, v: string) => {
+    if (k === 'vatRate') vatTouched.current = true;
+    setHeader(h => ({ ...h, [k]: v }));
+    setTouched(true);
+  };
 
   // Alışta da KDV seçilir (test raporu H-7); kalemler KDV hariç, toplam KDV dahil
   const vatRate = parseFloat(header.vatRate) || 0;
@@ -185,16 +190,26 @@ export default function DocumentEditor({
   const openFromCatalog = (type: 'product' | 'material', ref: any) => {
     setSearch('');
     setShowResults(false);
-    setLineModal({
-      index: null,
-      line: emptyLine({
-        itemType: type,
-        productId: type === 'product' ? ref.id : undefined,
-        materialId: type === 'material' ? ref.id : undefined,
-        description: ref.name,
-        unitPrice: priceOf(type, ref),
-      }),
+    const line = emptyLine({
+      itemType: type,
+      productId: type === 'product' ? ref.id : undefined,
+      materialId: type === 'material' ? ref.id : undefined,
+      description: ref.name,
+      unitPrice: priceOf(type, ref),
     });
+    // B-7: fiyatı bilinen kalem doğrudan satıra eklenir (miktar ve fiyat satırda düzenlenir);
+    // fiyatı yoksa (farklı para birimi / fiyatsız) ayrıntı penceresi açılır
+    if (line.unitPrice) {
+      setLines(prev => [...prev, line]);
+      setErrors(e => ({ ...e, lines: undefined }));
+      setTouched(true);
+    } else setLineModal({ index: null, line });
+  };
+
+  // Satırda doğrudan düzenleme (miktar, birim fiyat)
+  const updateLine = (i: number, field: 'quantity' | 'unitPrice', value: string) => {
+    setLines(prev => prev.map((l, idx) => (idx === i ? { ...l, [field]: normalizePriceInput(value) } : l)));
+    setTouched(true);
   };
 
   const openManual = () => setLineModal({ index: null, line: emptyLine({ itemType: isPurchase ? 'material' : 'free' }) });
@@ -323,6 +338,13 @@ export default function DocumentEditor({
                     Döviz kuru girilmemiş (1 {header.currency} = 1 TL). <a href="/settings" className="underline">Ayarlar&apos;dan güncelleyin</a>
                   </p>
                 )}
+              </div>
+              {/* B-8: KDV oranı belge başında, para biriminin yanında */}
+              <div>
+                <label className={label} htmlFor="doc-vat">{tx('vatRate')}</label>
+                <select id="doc-vat" value={header.vatRate} onChange={e => setField('vatRate', e.target.value)} className={`${input} bg-white`}>
+                  {Array.from(new Set([...VAT_RATES, String(parseFloat(header.vatRate) || 0)])).map(r => <option key={r} value={r}>%{r}</option>)}
+                </select>
               </div>
             </div>
             {isPurchase && subcontractors.length > 0 && (
@@ -460,15 +482,24 @@ export default function DocumentEditor({
                     </thead>
                     <tbody className="divide-y divide-ink-100">
                       {lines.map((l, i) => (
-                        <tr key={l.key} className="hover:bg-ink-50/50 cursor-pointer" onClick={() => setLineModal({ index: i, line: l })}>
+                        <tr key={l.key} className="hover:bg-ink-50/50">
                           <td className="py-2 pr-2"><LineName l={l} kind={kind} products={products} tx={tx} /></td>
-                          <td className="py-2 px-2 text-right text-ink-600 whitespace-nowrap tabular-nums">{fmtQty(fromPriceInput(l.quantity))}{l.itemType === 'material' ? ' kg' : ''}</td>
-                          <td className="py-2 px-2 text-right text-ink-600 whitespace-nowrap tabular-nums">{fmtMoney(fromPriceInput(l.unitPrice))}</td>
+                          <td className="py-1.5 px-2 text-right whitespace-nowrap">
+                            <input type="text" inputMode="decimal" value={l.quantity} onChange={e => updateLine(i, 'quantity', e.target.value)} onKeyDown={blockDot}
+                              aria-label={`${tx('qty')} ${i + 1}`} data-testid={`line-qty-${i}`}
+                              className="w-20 px-2 py-1 border border-ink-200 rounded text-right tabular-nums outline-none focus:ring-2 focus:ring-brand-600" />
+                            {l.itemType === 'material' ? <span className="ml-1 text-xs text-ink-400">kg</span> : null}
+                          </td>
+                          <td className="py-1.5 px-2 text-right">
+                            <input type="text" inputMode="decimal" value={l.unitPrice} onChange={e => updateLine(i, 'unitPrice', e.target.value)} onKeyDown={blockDot}
+                              aria-label={`${tx('unitPrice')} ${i + 1}`} data-testid={`line-price-${i}`}
+                              className={`w-24 px-2 py-1 border rounded text-right tabular-nums outline-none focus:ring-2 focus:ring-brand-600 ${l.unitPrice ? 'border-ink-200' : 'border-red-300 bg-red-50'}`} />
+                          </td>
                           {showDiscountCol && <td className="py-2 px-2 text-right text-ink-500">{fromPriceInput(l.discount) > 0 ? `%${l.discount}` : '—'}</td>}
                           <td className="py-2 text-right font-semibold text-ink-800 whitespace-nowrap tabular-nums">{fmtMoney(lineNet(l))}</td>
                           <td className="py-2 pl-2" onClick={e => e.stopPropagation()}>
                             <div className="flex items-center gap-1 justify-end">
-                              <button type="button" onClick={() => setLineModal({ index: i, line: l })} aria-label={tx('edit')} title={tx('edit')} className="p-1.5 text-ink-400 hover:text-ink-700 rounded"><Pencil className="w-3.5 h-3.5" /></button>
+                              <button type="button" onClick={() => setLineModal({ index: i, line: l })} aria-label={tx('edit')} title="Detay (iskonto, açıklama)" className="p-1.5 text-ink-400 hover:text-ink-700 rounded"><Pencil className="w-3.5 h-3.5" /></button>
                               <button type="button" onClick={() => removeLine(i)} aria-label={tx('remove')} title={tx('remove')} className="p-1.5 text-ink-400 hover:text-red-500 rounded"><Trash2 className="w-3.5 h-3.5" /></button>
                             </div>
                           </td>
@@ -502,15 +533,6 @@ export default function DocumentEditor({
 
             {(lines.length > 0 || !isPurchase) && (
               <div className="border-t pt-4 space-y-2">
-                {(
-                  <div className="flex items-center justify-between">
-                    <label className="text-sm text-ink-500" htmlFor="doc-vat">{tx('vatRate')}</label>
-                    <select id="doc-vat" value={header.vatRate} onChange={e => setField('vatRate', e.target.value)}
-                      className={`px-3 py-1.5 border border-ink-200 rounded-lg text-sm bg-white w-24 outline-none focus:ring-2 ${a.ring}`}>
-                      {Array.from(new Set([...VAT_RATES, String(parseFloat(header.vatRate) || 0)])).map(r => <option key={r} value={r}>%{r}</option>)}
-                    </select>
-                  </div>
-                )}
                 {(
                   <div className="flex justify-between text-sm text-ink-600"><span>{tx('subtotal')}</span><span className="tabular-nums">{fmtMoney(totals.subtotal)} {header.currency}</span></div>
                 )}
