@@ -19,7 +19,7 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-21 | Numara bazında kısmi sevkiyat ve kalan sipariş | Sevkiyatta numara numara miktar, detayda Sipariş / Sevk / Kalan, "Kalanı kapat", portalda kalan, sevk fişinde numaralar | M | Tamamlandı [#88](https://github.com/ozkulfurkan/taban/pull/88) |
 | G-22 | Hammaddeci hesaplayıcıda ondalıklı fiyat/miktar girilemiyor (hata) | Fiyat ve miktar kutularında "12,5" yazılabilsin; yeni ve kayıtlı hesaplama | S | Tamamlandı [#86](https://github.com/ozkulfurkan/taban/pull/86) |
 | G-23 | Her kısmi sevkiyat ayrı satış olarak cariye | Sipariş ekranındaki sevkiyat sevk fişi açar, "Cari hesaba işle"; sevkiyat kartında cari durumu ve fiyat girişi; sevk fişinde numara numara giriş | M | Tamamlandı [#90](https://github.com/ozkulfurkan/taban/pull/90) |
-| G-24 | Uçtan uca test raporu düzeltmeleri ([rapor](TEST-RAPORU-2026-12.md)) | PR-1 H-1..H-5; PR-2 H-6..H-12, H-13/14/16/18; öneriler B-5, B-1, B-7/8, B-11/12, B-3, B-4, B-10 | L | Başladı |
+| G-24 | Uçtan uca test raporu düzeltmeleri ([rapor](TEST-RAPORU-2026-12.md)) | PR-1 H-1..H-5; PR-2 H-6..H-12, H-13/14/16/18; öneriler B-5, B-1, B-7/8, B-11/12, B-3, B-4, B-10 | L | PR-1 [#92](https://github.com/ozkulfurkan/taban/pull/92) tamamlandı; PR-2 [#93](https://github.com/ozkulfurkan/taban/pull/93) SQL bekliyor |
 
 ## Mobilde bekleyenler
 
