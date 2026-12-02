@@ -57,7 +57,13 @@ function OdemeModal({ supplier, onClose, onSaved }: {
   const set = (f: string, v: string) => setForm(p => ({ ...p, [f]: v }));
 
   useEffect(() => {
-    fetch('/api/accounts').then(r => r.json()).then(d => setAccounts(Array.isArray(d) ? d : []));
+    fetch('/api/accounts').then(r => r.json()).then(d => {
+      const list = Array.isArray(d) ? d : [];
+      setAccounts(list);
+      // Tedarikçinin para birimindeki ilk kasa/hesap otomatik seçilir (B-5)
+      const match = list.find((x: any) => (x.currency || 'TRY') === (supplier.currency || 'TRY'));
+      if (match) setForm((p: any) => (p.accountId ? p : { ...p, accountId: match.id }));
+    });
   }, []);
 
   // When account changes → update paymentCurrency to match account currency
@@ -1136,26 +1142,24 @@ export default function SupplierDetailPage() {
             className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-ink-200 hover:bg-ink-50 text-ink-700 rounded-lg text-xs font-medium transition-colors">
             <RotateCcw className="w-3.5 h-3.5 text-amber-600" /> İade
           </Link>
+          {/* B-5: en sık iş tek tıkla; çek, fiş ve düzeltme "Diğer" altında */}
+          <button onClick={() => setShowOdeme(true)} data-testid="odeme-yap"
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-brand-700 hover:bg-brand-800 text-white rounded-lg text-xs font-medium transition-colors shadow-sm">
+            <Banknote className="w-3.5 h-3.5" /> Ödeme Yap
+          </button>
           <div className="relative">
-            <button
-              onClick={() => setOdemeDropdown(d => !d)}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-brand-700 hover:bg-brand-800 text-white rounded-lg text-xs font-medium transition-colors shadow-sm"
-            >
-              <Banknote className="w-3.5 h-3.5" /> Ödeme/Tahsilat <ChevronDown className="w-3 h-3" />
+            <button onClick={() => setOdemeDropdown(d => !d)} data-testid="odeme-diger"
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-ink-200 hover:bg-ink-50 text-ink-700 rounded-lg text-xs font-medium transition-colors">
+              Diğer <ChevronDown className="w-3 h-3" />
             </button>
             {odemeDropdown && (
               <>
                 <div className="fixed inset-0 z-10" onClick={() => setOdemeDropdown(false)} />
                 <div className="absolute left-0 top-full mt-1 bg-white rounded-xl shadow-lg border border-ink-100 z-20 min-w-[200px] overflow-hidden">
                   <button className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50"
-                    onClick={() => { setShowOdeme(true); setOdemeDropdown(false); }}>
-                    <Banknote className="w-4 h-4 text-brand-600" /> Nakit / KK / Banka
-                  </button>
-                  <button className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50"
                     onClick={() => { setShowTedarikciCek(true); setOdemeDropdown(false); }}>
-                    <FileText className="w-4 h-4 text-brand-600" /> Çek
+                    <FileText className="w-4 h-4 text-brand-600" /> Çek ile ödeme
                   </button>
-                  <hr className="border-ink-100" />
                   <button className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50"
                     onClick={() => { setShowBorcFis(true); setOdemeDropdown(false); }}>
                     <FileText className="w-4 h-4 text-brand-600" /> Borç/Alacak Fişi
