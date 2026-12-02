@@ -97,7 +97,25 @@ export default function PurchasesListPage() {
             </p>
           </div>
         ) : (
-          <div className="bg-white rounded-xl shadow-card overflow-hidden border border-ink-200">
+          <>
+          {/* B-10: telefonda kart görünümü */}
+          <div className="sm:hidden space-y-2" data-testid="mobile-cards">
+            {filtered.map(p => (
+              <Link key={p.id} href={`/purchases/${p.id}`} className="block bg-white rounded-xl border border-ink-200 shadow-card px-4 py-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-medium text-ink-800 truncate">{p.supplier?.name ?? '—'}</p>
+                    <p className="text-xs text-ink-500 mt-0.5">{p.invoiceNo || '—'}{p.isReturn ? ' · İade' : ''}</p>
+                  </div>
+                  <div className="text-right flex-shrink-0">
+                    <p className={`font-semibold tabular-nums ${p.isReturn ? 'text-red-600' : 'text-ink-800'}`}>{p.isReturn ? '−' : ''}{Math.abs(p.total).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <span className="text-xs font-normal text-ink-400">{p.currency}</span></p>
+                    <p className="text-xs text-ink-400">{new Date(p.date).toLocaleDateString('tr-TR')}</p>
+                  </div>
+                </div>
+              </Link>
+            ))}
+          </div>
+          <div className="hidden sm:block bg-white rounded-xl shadow-card overflow-hidden border border-ink-200">
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-ink-50 text-ink-500 text-[11px] font-semibold uppercase tracking-[0.08em] border-b border-ink-200">
@@ -220,6 +238,7 @@ export default function PurchasesListPage() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
       {confirmModal && (

@@ -1116,9 +1116,9 @@ export default function CustomerDetailPage() {
                 <thead>
                   <tr className="text-xs text-ink-500 font-medium border-b bg-ink-50">
                     <th className="w-8 px-2 py-2"></th>
-                    <th className="px-4 py-2 text-left">{t('customerDetail', 'date')}</th>
-                    <th className="px-4 py-2 text-left">No</th>
-                    <th className="px-4 py-2 text-right">{t('customerDetail', 'amount')}</th>
+                    <th className="px-2 sm:px-4 py-2 text-left">{t('customerDetail', 'date')}</th>
+                    <th className="px-2 sm:px-4 py-2 text-left">No</th>
+                    <th className="px-2 sm:px-4 py-2 text-right">{t('customerDetail', 'amount')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1134,11 +1134,11 @@ export default function CustomerDetailPage() {
                               {isOpen ? '−' : '+'}
                             </span>
                           </td>
-                          <td className="px-4 py-2.5 text-ink-500 whitespace-nowrap">
+                          <td className="px-2 sm:px-4 py-2.5 text-ink-500 whitespace-nowrap">
                             {new Date(inv.date).toLocaleDateString('tr-TR')}
                           </td>
-                          <td className="px-4 py-2.5 font-medium text-brand-700 whitespace-nowrap">{inv.invoiceNo}</td>
-                          <td className="px-4 py-2.5 text-right font-semibold text-ink-800 whitespace-nowrap">
+                          <td className="px-2 sm:px-4 py-2.5 font-medium text-brand-700 whitespace-nowrap">{inv.invoiceNo}</td>
+                          <td className="px-2 sm:px-4 py-2.5 text-right font-semibold text-ink-800 whitespace-nowrap">
                             {inv.total.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             <span className="text-xs font-normal text-ink-400 ml-1">{inv.currency}</span>
                           </td>
@@ -1251,18 +1251,18 @@ export default function CustomerDetailPage() {
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="text-xs text-ink-500 font-medium border-b bg-ink-50">
-                          <th className="px-4 py-2 text-left">{t('customerDetail', 'date')}</th>
-                          <th className="px-4 py-2 text-left">Tip</th>
-                          <th className="px-4 py-2 text-right">{t('customerDetail', 'amount')}</th>
-                          <th className="px-4 py-2 w-8"></th>
+                          <th className="px-2 sm:px-4 py-2 text-left">{t('customerDetail', 'date')}</th>
+                          <th className="px-2 sm:px-4 py-2 text-left">Tip</th>
+                          <th className="px-2 sm:px-4 py-2 text-right">{t('customerDetail', 'amount')}</th>
+                          <th className="px-2 sm:px-4 py-2 w-8"></th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-ink-100">
                         {shown.map((row: any) => row._type === 'payment' ? (
                           <tr key={row.id} className={`group ${getPaymentRowBg(row)}`}>
-                            <td className="px-4 py-2.5 text-ink-500">{row._date.toLocaleDateString('tr-TR')}</td>
+                            <td className="px-2 sm:px-4 py-2.5 text-ink-500">{row._date.toLocaleDateString('tr-TR')}</td>
                             <td className="px-4 py-2.5">{getPaymentTipBadge(row)}</td>
-                            <td className="px-4 py-2.5 text-right font-semibold text-emerald-600">
+                            <td className="px-2 sm:px-4 py-2.5 text-right font-semibold text-emerald-600">
                               {row.amount.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                               <span className="text-xs font-normal text-ink-400 ml-1">{row.currency}</span>
                             </td>
@@ -1279,11 +1279,11 @@ export default function CustomerDetailPage() {
                           </tr>
                         ) : (
                           <tr key={row.id} className="bg-brand-50/40 group">
-                            <td className="px-4 py-2.5 text-ink-500">{row._date.toLocaleDateString('tr-TR')}</td>
+                            <td className="px-2 sm:px-4 py-2.5 text-ink-500">{row._date.toLocaleDateString('tr-TR')}</td>
                             <td className="px-4 py-2.5">
                               <span className="text-xs font-semibold px-1.5 py-0.5 rounded-full bg-brand-100 text-brand-800">Çek</span>
                             </td>
-                            <td className="px-4 py-2.5 text-right font-semibold text-brand-800">
+                            <td className="px-2 sm:px-4 py-2.5 text-right font-semibold text-brand-800">
                               {row.customerAmount != null ? (
                                 <>
                                   {row.customerAmount.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
