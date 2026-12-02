@@ -2,6 +2,7 @@ import { NextAuthOptions } from 'next-auth';
 import CredentialsProvider from 'next-auth/providers/credentials';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
+import { findUserByEmail, normalizeEmail } from '@/lib/user-email';
 import { prisma } from '@/lib/prisma';
 import { sendMailSafe } from '@/lib/mail';
 import { LIMITS, clientIp, normEmail, isLimited, recordAttempt, clearAttempts } from '@/lib/login-throttle';
@@ -106,8 +107,7 @@ export async function authorizeStaff(credentials: Record<string, string> | undef
     throw new Error('TOO_MANY_ATTEMPTS');
   }
   try {
-    const user = await prisma.user.findUnique({
-      where: { email: credentials.email },
+    const user = await findUserByEmail(credentials.email, {
       include: { company: { select: { name: true, companyType: true, deletionScheduledAt: true, deletionRequestedById: true } } },
     });
     if (!user) {

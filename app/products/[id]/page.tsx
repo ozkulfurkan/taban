@@ -42,7 +42,7 @@ function convertCurrency(amount: number, from: string, to: string, usdToTry: num
 }
 
 function emptyPart() { return { materialId: '', name: '', gramsPerPiece: '', wasteRate: '0' }; }
-function emptyExtra() { return { name: '', amount: '', currency: 'USD' }; }
+function emptyExtra() { return { name: '', amount: '', currency: 'TRY' }; }
 
 export default function ProductDetailPage() {
   const params = useParams();
@@ -66,7 +66,7 @@ export default function ProductDetailPage() {
   // New material modal
   const [showMatModal, setShowMatModal] = useState(false);
   const [matModalRow, setMatModalRow] = useState<number | null>(null);
-  const [newMatForm, setNewMatForm] = useState({ name: '', pricePerKg: '', currency: 'USD' });
+  const [newMatForm, setNewMatForm] = useState({ name: '', pricePerKg: '', currency: 'TRY' });
   const [savingMat, setSavingMat] = useState(false);
   const [showCost, setShowCost] = useState(false);
   const [priceWarning, setPriceWarning] = useState<{ totalCost: number; currency: string } | null>(null);
@@ -387,7 +387,7 @@ export default function ProductDetailPage() {
         setMaterials(Array.isArray(mats) ? mats : []);
         if (matModalRow !== null) onMaterialSelect(matModalRow, newMat.id);
         setShowMatModal(false);
-        setNewMatForm({ name: '', pricePerKg: '', currency: 'USD' });
+        setNewMatForm({ name: '', pricePerKg: '', currency: 'TRY' });
         setMatModalRow(null);
       }
     } finally { setSavingMat(false); }

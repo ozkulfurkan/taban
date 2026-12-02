@@ -19,3 +19,6 @@ mobile/.expo/
 # Tanıtım videosu üretici: ekran görüntüleri ve çıktılar repoya konmaz
 tools/promo-video/shots/
 tools/promo-video/out/
+
+# Uçtan uca test ekran görüntüleri (rapor docs dalında)
+test-raporu/

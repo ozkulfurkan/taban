@@ -8,6 +8,7 @@ import { Calculator, Plus, Trash2, Loader2, Save, ChevronDown, ChevronUp, Paintb
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import DecimalInput from '@/app/components/decimal-input';
+import { useMaterialPrice } from '@/app/calculations/use-material-price';
 
 interface PartForm {
   partName: string;
@@ -18,6 +19,7 @@ interface PartForm {
 
 function NewCalculationForm() {
   const { t, formatCurrency, currency } = useLanguage();
+  const { priceOf, labelOf } = useMaterialPrice(currency);
   const router = useRouter();
   const searchParams = useSearchParams();
   const copyFromId = searchParams.get('copyFrom');
@@ -99,7 +101,7 @@ function NewCalculationForm() {
     const gw = parseFloat(part.grossWeight) || 0;
     const wr = parseFloat(part.wasteRate) || 0;
     const netWeight = gw * (1 + wr / 100);
-    const cost = (netWeight / 1000) * (mat.pricePerKg ?? 0);
+    const cost = (netWeight / 1000) * priceOf(mat);
     return { netWeight, cost };
   };
 
@@ -233,7 +235,7 @@ function NewCalculationForm() {
                             <select value={part.materialId} onChange={(e) => updatePart(idx, 'materialId', e.target.value)} className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none">
                               <option value="">{t('calculation', 'material')}...</option>
                               {materials.map((m: any) => (
-                                <option key={m.id} value={m.id}>{m.name} ({formatCurrency(m.pricePerKg ?? 0)}/kg)</option>
+                                <option key={m.id} value={m.id}>{labelOf(m, formatCurrency)}</option>
                               ))}
                             </select>
                           </div>

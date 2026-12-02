@@ -36,6 +36,14 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     if (storedCur) setCurrency(storedCur);
   }, []);
 
+  // Hesabın para birimi (Ayarlar → Para Birimi; yeni hesaplarda TRY): tarayıcıda seçim yoksa kullanılır
+  const accountCurrency = (session?.user as any)?.currency;
+  useEffect(() => {
+    let stored: string | null = null;
+    try { stored = localStorage.getItem('app-currency'); } catch {}
+    if (!stored && (accountCurrency === 'TRY' || accountCurrency === 'USD' || accountCurrency === 'EUR')) setCurrency(accountCurrency);
+  }, [accountCurrency]);
+
   useEffect(() => {
     if (accountLanguage === 'tr' || accountLanguage === 'en') {
       setLanguage(accountLanguage);

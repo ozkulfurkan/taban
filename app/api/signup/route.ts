@@ -4,6 +4,7 @@ import { APP_STORE_URL } from '@/lib/app-links';
 import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
+import { findUserByEmail, normalizeEmail } from '@/lib/user-email';
 import { prisma } from '@/lib/prisma';
 import { sendMail } from '@/lib/mail';
 import { rateLimit, getRateLimitKey } from '@/lib/rate-limit';
@@ -20,7 +21,9 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json();
-    const { email, password, name, companyName } = body ?? {};
+    const { email: rawEmail, password, name, companyName } = body ?? {};
+    // Yeni kayıtlar küçük harfle saklanır; aynı adres farklı harf büyüklüğüyle ikinci kez kaydedilemez
+    const email = normalizeEmail(rawEmail);
 
     if (!email || !password) {
       return NextResponse.json({ error: 'E-posta ve şifre zorunludur' }, { status: 400 });
@@ -28,7 +31,7 @@ export async function POST(req: NextRequest) {
     const pwErr = passwordError(password, { email });
     if (pwErr) return NextResponse.json({ error: pwErr }, { status: 400 });
 
-    const existing = await prisma.user.findUnique({ where: { email } });
+    const existing = await findUserByEmail(email);
     if (existing) {
       return NextResponse.json({ error: 'Bu e-posta adresiyle kayıtlı bir hesap zaten var. Giriş yapmayı deneyin.' }, { status: 400 });
     }
@@ -54,6 +57,8 @@ export async function POST(req: NextRequest) {
         password: hashedPassword,
         name: name || email?.split?.('@')?.[0] || 'User',
         role: 'COMPANY_OWNER',
+        // Yeni hesap TL ile başlar (tutar gösterimi ve maliyet hesaplama); Ayarlar'dan değiştirilebilir
+        currency: 'TRY',
         companyId: company.id,
         emailVerified: false,
         emailVerifyToken,

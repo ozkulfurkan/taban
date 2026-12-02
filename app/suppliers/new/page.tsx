@@ -15,7 +15,7 @@ export default function NewSupplierPage() {
   const { t } = useLanguage();
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
-  const [form, setForm] = useState({ name: '', taxId: '', email: '', phone: '', address: '', currency: 'USD', notes: '' });
+  const [form, setForm] = useState({ name: '', taxId: '', email: '', phone: '', address: '', currency: 'TRY', notes: '' });
   const [categoryId, setCategoryId] = useState('');
   const [networkCode, setNetworkCode] = useState('');
   // Firma ağı bağlantısı (firma kodu) yalnız firma sahibi / yöneticide

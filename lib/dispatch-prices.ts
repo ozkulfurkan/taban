@@ -6,14 +6,8 @@ export type ResolvedPrice = { unitPrice: number; source: 'special' | 'list'; con
 
 const round4 = (n: number) => Math.round(n * 10000) / 10000;
 
-/** amount (from para biriminde) → to para birimi; kurlar 1 USD/EUR = x TRY */
-export function convertCurrency(amount: number, from: string, to: string, rates: { usdToTry: number; eurToTry: number }) {
-  if (from === to) return amount;
-  const tryRate = (c: string) => (c === 'TRY' ? 1 : c === 'USD' ? rates.usdToTry : c === 'EUR' ? rates.eurToTry : NaN);
-  const a = tryRate(from), b = tryRate(to);
-  if (!(a > 0) || !(b > 0)) return NaN;
-  return (amount * a) / b;
-}
+export { convertCurrency } from '@/lib/currency-convert';
+import { convertCurrency } from '@/lib/currency-convert';
 
 export async function resolvePrices(companyId: string, customerId: string, productIds: string[]): Promise<Record<string, ResolvedPrice>> {
   const ids = Array.from(new Set(productIds.filter(Boolean)));

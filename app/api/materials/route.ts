@@ -58,7 +58,7 @@ export async function POST(req: NextRequest) {
         category: category || null,
         supplier: supplier ?? '',
         pricePerKg: parseFloat(pricePerKg),
-        currency: currency ?? 'USD',
+        currency: currency ?? 'TRY',
         description: description ?? '',
       },
     });

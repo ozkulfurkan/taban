@@ -78,7 +78,7 @@ export default function DocumentEditor({
     const t = today();
     return {
       partyId: lockedPartyId ?? '', invoiceNo: '', date: t.date, time: t.time, dueDate: '', irsaliyeNo: '',
-      sevkTarihi: isPurchaseKind(kind) ? '' : t.date, currency: 'USD', vatRate: '0', notes: '', subcontractorId: '',
+      sevkTarihi: isPurchaseKind(kind) ? '' : t.date, currency: 'TRY', vatRate: '0', notes: '', subcontractorId: '',
       ...initialHeader,
     };
   });
@@ -102,6 +102,18 @@ export default function DocumentEditor({
     try { return localStorage.getItem('doc_editor_advanced') !== 'false'; } catch { return true; }
   });
   const prefilled = useRef(false);
+  // Firma ayarları: yeni belgede varsayılan KDV oranı; kur girilmemişse (1) dövizli belgede uyarı
+  const [rates, setRates] = useState<{ usdToTry: number; eurToTry: number } | null>(null);
+  const [rateAck, setRateAck] = useState(false);
+  useEffect(() => {
+    fetch('/api/company').then(r => r.json()).then(c => {
+      if (!c || c.error) return;
+      setRates({ usdToTry: Number(c.usdToTry) || 1, eurToTry: Number(c.eurToTry) || 1 });
+      if (mode === 'new' && initialHeader?.vatRate === undefined && c.vatRate != null) setHeader(h => ({ ...h, vatRate: String(c.vatRate) }));
+    }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const rateMissing = !!rates && ((header.currency === 'USD' && rates.usdToTry <= 1) || (header.currency === 'EUR' && rates.eurToTry <= 1));
   const initialPartyId = initialHeader?.partyId;
 
   // Listeler
@@ -217,6 +229,11 @@ export default function DocumentEditor({
     setErrors(errs);
     if (errs.party || errs.lines) return;
     if (problem) { setSaveError(problem); return; }
+    if (rateMissing && !rateAck) {
+      setRateAck(true);
+      setSaveError(`Döviz kuru girilmemiş: 1 ${header.currency} = 1 TL kabul ediliyor. Ayarlar sayfasından kuru güncelleyin ya da yine de kaydetmek için tekrar Kaydet'e basın.`);
+      return;
+    }
     if (confirmStock) {
       const impact = stockImpact(lines, products, materials);
       if (impact.deductions.length || impact.shortages.length) { setStock(impact); return; }
@@ -299,6 +316,11 @@ export default function DocumentEditor({
                   <select id="doc-currency" value={header.currency} onChange={e => setField('currency', e.target.value)} className={`${input} bg-white`}>
                     {CURRENCIES.map(c => <option key={c}>{c}</option>)}
                   </select>
+                )}
+                {rateMissing && (
+                  <p className="mt-1 text-xs text-amber-700" data-testid="doc-rate-missing">
+                    Döviz kuru girilmemiş (1 {header.currency} = 1 TL). <a href="/settings" className="underline">Ayarlar&apos;dan güncelleyin</a>
+                  </p>
                 )}
               </div>
             </div>
