@@ -2,6 +2,7 @@
 
 import { canEditOrders, hasFullAccess, hidesOrderCustomer } from '@/lib/access';
 import { formatQty } from '@/lib/order-units';
+import { DUE_LABEL, dueState } from '@/lib/order-due';
 import { useEffect, useMemo, useState, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import AppShell from '@/app/components/app-shell';
@@ -93,6 +94,14 @@ export default function OrdersPage() {
   const [loading, setLoading] = useState(true);
   const [uretimData, setUretimData] = useState<{ orders: any[]; materialRequirements: any[] } | null>(null);
   const [uretimLoading, setUretimLoading] = useState(false);
+
+  // G-27 F-2: termini bugün olan ya da geçen açık siparişler (sekmeden bağımsız)
+  const [dueToday, setDueToday] = useState<any[]>([]);
+  useEffect(() => {
+    fetch('/api/dashboard/pending-orders').then(r => (r.ok ? r.json() : null))
+      .then(d => setDueToday(Array.isArray(d?.orders) ? d.orders.filter((o: any) => o.isOverdue || o.isDueToday) : []))
+      .catch(() => {});
+  }, []);
 
   // Bulk selection
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -230,6 +239,26 @@ export default function OrdersPage() {
             </Link>}
           </div>
         </div>
+
+        {dueToday.length > 0 && (
+          <section className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 space-y-2" data-testid="orders-due-today">
+            <h2 className="font-semibold text-amber-900 flex items-center gap-2"><AlertTriangle className="w-4 h-4" /> Bugün sevk edilecekler ({dueToday.length})</h2>
+            <ul className="flex flex-wrap gap-2">
+              {dueToday.slice(0, 8).map((o: any) => (
+                <li key={o.id}>
+                  <Link href={`/orders/${o.id}`} data-testid={`due-today-${o.id}`}
+                    className={`inline-flex items-center gap-2 rounded-lg border bg-white px-3 py-1.5 text-sm hover:shadow ${o.isOverdue ? 'border-red-300' : 'border-amber-300'}`}>
+                    <b className="text-ink-900">{o.orderNo}</b>
+                    {!hideCustomer && <span className="text-ink-600 truncate max-w-[10rem]">{o.customerName}</span>}
+                    <span className="text-ink-500">{formatQty(o.totalQuantity, o.unit)}</span>
+                    <span className={`text-[11px] font-semibold ${o.isOverdue ? 'text-red-600' : 'text-amber-700'}`}>{o.isOverdue ? 'Gecikti' : 'Bugün'}</span>
+                  </Link>
+                </li>
+              ))}
+              {dueToday.length > 8 && <li className="self-center text-sm text-amber-800">+{dueToday.length - 8} sipariş daha</li>}
+            </ul>
+          </section>
+        )}
 
         {/* Filters */}
         <div className="bg-white rounded-xl shadow-card divide-y divide-ink-100 border border-ink-200/80">
@@ -435,13 +464,16 @@ export default function OrdersPage() {
                     ? items.slice(0, 2).map(i => i.productCode || i.productName).filter(Boolean).join(', ') + (items.length > 2 ? '…' : '')
                     : (order.productCode || order.product?.code);
                   const productName = items.length > 1 ? `${items.length} kalem` : (items[0]?.productName || order.product?.name);
-                  const isOverdue = !order.invoiceId && order.requestedDeliveryDate && new Date(order.requestedDeliveryDate) < new Date();
+                  // F-2: termin (onaylanan, yoksa istenen) geçti / bugün / 2 gün içinde; kapanan siparişte uyarı yok
+                  const due = order.status === 'SHIPPED' || order.status === 'CANCELLED' ? null : dueState(order.confirmedDeliveryDate ?? order.requestedDeliveryDate);
+                  const isOverdue = due === 'overdue';
                   const isSelected = selectedIds.has(order.id);
                   return (
                     <div
                       key={order.id}
                       onClick={() => router.push(`/orders/${order.id}`)}
-                      className={`grid grid-cols-[24px_minmax(0,1.1fr)_minmax(0,1fr)_auto_auto] gap-x-2 sm:gap-x-0 sm:grid-cols-[32px_160px_1fr_1fr_110px_110px_80px_110px_52px] items-center px-4 py-3 border-l-4 ${STATUS_BORDER[order.status] ?? 'border-ink-300'} ${isSelected ? 'bg-brand-50/60' : 'hover:bg-ink-50/80'} cursor-pointer transition-colors`}
+                      className={`grid grid-cols-[24px_minmax(0,1.1fr)_minmax(0,1fr)_auto_auto] gap-x-2 sm:gap-x-0 sm:grid-cols-[32px_160px_1fr_1fr_110px_110px_80px_110px_52px] items-center px-4 py-3 border-l-4 ${STATUS_BORDER[order.status] ?? 'border-ink-300'} ${isSelected ? 'bg-brand-50/60' : due === 'overdue' ? 'bg-red-50/70 hover:bg-red-50' : due ? 'bg-amber-50/70 hover:bg-amber-50' : 'hover:bg-ink-50/80'} cursor-pointer transition-colors`}
+                      data-due={due ?? undefined} data-testid={`order-row-${order.id}`}
                     >
                       {/* Checkbox */}
                       <input
@@ -497,9 +529,12 @@ export default function OrdersPage() {
                       <div className="hidden sm:block text-xs text-ink-500">{fmt(order.createdAt)}</div>
 
                       {/* Termin */}
-                      <div className={`text-xs font-medium flex items-center gap-1 ${isOverdue ? 'text-red-500' : 'text-ink-500'}`}>
-                        {isOverdue && <AlertTriangle className="w-3 h-3 flex-shrink-0" />}
-                        {order.requestedDeliveryDate ? fmt(order.requestedDeliveryDate) : '—'}
+                      <div className={`text-xs font-medium flex flex-col ${isOverdue ? 'text-red-600' : due ? 'text-amber-700' : 'text-ink-500'}`}>
+                        <span className="flex items-center gap-1">
+                          {due && <AlertTriangle className="w-3 h-3 flex-shrink-0" />}
+                          {order.confirmedDeliveryDate ?? order.requestedDeliveryDate ? fmt(order.confirmedDeliveryDate ?? order.requestedDeliveryDate) : '—'}
+                        </span>
+                        {due && <span className="text-[10px] font-semibold" data-testid={`order-due-${order.id}`}>{DUE_LABEL[due]}</span>}
                       </div>
 
                       {/* Adet */}

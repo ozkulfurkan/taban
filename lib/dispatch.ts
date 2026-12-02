@@ -461,5 +461,38 @@ export async function dispatchPrintData(user: User, id: string) {
   if (!d) return null;
   const pricing = canPrice(user);
   const lines = ((Array.isArray(d.lines) ? d.lines : []) as DispatchLine[]).map(l => (pricing ? l : { ...l, unitPrice: null, priceSource: null }));
-  return { ...d, lines, subtotal: pricing ? d.subtotal : null, total: pricing ? d.total : null, canPrice: pricing };
+  return { ...d, lines, subtotal: pricing ? d.subtotal : null, total: pricing ? d.total : null, canPrice: pricing, left: await dispatchLeft(d.id) };
+}
+
+/**
+ * G-27 C-1: fişteki her sipariş için bu fişle birlikte (ondan sonra girilen sevkiyatlar hariç) kalan miktar ve numaralar.
+ * Şoför ve müşteri fişte "kalan" satırını görür. Kapatılan / iptal edilen siparişte kalan yazılmaz.
+ */
+export async function dispatchLeft(dispatchId: string): Promise<Array<{ orderNo: string; qty: number; unit: string; sizes: Record<string, number> | null; closed: boolean }>> {
+  const mine = await prisma.orderShipment.findMany({ where: { dispatchId }, select: { orderId: true, createdAt: true } });
+  if (!mine.length) return [];
+  const upTo = new Date(Math.max(...mine.map(x => x.createdAt.getTime())));
+  const orders = await prisma.soleOrder.findMany({
+    where: { id: { in: Array.from(new Set(mine.map(x => x.orderId))) } },
+    select: { id: true, orderNo: true, status: true, orderItems: true, unit: true, totalQuantity: true, sizeDistribution: true, productId: true, productCode: true, product: { select: { name: true, code: true } },
+      shipments: { select: { items: true, createdAt: true } } },
+    orderBy: { orderNo: 'asc' },
+  });
+  return orders.map(o => {
+    const until = o.shipments.filter(x => x.createdAt <= upTo);
+    const lines = remainingLines(shipLines(o), shippedSoFar(until));
+    const prior = shippedSizesSoFar(until);
+    // Kalanı kapatılmış (eksik kapandı) ya da iptal: bugün hâlâ kalan varken sipariş kapalı
+    const nowLeft = remainingLines(shipLines(o), shippedSoFar(o.shipments)).some(l => l.remaining > 0);
+    const sizes: Record<string, number> = {};
+    let sized = false;
+    for (const l of lines) {
+      const rs = remainingSizes(l, prior);
+      if (!rs) continue;
+      sized = true;
+      for (const [k, v] of Object.entries(rs)) if (v > 0) sizes[k] = (sizes[k] ?? 0) + v;
+    }
+    const qty = Math.round(lines.reduce((a, l) => a + l.remaining, 0) * 1000) / 1000;
+    return { orderNo: o.orderNo, qty, unit: lines[0]?.unit ?? o.unit ?? 'çift', sizes: sized ? sizes : null, closed: o.status === 'CANCELLED' || (o.status === 'SHIPPED' && nowLeft) };
+  });
 }
