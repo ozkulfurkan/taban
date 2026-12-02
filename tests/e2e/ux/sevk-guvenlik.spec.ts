@@ -99,11 +99,11 @@ test('sevk fişinde Kalanın hepsi, cari uyarısı, çok fazla uyarısı ve öze
 
 test('yeni siparişte ürün zorunlu ve eksikler yazılır', async ({ page }) => {
   await page.goto('/orders/new');
-  await expect(page.locator('form select').first().locator('option')).not.toHaveCount(1);
   const save = page.getByRole('button', { name: 'Siparişi Oluştur' });
   await expect(page.getByTestId('order-missing')).toHaveText('Eksik: müşteri, ürün, numara adetleri');
   await expect(save).toBeDisabled();
-  await page.locator('form select').first().selectOption({ index: 1 });
+  await page.getByTestId('order-customer-search').click();
+  await page.getByTestId('order-customer-opt').first().click();
   await expect(page.getByTestId('order-missing')).toHaveText('Eksik: ürün, numara adetleri');
   await expect(save).toBeDisabled();
 });

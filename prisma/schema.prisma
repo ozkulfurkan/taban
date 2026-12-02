@@ -272,6 +272,7 @@ model Product {
   koliFiyati            Float                     @default(0)
   koliCurrency          String                    @default("USD")
   renk                  String?
+  colors                String[]                  @default([])
   shore                 String?
   portalVisible         Boolean                   @default(false)
   categoryId            String?

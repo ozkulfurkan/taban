@@ -17,7 +17,7 @@ test.describe('Sipariş Yönetimi', () => {
     await page.waitForLoadState('networkidle');
     await expect(page).toHaveURL(/orders\/new/, { timeout: 10000 });
     await expect(page.getByRole('heading', { name: /yeni sipariş|new order/i })).toBeVisible();
-    await expect(page.locator('select').first()).toBeVisible();
+    await expect(page.getByTestId('order-customer-search')).toBeVisible();
     await page.screenshot({ path: 'test-results/screenshots/orders-new.png', fullPage: true });
   });
 

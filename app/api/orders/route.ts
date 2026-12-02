@@ -31,6 +31,8 @@ export async function GET(req: NextRequest) {
   const to = searchParams.get('to');
   const terminFrom = searchParams.get('terminFrom');
   const terminTo = searchParams.get('terminTo');
+  // ?limit=1: yeni sipariş formunda "müşterinin son siparişi" için
+  const limit = Math.min(Math.max(Math.floor(Number(searchParams.get('limit'))) || MAX_ORDERS, 1), MAX_ORDERS);
 
   const where: any = {
     companyId: user.companyId,
@@ -65,10 +67,10 @@ export async function GET(req: NextRequest) {
       ...STAFF_MESSAGE_INCLUDE,
     },
     orderBy: { createdAt: 'desc' },
-    take: MAX_ORDERS,
+    take: limit,
   });
 
-  const total = orders.length < MAX_ORDERS ? orders.length : await prisma.soleOrder.count({ where });
+  const total = orders.length < limit ? orders.length : await prisma.soleOrder.count({ where });
   // Usta için "müşteri adını gizle" seçiliyse müşteriye ait bilgiler çıkarılır; müşteri filtresi de yok sayılır
   const hide = hidesOrderCustomer(user);
   // Kalan miktar ve kalan için hammadde kg (paket siparişte kalem ürünlerinin reçetesi)

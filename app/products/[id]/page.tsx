@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import AppShell from '@/app/components/app-shell';
+import { normColors, splitColors } from '@/lib/product-colors';
 import { Loader2, Save, Plus, Trash2, Pencil, X, Package, Calculator, ChevronDown, ChevronUp, TrendingUp, TrendingDown, Warehouse, FileText, Users, AlertTriangle, QrCode } from '@/app/components/icons';
 import { toPriceInput, fromPriceInput, blockDot, normalizePriceInput } from '@/lib/price-input';
 import { buildPrintHtml, type BarcodeTemplateSettings } from '@/lib/barcode-print';
@@ -124,6 +125,9 @@ export default function ProductDetailPage() {
   const [editExtras, setEditExtras] = useState<any[]>([]);
   const [editSizes, setEditSizes] = useState<string[]>([]);
   const [sizeInput, setSizeInput] = useState('');
+  const [editColors, setEditColors] = useState<string[]>([]);
+  const [colorInput, setColorInput] = useState('');
+  const addColors = () => { setEditColors(p => normColors([...p, ...splitColors(colorInput)])); setColorInput(''); };
 
   const load = useCallback(() => {
     if (!params?.id) return;
@@ -165,6 +169,7 @@ export default function ProductDetailPage() {
           currency: e.currency,
         })));
         setEditSizes(prod.sizes || []);
+        setEditColors(prod.colors?.length ? prod.colors : splitColors(prod.renk || ''));
       }
       setMaterials(Array.isArray(mats) ? mats : []);
       if (comp && !comp.error) setCompany(comp);
@@ -275,6 +280,8 @@ export default function ProductDetailPage() {
           parts: editParts,
           extraCosts: editExtras.map((e: any) => ({ ...e, amount: fromPriceInput(e.amount) })),
           sizes: editSizes,
+          // Yazılıp Ekle'ye basılmamış renk de kaybolmasın
+          colors: normColors([...editColors, ...splitColors(colorInput)]),
         }),
       });
       const updated = await res.json();
@@ -540,13 +547,39 @@ export default function ProductDetailPage() {
                     <p className="text-sm text-ink-600">{product.category?.name || <span className="text-ink-300 italic">—</span>}</p>
                   )}
                 </div>
-                <div className="px-4 py-2.5 flex items-center">
-                  <span className="text-xs font-semibold text-ink-500 w-24 flex-shrink-0">Renk</span>
+                <div className="px-4 py-2.5" data-testid="product-colors">
+                  <span className="text-xs font-semibold text-ink-500 block mb-1">Renkler</span>
                   {editing ? (
-                    <input type="text" value={editForm.renk} onChange={e => setEditForm((p: any) => ({ ...p, renk: e.target.value }))}
-                      className="flex-1 px-2 py-1 border border-ink-200 rounded text-sm outline-none focus:ring-1 focus:ring-brand-500" />
+                    <div className="space-y-2">
+                      <div className="flex gap-2">
+                        <input value={colorInput} onChange={e => setColorInput(e.target.value)} data-testid="product-color-input"
+                          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addColors(); } }}
+                          placeholder="Siyah, Beyaz, Taba"
+                          className="flex-1 px-2 py-1 border border-ink-200 rounded text-sm outline-none focus:ring-1 focus:ring-brand-500" />
+                        <button type="button" onClick={addColors} data-testid="product-color-add"
+                          className="px-2 py-1 bg-brand-700 hover:bg-brand-800 text-white rounded text-xs font-medium">Ekle</button>
+                      </div>
+                      <p className="text-xs text-ink-400">Bu ürünü hangi renklerde yapıyorsanız yazın. Siparişte bu renkler tek dokunuşla seçilir.</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {editColors.map(c => (
+                          <span key={c} className="flex items-center gap-1 px-2 py-0.5 bg-ink-100 text-ink-800 rounded-full text-xs font-semibold">
+                            {c}
+                            <button type="button" aria-label={`${c} rengini çıkar`} onClick={() => setEditColors(p => p.filter(x => x !== c))} className="hover:text-red-600">
+                              <X className="w-3 h-3" />
+                            </button>
+                          </span>
+                        ))}
+                        {editColors.length === 0 && <span className="text-xs text-ink-400 italic">Henüz renk eklenmedi</span>}
+                      </div>
+                    </div>
                   ) : (
-                    <span className="text-sm text-ink-700">{product.renk || <span className="text-ink-300 italic">—</span>}</span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(product.colors?.length ? product.colors : splitColors(product.renk || '')).length === 0
+                        ? <span className="text-sm text-ink-300 italic">—</span>
+                        : (product.colors?.length ? product.colors : splitColors(product.renk || '')).map((c: string) => (
+                            <span key={c} className="px-2.5 py-0.5 bg-ink-100 text-ink-800 rounded-full text-xs font-semibold">{c}</span>
+                          ))}
+                    </div>
                   )}
                 </div>
                 <div className="px-4 py-2.5 flex items-center">
