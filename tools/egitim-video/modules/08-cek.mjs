@@ -8,9 +8,9 @@ export default {
     const { p } = h;
     const cust = sql(`select id from "Customer" where name like 'Yıldız Spor%' limit 1`);
     await h.go(`/customers/${cust}`);
-    await h.say('Müşteriden çek aldığınızda: müşteri kartı → "Tahsilat/Ödeme" → "Çek".', 1200);
-    await h.click(p.getByRole('button', { name: /Tahsilat\/Ödeme/ }).first());
-    await h.click(p.getByRole('button', { name: /^Çek$/ }).first(), 1200);
+    await h.say('Müşteriden çek aldığınızda: müşteri kartı → "Diğer" → "Çek ile tahsilat".', 1200);
+    await h.click(p.getByTestId('tahsilat-diger'));
+    await h.click(p.getByRole('button', { name: /Çek ile tahsilat/ }).first(), 1200);
     await h.click(p.getByRole('button', { name: /Çek Ekle/ }).first(), 1000);
     await h.say('Çekin vadesini, tutarını, seri numarasını ve bankasını girin.', 600);
     const d = new Date(Date.now() + 60 * 864e5).toISOString().slice(0, 10);
@@ -28,5 +28,5 @@ export default {
     await h.say('Çekleri seçip toplu işlem yapın: "Bankaya Gönder", "Tedarikçiye Ödeme Yap" ya da "Tahsil Et".', 3400);
     await h.say('Satır menüsündeki "İşlemler" ile tek çeki karşılıksız, ödendi ya da iptal olarak işaretleyebilirsiniz.', 3200);
   },
-  recap: ['Müşteri kartı → Tahsilat/Ödeme → Çek', 'Çek Portföyü: vade ve durum takibi', 'Toplu: bankaya ver, tedarikçiye ciro, tahsil et'],
+  recap: ['Müşteri kartı → Diğer → Çek ile tahsilat', 'Çek Portföyü: vade ve durum takibi', 'Toplu: bankaya ver, tedarikçiye ciro, tahsil et'],
 };

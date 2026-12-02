@@ -50,8 +50,15 @@ function TahsilatModal({ customer, onClose, onSaved }: { customer: any; onClose:
   const set = (f: string, v: string) => setForm(p => ({ ...p, [f]: v }));
 
   useEffect(() => {
-    fetch('/api/accounts').then(r => r.json()).then(d => setAccounts(Array.isArray(d) ? d : []));
-  }, []);
+    fetch('/api/accounts').then(r => r.json()).then(d => {
+      const list = Array.isArray(d) ? d : [];
+      setAccounts(list);
+      // Müşterinin para birimindeki ilk kasa/hesap otomatik seçilir (B-5); kullanıcı değiştirebilir
+      const cur = customer.currency || 'TRY';
+      const match = list.find((a: any) => (a.currency || 'TRY') === cur);
+      if (match) setForm(p => (p.accountId ? p : { ...p, accountId: match.id }));
+    });
+  }, [customer.currency]);
 
   // When account changes → update paymentCurrency to match account currency
   useEffect(() => {
@@ -194,6 +201,11 @@ function TahsilatModal({ customer, onClose, onSaved }: { customer: any; onClose:
             <input value={form.notes} onChange={e => set('notes', e.target.value)}
               className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
           </div>
+          {!canSave && (
+            <p className="text-xs text-ink-500" data-testid="tahsilat-why">
+              {!form.accountId ? 'Kasa / hesap seçin.' : !(amt > 0) ? 'Tutar 0\'dan büyük olmalı.' : 'Cariye kaydedilecek tutarı girin.'}
+            </p>
+          )}
           <div className="flex gap-3 pt-1">
             <button type="button" onClick={onClose} className="flex-1 py-2 border border-ink-200 rounded-lg text-sm text-ink-600 hover:bg-ink-50">{t('common', 'cancel')}</button>
             <button type="submit" disabled={saving || !canSave}
@@ -1026,30 +1038,26 @@ export default function CustomerDetailPage() {
           >
             <RotateCcw className="w-3.5 h-3.5 text-red-500" /> {t('customerDetail', 'returnInvoice')}
           </Link>
+          {/* B-5: en sık iş tek tıkla; çek, fiş ve düzeltme "Diğer" altında */}
+          <button onClick={() => setShowTahsilat(true)} data-testid="tahsilat-al"
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-medium transition-colors shadow-sm">
+            <Banknote className="w-3.5 h-3.5" /> Tahsilat Al
+          </button>
           <div className="relative">
             <button
-              onClick={() => setTahsilatDropdown(d => !d)}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-medium transition-colors shadow-sm"
+              onClick={() => setTahsilatDropdown(d => !d)} data-testid="tahsilat-diger"
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-ink-200 hover:bg-ink-50 text-ink-700 rounded-lg text-xs font-medium transition-colors"
             >
-              <Banknote className="w-3.5 h-3.5" /> Tahsilat/Ödeme <ChevronDown className="w-3 h-3" />
+              Diğer <ChevronDown className="w-3 h-3" />
             </button>
             {tahsilatDropdown && (
               <>
                 <div className="fixed inset-0 z-10" onClick={() => setTahsilatDropdown(false)} />
                 <div className="absolute left-0 top-full mt-1 bg-white rounded-xl shadow-lg border border-ink-100 z-20 min-w-[200px] overflow-hidden">
                   <button className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50"
-                    onClick={() => { setShowTahsilat(true); setTahsilatDropdown(false); }}>
-                    <Banknote className="w-4 h-4 text-emerald-500" /> Nakit / KK / Banka
-                  </button>
-                  <button className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50"
                     onClick={() => { setShowCek(true); setTahsilatDropdown(false); }}>
-                    <CreditCard className="w-4 h-4 text-brand-600" /> Çek
+                    <CreditCard className="w-4 h-4 text-brand-600" /> Çek ile tahsilat
                   </button>
-                  <button className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-ink-400 hover:bg-ink-50 cursor-not-allowed"
-                    onClick={() => setTahsilatDropdown(false)}>
-                    <FileText className="w-4 h-4" /> Senet (yakında)
-                  </button>
-                  <hr className="border-ink-100" />
                   <button className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50"
                     onClick={() => { setShowBorcFis(true); setTahsilatDropdown(false); }}>
                     <FileText className="w-4 h-4 text-brand-600" /> Borç/Alacak Fişi
@@ -1108,9 +1116,9 @@ export default function CustomerDetailPage() {
                 <thead>
                   <tr className="text-xs text-ink-500 font-medium border-b bg-ink-50">
                     <th className="w-8 px-2 py-2"></th>
-                    <th className="px-4 py-2 text-left">{t('customerDetail', 'date')}</th>
-                    <th className="px-4 py-2 text-left">No</th>
-                    <th className="px-4 py-2 text-right">{t('customerDetail', 'amount')}</th>
+                    <th className="px-2 sm:px-4 py-2 text-left">{t('customerDetail', 'date')}</th>
+                    <th className="px-2 sm:px-4 py-2 text-left">No</th>
+                    <th className="px-2 sm:px-4 py-2 text-right">{t('customerDetail', 'amount')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1126,11 +1134,11 @@ export default function CustomerDetailPage() {
                               {isOpen ? '−' : '+'}
                             </span>
                           </td>
-                          <td className="px-4 py-2.5 text-ink-500 whitespace-nowrap">
+                          <td className="px-2 sm:px-4 py-2.5 text-ink-500 whitespace-nowrap">
                             {new Date(inv.date).toLocaleDateString('tr-TR')}
                           </td>
-                          <td className="px-4 py-2.5 font-medium text-brand-700 whitespace-nowrap">{inv.invoiceNo}</td>
-                          <td className="px-4 py-2.5 text-right font-semibold text-ink-800 whitespace-nowrap">
+                          <td className="px-2 sm:px-4 py-2.5 font-medium text-brand-700 whitespace-nowrap">{inv.invoiceNo}</td>
+                          <td className="px-2 sm:px-4 py-2.5 text-right font-semibold text-ink-800 whitespace-nowrap">
                             {inv.total.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             <span className="text-xs font-normal text-ink-400 ml-1">{inv.currency}</span>
                           </td>
@@ -1243,18 +1251,18 @@ export default function CustomerDetailPage() {
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="text-xs text-ink-500 font-medium border-b bg-ink-50">
-                          <th className="px-4 py-2 text-left">{t('customerDetail', 'date')}</th>
-                          <th className="px-4 py-2 text-left">Tip</th>
-                          <th className="px-4 py-2 text-right">{t('customerDetail', 'amount')}</th>
-                          <th className="px-4 py-2 w-8"></th>
+                          <th className="px-2 sm:px-4 py-2 text-left">{t('customerDetail', 'date')}</th>
+                          <th className="px-2 sm:px-4 py-2 text-left">Tip</th>
+                          <th className="px-2 sm:px-4 py-2 text-right">{t('customerDetail', 'amount')}</th>
+                          <th className="px-2 sm:px-4 py-2 w-8"></th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-ink-100">
                         {shown.map((row: any) => row._type === 'payment' ? (
                           <tr key={row.id} className={`group ${getPaymentRowBg(row)}`}>
-                            <td className="px-4 py-2.5 text-ink-500">{row._date.toLocaleDateString('tr-TR')}</td>
+                            <td className="px-2 sm:px-4 py-2.5 text-ink-500">{row._date.toLocaleDateString('tr-TR')}</td>
                             <td className="px-4 py-2.5">{getPaymentTipBadge(row)}</td>
-                            <td className="px-4 py-2.5 text-right font-semibold text-emerald-600">
+                            <td className="px-2 sm:px-4 py-2.5 text-right font-semibold text-emerald-600">
                               {row.amount.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                               <span className="text-xs font-normal text-ink-400 ml-1">{row.currency}</span>
                             </td>
@@ -1271,11 +1279,11 @@ export default function CustomerDetailPage() {
                           </tr>
                         ) : (
                           <tr key={row.id} className="bg-brand-50/40 group">
-                            <td className="px-4 py-2.5 text-ink-500">{row._date.toLocaleDateString('tr-TR')}</td>
+                            <td className="px-2 sm:px-4 py-2.5 text-ink-500">{row._date.toLocaleDateString('tr-TR')}</td>
                             <td className="px-4 py-2.5">
                               <span className="text-xs font-semibold px-1.5 py-0.5 rounded-full bg-brand-100 text-brand-800">Çek</span>
                             </td>
-                            <td className="px-4 py-2.5 text-right font-semibold text-brand-800">
+                            <td className="px-2 sm:px-4 py-2.5 text-right font-semibold text-brand-800">
                               {row.customerAmount != null ? (
                                 <>
                                   {row.customerAmount.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}

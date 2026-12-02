@@ -287,7 +287,27 @@ export default function ProductsPage() {
             )}
           </div>
         ) : (
-          <div className="bg-white rounded-xl shadow-card overflow-hidden border border-ink-200/80">
+          <>
+          {/* B-10: telefonda kart görünümü */}
+          <div className="sm:hidden space-y-2" data-testid="mobile-cards">
+            {filtered.slice(0, limit).map(p => (
+              <Link key={p.id} href={`/products/${p.id}?edit=true`} className="flex items-center gap-3 bg-white rounded-xl border border-ink-200 shadow-card px-4 py-3">
+                <ProductThumb productId={p.id} imageUpdatedAt={p.imageUpdatedAt} />
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium text-ink-800 truncate">{p.name}</p>
+                  <p className="text-xs text-ink-500">{p.code || '—'}{p.category?.name ? ` · ${p.category.name}` : ''}</p>
+                </div>
+                <div className="text-right flex-shrink-0">
+                  <p className="font-semibold text-brand-700 tabular-nums">{p.unitPrice.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <span className="text-xs font-normal text-ink-400">{p.currency}</span></p>
+                  <p className={`text-xs tabular-nums ${stockTextClass(p.stock)}`}>{fmtQty(p.stock)} {p.unit}</p>
+                </div>
+              </Link>
+            ))}
+            {filtered.length > limit && (
+              <button onClick={() => setLimit(l => l + PAGE * 5)} className="w-full py-3 text-sm font-semibold text-brand-700">Daha fazla göster ({limit.toLocaleString('tr-TR')} / {filtered.length.toLocaleString('tr-TR')})</button>
+            )}
+          </div>
+          <div className="hidden sm:block bg-white rounded-xl shadow-card overflow-hidden border border-ink-200/80">
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-ink-50 border-b text-xs font-semibold text-ink-500 uppercase tracking-wide">
@@ -358,6 +378,7 @@ export default function ProductsPage() {
               </div>
             )}
           </div>
+          </>
         )}
       </div>
 

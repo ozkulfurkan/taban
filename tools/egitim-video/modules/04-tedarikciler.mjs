@@ -25,8 +25,7 @@ export default {
     await h.click(p.getByRole('button', { name: /Alışı Kaydet/ }).first(), 300);
     await p.waitForURL(/\/suppliers\//, { timeout: 20000 }).catch(() => {}); await h.wait(1800);
     await h.say('Alış kaydedildi: tedarikçi borcu arttı, hammadde stoğu kendiliğinden yükseldi.', 3000);
-    await h.click(p.getByRole('button', { name: /Ödeme\/Tahsilat/ }).first());
-    await h.click(p.getByRole('button', { name: /Nakit \/ KK \/ Banka/ }).first(), 900);
+    await h.click(p.getByTestId('odeme-yap'), 900);
     const f = p.locator('form').last();
     const acc = f.locator('select').first();
     const opt = await acc.locator('option').evaluateAll(os => (os.find(o => /USD/.test(o.textContent) && o.value) ?? os.find(o => o.value))?.value);
@@ -34,7 +33,7 @@ export default {
     await h.select(acc, opt);
     await h.type(f.locator('input[inputmode]').first(), '300');
     await h.click(f.getByRole('button', { name: /Kaydet/ }).last(), 2200);
-    await h.say('Borç düştü, kasadan çıkış yazıldı. Çekle ödemek için "Ödeme/Tahsilat → Çek" kullanılır.', 3200);
+    await h.say('Borç düştü, kasadan çıkış yazıldı. Çekle ödemek için "Diğer → Çek ile ödeme" kullanılır.', 3200);
   },
-  recap: ['Tedarikçi kartı → Yeni Alış → Alışı Kaydet', 'Stok otomatik artar', 'Ödeme/Tahsilat → Nakit / KK / Banka'],
+  recap: ['Tedarikçi kartı → Yeni Alış → Alışı Kaydet', 'Stok otomatik artar', 'Tedarikçi kartı → Ödeme Yap'],
 };

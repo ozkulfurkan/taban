@@ -74,6 +74,7 @@ const json = async (url: string) => { const r = await fetch(url); const d = awai
 
 function Report() {
   const { state: s, set } = useReportState();
+  const [showFilters, setShowFilters] = useState(false);
   const [options, setOptions] = useState<Options | null>(null);
   const [report, setReport] = useState<any>(null);
   const [rows, setRows] = useState<any>(null);
@@ -251,7 +252,12 @@ function Report() {
       {/* Filtreler */}
       <div className="card p-4 space-y-3">
         <PeriodPicker preset={s.preset} from={s.from} to={s.to} onChange={v => set({ preset: v.preset, from: v.preset === 'custom' ? v.from : null, to: v.preset === 'custom' ? v.to : null })} />
-        <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2">
+        {/* B-11: dönem her zaman görünür; diğer filtreler "Filtreler" düğmesinin altında */}
+        <button type="button" onClick={() => setShowFilters(v => !v)} data-testid="filters-toggle" aria-expanded={showFilters}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-ink-200 bg-white hover:bg-ink-50 text-sm font-medium text-ink-700">
+          Filtreler{chips.length ? ` (${chips.length})` : ''} <span aria-hidden className="text-ink-400">{showFilters ? '▴' : '▾'}</span>
+        </button>
+        {showFilters && <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2" data-testid="filters-panel">
           {visibleKeys.map(k => (
             <MultiSelect key={k} label={LABEL[k]} options={opt[k]} value={s.lists[k]} onChange={v => set({ [k]: v })} testId={`filter-${k}`} />
           ))}
@@ -267,7 +273,7 @@ function Report() {
               <option key={`today:${t}`} value={`today:${t}`}>{t} · bugünün kuru</option>,
             ])}
           </select>
-        </div>
+        </div>}
         <FilterChips chips={chips} onClear={clearAll} />
       </div>
 
@@ -354,7 +360,25 @@ function Report() {
       {/* Tablo */}
       {rows && (
         <div className="card overflow-hidden">
-          <div className="overflow-x-auto">
+          {/* B-10: telefonda satırlar kart olarak (ad, miktar, tutar, pay) */}
+          <div className="sm:hidden divide-y divide-ink-100" data-testid="mobile-cards">
+            {rows.rows.length === 0 && <p className="px-4 py-10 text-center text-ink-400 text-sm">Bu filtrelerle kayıt yok.</p>}
+            {rows.rows.map((r: any) => (
+              <button key={r.key} type="button" onClick={() => openDetail(r.key, r.name)} className="w-full text-left px-4 py-3 hover:bg-brand-50/40">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-medium text-ink-800 truncate">{isProduct && r.code ? `${r.code} · ` : ''}{r.name}</p>
+                    <p className="text-xs text-ink-500 mt-0.5">{r.qty != null ? fmtQty(r.qty, r.unit) : r.qtyByUnit.map((q: any) => fmtQty(q.qty, q.unit)).join(' · ') || '—'} · {r.docCount} belge</p>
+                  </div>
+                  <div className="text-right flex-shrink-0">
+                    <p className={`font-semibold tabular-nums ${r.revenueTarget < 0 ? 'text-red-600' : 'text-ink-800'}`}>{fmtMoney(r.revenueTarget, target)}</p>
+                    <p className="text-xs text-ink-400">%{r.share.toLocaleString('tr-TR')}</p>
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
+          <div className="hidden sm:block overflow-x-auto">
             <table className="w-full text-sm" data-testid="report-table">
               <thead className="bg-ink-50 border-b border-ink-200">
                 <tr>

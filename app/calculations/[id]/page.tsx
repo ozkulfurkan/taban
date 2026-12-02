@@ -1,10 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import AppShell from '@/app/components/app-shell';
 import { useLanguage } from '@/lib/i18n/language-context';
-import { FileDown, Loader2, Package, Wrench, Paintbrush, TrendingUp, Pencil, Copy, FileText } from '@/app/components/icons';
+import { FileDown, Loader2, Package, Wrench, Paintbrush, TrendingUp, Copy, FileText } from '@/app/components/icons';
 import { motion } from 'framer-motion';
 import Link from 'next/link';
 import BackLink from '@/app/components/back-link';
@@ -22,6 +22,17 @@ function tr(text: string): string {
 export default function CalculationDetailPage() {
   const { t, formatCurrency } = useLanguage();
   const params = useParams();
+  const router = useRouter();
+  const [converting, setConverting] = useState(false);
+  const toProduct = async () => {
+    setConverting(true);
+    try {
+      const r = await fetch(`/api/calculations/${params?.id}/to-product`, { method: 'POST' });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok && d.id) router.push(`/products/${d.id}?edit=true&created=1`);
+      else alert(d.error || 'Ürün oluşturulamadı');
+    } finally { setConverting(false); }
+  };
   const [calc, setCalc] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
@@ -97,14 +108,11 @@ export default function CalculationDetailPage() {
             </div>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
-            <Link href={`/calculations/${calc.id}/edit`} className="flex items-center gap-2 px-3 py-2 border border-ink-200 hover:bg-ink-50 text-ink-700 rounded-lg font-medium transition-colors text-sm">
-              <Pencil className="w-4 h-4" />
-              {t('common', 'edit')}
-            </Link>
-            <Link href={`/calculations/new?copyFrom=${calc.id}`} className="flex items-center gap-2 px-3 py-2 border border-ink-200 hover:bg-ink-50 text-ink-700 rounded-lg font-medium transition-colors text-sm">
-              <Copy className="w-4 h-4" />
-              {t('common', 'copy')}
-            </Link>
+            {/* B-3: eski hesaplamalar okunur; maliyet artık ürün kartında tutulur */}
+            <button onClick={toProduct} disabled={converting} data-testid="calc-to-product"
+              className="flex items-center gap-2 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white rounded-lg font-medium transition-colors text-sm">
+              <Copy className="w-4 h-4" /> Bu hesaplamadan ürün oluştur
+            </button>
             <button onClick={handleExportPdf} className="flex items-center gap-2 px-3 py-2 bg-brand-700 hover:bg-brand-800 text-white rounded-lg font-medium transition-colors shadow-sm text-sm">
               <FileDown className="w-4 h-4" />
               {t('common', 'exportPdf')}
