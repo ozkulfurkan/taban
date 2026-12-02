@@ -1,7 +1,7 @@
 // Sevk fişi şablonu: kâğıt ölçüsü, sayfa bölme, toplamlar, fiyat gizleme, matbu form ve kaçış. Çalıştırma: npm run test:unit
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calibrationHtml, dispatchPrintHtml, dispatchTotals, normalizePrintConfig, paginate } from '../../lib/dispatch-print-html';
+import { calibrationHtml, dispatchPrintHtml, dispatchPrintInput, dispatchTotals, normalizePrintConfig, paginate } from '../../lib/dispatch-print-html';
 import { convertCurrency } from '../../lib/dispatch-prices';
 
 const input = (n: number, price: number | null = 10) => ({
@@ -73,4 +73,12 @@ test('numara numara sevk: düz kâğıtta numara/adet tablosu, sayfa bölmede 2 
   assert.equal((dispatchPrintHtml(many, { maxLines: 4 }).match(/class="page"/g) ?? []).length, 2);
   // Matbu formda sabit satır: tek satır metin kalır
   assert.match(dispatchPrintHtml(d, { mode: 'preprinted' }), /Taban \(38/);
+});
+
+test('yazdırma girdisi: API sevk fişindeki numara dağılımı korunur ve tabloya basılır', () => {
+  const api = { company: { name: 'F' }, customer: { name: 'M' }, no: 'SVK-1', date: '2026-12-02',
+    lines: [{ code: 'TB', name: 'Taban', unit: 'çift', qty: 20, unitPrice: null, sizes: { '38': 10, '39': 10 } }, { code: 'X', name: 'Diğer', unit: 'adet', qty: 1, sizes: [] }] };
+  const input = dispatchPrintInput(api);
+  assert.deepEqual(input.lines.map(l => l.sizes), [{ '38': 10, '39': 10 }, null]);
+  assert.match(dispatchPrintHtml(input, { paper: 'A5' }), /data-sizes="1"[\s\S]*Numara/);
 });

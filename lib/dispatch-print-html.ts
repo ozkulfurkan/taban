@@ -73,6 +73,19 @@ export type DispatchPrintInput = {
   currency?: string | null; vatRate?: number | null;
 };
 
+/** API'deki sevk fişinden (GET /api/dispatches/:id) yazdırma girdisi; numara dağılımı (sizes) korunur */
+export function dispatchPrintInput(d: any): DispatchPrintInput {
+  return {
+    company: d.company, customer: d.customer, no: d.no, date: d.date,
+    carrier: d.carrier, vehiclePlate: d.vehiclePlate, driverName: d.driverName, notes: d.notes,
+    currency: d.currency, vatRate: d.vatRate,
+    lines: (Array.isArray(d.lines) ? d.lines : []).map((l: any) => ({
+      code: l?.code, name: l?.name, unit: l?.unit, qty: l?.qty, unitPrice: l?.unitPrice,
+      sizes: l?.sizes && typeof l.sizes === 'object' && !Array.isArray(l.sizes) ? l.sizes : null,
+    })),
+  };
+}
+
 const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
 const day = (d: string | Date) => new Date(d).toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Istanbul' });
 const money = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
