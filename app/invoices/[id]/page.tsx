@@ -139,7 +139,7 @@ export default function InvoiceDetailPage() {
 
   return (
     <AppShell>
-      <div className="space-y-4 max-w-6xl">
+      <div className="space-y-4">
 
         {/* Back */}
         <BackLink href={`/customers/${invoice.customerId}`} prefix="Müşteri" label={invoice.customer?.name ?? ''} />

@@ -86,7 +86,7 @@ export default function SubcontractorDetailPage() {
 
   return (
     <AppShell>
-      <div className="space-y-4 max-w-5xl">
+      <div className="space-y-4">
         <div className="flex flex-wrap gap-2 items-center">
           <BackLink href="/subcontractors" label="Fasoncular" />
           {!editing ? (

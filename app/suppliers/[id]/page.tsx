@@ -1012,7 +1012,7 @@ export default function SupplierDetailPage() {
 
   return (
     <AppShell>
-      <div className="space-y-5 max-w-4xl">
+      <div className="space-y-5">
         {/* Back */}
         <BackLink href="/suppliers" label="Tedarikçiler" />
 

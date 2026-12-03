@@ -55,7 +55,7 @@ export default function SupplierEkstrePage() {
 
   return (
     <AppShell>
-      <div className="space-y-5 max-w-6xl">
+      <div className="space-y-5">
         <BackLink href={`/suppliers/${params.id}`} prefix="Tedarikçi" label={data?.supplier?.name ?? ''} />
 
         {/* Header */}

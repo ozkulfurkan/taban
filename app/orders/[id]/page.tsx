@@ -347,7 +347,7 @@ export default function OrderDetailPage() {
   return (
     <>
     <AppShell>
-      <div className="max-w-5xl mx-auto space-y-4">
+      <div className="space-y-4">
         {justSaved && (
           <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 flex items-center gap-3 flex-wrap" data-testid="order-saved" role="status">
             <CheckCircle className="w-5 h-5 text-emerald-600 flex-shrink-0" />

@@ -54,7 +54,7 @@ function Detail() {
   const orders = Array.from(new Map((d.shipments ?? []).map((s: any) => [s.orderId, s.order?.orderNo])).entries()) as Array<[string, string]>;
 
   return (
-    <div className="max-w-4xl space-y-4">
+    <div className="space-y-4">
       <div className="space-y-1">
         <BackLink href="/sevkiyat" label="Sevkiyat" />
         <div className="flex flex-wrap items-center justify-between gap-3">

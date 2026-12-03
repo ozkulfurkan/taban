@@ -55,7 +55,7 @@ export default function CustomerEkstrePage() {
 
   return (
     <AppShell>
-      <div className="space-y-5 max-w-6xl">
+      <div className="space-y-5">
         <BackLink href={`/customers/${params.id}`} prefix="Müşteri" label={data?.customer?.name ?? ''} />
 
         {/* Header */}

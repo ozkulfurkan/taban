@@ -182,7 +182,7 @@ export function DispatchForm({ editId }: { editId?: string }) {
   const addOrders = (nos: string[]) => setRows(rs => rs.map(r => (r.orderNo && nos.includes(r.orderNo) ? { ...r, on: true } : r)));
 
   return (
-    <div className="max-w-5xl space-y-4 pb-44 lg:pb-28">
+    <div className="space-y-4 pb-44 lg:pb-28">
       <div className="space-y-1">
         <BackLink href={editId ? `/sevkiyat/${editId}` : '/sevkiyat'} label={editId ? existing?.no ?? 'Sevk fişi' : 'Sevkiyat'} />
         <h1 className="page-title flex items-center gap-2"><Truck className="w-6 h-6 text-brand-700" /> {editId ? `${existing?.no ?? ''} düzenle` : 'Yeni Sevk Fişi'}</h1>
@@ -309,7 +309,7 @@ export function DispatchForm({ editId }: { editId?: string }) {
       {customerId && (
         // Telefonda alt menünün (Ana Sayfa / Ticari / …) üstünde durur; yoksa kaydet düğmesi menünün altında kalıyordu
         <div className="fixed inset-x-0 lg:left-64 z-30 bottom-[calc(60px+env(safe-area-inset-bottom))] lg:bottom-0 bg-white/95 backdrop-blur border-t border-ink-200 shadow-[0_-4px_12px_rgba(15,23,42,0.06)] px-4 py-2.5 lg:py-3" data-testid="sv-bar">
-          <div className="max-w-5xl flex flex-wrap items-center gap-x-4 gap-y-2 justify-between">
+          <div className="max-w-[1920px] mx-auto flex flex-wrap items-center gap-x-4 gap-y-2 justify-between">
             <div className="text-sm">
               <b>{chosen.length}</b> kalem
               {canPrice && <><span className="hidden sm:inline"> · Ara toplam <b>{money(totals.subtotal)}</b> · KDV {money(totals.vat)}</span> · <b>Genel toplam {money(totals.total)} {customer?.currency}</b></>}
@@ -324,8 +324,8 @@ export function DispatchForm({ editId }: { editId?: string }) {
               </button>
             </div>
           </div>
-          {canPrice && !post && <p className="max-w-5xl mt-1 text-xs font-semibold text-amber-700" data-testid="sv-nopost">Bu fiş cariye işlenmeyecek; müşterinin borcuna eklenmez.</p>}
-          {missing && <p className="max-w-5xl mt-1 text-xs text-red-600">Fiyatı boş kalem var: girin ya da fiş &quot;Fiyat bekliyor&quot; olarak hesaba işlenmeden kaydedilir.</p>}
+          {canPrice && !post && <p className="max-w-[1920px] mx-auto mt-1 text-xs font-semibold text-amber-700" data-testid="sv-nopost">Bu fiş cariye işlenmeyecek; müşterinin borcuna eklenmez.</p>}
+          {missing && <p className="max-w-[1920px] mx-auto mt-1 text-xs text-red-600">Fiyatı boş kalem var: girin ya da fiş &quot;Fiyat bekliyor&quot; olarak hesaba işlenmeden kaydedilir.</p>}
         </div>
       )}
     </div>

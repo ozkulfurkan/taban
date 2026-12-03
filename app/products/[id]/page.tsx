@@ -408,7 +408,7 @@ export default function ProductDetailPage() {
 
   return (
     <AppShell>
-      <div className="space-y-4 max-w-6xl">
+      <div className="space-y-4">
 
         {/* Back */}
         <BackLink href="/products" label="Ürünler" />

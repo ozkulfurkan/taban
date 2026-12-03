@@ -143,7 +143,7 @@ export default function SubcontractorOrderDetailPage() {
 
   return (
     <AppShell>
-      <div className="space-y-4 max-w-6xl">
+      <div className="space-y-4">
         <div className="flex flex-wrap gap-2 items-center">
           <BackLink href="/subcontractor-orders" label="Fason Siparişleri" />
           <button onClick={handleSendEmail} disabled={emailSending}

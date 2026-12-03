@@ -78,7 +78,7 @@ export default function LogsPage() {
 
   return (
     <AppShell>
-      <div className="p-4 md:p-6 max-w-7xl mx-auto">
+      <div className="p-4 md:p-6">
         {/* Başlık */}
         <div className="flex items-center gap-3 mb-6">
           <ClipboardList className="w-6 h-6 text-ink-600" />

@@ -41,7 +41,7 @@ export default function SubcontractorsPage() {
 
   return (
     <AppShell>
-      <div className="space-y-4 max-w-5xl">
+      <div className="space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Factory className="w-5 h-5 text-amber-600" />
