@@ -81,8 +81,9 @@ export default function Ekstre() {
 
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <Button title="PDF" icon="pdf" variant="secondary" onPress={pdf} loading={busy} style={{ flex: 1 }} />
-          {link ? null : <Button title="Link Gönder" icon="link" variant="secondary" onPress={linkSheet.open} loading={linkSheet.busy} style={{ flex: 1 }} />}
+          {link ? null : <Button title="Link Gönder" icon="link" variant="secondary" onPress={linkSheet.open} loading={linkSheet.busy} style={{ flex: 1 }} testID="statement-link" />}
         </View>
+        {link ? null : <Button title="Link seçenekleri (kopyala, yenile, kapat)" variant="ghost" onPress={linkSheet.manage} testID="link-manage" />}
 
         {main.length === 0 ? <Empty message="Bu dönemde hareket yok." /> : main.map(r => {
           const sub = items[r.id];

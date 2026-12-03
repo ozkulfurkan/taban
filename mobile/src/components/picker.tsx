@@ -10,10 +10,10 @@ import { Empty, ListRow, Loading, T } from './ui';
 
 export type PickerItem = { id: string; title: string; subtitle?: string; right?: string; search?: string };
 
-/** Tam ekran arama listesi (cari, ürün, hammadde seçimi) */
-export function Picker({ visible, title, items, loading, onPick, onClose, emptyText = 'Kayıt yok.' }: {
-  visible: boolean; title: string; items: PickerItem[]; loading?: boolean;
-  onPick: (id: string) => void; onClose: () => void; emptyText?: string;
+/** Arama kutusu + liste (ekrana gömülü kullanılabilir; Picker bunu tam ekran pencerede gösterir) */
+export function PickerList({ title, items, loading, onPick, emptyText = 'Kayıt yok.', autoFocus = true, placeholder = 'Ara', testID = 'picker-search' }: {
+  title: string; items: PickerItem[]; loading?: boolean; onPick: (id: string) => void; emptyText?: string;
+  autoFocus?: boolean; placeholder?: string; testID?: string;
 }) {
   const c = useTheme();
   const [q, setQ] = useState('');
@@ -21,6 +21,55 @@ export function Picker({ visible, title, items, loading, onPick, onClose, emptyT
     () => (q.trim() ? items.filter(i => matchesText(`${i.title} ${i.subtitle ?? ''} ${i.search ?? ''}`, q.trim())) : items).slice(0, 300),
     [items, q],
   );
+  return (
+    <>
+      <View style={[styles.search, { backgroundColor: c.card, borderColor: c.border }]}>
+        <Icon name="search" size={18} />
+        <TextInput
+          value={q}
+          onChangeText={setQ}
+          placeholder={placeholder}
+          placeholderTextColor={c.textMuted}
+          autoFocus={autoFocus}
+          autoCorrect={false}
+          returnKeyType="search"
+          style={{ flex: 1, color: c.text, fontSize: 16, paddingVertical: 10 }}
+          accessibilityLabel={`${title} ara`}
+          testID={testID}
+        />
+        {q ? (
+          <Pressable onPress={() => setQ('')} accessibilityRole="button" accessibilityLabel="Aramayı temizle" hitSlop={10}>
+            <Icon name="close" size={18} />
+          </Pressable>
+        ) : null}
+      </View>
+      {/* Klavye açıkken listenin son satırları da klavyenin üstüne kaydırılabilir */}
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+      {loading ? <Loading /> : (
+        <FlatList
+          data={shown}
+          keyExtractor={i => i.id}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          ListEmptyComponent={<Empty message={q ? 'Aramaya uyan kayıt yok.' : emptyText} />}
+          renderItem={({ item }) => (
+            <View style={{ backgroundColor: c.card }}>
+              <ListRow title={item.title} subtitle={item.subtitle} right={item.right} onPress={() => { setQ(''); onPick(item.id); }} testID={`pick-${item.id}`} />
+            </View>
+          )}
+        />
+      )}
+      </KeyboardAvoidingView>
+    </>
+  );
+}
+
+/** Tam ekran arama listesi (cari, ürün, hammadde seçimi) */
+export function Picker({ visible, title, items, loading, onPick, onClose, emptyText = 'Kayıt yok.' }: {
+  visible: boolean; title: string; items: PickerItem[]; loading?: boolean;
+  onPick: (id: string) => void; onClose: () => void; emptyText?: string;
+}) {
+  const c = useTheme();
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <SafeAreaView style={{ flex: 1, backgroundColor: c.background }} edges={['top', 'bottom']}>
@@ -30,37 +79,7 @@ export function Picker({ visible, title, items, loading, onPick, onClose, emptyT
             <T color={c.primary}>Kapat</T>
           </Pressable>
         </View>
-        <View style={[styles.search, { backgroundColor: c.card, borderColor: c.border }]}>
-          <Icon name="search" size={18} />
-          <TextInput
-            value={q}
-            onChangeText={setQ}
-            placeholder="Ara"
-            placeholderTextColor={c.textMuted}
-            autoFocus
-            autoCorrect={false}
-            style={{ flex: 1, color: c.text, fontSize: 16, paddingVertical: 10 }}
-            accessibilityLabel={`${title} ara`}
-            testID="picker-search"
-          />
-        </View>
-        {/* Klavye açıkken listenin son satırları da klavyenin üstüne kaydırılabilir */}
-        <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
-        {loading ? <Loading /> : (
-          <FlatList
-            data={shown}
-            keyExtractor={i => i.id}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
-            ListEmptyComponent={<Empty message={q ? 'Aramaya uyan kayıt yok.' : emptyText} />}
-            renderItem={({ item }) => (
-              <View style={{ backgroundColor: c.card }}>
-                <ListRow title={item.title} subtitle={item.subtitle} right={item.right} onPress={() => { setQ(''); onPick(item.id); }} testID={`pick-${item.id}`} />
-              </View>
-            )}
-          />
-        )}
-        </KeyboardAvoidingView>
+        <PickerList title={title} items={items} loading={loading} onPick={onPick} emptyText={emptyText} />
       </SafeAreaView>
     </Modal>
   );

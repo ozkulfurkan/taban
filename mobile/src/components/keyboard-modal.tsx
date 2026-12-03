@@ -18,7 +18,12 @@ export function KeyboardSheet({ visible = true, onClose, children, testID, style
   const c = useTheme();
   const insets = useSafeAreaInsets();
   const top = placement === 'top';
-  const backdrop = <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Kapat" />;
+  // Karartma pencerenin hemen üstüne kadar iner: arada boşluk kalırsa alttaki ekran (düğmeler) karartılmadan görünür.
+  // Pencere ekranı doldursa bile en üstte durum çubuğu kadar karartma kalır.
+  const backdrop = (
+    <Pressable style={[styles.backdrop, top ? null : { minHeight: insets.top + Spacing.two }]} onPress={onClose}
+      accessibilityLabel="Kapat" testID="sheet-backdrop" />
+  );
   return (
     <Modal visible={visible} transparent animationType={top ? 'fade' : 'slide'} onRequestClose={onClose}
       statusBarTranslucent navigationBarTranslucent>
@@ -30,7 +35,7 @@ export function KeyboardSheet({ visible = true, onClose, children, testID, style
             { backgroundColor: c.card },
             top
               ? { borderTopLeftRadius: 0, borderTopRightRadius: 0, borderBottomLeftRadius: Radius.lg, borderBottomRightRadius: Radius.lg, paddingTop: insets.top + Spacing.three }
-              : { paddingBottom: insets.bottom + Spacing.three, marginTop: insets.top + Spacing.two },
+              : { paddingBottom: insets.bottom + Spacing.three },
             style,
           ]}
           testID={testID}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { availableActions, bulkBody, singleCurrency, suggestedSupplierAmounts } from '../src/core/cek';
+import { availableActions, bulkBody, partyPaymentRows, singleCurrency, suggestedSupplierAmounts } from '../src/core/cek';
 
 test('işlem kuralları sunucuyla aynı', () => {
   assert.deepEqual(availableActions([]), { bank: false, supplier: false, collect: false });
@@ -32,4 +32,23 @@ test('toplu işlem gövdeleri', () => {
     { action: 'bank', ids: ['a', 'b'], date: '2026-11-19', note: undefined, accountId: 'acc' });
   assert.deepEqual(bulkBody('supplier', ['a'], { supplierId: 's', amounts: { a: 35000 } }),
     { action: 'supplier', ids: ['a'], date: undefined, note: undefined, supplierId: 's', items: [{ id: 'a', amount: 35000 }] });
+});
+
+test('cari Ödemeler: alınan çekler ödemelerle birlikte tarihe göre listelenir', () => {
+  const rows = partyPaymentRows(
+    [{ id: 'p1', date: '2026-11-10T09:00:00Z', amount: 500, method: 'Nakit', currency: 'TRY' }],
+    [
+      { id: 'c1', islemTarihi: '2026-11-20T09:00:00Z', vadesi: '2027-01-15T00:00:00Z', tutar: 1000, currency: 'TRY', seriNo: 'A1', bankasi: 'Örnek Bank', durum: 'PORTFOY' },
+      { id: 'c2', islemTarihi: '2026-11-01T09:00:00Z', vadesi: '2027-02-01T00:00:00Z', tutar: 100, currency: 'USD', customerAmount: 3400, customerCurrency: 'TRY', durum: 'ODENDI' },
+    ],
+    'TRY', d => d.slice(0, 10),
+  );
+  assert.deepEqual(rows.map(r => r.id), ['cek-c1', 'p1', 'cek-c2']);
+  assert.equal(rows[0].title, 'Çek · Örnek Bank');
+  assert.equal(rows[0].subtitle, '2026-11-20 · Vade 2027-01-15 · No A1 · Portföyde');
+  assert.equal(rows[0].amount, 1000);
+  // Çapraz döviz: müşteri dövizindeki karşılık gösterilir, çek tutarı not olarak
+  assert.equal(rows[2].amount, 3400);
+  assert.equal(rows[2].currency, 'TRY');
+  assert.equal(rows[2].note, '100 USD');
 });

@@ -74,7 +74,21 @@ export async function closeStatementLink(kind: PartyKind, id: string) {
   await api('/api/statement-links', { method: 'DELETE', query: { [key]: id } });
 }
 
-export async function shareStatementLink(partyName: string, url: string) {
-  const message = `Sayın ${partyName}, güncel hesap ekstrenizi bu linkten görüntüleyebilirsiniz: ${url}`;
-  await Share.share(Platform.OS === 'ios' ? { message, url } : { message, title: 'Hesap Ekstresi' });
+/** WhatsApp vb. ile gönderilecek metin: link metnin içinde, böylece her uygulamada tıklanabilir */
+export function statementLinkMessage(partyName: string, url: string) {
+  return `Merhaba${partyName ? ` ${partyName}` : ''}, güncel hesap ekstreniz için linke tıklayın:\n${url}`;
+}
+
+/** Paylaşım menüsünü açar (WhatsApp, SMS, e-posta…). iOS'ta url ayrıca verilmez: verilirse bazı uygulamalar
+ * metni atıp yalnız linki gönderir. Web önizlemesinde paylaşım yoksa metin panoya kopyalanır. */
+export async function shareStatementLink(partyName: string, url: string): Promise<'shared' | 'copied'> {
+  const message = statementLinkMessage(partyName, url);
+  if (Platform.OS === 'web') {
+    const nav: any = typeof navigator !== 'undefined' ? navigator : null;
+    if (nav?.share) { await nav.share({ title: 'Hesap Ekstresi', text: message }); return 'shared'; }
+    await nav?.clipboard?.writeText(message);
+    return 'copied';
+  }
+  await Share.share({ message, title: 'Hesap Ekstresi' }, { dialogTitle: 'Hesap ekstresini gönder', subject: 'Hesap Ekstresi' });
+  return 'shared';
 }

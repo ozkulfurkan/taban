@@ -48,6 +48,7 @@ const ICONS = {
   circle: ['circle', 'radio_button_unchecked'],
   back: ['chevron.left', 'chevron_left'],
   bell: ['bell', 'notifications'],
+  close: ['xmark.circle.fill', 'cancel'],
 } as const satisfies Record<string, readonly [SFSymbol, AndroidSymbol]>;
 
 export type IconName = keyof typeof ICONS;
