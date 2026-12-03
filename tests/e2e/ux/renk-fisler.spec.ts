@@ -28,7 +28,8 @@ async function newOrder(page: Page, f: Awaited<ReturnType<typeof fixtures>>, lin
   await page.goto('/orders/new');
   await pick(page, 'order-customer', f.customer.name);
   await pick(page, 'order-product-0', `RF${f.RUN}`);
-  for (const [i, [color, n]] of lines.entries()) {
+  for (let i = 0; i < lines.length; i++) {
+    const [color, n] = lines[i];
     if (i > 0) await page.getByTestId('order-add-line').click();
     await page.getByTestId(`order-color-${i}-${color}`).click();
     await page.getByTestId(`order-size-${i}-38`).fill(String(n));
