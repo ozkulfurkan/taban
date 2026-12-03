@@ -7,8 +7,9 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import AppShell from '@/app/components/app-shell';
 import BackLink from '@/app/components/back-link';
 import { CheckCircle, Loader2, Printer, Truck, AlertTriangle, Edit2, Trash2 } from '@/app/components/icons';
-import { printDispatch } from '@/app/components/dispatch-print';
+import { DispatchPreview } from '@/app/components/dispatch-preview';
 import { formatQty } from '@/lib/order-units';
+import { leftTexts, qtyTotalText } from '@/lib/dispatch-print-html';
 
 const money = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -21,6 +22,8 @@ function Detail() {
   const [prices, setPrices] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(sp.get('uyari') ? { ok: false, text: `Fiş kaydedildi ama hesaba işlenemedi: ${sp.get('uyari')}` } : sp.get('yeni') ? { ok: true, text: 'Sevk fişi kaydedildi.' } : sp.get('duzenlendi') ? { ok: true, text: 'Sevk fişi güncellendi.' } : null);
+  // C-2: yeni kaydedilen fişte önizleme kendiliğinden açılır
+  const [preview, setPreview] = useState(sp.get('yazdir') === '1');
   const load = useCallback(() => { fetch(`/api/dispatches/${id}`).then(r => r.json()).then(setD).catch(() => setD({ error: true })); }, [id]);
   useEffect(() => { load(); }, [load]);
 
@@ -61,7 +64,7 @@ function Detail() {
               <Link href={`/sevkiyat/${id}/duzenle`} data-testid="sv-edit" className="inline-flex items-center gap-2 px-4 py-2 border border-ink-200 bg-white hover:bg-ink-50 rounded-lg text-sm font-medium"><Edit2 className="w-4 h-4" /> Düzenle</Link>
               <button type="button" onClick={() => void remove()} disabled={busy} data-testid="sv-delete" className="inline-flex items-center gap-2 px-4 py-2 border border-red-200 bg-white hover:bg-red-50 text-red-700 rounded-lg text-sm font-medium disabled:opacity-60"><Trash2 className="w-4 h-4" /> Sil</button>
             </>}
-            <button type="button" onClick={() => void printDispatch(id)} data-testid="sv-print" className="inline-flex items-center gap-2 px-4 py-2 border border-ink-200 bg-white hover:bg-ink-50 rounded-lg text-sm font-medium">
+            <button type="button" onClick={() => setPreview(true)} data-testid="sv-print" className="inline-flex items-center gap-2 px-4 py-2 border border-ink-200 bg-white hover:bg-ink-50 rounded-lg text-sm font-medium">
               <Printer className="w-4 h-4" /> Yazdır
             </button>
           </div>
@@ -104,12 +107,19 @@ function Detail() {
         </table>
       </section>
 
+      {/* C-1: fişin toplamı ve siparişlerde kalan (fişe de basılır) */}
+      <section className="bg-white rounded-xl border border-ink-200/80 shadow-card p-4 space-y-1" data-testid="sv-summary">
+        <p className="text-2xl font-bold text-ink-900" data-testid="sv-total-qty">Toplam {qtyTotalText(d.lines ?? [])}</p>
+        {leftTexts(d.left).length > 0 && <p className="text-sm text-ink-700" data-testid="sv-left">Siparişte kalan: {leftTexts(d.left).join(' · ')}</p>}
+      </section>
+
       {!d.invoice && d.status !== 'CANCELLED' && (d.canPrice ? (
         <button type="button" data-submit onClick={() => void post()} disabled={busy} data-testid="sv-post-now"
           className="inline-flex items-center gap-2 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white rounded-lg text-sm font-semibold">
           {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />} Cari hesaba işle
         </button>
       ) : <p className="text-sm text-ink-500">Bu fiş hesaba işlenmedi. Fiyat yetkisi olan bir yönetici fişi açıp &quot;Cari hesaba işle&quot; diyebilir.</p>)}
+      {preview && <DispatchPreview id={id} onClose={() => { setPreview(false); if (sp.get('yazdir')) router.replace(`/sevkiyat/${id}`); }} />}
     </div>
   );
 }

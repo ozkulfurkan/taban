@@ -7,7 +7,6 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import BackLink from '@/app/components/back-link';
 import { Loader2, Plus, Printer, Trash2, Truck, AlertTriangle } from '@/app/components/icons';
-import { printDispatch } from '@/app/components/dispatch-print';
 import { dispatchTotals } from '@/lib/dispatch-print-html';
 import { SizeGrid, sizeSend, sizeTotal, sizeTooMuch } from '@/app/components/shipment-qty';
 import { ShipConfirm } from '@/app/components/ship-confirm';
@@ -167,8 +166,8 @@ export function DispatchForm({ editId }: { editId?: string }) {
       if (!r.ok) throw new Error(d?.error || 'Sevk fişi kaydedilemedi');
       const note = d.postError ? `&uyari=${encodeURIComponent(d.postError)}` : '';
       if (editId) { router.replace(`/sevkiyat/${d.id}?duzenlendi=1${note}`); return; }
-      await printDispatch(d.id).catch(() => {});
-      router.replace(`/sevkiyat/${d.id}?yeni=1${note}`);
+      // C-2: yazdırmadan önce önizleme (fiş sayfasında kendiliğinden açılır)
+      router.replace(`/sevkiyat/${d.id}?yeni=1&yazdir=1${note}`);
     } catch (e: any) {
       setError(e?.message || 'Sevk fişi kaydedilemedi'); setBusy(false); setAsk(false); sending.current = false;
     }

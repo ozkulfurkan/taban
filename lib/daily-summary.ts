@@ -3,18 +3,14 @@ import { sendMail } from '@/lib/mail';
 import { esc } from '@/lib/order-email';
 import { formatQty } from '@/lib/order-units';
 import { stageLabel } from '@/lib/order-status';
+import { trDayStart, TR_OFFSET_MS } from '@/lib/order-due';
 
 // Günlük özet e-postası (her sabah TR 10:00): bekleyen siparişler ve kasa/banka detayı.
 // Firma ayarlardan kapatabilir (Company.dailySummaryEmail). Alıcılar: firma sahibi ve yöneticiler.
 
 export const PENDING_STATUSES = ['ORDER_RECEIVED', 'IN_PRODUCTION', 'MOLDING', 'PAINTING', 'PACKAGING', 'READY_FOR_SHIPMENT'] as const;
-const TR_OFFSET_MS = 3 * 60 * 60 * 1000; // Türkiye sabit UTC+3
-
-/** Türkiye saatine göre günün başlangıcı (UTC Date) */
-export function trDayStart(now: Date, addDays = 0) {
-  const tr = new Date(now.getTime() + TR_OFFSET_MS);
-  return new Date(Date.UTC(tr.getUTCFullYear(), tr.getUTCMonth(), tr.getUTCDate() + addDays) - TR_OFFSET_MS);
-}
+// Türkiye günü hesabı ortak modülde (liste ekranı da kullanır)
+export { trDayStart };
 
 export type PendingOrder = {
   id: string; orderNo: string; customerName: string; productName: string; productCode: string | null; totalQuantity: number; unit: string | null;

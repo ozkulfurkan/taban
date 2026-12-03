@@ -3,13 +3,21 @@
 import { dispatchPrintHtml, dispatchPrintInput } from '@/lib/dispatch-print-html';
 import { printHtml } from '@/app/components/print-html';
 
-export async function printDispatch(id: string) {
+/** Fişin yazdırılacak HTML'i (önizleme ve yazdırma aynı çıktıyı kullanır) */
+export async function dispatchHtml(id: string): Promise<{ html: string; no: string }> {
   const r = await fetch(`/api/dispatches/${id}`);
   const d = await r.json();
   if (!r.ok) throw new Error(d?.error || 'Sevk fişi yüklenemedi');
-  const input = dispatchPrintInput(d);
   // Fiyat yetkisi olmayan kullanıcıda fiyatlar zaten gelmez; ayar açık olsa da basılmaz
   const cfg = { ...(d.printSettings ?? {}), showPrices: !!d.printSettings?.showPrices && !!d.canPrice };
-  await printHtml(dispatchPrintHtml(input, cfg));
-  fetch(`/api/dispatches/${id}`, { method: 'PATCH' }).catch(() => {});
+  return { html: dispatchPrintHtml(dispatchPrintInput(d), cfg), no: d.no };
+}
+
+/** Yazdırıldı bilgisini kaydeder */
+export const markPrinted = (id: string) => { fetch(`/api/dispatches/${id}`, { method: 'PATCH' }).catch(() => {}); };
+
+export async function printDispatch(id: string) {
+  const { html } = await dispatchHtml(id);
+  await printHtml(html);
+  markPrinted(id);
 }

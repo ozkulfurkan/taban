@@ -73,6 +73,8 @@ export type DispatchPrintInput = {
   carrier?: string | null; vehiclePlate?: string | null; driverName?: string | null; notes?: string | null;
   lines: DispatchPrintLine[];
   currency?: string | null; vatRate?: number | null;
+  /** G-27 C-1: fişteki siparişlerde bu fişten sonra kalan */
+  left?: Array<{ orderNo: string; qty: number; unit: string; sizes?: Record<string, number> | null; closed?: boolean }>;
 };
 
 /** API'deki sevk fişinden (GET /api/dispatches/:id) yazdırma girdisi; numara dağılımı (sizes) korunur */
@@ -81,6 +83,7 @@ export function dispatchPrintInput(d: any): DispatchPrintInput {
     company: d.company, customer: d.customer, no: d.no, date: d.date,
     carrier: d.carrier, vehiclePlate: d.vehiclePlate, driverName: d.driverName, notes: d.notes,
     currency: d.currency, vatRate: d.vatRate,
+    left: Array.isArray(d.left) ? d.left : undefined,
     lines: (Array.isArray(d.lines) ? d.lines : []).map((l: any) => ({
       code: l?.code, name: l?.name, unit: l?.unit, qty: l?.qty, unitPrice: l?.unitPrice,
       sizes: l?.sizes && typeof l.sizes === 'object' && !Array.isArray(l.sizes) ? l.sizes : null,
@@ -103,6 +106,23 @@ export function dispatchTotals(lines: DispatchPrintLine[], vatRate = 0) {
 }
 
 /** Numara numara sevkte numaraların sıralı listesi (yoksa boş) */
+/** G-27 C-1: birim başına toplam miktar: "40 çift" ya da "40 çift + 12,5 kg" */
+export function qtyTotalText(lines: DispatchPrintLine[]) {
+  const by: Record<string, number> = {};
+  for (const l of lines) { const u = l.unit || 'adet'; by[u] = Math.round(((by[u] ?? 0) + (Number(l.qty) || 0)) * 1000) / 1000; }
+  return Object.entries(by).map(([u, q]) => formatQty(q, u)).join(' + ');
+}
+
+/** "Siparişte kalan" satırları: "SIP-1: 20 çift (39 no: 10, 40 no: 10)" / "SIP-2: tamamlandı" */
+export function leftTexts(left: DispatchPrintInput['left']): string[] {
+  return (left ?? []).map(o => {
+    if (o.closed) return `${o.orderNo}: kalan kapatıldı`;
+    if (!(o.qty > 0)) return `${o.orderNo}: sipariş tamamlandı`;
+    const sz = sortedSizes(o.sizes).map(([k, n]) => `${k} no: ${n}`).join(', ');
+    return `${o.orderNo}: ${formatQty(o.qty, o.unit)}${sz ? ` (${sz})` : ''}`;
+  });
+}
+
 export function sortedSizes(sizes: Record<string, number> | null | undefined): Array<[string, number]> {
   if (!sizes || typeof sizes !== 'object') return [];
   return Object.entries(sizes).filter(([, n]) => Number(n) > 0).sort(([a], [b]) => a.localeCompare(b, 'tr', { numeric: true }));
@@ -179,6 +199,8 @@ function fullPage(d: DispatchPrintInput, c: PrintConfig, rows: DispatchPrintLine
     <tbody>${body}</tbody>
   </table>
   ${last ? `<div style="margin-top:2mm;border-top:0.4mm solid #000;padding-top:1.5mm">
+      <div data-total="1" style="font-size:1.6em;font-weight:bold">TOPLAM: ${esc(qtyTotalText(d.lines))}</div>
+      ${leftTexts(d.left).length ? `<div data-left="1" style="margin-top:1mm;font-size:1.1em">Siparişte kalan: ${leftTexts(d.left).map(esc).join(' · ')}</div>` : ''}
       ${showP ? `<table style="margin-left:auto"><tr><td>Ara toplam</td><td class="r" style="padding-left:6mm">${money(totals.subtotal)} ${cur}</td></tr>
         ${d.vatRate ? `<tr><td>KDV %${d.vatRate}</td><td class="r" style="padding-left:6mm">${money(totals.vat)} ${cur}</td></tr>` : ''}
         <tr><td><b>Genel toplam</b></td><td class="r" style="padding-left:6mm"><b>${money(totals.total)} ${cur}</b></td></tr></table>` : ''}

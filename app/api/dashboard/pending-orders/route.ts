@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
 import { getAuthSession, unauthorized } from '@/lib/helpers';
 import { pendingOrders } from '@/lib/daily-summary';
+import { hidesOrderCustomer } from '@/lib/access';
 
 const IN_PRODUCTION_STATUSES = new Set(['IN_PRODUCTION', 'MOLDING', 'PAINTING', 'PACKAGING']);
 
@@ -15,10 +16,12 @@ export async function GET() {
     if (!companyId) return unauthorized();
 
     const orders = await pendingOrders(companyId);
+    // Müşteri adı gizli kullanıcıya (usta) müşteri adı gönderilmez
+    const hide = hidesOrderCustomer(session.user);
     const mapped = orders.map(o => ({
       id: o.id,
       orderNo: o.orderNo,
-      customerName: o.customerName,
+      customerName: hide ? '—' : o.customerName,
       productName: o.productName,
       productCode: o.productCode,
       totalQuantity: o.totalQuantity,
