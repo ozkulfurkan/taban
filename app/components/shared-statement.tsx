@@ -1,7 +1,8 @@
 'use client';
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
-import { Loader2, FileDown, RefreshCw, ChevronDown, ChevronRight, Phone, MapPin, LinkIcon } from '@/app/components/icons';
+import { Loader2, FileDown, RefreshCw, ChevronDown, ChevronRight, Phone, MapPin, LinkIcon, ArrowRight } from '@/app/components/icons';
+import { BrandMark } from '@/app/components/brand-mark';
 import { formatDate, toDateInputValue } from '@/lib/time';
 import { buildCustomerRows, buildSupplierRows, type StatementRow } from '@/lib/statement-rows';
 import { exportStatementPdf } from '@/lib/statement-export';
@@ -21,8 +22,10 @@ type Data = {
  * firma ağında bağlı firmanın sizin için tuttuğu ekstre (/firma-agi/[id]/ekstre) aynı görünümü kullanır.
  * endpoint ?from=export default function SharedStatementPage() {to= alır; 404, invalidOn404 ise "link geçersiz" ekranını, değilse yanıttaki hatayı gösterir.
  */
-export function SharedStatement({ endpoint, embedded, invalidOn404, footer }: {
+export function SharedStatement({ endpoint, embedded, invalidOn404, footer, promo }: {
   endpoint: string; embedded?: boolean; invalidOn404?: boolean; footer?: (companyName: string) => string;
+  /** Linkle paylaşılan (oturumsuz) ekstrede SoleCost tanıtımı; firma ağı ekstresinde gösterilmez */
+  promo?: boolean;
 }) {
   const [from, setFrom] = useState(yearAgo());
   const [to, setTo] = useState(toDateInputValue());
@@ -71,6 +74,7 @@ export function SharedStatement({ endpoint, embedded, invalidOn404, footer }: {
           </div>
           <h1 className="page-title mb-2">Link geçersiz</h1>
           <p className="text-sm text-ink-600">Bu link geçersiz veya yenilenmiş. Lütfen gönderen firmadan yeni link isteyin.</p>
+          {promo && <a href="/" target="_blank" rel="noopener" data-testid="statement-promo-small" className="inline-block mt-5 text-xs font-medium text-brand-700 hover:underline">SoleCost&apos;u ücretsiz deneyin</a>}
         </div>
       </Center>
     );
@@ -271,11 +275,29 @@ export function SharedStatement({ endpoint, embedded, invalidOn404, footer }: {
           </>
         )}
 
+        {promo && <Promo />}
+
         <footer className="text-center text-xs text-ink-400 py-4">
           {footer ? footer(company.name) : `Bu ekstre ${company.name} tarafından paylaşılmıştır. Sorularınız için firmayla iletişime geçebilirsiniz.`}
         </footer>
       </div>
     </div>
+  );
+}
+
+/** Ekstreyi açan (çoğu zaman SoleCost kullanmayan) firmaya kısa tanıtım; tıklayınca tanıtım sayfası yeni sekmede açılır */
+function Promo() {
+  return (
+    <aside className="bg-white rounded-2xl shadow-card border border-brand-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center gap-4" data-testid="statement-promo">
+      <BrandMark size={44} className="shrink-0" />
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold text-ink-900">Bu ekstre SoleCost ile hazırlandı</p>
+        <p className="text-sm text-ink-600 mt-0.5">Taban ve ayakkabı üreticileri için sipariş, stok, maliyet ve cari hesap takibi tek yerde. Siz de müşterilerinize böyle ekstre gönderin.</p>
+      </div>
+      <a href="/" target="_blank" rel="noopener" data-testid="statement-promo-cta" className="btn-primary justify-center whitespace-nowrap shrink-0">
+        Ücretsiz kullanmaya başlayın <ArrowRight className="w-4 h-4" />
+      </a>
+    </aside>
   );
 }
 
