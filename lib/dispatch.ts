@@ -365,6 +365,31 @@ export async function deleteDispatch(user: User & { companyType?: string | null 
   return { ok: true, no: chk.d.no };
 }
 
+/**
+ * G-27 B-5: siparişin bir sevkiyatını siler. Sevk fişine bağlıysa fiş (fişteki diğer siparişlerin sevkiyatları dahil) silinir;
+ * cariye işlendiyse satış da silinir ve stok geri gelir. Kalan yeniden açılır (sevk edilmiş sipariş "Sevkiyata Hazır"a döner).
+ */
+export async function deleteShipment(user: User & { companyType?: string | null }, orderId: string, shipmentId: string): Promise<{ ok: true; dispatchNo?: string } | Fail> {
+  const sh = await prisma.orderShipment.findFirst({ where: { id: shipmentId, orderId, order: { companyId: user.companyId } }, select: { id: true, dispatchId: true, invoiceId: true, order: { select: { invoiceId: true } } } });
+  if (!sh) return { ok: false, error: 'Sevkiyat bulunamadı', status: 404 };
+  if (sh.dispatchId) {
+    const r = await deleteDispatch(user, sh.dispatchId);
+    return r.ok ? { ok: true, dispatchNo: r.no } : r;
+  }
+  // Fişsiz eski sevkiyat: kendi satışı varsa (siparişin "Satışa Çevir" faturası değil) o da silinir
+  const ownSale = sh.invoiceId && sh.invoiceId !== sh.order.invoiceId ? sh.invoiceId : null;
+  if (ownSale && !canPrice(user)) return { ok: false, error: 'Cariye işlenmiş sevkiyatı yalnızca yöneticiniz silebilir', status: 403 };
+  await prisma.$transaction(async tx => {
+    if (ownSale) await deleteSaleInvoice(tx, user, ownSale);
+    await tx.orderShipment.delete({ where: { id: sh.id } });
+    const o = await tx.soleOrder.findUnique({ where: { id: orderId }, select: { id: true, status: true, orderItems: true, unit: true, totalQuantity: true, productId: true, productCode: true, product: { select: { name: true, code: true } }, shipments: { select: { items: true } } } });
+    if (o?.status === 'SHIPPED' && remainingLines(shipLines(o), shippedSoFar(o.shipments)).some(l => l.remaining > 0)) {
+      await tx.soleOrder.update({ where: { id: o.id }, data: { status: 'READY_FOR_SHIPMENT', statusHistory: { create: { status: 'READY_FOR_SHIPMENT', note: 'Sevkiyat silindi' } } } });
+    }
+  });
+  return { ok: true };
+}
+
 async function finish(user: User, id: string, post: boolean) {
   let posted = false; let reason: string | undefined; let negativeStock: any[] = [];
   if (post) {

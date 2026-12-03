@@ -455,8 +455,11 @@ export default function OrdersPage() {
                       {/* Sipariş No */}
                       <div className="flex flex-col gap-0.5">
                         <span className="font-bold text-ink-800 text-sm">{order.orderNo}</span>
-                        {order.status === 'ORDER_RECEIVED' && !order.confirmedAt && (
+                        {order.status === 'ORDER_RECEIVED' && !order.confirmedAt && (order.link || order.portalCustomer) && (
                           <span className="w-fit px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 text-[10px] font-semibold align-middle" data-testid={`order-unconfirmed-${order.id}`}>Onay bekliyor</span>
+                        )}
+                        {order.status === 'SHIPPED' && order.remainingQty > 0 && (
+                          <span className="w-fit px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-semibold" data-testid={`order-short-${order.id}`}>Eksik kapandı</span>
                         )}
                         {order.openRequest && (
                           <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-700 text-[10px] font-semibold w-fit" data-testid={`order-request-${order.id}`}>

@@ -10,10 +10,10 @@ import { OrderMessages } from '@/app/components/order-messages';
 import { ShipQtyInputs, SizeProgress, sizeSend, sizeTooMuch } from '@/app/components/shipment-qty';
 import { ShipConfirm, type ConfirmLine } from '@/app/components/ship-confirm';
 import { ShipmentCari } from './shipment-cari';
+import { OrderTimeline, nextStep, timelineStages } from './order-timeline';
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import AppShell from '@/app/components/app-shell';
-import OrderStepper from '@/app/portal/components/order-stepper';
 import SizeTable from '@/app/portal/components/size-table';
 import Link from 'next/link';
 import BackLink from '@/app/components/back-link';
@@ -206,6 +206,34 @@ export default function OrderDetailPage() {
     loadOrder();
   };
 
+  // G-27 F-1: tek dokunuşla sonraki durum (Üretime al / Hazır)
+  const handleStep = async (to: string) => {
+    setSaving(true); setActionError('');
+    const res = await fetch(`/api/orders/${params?.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: to }) });
+    if (!res.ok) setActionError((await res.json().catch(() => ({}))).error || 'Durum kaydedilemedi');
+    setSaving(false);
+    loadOrder();
+  };
+
+  // G-27 B-5: yanlış girilen sevkiyatı sil (fişi ve cariye işlendiyse satışıyla); kalan yeniden açılır
+  const handleDeleteShipment = (sh: any) => {
+    const others = sh.dispatchId ? (order?.shipments ?? []).filter((x: any) => x.dispatchId === sh.dispatchId && x.id !== sh.id).length : 0;
+    const parts = [
+      'Bu sevkiyat silinsin mi?',
+      sh.invoiceId ? 'Cariye işlenen satışı da silinir, stok geri gelir.' : '',
+      sh.dispatchId ? 'Bağlı sevk fişi de silinir' + (others ? ' (fişteki diğer sevkiyatlarla birlikte).' : '.') : '',
+      'Gönderilen miktar siparişte yeniden "kalan" olur.',
+    ].filter(Boolean);
+    setConfirmModal({ message: parts.join(' '), onConfirm: async () => {
+      setActionError(''); setNotice('');
+      const r = await fetch(`/api/orders/${params?.id}/shipments/${sh.id}`, { method: 'DELETE' });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) setActionError(d.error || 'Sevkiyat silinemedi');
+      else setNotice(d.dispatchNo ? `Sevkiyat ve ${d.dispatchNo} numaralı sevk fişi silindi.` : 'Sevkiyat silindi.');
+      loadOrder();
+    }});
+  };
+
   const handleCancel = async () => {
     setConfirmModal({ message: 'Siparişi iptal etmek istediğinizden emin misiniz?', onConfirm: async () => {
       await fetch(`/api/orders/${params?.id}`, { method: 'DELETE' });
@@ -297,6 +325,16 @@ export default function OrderDetailPage() {
     // Yeni sevkiyat: numaralı kalemde kutular boş gelir (kısmi); numarasız kalemde boş kutu kalanın tamamıdır (son sevkiyat)
     setShipFinal(sh ? order.status === 'SHIPPED' && sh.id === shipments[shipments.length - 1]?.id : !Object.values(formSizes).some(Boolean));
     setShowShipForm(true);
+  };
+  // E-2: onay yalnız karşı taraftan gelen siparişte (firma ağı / portal) sorulur
+  const external = !!(order.link || order.portalCustomer || order.portalCustomerId);
+  const shortClosed = order.status === 'SHIPPED' && totalRemaining > 0;
+  // Sevkiyat silme: düzenleme yetkisi ve silme izni (editör silemez; sunucu da denetler)
+  const canDeleteShipment = (session?.user as any)?.role !== 'EDITOR';
+  const tlInput = {
+    status: order.status, unit: order.unit, confirmedAt: order.confirmedAt, external,
+    total: order.totalQuantity, remaining: totalRemaining, shipped: Math.max(0, Math.round((order.totalQuantity - totalRemaining) * 1000) / 1000),
+    postedCount: shipments.filter((x: any) => x.invoiceId).length, shipmentCount: shipments.length, invoiced: !!order.invoiceId,
   };
   const source = order.link
     ? `SoleCost · ${order.link.buyerCompany?.name ?? 'bağlı firma'}`
@@ -399,10 +437,9 @@ export default function OrderDetailPage() {
           <div role="alert" className="bg-red-50 border border-red-200 text-red-700 rounded-lg px-3 py-2.5 text-sm">{actionError}</div>
         )}
 
-        {/* Stepper */}
-        <div className="bg-white rounded-xl p-5 shadow-card overflow-x-auto border border-ink-200/80">
-          <OrderStepper status={order.status} unit={order.unit} />
-        </div>
+        {/* F-1/E-3: durum çizgisi ve sıradaki adım */}
+        <OrderTimeline stages={timelineStages(tlInput)} step={nextStep(tlInput)} orderId={order.id} busy={saving}
+          onStatus={handleStep} editable={editable} cancelled={order.status === 'CANCELLED'} />
 
         {/* 2-column layout */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
@@ -527,9 +564,9 @@ export default function OrderDetailPage() {
             </div>}
           </div>
 
-          {/* RIGHT — Yönetim */}
-          <div className="space-y-4">
-            {editable && order.status === 'ORDER_RECEIVED' && !order.confirmedAt && (
+          {/* RIGHT — Yönetim (D-4: telefonda sevkiyat bilgiden önce gelir) */}
+          <div className="space-y-4 order-first lg:order-none">
+            {editable && external && order.status === 'ORDER_RECEIVED' && !order.confirmedAt && (
               <div className="bg-amber-50 border border-amber-200 rounded-xl p-5 space-y-3" data-testid="order-confirm-card">
                 <h2 className="font-semibold text-amber-800">Sipariş onay bekliyor</h2>
                 <p className="text-xs text-amber-700">Onaylayınca sipariş verene bildirim ve e-posta gider.</p>
@@ -547,33 +584,6 @@ export default function OrderDetailPage() {
               </div>
             )}
 
-            {/* Status update */}
-            {editable && <div className="bg-white rounded-xl p-5 shadow-card border border-ink-200/80">
-              <h2 className="font-semibold text-ink-700 mb-4">Durum Güncelle</h2>
-              <form onSubmit={handleStatusUpdate} className="space-y-3">
-                <select value={statusForm.status} onChange={e => setStatusForm(f => ({ ...f, status: e.target.value }))}
-                  className="w-full px-3 py-2.5 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none">
-                  {steps.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
-                  {!steps.some(s => s.key === statusForm.status) && statusForm.status && (
-                    <option value={statusForm.status}>{statusLabel(statusForm.status, order.unit)}</option>
-                  )}
-                </select>
-                <div>
-                  <label className="block text-xs font-medium text-ink-500 mb-1">Termin Tarihi</label>
-                  <input type="date" value={statusForm.confirmedDeliveryDate}
-                    onChange={e => setStatusForm(f => ({ ...f, confirmedDeliveryDate: e.target.value }))}
-                    className="w-full px-3 py-2.5 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" />
-                </div>
-                <input placeholder="Not (opsiyonel)" value={statusForm.note} onChange={e => setStatusForm(f => ({ ...f, note: e.target.value }))}
-                  className="w-full px-3 py-2.5 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" />
-                <button type="submit" disabled={saving}
-                  className="flex items-center gap-2 px-4 py-2 bg-brand-700 hover:bg-brand-800 disabled:opacity-60 text-white rounded-lg text-sm font-medium">
-                  {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                  Durumu kaydet
-                </button>
-              </form>
-            </div>}
-
             {/* Shipment */}
             <div className="bg-white rounded-xl p-5 shadow-card border border-ink-200/80">
               <div className="flex items-center justify-between mb-4">
@@ -581,20 +591,15 @@ export default function OrderDetailPage() {
                   {shipments.length > 0 && totalRemaining > 0 && order.status !== 'SHIPPED' && order.status !== 'CANCELLED' && (
                     <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-amber-50 text-amber-700" data-testid="partial-badge">Kısmi sevk edildi</span>
                   )}
+                  {shortClosed && <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-amber-100 text-amber-800" data-testid="short-closed">Eksik kapandı</span>}
                 </h2>
+                {/* G-27 B-2: tek "Sevk et" yolu (fiyat, cari ve yazdırma sevk fişi ekranında); sayfa içi form "Hızlı kayıt" */}
                 {editable && !showShipForm && order.status !== 'CANCELLED' && order.status !== 'SHIPPED' && (totalRemaining > 0 || shipments.length === 0) && (
                   <Link href={`/sevkiyat/yeni?orderId=${order.id}`} data-testid="order-dispatch"
-                    className="ml-auto mr-2 flex items-center gap-1.5 px-3 py-1.5 bg-brand-700 hover:bg-brand-800 text-white rounded-lg text-sm font-medium"
-                    title="Sevk fişi kes: yazdır ve isteğe bağlı cari hesaba işle">
-                    <Printer className="w-4 h-4" /> Sevk fişi kes
+                    className="ml-auto flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold"
+                    title="Sevk fişi: numaraları yaz, fiyatı gör, yazdır ve cariye işle">
+                    <Truck className="w-4 h-4" /> Sevk et
                   </Link>
-                )}
-                {/* Kalan 0 olsa da ek (fazla) sevk girilebilir */}
-                {editable && !showShipForm && order.status !== 'CANCELLED' && (
-                  <button data-testid="ship-open" onClick={() => openShipForm(null)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg text-sm font-medium">
-                    <Truck className="w-4 h-4" /> {shipments.length ? 'Yeni Sevkiyat' : 'Sevkiyat Ekle'}
-                  </button>
                 )}
               </div>
               {!showShipForm && (
@@ -608,8 +613,17 @@ export default function OrderDetailPage() {
                     </button>
                   )}
                   <ShipmentList shipments={shipments} noteEndpoint={hideCustomer ? undefined : `/api/orders/${order.id}/delivery-note`} onEdit={editable ? sh => openShipForm(sh) : undefined} complete={order.status === 'SHIPPED'}
+                    onDelete={editable && canDeleteShipment ? handleDeleteShipment : undefined}
                     extra={editable && !hideCustomer ? (sh: any) => <ShipmentCari orderId={order.id} s={sh} orderInvoiced={!!order.invoiceId} onDone={loadOrder} /> : undefined} />
                 </>) : <p className="text-sm text-ink-400">Henüz sevkiyat yok.</p>
+              )}
+              {/* Kalan 0 olsa da ek (fazla) sevk girilebilir */}
+              {editable && !showShipForm && order.status !== 'CANCELLED' && (
+                <button type="button" data-testid="ship-open" onClick={() => openShipForm(null)}
+                  className="mt-3 text-xs font-medium text-ink-500 hover:text-ink-800 underline"
+                  title="Fiyat girmeden ve fiş yazdırmadan, sevkiyatı buradan kaydeder">
+                  Hızlı kayıt (yazdırmadan)
+                </button>
               )}
               {showShipForm && (
                 <form onSubmit={handleShipment} className="grid grid-cols-2 gap-4">
@@ -656,6 +670,34 @@ export default function OrderDetailPage() {
                 </form>
               )}
             </div>
+
+            {/* Status update */}
+            {editable && <details className="bg-white rounded-xl shadow-card border border-ink-200/80 group" data-testid="status-details">
+              <summary className="cursor-pointer select-none px-5 py-4 font-semibold text-ink-700">Durumu elle değiştir / termin
+                <span className="block text-xs font-normal text-ink-400">Kalıplama, boya, paketleme gibi ara aşamalar ve onaylanan termin</span></summary>
+              <form onSubmit={handleStatusUpdate} className="space-y-3 px-5 pb-5">
+                <select value={statusForm.status} onChange={e => setStatusForm(f => ({ ...f, status: e.target.value }))}
+                  className="w-full px-3 py-2.5 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none">
+                  {steps.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
+                  {!steps.some(s => s.key === statusForm.status) && statusForm.status && (
+                    <option value={statusForm.status}>{statusLabel(statusForm.status, order.unit)}</option>
+                  )}
+                </select>
+                <div>
+                  <label className="block text-xs font-medium text-ink-500 mb-1">Termin Tarihi</label>
+                  <input type="date" value={statusForm.confirmedDeliveryDate}
+                    onChange={e => setStatusForm(f => ({ ...f, confirmedDeliveryDate: e.target.value }))}
+                    className="w-full px-3 py-2.5 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" />
+                </div>
+                <input placeholder="Not (opsiyonel)" value={statusForm.note} onChange={e => setStatusForm(f => ({ ...f, note: e.target.value }))}
+                  className="w-full px-3 py-2.5 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" />
+                <button type="submit" disabled={saving}
+                  className="flex items-center gap-2 px-4 py-2 bg-brand-700 hover:bg-brand-800 disabled:opacity-60 text-white rounded-lg text-sm font-medium">
+                  {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                  Durumu kaydet
+                </button>
+              </form>
+            </details>}
 
             {/* Mesajlar ve talepler: yalnızca karşı taraf varsa (firma ağı ya da müşteri portalı) */}
             {editable && order.messaging && (
