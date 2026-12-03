@@ -1431,6 +1431,8 @@ model PrintSettings {
   /// Matbu form alan konumları: { [alan]: { x, y } } (mm)
   fieldPositions Json?
   showPrices     Boolean  @default(false)
+  /// Fişte "Siparişte kalan" satırı (varsayılan kapalı)
+  showLeft       Boolean  @default(false)
   copies         Int      @default(1)
   postByDefault  Boolean  @default(true)
   updatedAt      DateTime @updatedAt

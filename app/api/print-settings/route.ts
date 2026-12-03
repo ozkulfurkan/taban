@@ -37,7 +37,7 @@ export async function PUT(req: NextRequest) {
     paper: c.paper, widthMm: c.widthMm, heightMm: c.heightMm,
     marginTopMm: c.marginTopMm, marginRightMm: c.marginRightMm, marginBottomMm: c.marginBottomMm, marginLeftMm: c.marginLeftMm,
     fontSizePt: c.fontSizePt, lineHeightMm: c.lineHeightMm, maxLines: c.maxLines, mode: c.mode, fieldPositions: fp,
-    showPrices: c.showPrices, copies: c.copies, postByDefault: body?.postByDefault !== false,
+    showPrices: c.showPrices, showLeft: !!c.showLeft, copies: c.copies, postByDefault: body?.postByDefault !== false,
   };
   const s = await prisma.printSettings.upsert({ where: { companyId: user.companyId }, update: data, create: { companyId: user.companyId, ...data } });
   return NextResponse.json(s);

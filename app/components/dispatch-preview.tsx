@@ -1,17 +1,22 @@
 'use client';
 
 // G-27 C-2: sevk fişi yazdırılmadan önce önizleme; yazdırdıktan sonra "Bir kopya daha" (müşteri, şoför, dosya).
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Loader2, Printer, X } from '@/app/components/icons';
 import { printHtml } from '@/app/components/print-html';
-import { dispatchHtml, markPrinted } from '@/app/components/dispatch-print';
+import { loadDispatch, markPrinted, renderDispatch, type LoadedDispatch } from '@/app/components/dispatch-print';
 
 export function DispatchPreview({ id, onClose }: { id: string; onClose: () => void }) {
-  const [doc, setDoc] = useState<{ html: string; no: string } | null>(null);
+  const [data, setData] = useState<LoadedDispatch | null>(null);
+  // "Siparişte kalan" satırı: firmanın ayarıyla gelir (varsayılan kapalı), bu yazdırma için değiştirilebilir
+  const [showLeft, setShowLeft] = useState(false);
   const [error, setError] = useState('');
   const [copies, setCopies] = useState(0);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { dispatchHtml(id).then(setDoc).catch(e => setError(e?.message || 'Sevk fişi yüklenemedi')); }, [id]);
+  useEffect(() => {
+    loadDispatch(id).then(l => { setData(l); setShowLeft(!!l.cfg.showLeft); }).catch(e => setError(e?.message || 'Sevk fişi yüklenemedi'));
+  }, [id]);
+  const doc = useMemo(() => (data ? { html: renderDispatch(data, showLeft), no: data.no } : null), [data, showLeft]);
   useEffect(() => {
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', esc);
@@ -47,6 +52,12 @@ export function DispatchPreview({ id, onClose }: { id: string; onClose: () => vo
               : <iframe title="Sevk fişi önizleme" srcDoc={doc.html} sandbox="allow-same-origin" onLoad={fit} className="w-full h-full bg-white rounded-lg shadow" data-testid="dispatch-preview-frame" />}
         </div>
         <div className="flex flex-wrap items-center gap-3 px-4 py-3 border-t border-ink-100">
+          {data?.hasLeft && (
+            <label className="w-full flex items-center gap-2 text-sm text-ink-700">
+              <input type="checkbox" checked={showLeft} onChange={e => setShowLeft(e.target.checked)} data-testid="dispatch-preview-left" className="accent-brand-700" />
+              Fişte kalan adetleri göster
+            </label>
+          )}
           <p className="text-sm text-ink-600 flex-1 min-w-0" data-testid="dispatch-preview-copies">
             {copies === 0 ? 'Kontrol edin, sonra yazdırın.' : `${copies} kopya yazdırıldı.`}
             <span className="block text-xs text-ink-400">Genelde 3 kopya: müşteri, şoför, dosya.</span>
