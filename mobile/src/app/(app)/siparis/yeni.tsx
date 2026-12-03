@@ -1,16 +1,20 @@
-import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
+import { View } from 'react-native';
 
 import { OrderCatalog } from '@/components/order-catalog';
-import { Picker } from '@/components/picker';
-import { Loading } from '@/components/ui';
+import { PickerList } from '@/components/picker';
+import { ErrorState, T } from '@/components/ui';
+import { Spacing } from '@/constants/theme';
 import { useApi } from '@/core/query';
+import { useTheme } from '@/hooks/use-theme';
 
 type Customer = { id: string; name: string; currency?: string };
 
 // Portal dışından (telefon, e-posta, yüz yüze) gelen siparişi personel girer:
-// önce müşteri seçilir, sonra firmanın kendi ürünlerinden sepet oluşturulur (çift: beden asortisi, kg/metre: miktar).
+// önce müşteri seçilir (ekranın kendisinde arama kutusu; üstteki geri tuşu her zaman çalışır), sonra firmanın kendi ürünlerinden sepet oluşturulur (çift: beden asortisi, kg/metre: miktar).
 export default function NewIncomingOrder() {
+  const c = useTheme();
   const params = useLocalSearchParams<{ customerId?: string }>();
   const [customerId, setCustomerId] = useState<string | null>(params.customerId ?? null);
   const customers = useApi<Customer[]>('/api/customers', { minimal: 'true' });
@@ -20,15 +24,25 @@ export default function NewIncomingOrder() {
     return (
       <>
         <Stack.Screen options={{ title: 'Yeni sipariş' }} />
-        <Loading />
-        <Picker
-          visible
-          title="Sipariş hangi müşteriden?"
-          items={(customers.data ?? []).map(x => ({ id: x.id, title: x.name, right: x.currency }))}
-          loading={customers.isLoading}
-          onPick={setCustomerId}
-          onClose={() => router.back()}
-        />
+        <View style={{ flex: 1, backgroundColor: c.background }} testID="order-customer-step">
+          <T variant="heading" style={{ paddingHorizontal: Spacing.three, paddingTop: Spacing.three, paddingBottom: Spacing.two }}>
+            Sipariş hangi müşteriden?
+          </T>
+          {customers.error ? (
+            <ErrorState message={(customers.error as Error).message} onRetry={() => { void customers.refetch(); }} />
+          ) : (
+            <PickerList
+              title="Müşteri"
+              placeholder="Müşteri ara"
+              testID="order-customer-search"
+              autoFocus={false}
+              items={(customers.data ?? []).map(x => ({ id: x.id, title: x.name, right: x.currency }))}
+              loading={customers.isLoading}
+              onPick={setCustomerId}
+              emptyText="Henüz müşteri yok. Önce Cariler'den müşteri ekleyin."
+            />
+          )}
+        </View>
       </>
     );
   }

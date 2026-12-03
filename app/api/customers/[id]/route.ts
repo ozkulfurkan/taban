@@ -46,6 +46,12 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
     totalPaid,
     totalCek,
     balance,
+    // Mobil cari ekranı Ödemeler sekmesinde müşteriden alınan çekleri de listeler
+    cekler: cekler.map(c => ({
+      id: c.id, islemTarihi: c.islemTarihi, vadesi: c.vadesi, tutar: c.tutar, currency: c.currency,
+      customerAmount: c.customerAmount, customerCurrency: c.customerCurrency,
+      seriNo: c.seriNo, bankasi: c.bankasi, borclu: c.borclu, durum: c.durum, aciklama: c.aciklama,
+    })),
   });
 }
 

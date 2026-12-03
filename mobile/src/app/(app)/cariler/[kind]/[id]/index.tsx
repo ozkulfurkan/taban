@@ -8,6 +8,7 @@ import { Button, Card, ErrorState, ListRow, Loading, Screen, Section, T } from '
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '@/core/api';
 import { useCanDelete, useCanWrite } from '@/core/auth';
+import { partyPaymentRows, type PartyCekInput } from '@/core/cek';
 import { confirm, notify } from '@/core/dialog';
 import { formatDate, money } from '@/core/format';
 import { useApi } from '@/core/query';
@@ -21,6 +22,8 @@ type Payment = { id: string; date: string; amount: number; method?: string | nul
 type Party = {
   id: string; name: string; currency: string; phone?: string | null; email?: string | null; address?: string | null; balance: number;
   invoices?: Doc[]; returns?: Doc[]; purchases?: Doc[]; payments?: Payment[];
+  /** Müşteriden alınan çekler (yalnız müşteride) */
+  cekler?: PartyCekInput[];
 };
 type ListKey = 'docs' | 'returns' | 'payments';
 
@@ -63,7 +66,7 @@ export default function PartyDetail() {
   const cur = p.currency || 'TRY';
   const docs = k === 'customer' ? (p.invoices ?? []) : (p.purchases ?? []).filter(d => !d.isReturn);
   const returns = k === 'customer' ? (p.returns ?? []) : (p.purchases ?? []).filter(d => d.isReturn);
-  const payments = p.payments ?? [];
+  const payments = partyPaymentRows(p.payments ?? [], p.cekler ?? [], cur, formatDate);
   const docPath = k === 'customer' ? 'satis' : 'alis';
   const lists: { key: ListKey; label: string; count: number }[] = [
     { key: 'docs', label: k === 'customer' ? 'Satışlar' : 'Alışlar', count: docs.length },
@@ -215,9 +218,12 @@ export default function PartyDetail() {
               payments.length === 0 ? <Empty text="Ödeme kaydı yok." /> : payments.map(pm => (
                 <ListRow
                   key={pm.id}
-                  title={pm.method || 'Ödeme'}
-                  subtitle={[formatDate(pm.date), pm.notes].filter(Boolean).join(' · ')}
-                  right={money(pm.amount, pm.currency || cur)}
+                  title={pm.title}
+                  subtitle={pm.subtitle}
+                  right={money(pm.amount, pm.currency)}
+                  rightSub={pm.note}
+                  testID={pm.kind === 'cek' ? `party-cek-${pm.id.slice(4)}` : `party-payment-${pm.id}`}
+                  onPress={pm.kind === 'cek' ? () => router.push('/cekler') : undefined}
                 />
               ))
             ) : (() => {

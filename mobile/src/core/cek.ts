@@ -69,3 +69,35 @@ export function bulkBody(action: BulkAction, ids: string[], opts: {
   }
   return { ...base, accountId: opts.accountId };
 }
+
+/** Cari ekranı Ödemeler sekmesi: para ödemeleri ve müşteriden alınan çekler, yeniden eskiye tek liste */
+export type PartyPaymentInput = { id: string; date: string; amount: number; method?: string | null; notes?: string | null; currency?: string | null };
+export type PartyCekInput = {
+  id: string; islemTarihi: string; vadesi: string; tutar: number; currency: string;
+  customerAmount?: number | null; customerCurrency?: string | null; seriNo?: string | null; bankasi?: string | null; durum: string;
+};
+export type PartyPaymentRow = { id: string; kind: 'payment' | 'cek'; date: string; title: string; subtitle: string; amount: number; currency: string; note?: string };
+
+export function partyPaymentRows(payments: PartyPaymentInput[], cekler: PartyCekInput[], partyCurrency: string,
+  fmtDate: (d: string) => string): PartyPaymentRow[] {
+  const rows: PartyPaymentRow[] = [
+    ...payments.map(p => ({
+      id: p.id, kind: 'payment' as const, date: p.date, title: p.method || 'Ödeme',
+      subtitle: [fmtDate(p.date), p.notes].filter(Boolean).join(' · '),
+      amount: p.amount, currency: p.currency || partyCurrency,
+    })),
+    ...cekler.map(c => {
+      // Bakiyeye işlenen tutar: çapraz dövizde müşteri dövizindeki karşılık (sunucudaki customerBalance ile aynı)
+      const cross = c.customerAmount != null && !!c.customerCurrency && c.customerCurrency !== c.currency;
+      return {
+        id: `cek-${c.id}`, kind: 'cek' as const, date: c.islemTarihi,
+        title: ['Çek', c.bankasi].filter(Boolean).join(' · '),
+        subtitle: [fmtDate(c.islemTarihi), `Vade ${fmtDate(c.vadesi)}`, c.seriNo ? `No ${c.seriNo}` : '', DURUM_LABEL[c.durum] ?? c.durum].filter(Boolean).join(' · '),
+        amount: cross ? c.customerAmount! : c.tutar,
+        currency: cross ? c.customerCurrency! : c.currency,
+        note: cross ? `${round2(c.tutar)} ${c.currency}` : undefined,
+      };
+    }),
+  ];
+  return rows.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+}
