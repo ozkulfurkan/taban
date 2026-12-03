@@ -30,6 +30,15 @@ test('ekstre linki oturumsuz açılır, yenilenince eski link geçersiz olur', a
   await g.getByText('1 kalem · detay için tıklayın').click();
   await expect(g.locator('[data-testid=statement-items]:visible')).toContainText('Paylaşım Tabanı');
   await expect(g.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
+  // SoleCost tanıtımı: tıklayınca ana sayfa (tanıtım) yeni sekmede açılır
+  await expect(g.getByTestId('statement-promo')).toContainText('Bu ekstre SoleCost ile hazırlandı');
+  const cta = g.getByTestId('statement-promo-cta');
+  await expect(cta).toHaveText(/Ücretsiz kullanmaya başlayın/);
+  await expect(cta).toHaveAttribute('href', '/');
+  const [home] = await Promise.all([guest.waitForEvent('page'), cta.click()]);
+  await expect(home).toHaveURL(/\/$/);
+  await expect(home.getByRole('link', { name: 'Ücretsiz başla' }).first()).toBeVisible();
+  await home.close();
   const download = g.waitForEvent('download');
   await g.getByRole('button', { name: 'PDF İndir' }).click();
   expect((await download).suggestedFilename()).toMatch(/\.pdf$/);
@@ -42,6 +51,7 @@ test('ekstre linki oturumsuz açılır, yenilenince eski link geçersiz olur', a
 
   await g.goto(new URL(oldUrl).pathname);
   await expect(g.getByTestId('statement-invalid')).toContainText('geçersiz veya yenilenmiş');
+  await expect(g.getByTestId('statement-promo-small')).toHaveAttribute('href', '/');
   await g.goto(new URL(newUrl).pathname);
   await expect(g.getByTestId('statement-party')).toHaveText(cus.name);
 
