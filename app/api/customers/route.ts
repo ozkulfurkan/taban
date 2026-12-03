@@ -23,7 +23,8 @@ export async function GET(req: NextRequest) {
   if (searchParams.get('minimal') === 'true') {
     const all = await (prisma as any).customer.findMany({
       where: { companyId: user.companyId, status: { not: 1 } },
-      select: { id: true, name: true },
+      // Telefon: yeni sipariş formunda aynı adlı müşterileri ayırmak için
+      select: { id: true, name: true, phone: true },
       orderBy: { name: 'asc' },
     });
     return NextResponse.json(all);

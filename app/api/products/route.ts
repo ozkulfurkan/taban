@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
 import { rejectForeignRefs } from '@/lib/tenant';
 import { isRestricted } from '@/lib/access';
+import { normColors } from '@/lib/product-colors';
 
 // ?list=1: liste ekranları için hafif yanıt (reçete parçaları olmadan)
 export async function GET(req: NextRequest) {
@@ -15,7 +16,7 @@ export async function GET(req: NextRequest) {
   // Kısıtlı profil (nakliyeci, usta): yalnız ad/kod/birim; fiyat ve maliyet yok
   if (isRestricted(user)) {
     return NextResponse.json(await prisma.product.findMany({
-      where: { companyId: user.companyId }, select: { id: true, name: true, code: true, unit: true, sizes: true }, orderBy: { name: 'asc' },
+      where: { companyId: user.companyId }, select: { id: true, name: true, code: true, unit: true, sizes: true, colors: true }, orderBy: { name: 'asc' },
     }));
   }
 
@@ -66,6 +67,8 @@ export async function POST(req: NextRequest) {
       stock: parseFloat(body.stock) || 0,
       notes: body.notes || null,
       categoryId: body.categoryId || null,
+      sizes: Array.isArray(body.sizes) ? body.sizes.map(String).filter(Boolean) : [],
+      colors: normColors(body.colors),
     },
   });
   return NextResponse.json(product);

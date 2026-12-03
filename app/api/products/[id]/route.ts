@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
 import { rejectForeignRefs } from '@/lib/tenant';
 import { parseAmount } from '@/lib/money';
+import { normColors } from '@/lib/product-colors';
 
 export async function GET(_: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
@@ -68,6 +69,9 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
         notes: productFields.notes || null,
         categoryId: productFields.categoryId || null,
         sizes: Array.isArray(productFields.sizes) ? productFields.sizes : [],
+        // Renk/shore eskiden kaydedilmiyordu; gönderildiyse yazılır
+        ...(productFields.colors !== undefined ? { colors: normColors(productFields.colors), renk: normColors(productFields.colors).join(', ') || null } : {}),
+        ...(productFields.shore !== undefined ? { shore: String(productFields.shore || '').trim() || null } : {}),
         laborCostPerPair: parseFloat(productFields.laborCostPerPair) || 0,
         laborCurrency: productFields.laborCurrency || 'USD',
         ciftPerKoli: parseFloat(productFields.ciftPerKoli) || 0,

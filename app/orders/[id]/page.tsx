@@ -34,6 +34,9 @@ function calcMaterialReqs(order: any, materialsList: any[]) {
 export default function OrderDetailPage() {
   const params = useParams();
   const router = useRouter();
+  // G-27 A-8: yeni kaydedilen sipariş (?yeni=1) için üstte kısa yol kutusu
+  const [justSaved, setJustSaved] = useState(false);
+  useEffect(() => { if (new URLSearchParams(window.location.search).get('yeni') === '1') setJustSaved(true); }, []);
   const [order, setOrder] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [statusForm, setStatusForm] = useState({ status: '', note: '', confirmedDeliveryDate: '' });
@@ -307,6 +310,20 @@ export default function OrderDetailPage() {
     <>
     <AppShell>
       <div className="max-w-5xl mx-auto space-y-4">
+        {justSaved && (
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 flex items-center gap-3 flex-wrap" data-testid="order-saved" role="status">
+            <CheckCircle className="w-5 h-5 text-emerald-600 flex-shrink-0" />
+            <p className="flex-1 min-w-0 text-emerald-900"><b>Sipariş kaydedildi.</b> {order.orderNo} · {formatQty(order.totalQuantity, order.unit ?? 'çift')}</p>
+            <button type="button" onClick={() => setShowPrintModal(true)} data-testid="order-saved-print"
+              className="inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-emerald-300 hover:bg-emerald-100 text-emerald-800 rounded-lg text-sm font-semibold">
+              <Printer className="w-4 h-4" /> Üretim çıktısı al</button>
+            <Link href="/orders/new" data-testid="order-saved-new"
+              className="inline-flex items-center gap-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold">
+              <ShoppingCart className="w-4 h-4" /> Yeni sipariş</Link>
+            <button type="button" aria-label="Kapat" onClick={() => { setJustSaved(false); router.replace(`/orders/${order.id}`); }}
+              className="p-1.5 text-emerald-700 hover:bg-emerald-100 rounded-lg"><X className="w-4 h-4" /></button>
+          </div>
+        )}
         {/* Header */}
         <div className="flex items-center gap-3 flex-wrap">
           <BackLink variant="icon" href="/orders" label="Gelen Siparişler" />
