@@ -28,6 +28,7 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 
 | No | Başlık | Mobil kapsamı | Büyüklük | Durum |
 | --- | --- | --- | --- | --- |
+| M-H1 | Mobil ekran hataları (5 madde): sipariş geri çıkışı, müşteri arama kutusu, alt pencere karartması, Link Gönder paylaşımı, Ödemeler'de çekler | PR #112 hazır, birleştirilmedi; 8 Aralık Expo derlemesine girecek | S | Bekliyor (8 Aralık) |
 | G-1 | Dil seçimi (Türkçe / İngilizce) | Çeviri altyapısı, Ayarlar → Dil | L | Bekliyor |
 | G-7 | Koli etiketi, 2. aşama | Siparişten koli etiketi, barkod okutma | M | Bekliyor |
 | G-8 | Müşteri portalı geliştirmeleri | İptal/talep, mesajlaşma, fiyat, irsaliye PDF, kısmi sevk | L | Bekliyor (web tamam) |
