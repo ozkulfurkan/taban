@@ -98,7 +98,7 @@ export default function CalculationDetailPage() {
 
   return (
     <AppShell>
-      <div className="space-y-6 max-w-4xl">
+      <div className="space-y-6">
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div className="flex items-center gap-3">
             <BackLink variant="icon" href="/calculations" label="Maliyet Hesaplamaları" />

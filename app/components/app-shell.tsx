@@ -358,13 +358,13 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       <Sidebar />
       <main className="flex-1 overflow-y-auto">
         <div className="sticky top-0 z-30 bg-ink-50/85 backdrop-blur-md border-b border-ink-200/70">
-          <div className="max-w-[1200px] mx-auto px-4 md:px-6 lg:px-8 h-14 flex items-center justify-end gap-2">
+          <div className="max-w-[1920px] mx-auto px-4 md:px-6 lg:px-8 2xl:px-10 h-14 flex items-center justify-end gap-2">
             <DestekLink />
             <NotificationBell />
             <UserMenu />
           </div>
         </div>
-        <div className="max-w-[1200px] mx-auto p-4 pb-20 md:p-6 lg:p-8 lg:pb-8">
+        <div className="max-w-[1920px] mx-auto p-4 pb-20 md:p-6 lg:p-8 lg:pb-8 2xl:px-10">
           {children}
         </div>
       </main>

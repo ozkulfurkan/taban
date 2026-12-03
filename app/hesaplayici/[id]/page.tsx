@@ -153,7 +153,7 @@ export default function HesaplayiciDetailPage() {
 
   return (
     <AppShell>
-      <div className="space-y-5 max-w-4xl mx-auto">
+      <div className="space-y-5 max-w-6xl mx-auto">
         {/* Header */}
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div className="flex items-center gap-3">

@@ -53,7 +53,7 @@ export default function SubcontractorOrdersPage() {
 
   return (
     <AppShell>
-      <div className="space-y-4 max-w-6xl">
+      <div className="space-y-4">
         <div className="flex flex-wrap gap-2 items-center justify-between">
           <div className="flex items-center gap-2">
             <Factory className="w-5 h-5 text-brand-700" />

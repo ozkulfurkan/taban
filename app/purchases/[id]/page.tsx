@@ -103,7 +103,7 @@ export default function PurchaseDetailPage() {
 
   return (
     <AppShell>
-      <div className="space-y-3 max-w-6xl">
+      <div className="space-y-3">
 
         <BackLink href={`/suppliers/${purchase.supplierId}`} prefix="Tedarikçi" label={purchase.supplier?.name ?? ''} />
 

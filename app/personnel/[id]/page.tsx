@@ -981,7 +981,7 @@ export default function PersonnelDetailPage() {
 
   return (
     <AppShell>
-      <div className="p-4 md:p-6 max-w-7xl mx-auto">
+      <div className="p-4 md:p-6">
 
         {/* Back */}
         <button onClick={() => router.push('/personnel')} className="flex items-center gap-2 text-sm text-ink-500 hover:text-ink-800 mb-4 transition-colors">

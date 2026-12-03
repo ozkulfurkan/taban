@@ -885,7 +885,7 @@ export default function CustomerDetailPage() {
 
   return (
     <AppShell>
-      <div className="space-y-5 max-w-4xl">
+      <div className="space-y-5">
         {/* Back */}
         <BackLink href="/customers" label="Müşteriler" />
 
