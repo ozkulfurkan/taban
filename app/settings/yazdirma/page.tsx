@@ -101,6 +101,7 @@ export default function PrintSettingsPage() {
             <section className="bg-white rounded-xl border border-ink-200/80 shadow-card p-4 space-y-3 text-sm">
               <h2 className="font-semibold text-ink-700">Seçenekler</h2>
               <label className="flex items-center gap-2"><input type="checkbox" checked={s.showPrices} onChange={e => set({ showPrices: e.target.checked })} data-testid="ps-prices" /> Fişte birim fiyat, tutar ve toplam göster</label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={!!s.showLeft} onChange={e => set({ showLeft: e.target.checked })} data-testid="ps-left" /> Fişte siparişte kalan adetleri göster</label>
               <label className="flex items-center gap-2"><input type="checkbox" checked={s.postByDefault} onChange={e => set({ postByDefault: e.target.checked })} /> Sevk fişinde &quot;Cari hesaba işle&quot; varsayılan olarak işaretli</label>
               <div className="w-40">{numField('Kopya sayısı', 'copies')}</div>
             </section>

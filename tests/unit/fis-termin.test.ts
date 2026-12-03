@@ -31,13 +31,16 @@ test('siparişte kalan satırı: numaralar, tamamlandı, kapatıldı', () => {
   assert.deepEqual(leftTexts(undefined), []);
 });
 
-test('fişte büyük toplam ve kalan basılır, metin kaçışlı', () => {
-  const html = dispatchPrintHtml({
+test('fişte büyük toplam basılır; kalan yalnız seçilirse, metin kaçışlı', () => {
+  const input = {
     company: { name: 'Firma' }, customer: { name: '<Ahmet>' }, no: 'SVK-1', date: '2026-12-02',
     lines: [{ name: 'Taban', unit: 'çift', qty: 40, sizes: { '38': 20, '39': 20 } }],
     left: [{ orderNo: 'S-1', qty: 20, unit: 'çift', sizes: { '40': 20 } }],
-  }, null);
-  assert.match(html, /TOPLAM: 40 çift/);
+  };
+  const plain = dispatchPrintHtml(input, null);
+  assert.match(plain, /TOPLAM: 40 çift/);
+  assert.doesNotMatch(plain, /Siparişte kalan/);
+  const html = dispatchPrintHtml(input, { showLeft: true });
   assert.match(html, /Siparişte kalan: S-1: 20 çift \(40 no: 20\)/);
   assert.match(html, /&lt;Ahmet&gt;/);
 });

@@ -1,6 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
 
-// G-27 PR-4: sevk fişinde büyük toplam ve "Siparişte kalan" (C-1), yazdırmadan önce önizleme ve "Bir kopya daha" (C-2),
+// G-27 PR-4: sevk fişinde büyük toplam ve isteğe bağlı "Siparişte kalan" (C-1), yazdırmadan önce önizleme ve "Bir kopya daha" (C-2),
 // listede termin renkleri ve "Bugün sevk edilecekler" (F-2).
 
 async function fixtures(page: Page, termin?: string) {
@@ -36,7 +36,12 @@ test('sevk fişi: toplam ve kalan görünür, önizlemede yazdırılır, bir kop
   await expect(page.getByTestId('dispatch-preview')).toBeVisible();
   const srcdoc = await page.getByTestId('dispatch-preview-frame').getAttribute('srcdoc');
   expect(srcdoc).toContain('TOPLAM: 40 çift');
-  expect(srcdoc).toContain(`Siparişte kalan: ${order.orderNo}: 20 çift (40 no: 20)`);
+  // Kalan adetler varsayılan olarak basılmaz; kutu işaretlenirse basılır
+  expect(srcdoc).not.toContain('Siparişte kalan');
+  await expect(page.getByTestId('dispatch-preview-left')).not.toBeChecked();
+  await page.getByTestId('dispatch-preview-left').check();
+  await expect.poll(() => page.getByTestId('dispatch-preview-frame').getAttribute('srcdoc'))
+    .toContain(`Siparişte kalan: ${order.orderNo}: 20 çift (40 no: 20)`);
   await page.getByTestId('dispatch-preview-print').click();
   await expect(page.getByTestId('dispatch-preview-copies')).toContainText('1 kopya yazdırıldı');
   await expect(page.getByTestId('dispatch-preview-print')).toHaveText(/Bir kopya daha yazdır/);
@@ -49,6 +54,28 @@ test('sevk fişi: toplam ve kalan görünür, önizlemede yazdırılır, bir kop
   // Yazdır düğmesi önizlemeyi açar
   await page.getByTestId('sv-print').click();
   await expect(page.getByTestId('dispatch-preview')).toBeVisible();
+});
+
+test('yazdırma ayarı: "Fişte kalan adetleri göster" varsayılan kapalı, açılınca önizlemede seçili gelir', async ({ page }) => {
+  const before = await (await page.request.get('/api/print-settings')).json();
+  expect(before.showLeft).toBe(false);
+  const { order } = await fixtures(page);
+  const r = await page.request.put(`/api/orders/${order.id}`, { data: { shipment: { mode: 'new', shipmentDate: trDay(), final: false, post: false, items: [{ index: 0, sizes: { '38': 20 } }] } } });
+  expect(r.ok(), await r.text()).toBeTruthy();
+  const dispatchId = (await (await page.request.get(`/api/orders/${order.id}`)).json()).shipments[0].dispatchId;
+  await page.goto('/settings/yazdirma');
+  await expect(page.getByTestId('ps-left')).not.toBeChecked();
+  try {
+    await page.getByTestId('ps-left').check();
+    await page.getByTestId('ps-save').click();
+    await expect.poll(async () => (await (await page.request.get('/api/print-settings')).json()).showLeft).toBe(true);
+    await page.addInitScript(() => { (window as any).print = () => {}; });
+    await page.goto(`/sevkiyat/${dispatchId}?yazdir=1`);
+    await expect(page.getByTestId('dispatch-preview-left')).toBeChecked();
+    expect(await page.getByTestId('dispatch-preview-frame').getAttribute('srcdoc')).toContain('Siparişte kalan');
+  } finally {
+    await page.request.put('/api/print-settings', { data: { ...before, showLeft: false } });
+  }
 });
 
 test('listede bugünkü termin turuncu, 2 gün içindeki uyarılı; üstte Bugün sevk edilecekler', async ({ page }) => {

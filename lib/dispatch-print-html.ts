@@ -36,10 +36,12 @@ export type PrintConfig = {
   fontSizePt: number; lineHeightMm: number; maxLines: number;
   mode: 'full' | 'preprinted'; fieldPositions?: Partial<Record<FieldKey, FieldPos>> | null;
   showPrices: boolean; copies: number;
+  /** Fişte "Siparişte kalan" satırı; varsayılan kapalı */
+  showLeft?: boolean;
 };
 export const DEFAULT_PRINT: PrintConfig = {
   paper: 'A4', widthMm: 210, heightMm: 297, marginTopMm: 10, marginRightMm: 10, marginBottomMm: 10, marginLeftMm: 10,
-  fontSizePt: 10, lineHeightMm: 6, maxLines: 20, mode: 'full', fieldPositions: null, showPrices: false, copies: 1,
+  fontSizePt: 10, lineHeightMm: 6, maxLines: 20, mode: 'full', fieldPositions: null, showPrices: false, copies: 1, showLeft: false,
 };
 
 /** Kayıtlı ayarı (eksik/hatalı alanlarla) güvenli yapılandırmaya çevirir */
@@ -58,6 +60,7 @@ export function normalizePrintConfig(s: Partial<PrintConfig> | null | undefined)
     maxLines: Math.round(num(c.maxLines, 1, 80, 20)), copies: Math.round(num(c.copies, 1, 5, 1)),
     mode: c.mode === 'preprinted' ? 'preprinted' : 'full',
     showPrices: !!c.showPrices,
+    showLeft: !!c.showLeft,
   };
 }
 
@@ -200,7 +203,7 @@ function fullPage(d: DispatchPrintInput, c: PrintConfig, rows: DispatchPrintLine
   </table>
   ${last ? `<div style="margin-top:2mm;border-top:0.4mm solid #000;padding-top:1.5mm">
       <div data-total="1" style="font-size:1.6em;font-weight:bold">TOPLAM: ${esc(qtyTotalText(d.lines))}</div>
-      ${leftTexts(d.left).length ? `<div data-left="1" style="margin-top:1mm;font-size:1.1em">Siparişte kalan: ${leftTexts(d.left).map(esc).join(' · ')}</div>` : ''}
+      ${c.showLeft && leftTexts(d.left).length ? `<div data-left="1" style="margin-top:1mm;font-size:1.1em">Siparişte kalan: ${leftTexts(d.left).map(esc).join(' · ')}</div>` : ''}
       ${showP ? `<table style="margin-left:auto"><tr><td>Ara toplam</td><td class="r" style="padding-left:6mm">${money(totals.subtotal)} ${cur}</td></tr>
         ${d.vatRate ? `<tr><td>KDV %${d.vatRate}</td><td class="r" style="padding-left:6mm">${money(totals.vat)} ${cur}</td></tr>` : ''}
         <tr><td><b>Genel toplam</b></td><td class="r" style="padding-left:6mm"><b>${money(totals.total)} ${cur}</b></td></tr></table>` : ''}
