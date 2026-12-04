@@ -22,6 +22,7 @@ export const PAGES: { key: string; label: string }[] = [
   { key: 'accounts', label: 'Kasa ve banka' },
   { key: 'cek-portfolyo', label: 'Çekler' },
   { key: 'orders', label: 'Siparişler' },
+  { key: 'samples', label: 'Numuneler' },
   { key: 'orders-view', label: 'Siparişleri görüntüle (salt okunur)' },
   { key: 'material-orders', label: 'Hammadde siparişi ver' },
   { key: 'sevkiyat', label: 'Sevkiyat (sevk fişi)' },

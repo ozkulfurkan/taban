@@ -7,7 +7,7 @@ import { Sheet } from '@/components/sheet';
 import { Button, Card, ErrorState, ListRow, Loading, Screen, Section, T } from '@/components/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '@/core/api';
-import { useCanDelete, useCanWrite } from '@/core/auth';
+import { useCanDelete, useCanSee, useCanWrite } from '@/core/auth';
 import { partyPaymentRows, type PartyCekInput } from '@/core/cek';
 import { confirm, notify } from '@/core/dialog';
 import { formatDate, money } from '@/core/format';
@@ -35,6 +35,10 @@ export default function PartyDetail() {
   const party = useApi<Party>(`/api/${k === 'customer' ? 'customers' : 'suppliers'}/${id}`);
   const linkSheet = useLinkSheet(k, id, party.data?.name ?? '', canWrite);
   const canDelete = useCanDelete();
+  // Numune izni: web ile aynı (numune ya da sipariş izni)
+  const seesSampleList = useCanSee('samples');
+  const seesOrders = useCanSee('orders');
+  const seesSamples = seesSampleList || seesOrders;
   const qc = useQueryClient();
   // Firma ağı: tedarikçi bağlıysa sipariş verilir; iki tarafta da karşı ekstre görülebilir
   const links = useApi<{
@@ -130,6 +134,10 @@ export default function PartyDetail() {
             />
           ) : null}
           <Button title="Ekstre" icon="doc" variant="secondary" onPress={() => router.push(`/cariler/${k}/${id}/ekstre`)} style={styles.action} />
+          {k === 'customer' && seesSamples ? (
+            <Button title="Numuneler" icon="send" variant="secondary" style={styles.action} testID="party-samples"
+              onPress={() => router.push(`/numune?customerId=${id}`)} />
+          ) : null}
           {counterLinkId ? (
             <Button title="Karşı ekstre" icon="doc" variant="secondary" style={styles.action} testID="party-counter-statement"
               onPress={() => router.push(`/cariler/${k}/${id}/ekstre?link=${counterLinkId}`)} />

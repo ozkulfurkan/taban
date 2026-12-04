@@ -37,6 +37,7 @@ const TILES: Tile[] = [
   { label: 'Kasa & Banka', icon: 'bank', href: '/hesaplar', tone: 'primary', testID: 'home-accounts' },
   { label: 'Stok', icon: 'box', href: '/stok', tone: 'warning', testID: 'home-stock' },
   { label: 'Siparişler', icon: 'orders', href: '/siparis', tone: 'primary', page: 'orders', testID: 'home-orders' },
+  { label: 'Numuneler', icon: 'send', href: '/numune', tone: 'warning', page: 'samples', testID: 'home-samples' },
   { label: 'Personel', icon: 'people', href: '/personel', tone: 'neutral', page: 'personnel', testID: 'home-personnel' },
   { label: 'Raporlar', icon: 'chart', href: '/raporlar', tone: 'success', page: 'dashboard', testID: 'home-reports' },
   { label: 'Firma Ağı', icon: 'link', href: '/baglantilar', tone: 'primary', badge: 'network', testID: 'home-network' },
@@ -60,7 +61,8 @@ export default function Home() {
   const pages = user?.type === 'staff' ? user.allowedPages ?? [] : [];
   // Web'deki sayfa izinleriyle aynı: sahip her kutuyu, diğerleri izin verilen sayfaları görür
   // Usta: "orders-view" (salt okunur) ve "material-orders" (hammadde siparişi) izinleri de Siparişler kutucuğunu açar
-  const has = (p: string) => pages.includes(p) || (p === 'orders' && (pages.includes('orders-view') || pages.includes('material-orders')));
+  const has = (p: string) => pages.includes(p) || (p === 'orders' && (pages.includes('orders-view') || pages.includes('material-orders')))
+    || (p === 'samples' && pages.includes('orders'));
   // Kısıtlı profil (usta): yalnız izinli sayfaların kutucukları ve Ayarlar; cari, kasa, stok, fiyat görünmez
   const tiles = TILES.filter(t => (!t.write || canWrite) && (restricted
     ? (t.page ? has(t.page) : t.testID === 'home-settings')
