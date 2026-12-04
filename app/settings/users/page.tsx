@@ -50,6 +50,7 @@ const ALL_PAGES = [
   { key: 'orders-view', label: 'Gelen Siparişleri Görüntüle (salt okunur)' },
   { key: 'material-orders', label: 'Hammadde Siparişi Ver' },
   { key: 'sevkiyat', label: 'Sevkiyat (sevk fişi)' },
+  { key: 'samples', label: 'Numuneler' },
   { key: 'fason', label: 'Fason' },
   { key: 'personnel', label: 'Personel Takip' },
   { key: 'reports', label: 'Raporlar' },

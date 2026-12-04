@@ -7,6 +7,7 @@ export const MODULES = [
   { key: 'cek', label: 'Çek portföyü', paths: ['/cek-portfolyo'] },
   { key: 'sevkiyat', label: 'Sevkiyat (sevk fişi)', paths: ['/sevkiyat'] },
   { key: 'verilen', label: 'Verilen siparişler', paths: ['/verilen-siparisler'] },
+  { key: 'numune', label: 'Numune takibi', paths: ['/samples'] },
   { key: 'raporlar', label: 'Raporlar', paths: ['/raporlar'] },
 ] as const;
 

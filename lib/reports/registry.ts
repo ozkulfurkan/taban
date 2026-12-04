@@ -9,6 +9,11 @@ export const REPORTS: ReportDef[] = [
     description: 'Döviz başına ciro, satılan / alınan çift ve kg; ürüne, müşteri kategorisine ya da cariye göre liste.',
     href: '/raporlar/satis-alis', status: 'ready',
   },
+  {
+    key: 'samples', title: 'Numune',
+    description: 'Kime ne numune gitti, kaçı siparişe döndü; müşteri, ürün ve ay bazında (çift ya da kg).',
+    href: '/raporlar/numune', status: 'ready',
+  },
   { key: 'customer-sales', title: 'Müşteri bazında satış', description: 'En çok alan müşteriler, son alım ve dönem karşılaştırması.', href: null, status: 'soon' },
   { key: 'aging', title: 'Alacak yaşlandırma', description: '0–30 / 31–60 / 61–90 / 90+ gün açık bakiyeler.', href: null, status: 'soon' },
   { key: 'material-usage', title: 'Hammadde tüketimi', description: 'Satılan çiftlerin reçetesinden kg hammadde tüketimi.', href: null, status: 'soon' },

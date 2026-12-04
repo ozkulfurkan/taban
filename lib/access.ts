@@ -30,6 +30,8 @@ export const PAGE_KEYS: Array<[string, string | string[]]> = [
   // Gelen siparişler: tam izin ya da salt okunur görüntüleme (usta)
   ['/orders', ['orders', 'orders-view']],
   ['/sevkiyat', 'sevkiyat'],
+  // Numuneler: numune izni ya da gelen sipariş (tam) izni
+  ['/samples', ['samples', 'orders']],
   // Raporlar (satış ve alış tutarları): firma yöneticisi ya da "Raporlar" izni
   ['/raporlar', 'reports'],
 ];
@@ -49,6 +51,7 @@ const API_PAGE_KEYS: Array<[string, string | string[]]> = [
   // Sevk fişi: Sevkiyat ekranı (nakliyeci) ve sipariş detayındaki sevkiyat (Siparişler izni)
   ['/api/dispatches', ['sevkiyat', 'orders']],
   ['/api/reports', 'reports'],
+  ['/api/samples', ['samples', 'orders']],
 ];
 
 // Portal kullanıcılarının (müşteri / fasoncu) erişebileceği API'ler.

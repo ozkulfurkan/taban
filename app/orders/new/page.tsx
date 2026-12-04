@@ -7,7 +7,8 @@ import { useRouter } from 'next/navigation';
 import AppShell from '@/app/components/app-shell';
 import StickySaveBar from '@/app/components/sticky-save-bar';
 import BackLink from '@/app/components/back-link';
-import { AlertTriangle, Plus, Trash2, X, Check, Search, Package } from '@/app/components/icons';
+import Picker, { inputCls } from '@/app/components/search-picker';
+import { AlertTriangle, Plus, Trash2, X, Package } from '@/app/components/icons';
 import { formatQty, isPairUnit, orderUnit, unitDecimals } from '@/lib/order-units';
 import { fmtKg, partNeedKg } from '@/lib/material-needs';
 import {
@@ -17,60 +18,6 @@ import {
 
 const DRAFT_KEY = 'order-draft-v1';
 type Draft = { customerId: string; lines: EntryLine[]; termin: string; notes: string; at: number };
-
-const trLower = (s: string) => s.toLocaleLowerCase('tr');
-const inputCls = 'w-full px-3 py-2.5 border border-ink-200 rounded-lg text-base focus:ring-2 focus:ring-brand-600 outline-none bg-white';
-
-/** Aranabilir seçim: yazdıkça süzülür, seçilince kart olarak görünür */
-function Picker({ items, value, onChange, placeholder, tid, empty }: {
-  items: { id: string; label: string; sub?: string }[]; value: string; onChange: (id: string) => void;
-  placeholder: string; tid: string; empty: string;
-}) {
-  const [q, setQ] = useState('');
-  const [open, setOpen] = useState(false);
-  const chosen = items.find(i => i.id === value);
-  const list = useMemo(() => {
-    const t = trLower(q.trim());
-    return (t ? items.filter(i => trLower(`${i.label} ${i.sub ?? ''}`).includes(t)) : items).slice(0, 8);
-  }, [items, q]);
-  if (chosen) {
-    return (
-      <div className="flex items-center gap-3 rounded-xl border-2 border-brand-600 bg-brand-50 px-3 py-2.5" data-testid={`${tid}-chosen`}>
-        <Check className="w-5 h-5 text-brand-700 flex-shrink-0" />
-        <div className="min-w-0 flex-1">
-          <p className="font-semibold text-ink-900 truncate">{chosen.label}</p>
-          {chosen.sub && <p className="text-xs text-ink-500 truncate">{chosen.sub}</p>}
-        </div>
-        <button type="button" onClick={() => { onChange(''); setQ(''); setOpen(true); }} data-testid={`${tid}-change`}
-          className="px-3 py-1.5 rounded-lg border border-ink-200 bg-white text-sm font-medium text-ink-700 hover:bg-ink-50">Değiştir</button>
-      </div>
-    );
-  }
-  return (
-    <div className="relative">
-      <Search className="w-4 h-4 text-ink-400 absolute left-3 top-3.5 pointer-events-none" />
-      <input value={q} onChange={e => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)}
-        onBlur={() => setTimeout(() => setOpen(false), 150)}
-        onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (list[0]) onChange(list[0].id); } }}
-        placeholder={placeholder} data-testid={`${tid}-search`} role="combobox" aria-expanded={open} aria-controls={`${tid}-list`} autoComplete="off"
-        className={`${inputCls} pl-9`} />
-      {open && (
-        <ul id={`${tid}-list`} className="absolute z-30 mt-1 w-full max-h-72 overflow-auto rounded-xl border border-ink-200 bg-white shadow-lg" role="listbox">
-          {list.length === 0 && <li className="px-3 py-3 text-sm text-ink-500">{empty}</li>}
-          {list.map(i => (
-            <li key={i.id} role="option" aria-selected={false}>
-              <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => { onChange(i.id); setOpen(false); }} data-testid={`${tid}-opt`}
-                className="w-full text-left px-3 py-2.5 hover:bg-brand-50 border-b border-ink-100 last:border-0">
-                <span className="font-medium text-ink-800">{i.label}</span>
-                {i.sub && <span className="block text-xs text-ink-500">{i.sub}</span>}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
 
 export default function NewOrderPage() {
   const router = useRouter();
@@ -90,6 +37,8 @@ export default function NewOrderPage() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [fill, setFill] = useState<Record<string, { from: string; to: string; n: string }>>({});
   const draftReady = useRef(false);
+  // Numuneden sipariş: /orders/new?sample=<id> müşteri ve ürünleri (renkle) doldurur; adetler girilir
+  const [fromSample, setFromSample] = useState<{ id: string; no: string } | null>(null);
 
   useEffect(() => {
     Promise.all([
@@ -97,6 +46,18 @@ export default function NewOrderPage() {
       fetch('/api/products').then(r => r.json()).then(d => setProducts(Array.isArray(d) ? d : [])).catch(() => {}),
       fetch('/api/materials').then(r => r.json()).then(d => setMaterials(Array.isArray(d) ? d : [])).catch(() => {}),
     ]).finally(() => setLoaded(true));
+    const sampleId = new URLSearchParams(window.location.search).get('sample');
+    if (sampleId) {
+      draftReady.current = true;
+      fetch(`/api/samples/${encodeURIComponent(sampleId)}`).then(r => (r.ok ? r.json() : null)).then(sm => {
+        if (!sm) return;
+        setFromSample({ id: sm.id, no: sm.no });
+        if (sm.customerId) setCustomerId(sm.customerId);
+        const ls = (sm.items ?? []).filter((i: any) => i.productId).map((i: any) => ({ ...newLine(i.productId), color: i.color ?? '' }));
+        if (ls.length) setLines(ls);
+      }).catch(() => {});
+      return;
+    }
     // A-7: yarım kalan sipariş
     try {
       const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null') as Draft | null;
@@ -191,6 +152,9 @@ export default function NewOrderPage() {
       const data = await res.json().catch(() => ({}));
       if (data.id) {
         draftReady.current = false;
+        if (fromSample) {
+          await fetch(`/api/samples/${fromSample.id}/status`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'order', orderId: data.id }) }).catch(() => {});
+        }
         try { localStorage.removeItem(DRAFT_KEY); } catch { /* yok */ }
         router.replace(`/orders/${data.id}?yeni=1`);
       } else {
@@ -215,6 +179,11 @@ export default function NewOrderPage() {
           <h1 className="page-title">Yeni Sipariş</h1>
         </div>
 
+        {fromSample && (
+          <p className="rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-900" data-testid="order-from-sample">
+            <b>{fromSample.no}</b> numunesinden sipariş: müşteri ve ürünler dolduruldu, adetleri girin. Kaydedince numune &quot;Siparişe döndü&quot; olur.
+          </p>
+        )}
         {draft && (
           <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 flex items-center gap-3 flex-wrap" data-testid="order-draft" role="status">
             <p className="flex-1 min-w-0 text-amber-900"><b>Yarım kalmış bir sipariş var</b>{draftCustomer ? ` (${draftCustomer})` : ''}. Kaldığınız yerden devam edilsin mi?</p>
