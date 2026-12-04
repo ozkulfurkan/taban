@@ -59,21 +59,19 @@ test('tabancı: numaralı numune gönderilir, stok düşer, cari değişmez; ipt
   expect(await stockOf(product.id)).toBe(100);
 });
 
-test('stoktan düşme kapalıysa stok değişmez; geri geldi stoğu geri ekler', async () => {
+test('stoktan düşme kapalıysa stok değişmez; iptal stoğu geri ekler; iade adımı yok', async () => {
   const product = await prisma.product.create({ data: { companyId: A.companyId, name: `Stoksuz ${RUN}`, unit: 'çift', stock: 10 } });
   const a = await post(A.owner, '/api/samples', { prospectName: 'Aday Firma', deductStock: false, sendNow: true, items: [{ productId: product.id, quantity: 2 }] }, 201);
   expect(a.status).toBe('SENT');
   expect(await stockOf(product.id)).toBe(10);
 
-  const b = await post(A.owner, '/api/samples', { prospectName: 'Aday Firma', returnExpected: true, dueBackAt: '2026-01-02', sendNow: true, items: [{ productId: product.id, quantity: 4 }] }, 201);
+  const b = await post(A.owner, '/api/samples', { prospectName: 'Aday Firma', sendNow: true, items: [{ productId: product.id, quantity: 4 }] }, 201);
   expect(await stockOf(product.id)).toBe(6);
-  const list = await (await A.owner.get('/api/samples?status=iade-gecikti')).json();
-  expect(list.items.map((x: any) => x.id)).toContain(b.id);
-  expect(list.counts.overdue).toBeGreaterThanOrEqual(1);
-  const r = await post(A.owner, `/api/samples/${b.id}/status`, { action: 'return' });
-  expect(r.returnedAt).toBeTruthy();
-  expect(await stockOf(product.id)).toBe(10);
   await post(A.owner, `/api/samples/${b.id}/status`, { action: 'return' }, 409);
+  const list = await (await A.owner.get('/api/samples')).json();
+  expect(list.counts).not.toHaveProperty('overdue');
+  await post(A.owner, `/api/samples/${b.id}/status`, { action: 'cancel' });
+  expect(await stockOf(product.id)).toBe(10);
 });
 
 test('ücretli numune: satış faturası kesilir, müşteri borçlanır, stok bir kez düşer', async () => {
@@ -98,7 +96,7 @@ test('ücretli numune: satış faturası kesilir, müşteri borçlanır, stok bi
   expect(inv.notes).toContain(s.no);
   const bal = await (await A.owner.get(`/api/customers/${customer.id}`)).json();
   expect(bal.balance).toBe(50);
-  // Ücretli numunede iptal / geri geldi yok (iade faturası ile yapılır)
+  // Ücretli numunede iptal yok (iade faturası ile yapılır)
   await post(A.owner, `/api/samples/${s.id}/status`, { action: 'cancel' }, 409);
   await post(A.owner, `/api/samples/${s.id}/status`, { action: 'return' }, 409);
   expect((await A.owner.delete(`/api/samples/${s.id}`)).status()).toBe(409);

@@ -34,7 +34,7 @@ const str = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.
 export function orderLineColor(o: { orderItems?: unknown; color?: string | null }, index: number): string | null {
   const items = Array.isArray(o.orderItems) ? (o.orderItems as any[]) : [];
   const c = items.length ? items[index]?.color : o.color;
-  return typeof c === 'string' && c.trim() ? c.trim().slice(0, 60) : null;
+  return typeof c === 'string' && c.trim() ? c.trim().slice(0, 200) : null;
 }
 
 /** Müşterinin açık siparişlerinin kalan kalemleri (sevk ekranı için) */
@@ -158,7 +158,7 @@ async function prepareDispatch(user: User, body: any, ex: Exclude = {}): Promise
     // Boş ad ('') bir sonraki kaynağa düşer: ürünü olmayan, yalnız kodlu sipariş kalemi de fişe girer
     const name = str(l.name, 200) || sl?.productName || p?.name || sl?.productCode || null;
     // Renk: formda girilen; boşsa sipariş kaleminin rengi
-    const color = str(l.color, 60) ?? (order && sl ? orderLineColor(order, sl.index) : null);
+    const color = str(l.color, 200) ?? (order && sl ? orderLineColor(order, sl.index) : null);
     if (!name) return { ok: false, error: `${i + 1}. kalem: ürün adı boş`, status: 400 };
     // Fiyat: yetkili kullanıcı elle girebilir; değilse yalnızca kayıtlı fiyat kullanılır
     const manual = pricing && l.unitPrice !== undefined && l.unitPrice !== null && l.unitPrice !== '' ? Number(String(l.unitPrice).replace(',', '.')) : null;

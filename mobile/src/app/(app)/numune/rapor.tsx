@@ -9,7 +9,7 @@ import { useTheme } from '@/hooks/use-theme';
 import type { ReportRow } from '@shared/sample-rules';
 
 type Group = 'customer' | 'product' | 'month';
-type Report = { rows: ReportRow[]; totals: { sent: number; converted: number; rate: number; waiting: number; oldestWaitingDays: number; overdue: number; cost: number } };
+type Report = { rows: ReportRow[]; totals: { sent: number; converted: number; rate: number; waiting: number; oldestWaitingDays: number; cost: number } };
 
 const pct = (n: number) => `%${n.toLocaleString('tr-TR', { maximumFractionDigits: 1 })}`;
 
@@ -35,7 +35,6 @@ export default function NumuneRaporu() {
               <Metric label="Gönderilen" value={String(t.sent)} />
               <Metric label="Siparişe dönüş" value={`${pct(t.rate)} (${t.converted})`} color={c.success} testID="sample-report-rate" />
               <Metric label="Bekleyen" value={t.waiting ? `${t.waiting} · ${t.oldestWaitingDays} gün` : '0'} color={c.warning} />
-              <Metric label="İade gecikti" value={String(t.overdue)} color={t.overdue ? c.danger : undefined} />
             </Card>
             <Section title={`Bu yıl · ${group === 'customer' ? 'müşteriye' : group === 'product' ? 'ürüne' : 'aya'} göre`}>
               {q.data!.rows.length === 0 ? <Empty message="Bu yıl numune yok." /> : q.data!.rows.map(r => (

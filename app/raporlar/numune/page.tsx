@@ -17,7 +17,7 @@ const GROUPS = [
 ] as const;
 type Group = (typeof GROUPS)[number]['value'];
 
-type Totals = { sent: number; converted: number; rate: number; waiting: number; oldestWaitingDays: number; overdue: number; cost: number };
+type Totals = { sent: number; converted: number; rate: number; waiting: number; oldestWaitingDays: number; cost: number };
 
 const yearStart = () => `${new Date().getFullYear()}-01-01`;
 const pct = (n: number) => `%${n.toLocaleString('tr-TR', { maximumFractionDigits: 1 })}`;
@@ -48,7 +48,7 @@ export default function SampleReportPage() {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
       ['Numune raporu'], [`Dönem: ${from || '—'} – ${to || '—'}`], [`Gruplama: ${groupLabel}`], [],
       ['Gönderilen numune', t.sent], ['Siparişe dönen', t.converted], ['Dönüş oranı %', t.rate],
-      ['Bekleyen', t.waiting], ['En eski bekleyen (gün)', t.oldestWaitingDays], ['İadesi geciken', t.overdue], ['Numune maliyeti', t.cost],
+      ['Bekleyen', t.waiting], ['En eski bekleyen (gün)', t.oldestWaitingDays], ['Numune maliyeti', t.cost],
     ]), 'Özet');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
       [groupLabel.replace(' göre', ''), 'Gönderilen', 'Miktar', 'Birim', 'Maliyet', 'Siparişe dönen', 'Dönüş %', 'Ort. gün (siparişe)', 'Bekleyen'],
@@ -62,7 +62,6 @@ export default function SampleReportPage() {
     { k: 'sent', label: 'Gönderilen numune', value: String(t.sent) },
     { k: 'rate', label: 'Siparişe dönüş', value: `${pct(t.rate)} (${t.converted})` },
     { k: 'waiting', label: 'Bekleyen', value: t.waiting ? `${t.waiting} · en eski ${t.oldestWaitingDays} gün` : '0' },
-    { k: 'overdue', label: 'İadesi geciken', value: String(t.overdue) },
     { k: 'cost', label: 'Numune maliyeti', value: money(t.cost) },
   ] : [];
 
@@ -97,7 +96,7 @@ export default function SampleReportPage() {
 
         {error && <p className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700" role="alert">{error}</p>}
 
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {cards.map(c => (
             <div key={c.k} className="card px-4 py-3" data-testid={`sample-report-${c.k}`}>
               <p className="text-xs text-ink-500">{c.label}</p>

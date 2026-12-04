@@ -6,20 +6,18 @@ import { parseAmountInput } from './amount';
 export { SAMPLE_STATUS_LABEL, transition, type SampleAction, type SampleStatus };
 
 export type SampleRow = {
-  id: string; no: string; status: SampleStatus; requestedAt: string; sentAt: string | null; dueBackAt: string | null; returnedAt: string | null;
-  returnExpected: boolean; charged: boolean; feedback: string | null;
+  id: string; no: string; status: SampleStatus; requestedAt: string; sentAt: string | null; charged: boolean; feedback: string | null;
   customer: { id: string; name: string } | null; prospectName: string | null; recipient: string;
   items: { productId: string | null; description: string; color: string | null; quantity: number; unit: string; sizes: Record<string, number> | null }[];
-  quantity: number; unit: string; overdue: boolean; order: { id: string; orderNo: string } | null;
+  quantity: number; unit: string; order: { id: string; orderNo: string } | null;
 };
-export type SampleCounts = { waiting: number; atCustomer: number; overdue: number; orderedThisMonth: number };
+export type SampleCounts = { waiting: number; atCustomer: number; orderedThisMonth: number };
 
 /** Liste sekmeleri: sunucudaki durum grupları */
 export const SAMPLE_TABS = [
   { key: 'bekleyen', label: 'Bekleyen' },
   { key: 'musteride', label: 'Müşteride' },
   { key: 'sonuclanan', label: 'Sonuçlanan' },
-  { key: 'iade-gecikti', label: 'İadesi geciken' },
   { key: 'all', label: 'Tümü' },
 ] as const;
 export type SampleTab = (typeof SAMPLE_TABS)[number]['key'];
@@ -55,11 +53,10 @@ const ACTIONS: { action: SampleAction; label: string }[] = [
   { action: 'send', label: 'Gönderildi' },
   { action: 'approve', label: 'Beğenildi' },
   { action: 'reject', label: 'Beğenilmedi' },
-  { action: 'return', label: 'Geri geldi' },
   { action: 'cancel', label: 'İptal et' },
   { action: 'reopen', label: 'Yeniden aç' },
 ];
-export function availableSampleActions(s: { status: string; charged: boolean; stockDeducted: boolean; returnedAt?: string | null }) {
+export function availableSampleActions(s: { status: string; charged: boolean; stockDeducted: boolean }) {
   return ACTIONS.filter(a => transition(s, a.action).ok);
 }
 
@@ -77,14 +74,13 @@ export function lineQty(l: DraftLine, material: boolean) {
 /** Yeni numune gövdesi (POST /api/samples) */
 export function sampleBody(p: {
   customerId: string | null; prospectName: string; prospectPhone: string; material: boolean; lines: DraftLine[];
-  deductStock: boolean; charged: boolean; returnExpected: boolean; dueBackAt: string | null; notes: string; sendNow: boolean;
+  deductStock: boolean; charged: boolean; notes: string; sendNow: boolean;
 }) {
   return {
     customerId: p.customerId,
     prospectName: p.customerId ? null : p.prospectName.trim(),
     prospectPhone: p.customerId ? null : p.prospectPhone.trim() || null,
     deductStock: p.deductStock, charged: p.customerId ? p.charged : false,
-    returnExpected: p.returnExpected, dueBackAt: p.returnExpected ? p.dueBackAt : null,
     notes: p.notes.trim() || null, sendNow: p.sendNow,
     items: p.lines.map(l => {
       const sizes = p.material ? null : Object.fromEntries(Object.entries(l.sizes).filter(([, v]) => Number(v) > 0).map(([k, v]) => [k, Number(v)]));

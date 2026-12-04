@@ -9,6 +9,8 @@ import StickySaveBar from '@/app/components/sticky-save-bar';
 import BackLink from '@/app/components/back-link';
 import Picker, { inputCls } from '@/app/components/search-picker';
 import { AlertTriangle, Plus, Trash2, X, Package } from '@/app/components/icons';
+import PartColorPicker from '@/app/components/part-color-picker';
+import { colorSlots } from '@/lib/part-colors';
 import { formatQty, isPairUnit, orderUnit, unitDecimals } from '@/lib/order-units';
 import { fmtKg, partNeedKg } from '@/lib/material-needs';
 import {
@@ -234,17 +236,9 @@ export default function NewOrderPage() {
               {p && pairLine && (
                 <>
                   <div className="space-y-2">
-                    <p className="text-sm font-medium text-ink-700">Renk</p>
-                    <div className="flex flex-wrap gap-2">
-                      {colors.map(c => (
-                        <button key={c} type="button" onClick={() => setLine(l.key, { color: l.color === c ? '' : c })} data-testid={`order-color-${i}-${c}`}
-                          aria-pressed={l.color === c}
-                          className={`px-4 py-2 rounded-full border-2 text-sm font-semibold ${l.color === c ? 'border-brand-700 bg-brand-700 text-white' : 'border-ink-200 bg-white text-ink-700 hover:border-brand-400'}`}>{c}</button>
-                      ))}
-                      <input value={colors.includes(l.color) ? '' : l.color} onChange={e => setLine(l.key, { color: e.target.value })} data-testid={`order-color-${i}-other`}
-                        placeholder={colors.length ? 'Başka renk' : 'Renk yazın (ör. Siyah)'} maxLength={100}
-                        className="min-w-0 w-40 px-3 py-2 border border-ink-200 rounded-full text-sm outline-none focus:ring-2 focus:ring-brand-600" />
-                    </div>
+                    <p className="text-sm font-medium text-ink-700">Renk{colorSlots(p).length > 1 && <span className="font-normal text-ink-500"> · her parça için ayrı</span>}</p>
+                    <PartColorPicker colors={colors} slots={colorSlots(p)} value={l.color} onChange={c => setLine(l.key, { color: c })}
+                      tid={`order-color-${i}`} maxLength={100} />
                     {colors.length === 0 && <p className="text-xs text-ink-400">Ürün kartında renkleri yazarsanız burada tek dokunuşla seçilir.</p>}
                   </div>
 

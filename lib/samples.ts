@@ -6,7 +6,7 @@ import { nextDocumentNumber, documentYear } from '@/lib/doc-number';
 import { createSaleInvoice } from '@/lib/sale-invoice';
 import { parseDateInput, parseDocDate, nowUtc } from '@/lib/time';
 import {
-  editableItems, isReturnOverdue, sampleReport, SAMPLE_STATUSES, SAMPLE_STATUS_GROUPS, transition, validateRecipient, validateSampleItems,
+  editableItems, sampleReport, SAMPLE_STATUSES, SAMPLE_STATUS_GROUPS, transition, validateRecipient, validateSampleItems,
   type ReportSample, type SampleAction,
 } from '@/lib/sample-rules';
 
@@ -53,8 +53,6 @@ function baseFields(body: any) {
   return {
     carrier: str(body?.carrier, 120),
     trackingNo: str(body?.trackingNo, 120),
-    returnExpected: !!body?.returnExpected,
-    dueBackAt: body?.returnExpected && body?.dueBackAt ? parseDateInput(body.dueBackAt) : null,
     notes: str(body?.notes, 2000),
   };
 }
@@ -102,7 +100,7 @@ export async function updateSample(user: User, id: string, body: any): Promise<{
   const s = await prisma.sample.findFirst({ where: { id, companyId: user.companyId }, include: { items: true } });
   if (!s) return { ok: false, error: 'Numune bulunamadı', status: 404 };
   const data: any = {
-    ...baseFields({ ...s, ...body, returnExpected: body?.returnExpected ?? s.returnExpected }),
+    ...baseFields({ ...s, ...body }),
   };
   if (body?.feedback !== undefined) {
     data.feedback = str(body.feedback, 2000);
@@ -144,7 +142,7 @@ async function moveStock(tx: any, companyId: string, s: { no: string; items: Arr
     const r = await tx.product.updateMany({ where: { id: it.productId, companyId }, data: { stock: { increment: delta } } });
     if (r.count) {
       await tx.productStockAdjustment.create({
-        data: { companyId, productId: it.productId, delta, type: sign < 0 ? 'numune' : 'numune_iade', notes: `${s.no} numunesi${sign > 0 ? ' geri geldi / iptal' : ''}` },
+        data: { companyId, productId: it.productId, delta, type: sign < 0 ? 'numune' : 'numune_iade', notes: `${s.no} numunesi${sign > 0 ? ' iptal' : ''}` },
       });
     }
   }
@@ -191,9 +189,8 @@ export async function applySampleAction(user: User, id: string, body: any): Prom
     return { ok: true, sample };
   }
 
-  if (action === 'return' || action === 'cancel') {
-    if (action === 'return') data.returnedAt = parseDocDate(body?.returnedAt) ?? nowUtc();
-    if (action === 'cancel' && s.invoiceId) {
+  if (action === 'cancel') {
+    if (s.invoiceId) {
       // Gönderilmemiş ücretli numunenin faturası olmaz; buraya gelinmez (transition engeller)
       return { ok: false, error: 'Faturası olan numune iptal edilemez', status: 409 };
     }
@@ -219,7 +216,7 @@ export async function applySampleAction(user: User, id: string, body: any): Prom
     if (body?.feedback !== undefined) { data.feedback = str(body.feedback, 2000); data.feedbackAt = data.feedback ? nowUtc() : null; }
   }
 
-  if (action === 'reopen') { data.sentAt = null; data.returnedAt = null; }
+  if (action === 'reopen') data.sentAt = null;
 
   const sample = await prisma.sample.update({ where: { id }, data, include: sampleInclude });
   return { ok: true, sample };
@@ -256,7 +253,6 @@ export function sampleWhere(companyId: string, sp: URLSearchParams) {
   const where: any = { companyId };
   const status = sp.get('status');
   if (status && SAMPLE_STATUS_GROUPS[status]) where.status = { in: SAMPLE_STATUS_GROUPS[status] };
-  else if (status === 'iade-gecikti') Object.assign(where, { returnExpected: true, returnedAt: null, dueBackAt: { lt: nowUtc() }, status: { not: 'CANCELLED' } });
   else if (status && (SAMPLE_STATUSES as readonly string[]).includes(status)) where.status = status;
   else if (status !== 'all') where.status = { not: 'CANCELLED' };
   if (sp.get('customerId')) where.customerId = sp.get('customerId');
@@ -281,29 +277,26 @@ export function sampleWhere(companyId: string, sp: URLSearchParams) {
 export async function sampleCounts(companyId: string) {
   const now = nowUtc();
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-  const [waiting, atCustomer, overdue, orderedThisMonth] = await Promise.all([
+  const [waiting, atCustomer, orderedThisMonth] = await Promise.all([
     prisma.sample.count({ where: { companyId, status: { in: ['REQUESTED', 'PREPARING'] } } }),
     prisma.sample.count({ where: { companyId, status: 'SENT' } }),
-    prisma.sample.count({ where: { companyId, returnExpected: true, returnedAt: null, dueBackAt: { lt: now }, status: { not: 'CANCELLED' } } }),
     prisma.sample.count({ where: { companyId, status: 'ORDERED', updatedAt: { gte: monthStart } } }),
   ]);
-  return { waiting, atCustomer, overdue, orderedThisMonth };
+  return { waiting, atCustomer, orderedThisMonth };
 }
 
 export const recipientName = (s: { customer?: { name: string } | null; prospectName?: string | null }) =>
   s.customer?.name ?? s.prospectName ?? '—';
 
-/** Liste satırı: alıcı, kalem özeti, toplam miktar, gecikme bilgisi */
+/** Liste satırı: alıcı, kalem özeti, toplam miktar */
 export function listRow(s: any) {
   const qty = (s.items ?? []).reduce((a: number, i: any) => a + i.quantity, 0);
   return {
-    id: s.id, no: s.no, status: s.status, requestedAt: s.requestedAt, sentAt: s.sentAt, dueBackAt: s.dueBackAt, returnedAt: s.returnedAt,
-    returnExpected: s.returnExpected, charged: s.charged, feedback: s.feedback,
+    id: s.id, no: s.no, status: s.status, requestedAt: s.requestedAt, sentAt: s.sentAt, charged: s.charged, feedback: s.feedback,
     customer: s.customer ? { id: s.customer.id, name: s.customer.name } : null,
     prospectName: s.prospectName, recipient: recipientName(s),
     items: (s.items ?? []).map((i: any) => ({ productId: i.productId, description: i.description, color: i.color, quantity: i.quantity, unit: i.unit, sizes: i.sizes })),
     quantity: Math.round(qty * 1000) / 1000, unit: s.items?.[0]?.unit ?? '',
-    overdue: isReturnOverdue(s),
     order: s.order ? { id: s.order.id, orderNo: s.order.orderNo } : null,
   };
 }
@@ -356,7 +349,6 @@ export async function sampleReportData(companyId: string, from: Date | null, to:
       sent: sent.length, converted: converted.length,
       rate: sent.length ? Math.round((converted.length / sent.length) * 1000) / 10 : 0,
       waiting: waiting.length, oldestWaitingDays,
-      overdue: samples.filter(s => isReturnOverdue(s, now)).length,
       cost: Math.round(sent.reduce((a, r) => a + r.items.reduce((b, i) => b + (i.unitCost ?? 0) * i.quantity, 0), 0) * 100) / 100,
     },
   };

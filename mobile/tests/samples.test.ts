@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { colorSlots, joinPartColors } from '@shared/part-colors';
 import { test } from 'node:test';
 import { availableSampleActions, lineQty, sampleBody, sampleQty, sampleTone, sizesText, waitingDays } from '../src/core/samples';
 
-const base = { charged: false, stockDeducted: false, returnedAt: null };
+const base = { charged: false, stockDeducted: false };
 
 test('miktar ve numara yazımı', () => {
   assert.equal(sampleQty(3, 'çift'), '3 çift');
@@ -14,8 +15,8 @@ test('miktar ve numara yazımı', () => {
 
 test('düğmeler sunucu kurallarıyla aynı', () => {
   assert.deepEqual(availableSampleActions({ ...base, status: 'REQUESTED' }).map(a => a.action), ['prepare', 'send', 'cancel']);
-  assert.deepEqual(availableSampleActions({ ...base, status: 'SENT' }).map(a => a.action), ['approve', 'reject', 'return', 'cancel']);
-  // Ücretli numune gönderildikten sonra iptal / geri geldi yok (iade faturası)
+  assert.deepEqual(availableSampleActions({ ...base, status: 'SENT' }).map(a => a.action), ['approve', 'reject', 'cancel']);
+  // Numunenin iade adımı yok; ücretli numune gönderildikten sonra iptal de yok (iade faturası)
   assert.deepEqual(availableSampleActions({ ...base, status: 'SENT', charged: true }).map(a => a.action), ['approve', 'reject']);
   assert.deepEqual(availableSampleActions({ ...base, status: 'CANCELLED' }).map(a => a.action), ['reopen']);
   assert.equal(sampleTone('ORDERED'), 'success');
@@ -38,15 +39,23 @@ test('kalem miktarı: tabancıda numara toplamı, hammaddecide kg', () => {
 
 test('gövde: numara varsa miktar gönderilmez; adayda ücretli kapalı; hammaddecide numara ve renk yok', () => {
   const lines = [{ productId: 'p1', description: '', color: ' Siyah ', sizes: { '38': '2', '39': '0' }, qty: '' }];
-  const b = sampleBody({ customerId: 'c1', prospectName: 'x', prospectPhone: '', material: false, lines, deductStock: true, charged: true, returnExpected: false, dueBackAt: '2026-12-20', notes: ' ', sendNow: true });
+  const b = sampleBody({ customerId: 'c1', prospectName: 'x', prospectPhone: '', material: false, lines, deductStock: true, charged: true, notes: ' ', sendNow: true });
   assert.deepEqual(b.items[0], { productId: 'p1', description: '', color: 'Siyah', sizes: { '38': 2 }, quantity: undefined });
   assert.equal(b.prospectName, null);
   assert.equal(b.charged, true);
-  assert.equal(b.dueBackAt, null);
+  assert.ok(!('dueBackAt' in b) && !('returnExpected' in b));
   assert.equal(b.notes, null);
-  const a = sampleBody({ customerId: null, prospectName: ' Aday ', prospectPhone: '0500', material: true, lines: [{ ...lines[0], qty: '2,5' }], deductStock: true, charged: true, returnExpected: true, dueBackAt: '2026-12-20', notes: '', sendNow: false });
+  const a = sampleBody({ customerId: null, prospectName: ' Aday ', prospectPhone: '0500', material: true, lines: [{ ...lines[0], qty: '2,5' }], deductStock: true, charged: true, notes: '', sendNow: false });
   assert.equal(a.prospectName, 'Aday');
   assert.equal(a.charged, false);
-  assert.equal(a.dueBackAt, '2026-12-20');
   assert.deepEqual(a.items[0], { productId: 'p1', description: '', color: null, sizes: null, quantity: 2.5 });
+});
+
+test('parça renkleri web ile aynı metin', () => {
+  const slots = colorSlots({ parts: [{ name: '1.RENK', sortOrder: 0 }, { name: '2.RENK', sortOrder: 1 }] });
+  assert.deepEqual(slots, ['1.RENK', '2.RENK']);
+  const lines = [{ productId: 'p1', description: '', color: joinPartColors(slots, ['Siyah', 'Beyaz']), sizes: { '38': '1' }, qty: '' }];
+  const b = sampleBody({ customerId: 'c1', prospectName: '', prospectPhone: '', material: false, lines, deductStock: true, charged: false, notes: '', sendNow: false });
+  assert.equal(b.items[0].color, '1.RENK: Siyah / 2.RENK: Beyaz');
+  assert.deepEqual(colorSlots({ parts: [{ name: 'Taban' }] }), []);
 });

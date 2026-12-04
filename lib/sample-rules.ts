@@ -22,32 +22,27 @@ export const SAMPLE_STATUS_GROUPS: Record<string, SampleStatus[]> = {
   sonuclanan: ['APPROVED', 'REJECTED', 'ORDERED'],
 };
 
-export type SampleAction = 'prepare' | 'send' | 'approve' | 'reject' | 'return' | 'cancel' | 'order' | 'reopen';
+export type SampleAction = 'prepare' | 'send' | 'approve' | 'reject' | 'cancel' | 'order' | 'reopen';
 
-/** Hangi durumdan hangi işlem yapılabilir; sonuç durumu (return durumu değiştirmez) */
+/** Hangi durumdan hangi işlem yapılabilir; sonuç durumu. Numune geri dönmez (iade adımı yok). */
 const TRANSITIONS: Record<SampleAction, { from: SampleStatus[]; to: SampleStatus | null }> = {
   prepare: { from: ['REQUESTED'], to: 'PREPARING' },
   send: { from: ['REQUESTED', 'PREPARING'], to: 'SENT' },
   approve: { from: ['SENT', 'REJECTED'], to: 'APPROVED' },
   reject: { from: ['SENT', 'APPROVED'], to: 'REJECTED' },
-  return: { from: ['SENT', 'APPROVED', 'REJECTED', 'ORDERED'], to: null },
   cancel: { from: ['REQUESTED', 'PREPARING', 'SENT'], to: 'CANCELLED' },
   order: { from: ['REQUESTED', 'PREPARING', 'SENT', 'APPROVED', 'REJECTED'], to: 'ORDERED' },
   reopen: { from: ['CANCELLED'], to: 'REQUESTED' },
 };
 
 export function transition(
-  s: { status: string; charged: boolean; stockDeducted: boolean; returnedAt?: Date | string | null },
+  s: { status: string; charged: boolean; stockDeducted: boolean },
   action: SampleAction,
 ): { ok: true; to: SampleStatus | null } | { ok: false; error: string } {
   const t = TRANSITIONS[action];
   if (!t) return { ok: false, error: 'Geçersiz işlem' };
   if (!t.from.includes(s.status as SampleStatus)) {
     return { ok: false, error: `"${SAMPLE_STATUS_LABEL[s.status as SampleStatus] ?? s.status}" durumundaki numunede bu işlem yapılamaz` };
-  }
-  if (action === 'return') {
-    if (s.charged) return { ok: false, error: 'Ücretli numune satış faturasıyla gönderildi; geri dönüş için iade faturası kesin' };
-    if (s.returnedAt) return { ok: false, error: 'Numune zaten geri geldi olarak işaretli' };
   }
   if (action === 'cancel' && s.charged && s.status === 'SENT') {
     return { ok: false, error: 'Ücretli numunenin satış faturası var; önce faturayı iptal edin ya da iade faturası kesin' };
@@ -108,7 +103,7 @@ export function validateSampleItems(raw: unknown, material: boolean): { ok: true
     items.push({
       productId: str(r?.productId, 64),
       description,
-      color: material ? null : str(r?.color, 60),
+      color: material ? null : str(r?.color, 200),
       sizes,
       quantity,
       unit: material ? 'kg' : (str(r?.unit, 20) ?? 'çift'),
@@ -135,11 +130,6 @@ export function validateRecipient(body: any): { ok: true; customerId: string | n
 
 const DAY = 86_400_000;
 export const daysBetween = (a: Date | string, b: Date | string) => Math.max(0, Math.floor((new Date(b).getTime() - new Date(a).getTime()) / DAY));
-
-/** İade tarihi geçmiş, geri gelmemiş numune */
-export function isReturnOverdue(s: { returnExpected: boolean; dueBackAt: Date | string | null; returnedAt: Date | string | null; status: string }, now = new Date()) {
-  return s.returnExpected && !s.returnedAt && !!s.dueBackAt && new Date(s.dueBackAt) < now && s.status !== 'CANCELLED';
-}
 
 export type ReportSample = {
   id: string; status: string; sentAt: Date | string | null; requestedAt: Date | string; customerId: string | null;

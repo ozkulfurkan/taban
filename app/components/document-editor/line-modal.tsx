@@ -7,6 +7,9 @@ import { toPriceInput, fromPriceInput, normalizePriceInput, blockDot } from '@/l
 import { stockTextClass, fmtQty } from '@/lib/stock-display';
 import { type DocKind, type DocLine, type LineType, lineGross, lineNet, isPurchaseKind } from '@/lib/document-lines';
 import { ACCENTS, type Accent, useDocText } from './shared';
+import PartColorPicker from '@/app/components/part-color-picker';
+import { colorSlots, descriptionWithColor, splitDescriptionColor } from '@/lib/part-colors';
+import { productColors } from '@/lib/order-entry';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -84,6 +87,11 @@ export default function LineModal({
     }));
   };
 
+  // Satış / iade kaleminde renk (çok parçalı üründe parça parça); açıklamaya "· renk" olarak yazılır
+  const showColor = !isPurchase && !!product && isPairUnit(product.unit);
+  const descColor = product ? splitDescriptionColor(line.description, product.name) : { prefix: line.description, color: '' };
+  const setColor = (c: string) => setLine(p => ({ ...p, description: descriptionWithColor(descColor.prefix, c) }));
+
   const catalogType: LineType = isPurchase ? (line.itemType === 'product' ? 'product' : 'material') : 'product';
   const catalog = catalogType === 'material' ? materials : products;
   const selectedId = catalogType === 'material' ? line.materialId ?? '' : line.productId ?? '';
@@ -152,6 +160,13 @@ export default function LineModal({
               ))}
             </select>
           </div>
+
+          {showColor && (
+            <div data-testid="line-color">
+              <label className="block text-xs font-medium text-ink-500 mb-1">Renk{colorSlots(product).length > 1 ? ' (her parça için)' : ''}</label>
+              <PartColorPicker colors={productColors(product)} slots={colorSlots(product)} value={descColor.color} onChange={setColor} tid="line-color" maxLength={100} />
+            </div>
+          )}
 
           {!isPurchase && line.itemType !== 'product' && (
             <div>

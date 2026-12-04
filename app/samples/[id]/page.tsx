@@ -7,8 +7,8 @@ import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import AppShell from '@/app/components/app-shell';
 import BackLink from '@/app/components/back-link';
-import { AlertTriangle, Loader2, Pencil, ShoppingCart, Trash2, UserPlus } from '@/app/components/icons';
-import { editableItems, isReturnOverdue, transition, type SampleAction } from '@/lib/sample-rules';
+import { Loader2, Pencil, ShoppingCart, Trash2, UserPlus } from '@/app/components/icons';
+import { editableItems, transition, type SampleAction } from '@/lib/sample-rules';
 import { formatDate, toDateInputValue } from '@/lib/time';
 import SampleForm, { formFromSample } from '../sample-form';
 import { StatusBadge, qtyText, sizesText } from '../shared';
@@ -18,7 +18,6 @@ const ACTIONS: Array<{ action: SampleAction; label: string; tone: 'primary' | 's
   { action: 'send', label: 'Gönderildi', tone: 'primary' },
   { action: 'approve', label: 'Beğenildi', tone: 'secondary' },
   { action: 'reject', label: 'Beğenilmedi', tone: 'secondary' },
-  { action: 'return', label: 'Geri geldi', tone: 'secondary' },
   { action: 'order', label: 'Siparişe döndü (siparişsiz işaretle)', tone: 'secondary' },
   { action: 'cancel', label: 'İptal et', tone: 'danger' },
   { action: 'reopen', label: 'Yeniden aç', tone: 'secondary' },
@@ -103,7 +102,6 @@ export default function SampleDetailPage({ params }: { params: { id: string } })
   const allowed = ACTIONS.filter(a => transition(s, a.action).ok);
   const total = s.items.reduce((a: number, i: any) => a + i.quantity, 0);
   const unit = s.items[0]?.unit ?? (material ? 'kg' : 'çift');
-  const overdue = isReturnOverdue(s);
   const btn = { primary: 'btn-primary', secondary: 'btn-secondary', danger: 'btn-danger' };
 
   if (editing) {
@@ -127,7 +125,6 @@ export default function SampleDetailPage({ params }: { params: { id: string } })
           <h1 className="page-title" data-testid="sample-no">{s.no}</h1>
           <StatusBadge status={s.status} />
           {s.charged && <span className="badge-neutral">Ücretli</span>}
-          {overdue && <span className="badge-danger"><AlertTriangle className="w-3 h-3" /> İade gecikti</span>}
           <div className="ml-auto flex gap-2">
             {canWrite && editableItems(s.status) && <button type="button" className="btn-secondary" onClick={() => setEditing(true)} data-testid="sample-edit"><Pencil className="w-4 h-4" /> Düzenle</button>}
             {canDelete && !s.stockDeducted && !s.invoiceId && <button type="button" className="btn-danger" onClick={remove} disabled={busy} data-testid="sample-delete"><Trash2 className="w-4 h-4" /> Sil</button>}
@@ -154,7 +151,6 @@ export default function SampleDetailPage({ params }: { params: { id: string } })
             <h2 className="section-title mb-1">Tarihler</h2>
             <p>Talep: <b>{formatDate(s.requestedAt)}</b></p>
             <p>Gönderim: <b data-testid="sample-sent-at">{s.sentAt ? formatDate(s.sentAt) : '—'}</b></p>
-            {s.returnExpected && <p>İade beklenen: <b>{s.dueBackAt ? formatDate(s.dueBackAt) : '—'}</b>{s.returnedAt && <> · Geri geldi: <b>{formatDate(s.returnedAt)}</b></>}</p>}
             {s.feedbackAt && <p>Geri bildirim: <b>{formatDate(s.feedbackAt)}</b></p>}
           </section>
           <section className="card p-4 space-y-1 text-sm">

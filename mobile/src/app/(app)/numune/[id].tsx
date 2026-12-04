@@ -13,8 +13,8 @@ import { availableSampleActions, sampleQty, sampleTone, sizesText, statusLabel, 
 import { useTheme } from '@/hooks/use-theme';
 
 type Sample = {
-  id: string; no: string; status: string; requestedAt: string; sentAt: string | null; dueBackAt: string | null; returnedAt: string | null;
-  returnExpected: boolean; deductStock: boolean; stockDeducted: boolean; charged: boolean; carrier: string | null; trackingNo: string | null;
+  id: string; no: string; status: string; requestedAt: string; sentAt: string | null;
+  deductStock: boolean; stockDeducted: boolean; charged: boolean; carrier: string | null; trackingNo: string | null;
   feedback: string | null; notes: string | null; customerId: string | null; prospectName: string | null; prospectPhone: string | null;
   customer: { id: string; name: string } | null; invoice: { id: string; invoiceNo: string } | null; order: { id: string; orderNo: string } | null;
   items: { id: string; productId: string | null; description: string; color: string | null; sizes: Record<string, number> | null; quantity: number; unit: string }[];
@@ -77,7 +77,6 @@ export default function NumuneDetay() {
           </View>
           {!s.customer ? <T variant="small">Aday{s.prospectPhone ? ` · ${s.prospectPhone}` : ''}</T> : null}
           <T variant="small">Talep {formatDate(s.requestedAt)}{s.sentAt ? ` · Gönderim ${formatDate(s.sentAt)}` : ''}</T>
-          {s.returnExpected ? <T variant="small">İade beklenen {s.dueBackAt ? formatDate(s.dueBackAt) : '—'}{s.returnedAt ? ` · geri geldi ${formatDate(s.returnedAt)}` : ''}</T> : null}
           <T variant="small" testID="sample-stock-state">
             {s.charged ? `Ücretli${s.invoice ? ` · fatura ${s.invoice.invoiceNo}` : ''}` : s.stockDeducted ? 'Stoktan düşüldü' : s.deductStock ? 'Gönderilince stoktan düşülecek' : 'Stok etkilenmez'}
           </T>
