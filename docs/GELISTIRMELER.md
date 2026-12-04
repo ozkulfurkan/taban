@@ -29,7 +29,7 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | No | Başlık | Mobil kapsamı | Büyüklük | Durum |
 | --- | --- | --- | --- | --- |
 | M-H1 | Mobil ekran hataları (5 madde): sipariş geri çıkışı, müşteri arama kutusu, alt pencere karartması, Link Gönder paylaşımı, Ödemeler'de çekler | PR #112 birleşti; 8 Aralık Expo derlemesine girecek | S | Birleşti (#112), derleme 8 Aralık |
-| M-N1 | Numune takibi (mobil): liste, filtre (müşteri/ürün), yeni numune (çift + numara / kg), durumlar, siparişe ve müşteriye çevirme, rapor | Dal `feat/numune-mobil` (web PR #114 birleşince açılacak); 8 Aralık sonrası Expo derlemesine girecek | M | Kod hazır, derleme bekliyor |
+| M-N1 | Numune takibi (mobil): liste, filtre (müşteri/ürün), yeni numune (çift + numara / kg), durumlar, siparişe ve müşteriye çevirme, rapor | PR #115 main'de (web #114 üretimde); 8 Aralık Expo derlemesine girecek | M | Birleşti, EAS build bekliyor |
 | G-1 | Dil seçimi (Türkçe / İngilizce) | Çeviri altyapısı, Ayarlar → Dil | L | Bekliyor |
 | G-7 | Koli etiketi, 2. aşama | Siparişten koli etiketi, barkod okutma | M | Bekliyor |
 | G-8 | Müşteri portalı geliştirmeleri | İptal/talep, mesajlaşma, fiyat, irsaliye PDF, kısmi sevk | L | Bekliyor (web tamam) |
