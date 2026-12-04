@@ -16,7 +16,7 @@ export async function GET(req: NextRequest) {
   // Kısıtlı profil (nakliyeci, usta): yalnız ad/kod/birim; fiyat ve maliyet yok
   if (isRestricted(user)) {
     return NextResponse.json(await prisma.product.findMany({
-      where: { companyId: user.companyId }, select: { id: true, name: true, code: true, unit: true, sizes: true, colors: true }, orderBy: { name: 'asc' },
+      where: { companyId: user.companyId }, select: { id: true, name: true, code: true, unit: true, sizes: true, colors: true, parts: { select: { name: true, sortOrder: true }, orderBy: { sortOrder: 'asc' } } }, orderBy: { name: 'asc' },
     }));
   }
 
@@ -25,6 +25,8 @@ export async function GET(req: NextRequest) {
     include: req.nextUrl.searchParams.get('list') === '1' ? {
       _count: { select: { portalCustomers: true } },
       category: { select: { id: true, name: true } },
+      // Parça bazında renk seçimi için yalnız parça adları
+      parts: { select: { name: true, sortOrder: true }, orderBy: { sortOrder: 'asc' } },
     } : {
       parts: {
         include: {

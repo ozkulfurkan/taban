@@ -7,7 +7,7 @@ import { useSession } from 'next-auth/react';
 import AppShell from '@/app/components/app-shell';
 import { Pager } from '@/app/components/pager';
 import SearchPicker from '@/app/components/search-picker';
-import { AlertTriangle, BarChart2, Loader2, Package, Plus, X } from '@/app/components/icons';
+import { BarChart2, Loader2, Package, Plus, X } from '@/app/components/icons';
 import { formatDate } from '@/lib/time';
 import { StatusBadge, daysSince, qtyText, sizesText, usePickLists } from './shared';
 
@@ -15,11 +15,10 @@ const TABS = [
   { key: 'bekleyen', label: 'Bekleyen' },
   { key: 'musteride', label: 'Müşteride' },
   { key: 'sonuclanan', label: 'Sonuçlanan' },
-  { key: 'iade-gecikti', label: 'İadesi geciken' },
   { key: '', label: 'Tümü' },
 ];
 
-type Counts = { waiting: number; atCustomer: number; overdue: number; orderedThisMonth: number };
+type Counts = { waiting: number; atCustomer: number; orderedThisMonth: number };
 
 export default function SamplesPage() {
   const { data: session } = useSession();
@@ -58,7 +57,6 @@ export default function SamplesPage() {
   const cards: Array<{ key: string; label: string; value: number | undefined; tone: string }> = [
     { key: 'bekleyen', label: 'Bekleyen', value: c?.waiting, tone: 'text-amber-700' },
     { key: 'musteride', label: 'Müşteride', value: c?.atCustomer, tone: 'text-brand-700' },
-    { key: 'iade-gecikti', label: 'İadesi geciken', value: c?.overdue, tone: 'text-red-700' },
     { key: 'sonuclanan', label: 'Bu ay siparişe dönen', value: c?.orderedThisMonth, tone: 'text-emerald-700' },
   ];
   const filtered = !!(f.customerId || f.productId || f.from || f.to || f.q);
@@ -77,7 +75,7 @@ export default function SamplesPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-3 gap-3">
           {cards.map(k => (
             <button key={k.key} type="button" onClick={() => set({ status: k.key })} data-testid={`samples-count-${k.key}`}
               className={`card px-4 py-3 text-left hover:shadow transition ${f.status === k.key ? 'ring-2 ring-brand-600/40' : ''}`}>
@@ -150,7 +148,6 @@ export default function SamplesPage() {
                       <td>
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <StatusBadge status={s.status} />
-                          {s.overdue && <span className="badge-danger" title="İade tarihi geçti"><AlertTriangle className="w-3 h-3" /> İade gecikti</span>}
                           {s.charged && <span className="badge-neutral">Ücretli</span>}
                         </div>
                       </td>

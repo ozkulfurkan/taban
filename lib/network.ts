@@ -77,7 +77,7 @@ export async function sellerCatalog(link: { sellerCompanyId: string; sellerCusto
         ...(portal ? [{ portalCustomers: { some: { portalCustomerId: portal.id } } }] : []),
       ],
     },
-    select: { id: true, code: true, name: true, description: true, sizes: true, unit: true, imageUpdatedAt: true },
+    select: { id: true, code: true, name: true, description: true, sizes: true, unit: true, imageUpdatedAt: true, colors: true, parts: { select: { name: true, sortOrder: true }, orderBy: { sortOrder: 'asc' } } },
     orderBy: { name: 'asc' },
   });
 }

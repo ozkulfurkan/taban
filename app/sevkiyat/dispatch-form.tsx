@@ -11,6 +11,9 @@ import { dispatchTotals } from '@/lib/dispatch-print-html';
 import { SizeGrid, sizeSend, sizeTotal, sizeTooMuch } from '@/app/components/shipment-qty';
 import { ShipConfirm } from '@/app/components/ship-confirm';
 import { formatQty, unitDecimals } from '@/lib/order-units';
+import PartColorPicker from '@/app/components/part-color-picker';
+import { colorSlots } from '@/lib/part-colors';
+import { productColors } from '@/lib/order-entry';
 
 type Price = { unitPrice: number; source: 'special' | 'list'; converted: boolean; originalCurrency: string } | null;
 type Row = {
@@ -111,6 +114,10 @@ export function DispatchForm({ editId }: { editId?: string }) {
   }, [customerId, sp, editId, existing]);
 
   const loadProducts = () => { if (!products) fetch('/api/products?list=1').then(r => r.json()).then(d => setProducts(Array.isArray(d) ? d : [])).catch(() => setProducts([])); };
+  // Renk seçimi için ürün kartları (hazır renkler ve parça adları) baştan yüklenir
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { loadProducts(); }, []);
+  const productOf = (id: string | null) => (id && products ? products.find(x => x.id === id) : undefined);
   const addProduct = async (p: any) => {
     setQ('');
     let price: Price = null;
@@ -258,8 +265,8 @@ export function DispatchForm({ editId }: { editId?: string }) {
                           <tr key={r.key} className={r.on ? '' : 'opacity-50'} data-testid="sv-row">
                             <td className="px-3 py-2"><input type="checkbox" checked={r.on} onChange={e => set(r.key, { on: e.target.checked })} aria-label={`${r.name} sevk et`} /></td>
                             <td className="px-3 py-2"><span className="font-semibold text-brand-700 mr-1">{r.code}</span>{r.name}
-                              <input value={r.color ?? ''} onChange={e => set(r.key, { color: e.target.value })} maxLength={60} placeholder="Renk"
-                                className="block mt-1 w-40 px-2 py-1 border border-ink-200 rounded-lg text-xs" data-testid="sv-color" aria-label={`${r.name} renk`} />
+                              <PartColorPicker compact colors={productColors(productOf(r.productId))} slots={colorSlots(productOf(r.productId))}
+                                value={r.color ?? ''} onChange={c => set(r.key, { color: c })} tid="sv-color" maxLength={60} />
                               {r.invoiced && <span className="block text-[11px] text-amber-700">Bu sipariş zaten satışa çevrildi; hesaba tekrar işlenmez</span>}
                               {r.sizes && <div className="mt-2" data-testid="sv-sizes"><SizeGrid sizes={r.sizes} value={r.sizeQty ?? {}} testPrefix={`sv-size-${r.orderNo}-${r.orderLineIndex}`}
                                 onChange={v => set(r.key, { sizeQty: v, qty: String(sizeTotal(r.sizes!, v)), on: true })} /></div>}</td>

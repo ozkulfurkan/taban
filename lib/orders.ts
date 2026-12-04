@@ -27,7 +27,7 @@ export async function createSoleOrder(opts: CreateOrderOptions, body: any): Prom
   const { productId, productCode, sizeDistribution, requestedDeliveryDate, colorPartials } = body;
   let { orderItems } = body;
   // Metin alanları sınırlı (e-posta, çıktı ve kayıtlar şişmesin)
-  const color = cleanText(body.color, 100);
+  const color = cleanText(body.color, 200);
   const material = cleanText(body.material, 100);
   const notes = cleanText(body.notes, 1000);
   const partials = cleanColorPartials(colorPartials);
@@ -281,7 +281,7 @@ export async function normalizeOrderItems(companyId: string, raw: any[]):
   for (const i of raw) {
     const p = typeof i?.productId === 'string' ? products.get(i.productId) : undefined;
     const unit = p ? orderUnit(p.unit) : 'çift';
-    const color = typeof i?.color === 'string' ? i.color.trim().slice(0, 100) : '';
+    const color = typeof i?.color === 'string' ? i.color.trim().slice(0, 200) : '';
     const base = {
       productId: p?.id ?? null,
       productCode: p ? (p.code ?? '') : String(i?.productCode ?? '').slice(0, 100),

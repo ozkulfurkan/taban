@@ -3,8 +3,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Switch, TextInput, View } from 'react-native';
 
-import { DateField } from '@/components/date-field';
+import { PartColorPicker } from '@/components/part-color-picker';
 import { Picker } from '@/components/picker';
+import { colorSlots } from '@shared/part-colors';
 import { Button, Card, Field, Screen, Section, Segmented, T } from '@/components/ui';
 import { formatAmountInput } from '@/core/amount';
 import { api } from '@/core/api';
@@ -15,7 +16,7 @@ import { lineQty, sampleBody, sampleQty, type DraftLine } from '@/core/samples';
 import { useTheme } from '@/hooks/use-theme';
 
 type Customer = { id: string; name: string; phone?: string | null };
-type Product = { id: string; name: string; code: string | null; unit: string; sizes: string[]; colors?: string[]; stock?: number };
+type Product = { id: string; name: string; code: string | null; unit: string; sizes: string[]; colors?: string[]; parts?: { name: string; sortOrder?: number }[]; stock?: number };
 
 const DEFAULT_SIZES = ['36', '37', '38', '39', '40', '41', '42', '43', '44', '45', '46'];
 const emptyLine = (): DraftLine => ({ productId: null, description: '', color: '', sizes: {}, qty: '' });
@@ -35,8 +36,6 @@ export default function YeniNumune() {
   const [lines, setLines] = useState<DraftLine[]>([emptyLine()]);
   const [deductStock, setDeductStock] = useState(true);
   const [charged, setCharged] = useState(false);
-  const [returnExpected, setReturnExpected] = useState(false);
-  const [dueBackAt, setDueBackAt] = useState('');
   const [notes, setNotes] = useState('');
   const [picker, setPicker] = useState<{ kind: 'customer' } | { kind: 'product'; line: number } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -57,7 +56,7 @@ export default function YeniNumune() {
     try {
       const s = await api<{ id: string; no: string; sendError?: string }>('/api/samples', {
         method: 'POST',
-        body: sampleBody({ customerId: cid, prospectName, prospectPhone, material, lines, deductStock, charged, returnExpected, dueBackAt: dueBackAt || null, notes, sendNow }),
+        body: sampleBody({ customerId: cid, prospectName, prospectPhone, material, lines, deductStock, charged, notes, sendNow }),
       });
       await qc.invalidateQueries({ queryKey: ['/api/samples'] });
       router.replace(`/numune/${s.id}`);
@@ -100,7 +99,8 @@ export default function YeniNumune() {
                 {!p ? <Field label="Açıklama (ürün seçmediyseniz)" value={l.description} onChangeText={v => setLine(i, { description: v })} testID={`sample-line-${i}-desc`} /> : null}
                 {!material ? (
                   <>
-                    <Field label="Renk" value={l.color} onChangeText={v => setLine(i, { color: v })} placeholder={p?.colors?.join(', ') || ''} testID={`sample-line-${i}-color`} />
+                    <PartColorPicker key={l.productId ?? 'none'} colors={p?.colors ?? []} slots={colorSlots(p)} initial={l.color}
+                      onChange={v => setLine(i, { color: v })} testID={`sample-line-${i}-color`} />
                     <T variant="label">Numara dağılımı (çift)</T>
                     <View style={styles.sizes}>
                       {sizes.map(sz => (
@@ -130,12 +130,10 @@ export default function YeniNumune() {
         </Section>
 
         <Section title="Seçenekler">
-          <Toggle label="Stoktan düş" sub="Gönderilince stok azalır; iptal / geri dönüşte geri eklenir." value={deductStock && !charged} disabled={charged}
+          <Toggle label="Stoktan düş" sub="Gönderilince stok azalır; numune iptal edilirse geri eklenir." value={deductStock && !charged} disabled={charged}
             onChange={setDeductStock} testID="sample-deduct-stock" />
           <Toggle label="Ücretli (cariye işle)" sub={mode === 'customer' ? 'Gönderilince satış faturası kesilir (fiyatı web’den girin).' : 'Aday için kullanılamaz.'}
             value={charged} disabled={mode !== 'customer'} onChange={setCharged} testID="sample-charged" />
-          <Toggle label="Geri gelmesi bekleniyor" value={returnExpected} onChange={setReturnExpected} testID="sample-return-expected" />
-          {returnExpected ? <DateField label="Beklenen tarih" value={dueBackAt} onChange={setDueBackAt} optional testID="sample-due-back" /> : null}
           <Field label="Not" value={notes} onChangeText={setNotes} multiline testID="sample-notes" />
         </Section>
 

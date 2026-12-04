@@ -1,12 +1,15 @@
 'use client';
 
-// Numune formu (yeni kayıt ve düzenleme): alıcı (müşteri ya da aday), kalemler, stok / ücret / iade seçenekleri.
+// Numune formu (yeni kayıt ve düzenleme): alıcı (müşteri ya da aday), kalemler, stok / ücret seçenekleri.
 // Taban üreticisinde renk ve numara dağılımı (çift), hammaddecide kg (ondalık) girilir.
 import { useEffect, useMemo, useState } from 'react';
 import SearchPicker from '@/app/components/search-picker';
 import DecimalInput from '@/app/components/decimal-input';
 import { Loader2, Plus, Trash2 } from '@/app/components/icons';
 import { toDateInputValue } from '@/lib/time';
+import PartColorPicker from '@/app/components/part-color-picker';
+import { colorSlots } from '@/lib/part-colors';
+import { productColors } from '@/lib/order-entry';
 import { usePickLists, type ProductLite } from './shared';
 
 const DEFAULT_SIZES = ['36', '37', '38', '39', '40', '41', '42', '43', '44', '45', '46'];
@@ -17,7 +20,7 @@ const emptyLine = (): Line => ({ productId: '', description: '', color: '', size
 export type SampleFormValue = {
   recipientMode: 'customer' | 'prospect';
   customerId: string; prospectName: string; prospectPhone: string; prospectCity: string;
-  requestedAt: string; deductStock: boolean; charged: boolean; returnExpected: boolean; dueBackAt: string; notes: string;
+  requestedAt: string; deductStock: boolean; charged: boolean; notes: string;
   lines: Line[];
 };
 
@@ -29,7 +32,7 @@ export function formFromSample(s: any): SampleFormValue {
     recipientMode: s.customerId ? 'customer' : 'prospect',
     customerId: s.customerId ?? '', prospectName: s.prospectName ?? '', prospectPhone: s.prospectPhone ?? '', prospectCity: s.prospectCity ?? '',
     requestedAt: toDateInputValue(s.requestedAt), deductStock: !!s.deductStock, charged: !!s.charged,
-    returnExpected: !!s.returnExpected, dueBackAt: s.dueBackAt ? toDateInputValue(s.dueBackAt) : '', notes: s.notes ?? '',
+    notes: s.notes ?? '',
     lines: (s.items ?? []).map((i: any) => ({
       productId: i.productId ?? '', description: i.description ?? '', color: i.color ?? '',
       sizes: Object.fromEntries(Object.entries((i.sizes ?? {}) as Record<string, number>).map(([k, v]) => [k, String(v)])),
@@ -53,7 +56,7 @@ export default function SampleForm({ initial, material, busy, error, submitLabel
   const { customers, products, productOpts } = usePickLists();
   const [v, setV] = useState<SampleFormValue>(initial ?? {
     recipientMode: 'customer', customerId: '', prospectName: '', prospectPhone: '', prospectCity: '',
-    requestedAt: toDateInputValue(new Date()), deductStock: true, charged: false, returnExpected: false, dueBackAt: '', notes: '',
+    requestedAt: toDateInputValue(new Date()), deductStock: true, charged: false, notes: '',
     lines: [emptyLine()],
   });
   const set = (p: Partial<SampleFormValue>) => setV(x => ({ ...x, ...p }));
@@ -76,7 +79,7 @@ export default function SampleForm({ initial, material, busy, error, submitLabel
     prospectPhone: v.recipientMode === 'prospect' ? v.prospectPhone : null,
     prospectCity: v.recipientMode === 'prospect' ? v.prospectCity : null,
     requestedAt: v.requestedAt, deductStock: v.deductStock, charged: v.charged,
-    returnExpected: v.returnExpected, dueBackAt: v.returnExpected ? v.dueBackAt || null : null, notes: v.notes,
+    notes: v.notes,
     items: v.lines.map(l => {
       const sizes = material ? null : Object.fromEntries(Object.entries(l.sizes).filter(([, q]) => q && Number(q) > 0));
       return {
@@ -137,15 +140,11 @@ export default function SampleForm({ initial, material, busy, error, submitLabel
               {!material && (
                 <>
                   <div className="flex gap-2 items-center flex-wrap">
-                    <span className="text-xs text-ink-500">Renk</span>
-                    {p?.colors?.length ? (
-                      <select className="select max-w-xs" value={l.color} onChange={e => setLine(i, { color: e.target.value })} data-testid={`sample-line-${i}-color`}>
-                        <option value="">—</option>
-                        {p.colors.map(c => <option key={c} value={c}>{c}</option>)}
-                      </select>
-                    ) : (
-                      <input className="input max-w-xs" placeholder="Renk" value={l.color} onChange={e => setLine(i, { color: e.target.value })} data-testid={`sample-line-${i}-color`} />
-                    )}
+                    <span className="text-xs text-ink-500 self-start mt-2">Renk</span>
+                    <div className="flex-1 min-w-0">
+                      <PartColorPicker colors={productColors(p)} slots={colorSlots(p)} value={l.color} onChange={c => setLine(i, { color: c })}
+                        tid={`sample-line-${i}-color`} maxLength={200} />
+                    </div>
                   </div>
                   <div>
                     <p className="text-xs text-ink-500 mb-1">Numara dağılımı (çift)</p>
@@ -195,7 +194,7 @@ export default function SampleForm({ initial, material, busy, error, submitLabel
         <h2 className="section-title">Seçenekler</h2>
         <label className={box}>
           <input type="checkbox" className="mt-0.5" checked={v.deductStock} disabled={v.charged} onChange={e => set({ deductStock: e.target.checked })} data-testid="sample-deduct-stock" />
-          <span>Stoktan düş<span className="block text-xs text-ink-500">Gönderildiğinde ürün stoğu azalır; iptal ya da geri dönüşte geri eklenir.</span></span>
+          <span>Stoktan düş<span className="block text-xs text-ink-500">Gönderildiğinde ürün stoğu azalır; numune iptal edilirse geri eklenir.</span></span>
         </label>
         <label className={box}>
           <input type="checkbox" className="mt-0.5" checked={v.charged} disabled={v.recipientMode !== 'customer'} onChange={e => set({ charged: e.target.checked })} data-testid="sample-charged" />
@@ -203,15 +202,6 @@ export default function SampleForm({ initial, material, busy, error, submitLabel
             {v.recipientMode !== 'customer' ? 'Aday için kullanılamaz; önce müşteriye çevirin.' : 'Gönderildiğinde satış faturası kesilir, müşteri borçlanır; stok faturayla düşer.'}
           </span></span>
         </label>
-        <label className={box}>
-          <input type="checkbox" className="mt-0.5" checked={v.returnExpected} onChange={e => set({ returnExpected: e.target.checked })} data-testid="sample-return-expected" />
-          <span>Geri gelmesi bekleniyor</span>
-        </label>
-        {v.returnExpected && (
-          <label className="block text-xs text-ink-500 max-w-xs">Geri gelmesi beklenen tarih
-            <input type="date" className="input mt-1" value={v.dueBackAt} onChange={e => set({ dueBackAt: e.target.value })} data-testid="sample-due-back" />
-          </label>
-        )}
         <textarea className="input" rows={2} placeholder="Not" value={v.notes} onChange={e => set({ notes: e.target.value })} data-testid="sample-notes" />
       </section>
 

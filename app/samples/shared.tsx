@@ -39,7 +39,7 @@ export function sizesText(sizes: unknown) {
 }
 
 export type Opt = { id: string; label: string; sub?: string };
-export type ProductLite = { id: string; name: string; code: string | null; unit: string; sizes: string[]; colors: string[]; stock?: number; unitPrice?: number };
+export type ProductLite = { id: string; name: string; code: string | null; unit: string; sizes: string[]; colors: string[]; parts?: { name: string; sortOrder?: number }[]; stock?: number; unitPrice?: number };
 
 /** Filtre ve form için müşteri ve ürün listeleri */
 export function usePickLists() {

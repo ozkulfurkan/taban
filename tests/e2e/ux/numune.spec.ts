@@ -34,7 +34,7 @@ test('tabancı: numaralı numune gönderilir, stok düşer, cari değişmez; sip
   await expect(page).toHaveURL(/\/samples\/new$/);
   await pick(page, 'sample-customer', customer.name);
   await pick(page, 'sample-line-0-product', product.name);
-  await page.getByTestId('sample-line-0-color').selectOption('Siyah');
+  await page.getByTestId('sample-line-0-color-Siyah').click();
   await page.getByTestId('sample-line-0-size-38').fill('2');
   await page.getByTestId('sample-line-0-size-39').fill('1');
   await expect(page.getByTestId('sample-total')).toContainText('3 çift');
@@ -160,7 +160,7 @@ test('hammaddeci: numara alanı yok, 2,5 kg numune, stok kg düşer', async ({ b
   await page.getByTestId('sample-prospect-name').fill('Kg Aday');
   await pick(page, 'sample-line-0-product', mat.name);
   await expect(page.locator('[data-testid^="sample-line-0-size-"]')).toHaveCount(0);
-  await expect(page.getByTestId('sample-line-0-color')).toHaveCount(0);
+  await expect(page.getByTestId('sample-line-0-color-box')).toHaveCount(0);
   await page.getByTestId('sample-line-0-qty').click();
   await page.keyboard.type('2,5');
   await expect(page.getByTestId('sample-total')).toContainText('2,5 kg');

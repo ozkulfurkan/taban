@@ -1,7 +1,7 @@
 // Numune takibi kuralları: kalem doğrulama (çift/numara ve kg), alıcı, durum geçişleri, rapor. Çalıştırma: npm run test:unit
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isReturnOverdue, sampleReport, transition, validateRecipient, validateSampleItems, type ReportSample } from '../../lib/sample-rules';
+import { sampleReport, transition, validateRecipient, validateSampleItems, type ReportSample } from '../../lib/sample-rules';
 
 test('taban üreticisi: numara dağılımından çift toplamı, boş numaralar atılır', () => {
   const r = validateSampleItems([{ productId: 'p1', description: 'Klasik Taban', color: 'Siyah', sizes: { '38': '2', '39': 1, '40': '', '41': 0 } }], false);
@@ -46,28 +46,17 @@ test('alıcı: müşteri ya da aday; müşteri seçilince aday bilgisi atılır'
 });
 
 test('durum geçişleri', () => {
-  const base = { charged: false, stockDeducted: false, returnedAt: null };
+  const base = { charged: false, stockDeducted: false };
   assert.deepEqual(transition({ ...base, status: 'REQUESTED' }, 'send'), { ok: true, to: 'SENT' });
   assert.deepEqual(transition({ ...base, status: 'SENT' }, 'approve'), { ok: true, to: 'APPROVED' });
   assert.deepEqual(transition({ ...base, status: 'APPROVED' }, 'order'), { ok: true, to: 'ORDERED' });
   assert.equal(transition({ ...base, status: 'ORDERED' }, 'send').ok, false);
   assert.equal(transition({ ...base, status: 'CANCELLED' }, 'approve').ok, false);
-  // Geri geldi durumu değiştirmez; iki kez işaretlenmez
-  assert.deepEqual(transition({ ...base, status: 'REJECTED', stockDeducted: true }, 'return'), { ok: true, to: null });
-  assert.equal(transition({ ...base, status: 'REJECTED', returnedAt: new Date() }, 'return').ok, false);
-  // Ücretli numune faturayla gitti: geri dönüş ve iptal fatura üzerinden
-  assert.equal(transition({ ...base, status: 'SENT', charged: true }, 'return').ok, false);
+  // Numunenin iade adımı yok
+  assert.equal(transition({ ...base, status: 'SENT' }, 'return' as any).ok, false);
+  // Ücretli numune faturayla gitti: iptal fatura üzerinden
   assert.equal(transition({ ...base, status: 'SENT', charged: true }, 'cancel').ok, false);
   assert.deepEqual(transition({ ...base, status: 'PREPARING', charged: true }, 'cancel'), { ok: true, to: 'CANCELLED' });
-});
-
-test('iade gecikmesi', () => {
-  const now = new Date('2026-12-10T10:00:00Z');
-  const s = { returnExpected: true, dueBackAt: new Date('2026-12-09'), returnedAt: null, status: 'SENT' };
-  assert.equal(isReturnOverdue(s, now), true);
-  assert.equal(isReturnOverdue({ ...s, returnedAt: new Date() }, now), false);
-  assert.equal(isReturnOverdue({ ...s, returnExpected: false }, now), false);
-  assert.equal(isReturnOverdue({ ...s, dueBackAt: new Date('2026-12-11') }, now), false);
 });
 
 const sample = (o: Partial<ReportSample>): ReportSample => ({

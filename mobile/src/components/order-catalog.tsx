@@ -6,6 +6,8 @@ import { KeyboardScroll, KeyboardSheet } from '@/components/keyboard-modal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DateField } from './date-field';
+import { PartColorPicker } from './part-color-picker';
+import { colorSlots } from '@shared/part-colors';
 import { ProductThumb } from '@/components/product-image';
 import { Button, Empty, ErrorState, Field, ListRow, Loading, Segmented, T } from '@/components/ui';
 import { SolesView } from '@/components/soles-view';
@@ -218,7 +220,7 @@ function AddToCart({ product, cartUnit, onAdd, onClose }: { product: CatalogProd
   return (
     <BottomSheet title={product.code ? `${product.code} · ${product.name}` : product.name} subtitle={product.description || undefined} onClose={onClose} testID="add-to-cart">
       {pair ? (
-        <Field label="Renk" value={color} onChangeText={v => { setColor(v); setError(''); }} placeholder="örn. Siyah" testID="cart-color" />
+        <PartColorPicker colors={product.colors ?? []} slots={colorSlots(product)} onChange={v => { setColor(v); setError(''); }} testID="cart-color" />
       ) : (
         // Hammaddede renk yok: shore seviyesi + değeri (varsayılan 65, ±2)
         <View style={{ gap: 8 }} testID="cart-shore">

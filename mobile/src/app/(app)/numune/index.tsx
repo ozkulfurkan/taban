@@ -37,7 +37,7 @@ export default function Numuneler() {
       {counts ? (
         <View style={styles.counts}>
           {([['bekleyen', 'Bekleyen', counts.waiting, c.warning], ['musteride', 'Müşteride', counts.atCustomer, c.primary],
-            ['iade-gecikti', 'İade gecikti', counts.overdue, c.danger], ['sonuclanan', 'Bu ay sipariş', counts.orderedThisMonth, c.success]] as const).map(([k, label, n, color]) => (
+            ['sonuclanan', 'Bu ay sipariş', counts.orderedThisMonth, c.success]] as const).map(([k, label, n, color]) => (
             <Pressable key={k} onPress={() => setTab(k)} testID={`sample-count-${k}`}
               style={[styles.count, { backgroundColor: c.card, borderColor: tab === k ? c.primary : c.border }]}>
               <T variant="small">{label}</T>
@@ -102,7 +102,7 @@ export default function Numuneler() {
               </View>
               <View style={{ alignItems: 'flex-end', gap: 4 }}>
                 <T variant="money" testID={`sample-qty-${s.id}`}>{sampleQty(s.quantity, s.unit)}</T>
-                <Badge label={s.overdue ? 'İade gecikti' : statusLabel(s.status)} tone={s.overdue ? 'danger' : sampleTone(s.status)} />
+                <Badge label={statusLabel(s.status)} tone={sampleTone(s.status)} />
               </View>
             </Pressable>
           );
@@ -130,7 +130,7 @@ function FilterChip({ label, on, onPress, testID }: { label: string; on: boolean
 
 const styles = StyleSheet.create({
   counts: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  count: { flexBasis: '47%', flexGrow: 1, borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, padding: 10, gap: 2 },
+  count: { flexBasis: '30%', flexGrow: 1, borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, padding: 10, gap: 2 },
   chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
 });

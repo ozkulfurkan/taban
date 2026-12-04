@@ -13,7 +13,7 @@ export type EntryLine = {
   qty: string;
 };
 
-export type EntryProduct = { id: string; code?: string | null; name: string; unit?: string | null; sizes?: string[]; colors?: string[]; renk?: string | null };
+export type EntryProduct = { id: string; code?: string | null; name: string; unit?: string | null; sizes?: string[]; colors?: string[]; renk?: string | null; parts?: { name?: string | null; sortOrder?: number | null }[] | null };
 
 let seq = 0;
 export const newLine = (productId = ''): EntryLine => ({ key: `l${Date.now().toString(36)}${seq++}`, productId, color: '', sizes: {}, qty: '' });
