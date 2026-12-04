@@ -1,5 +1,6 @@
 'use client';
 
+import RelatedSamples from '@/app/samples/related-samples';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
@@ -1111,6 +1112,8 @@ export default function ProductDetailPage() {
           </div>}
         </div>
       </div>
+
+      <div className="mt-6"><RelatedSamples productId={product.id} /></div>
 
       {/* Müşteri Özel Fiyatlar */}
       <div className="bg-white rounded-xl shadow-card overflow-hidden mt-6 border border-ink-200/80">

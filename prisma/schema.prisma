@@ -122,6 +122,7 @@ model Company {
   barcodeSettings         BarcodeSettings?
   printSettings           PrintSettings?
   dispatches              Dispatch[]
+  samples                 Sample[]
   productStockAdjustments ProductStockAdjustment[]
   statementShareLinks     StatementShareLink[]
   kolis                   Koli[]
@@ -284,6 +285,7 @@ model Product {
   portalCustomers       ProductPortalCustomer[]
   subcontractorOrders   SubcontractorOrder[]
   customerProductPrices CustomerProductPrice[]
+  sampleItems           SampleItem[]
   purchaseMaterials     PurchaseMaterial[]
   stockAdjustments      ProductStockAdjustment[]
   buyerMaterialMaps     MaterialSupplierProduct[]
@@ -380,6 +382,7 @@ model Customer {
   companyLinks          CompanyLink[]
   kolis                 Koli[]
   dispatches            Dispatch[]
+  samples               Sample[]
 
   @@index([companyId])
 }
@@ -448,6 +451,7 @@ model Invoice {
   payments      Payment[]
   soleOrder     SoleOrder?
   dispatch      Dispatch?
+  sample        Sample?
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
@@ -750,6 +754,7 @@ model SoleOrder {
   createdAt             DateTime             @default(now())
   updatedAt             DateTime             @updatedAt
   kolis                 Koli[]
+  samples               Sample[]
 
   @@unique([companyId, orderNo])
   @@index([companyId, createdAt])
@@ -1462,4 +1467,69 @@ model SavedReport {
   createdAt DateTime @default(now())
 
   @@index([companyId, userId, kind])
+}
+
+// Numune takibi: müşteriye ya da adaya giden numuneler (taban üreticisinde çift/numara, hammaddecide kg).
+// Gönderilince isteğe bağlı ürün stoğundan düşülür; ücretliyse satış faturası açılır (stok o zaman faturadan düşer).
+model Sample {
+  id             String       @id @default(cuid())
+  companyId      String
+  company        Company      @relation(fields: [companyId], references: [id])
+  no             String
+  customerId     String?
+  customer       Customer?    @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  /// Kayıtlı olmayan aday alıcı
+  prospectName   String?
+  prospectPhone  String?
+  prospectCity   String?
+  /// REQUESTED | PREPARING | SENT | APPROVED | REJECTED | ORDERED | CANCELLED
+  status         String       @default("REQUESTED")
+  requestedAt    DateTime     @default(now())
+  sentAt         DateTime?
+  carrier        String?
+  trackingNo     String?
+  returnExpected Boolean      @default(false)
+  dueBackAt      DateTime?
+  returnedAt     DateTime?
+  deductStock    Boolean      @default(true)
+  /// Stoktan düşüldü mü (gönderimde true; iade/iptalde geri eklenince false)
+  stockDeducted  Boolean      @default(false)
+  charged        Boolean      @default(false)
+  invoiceId      String?      @unique
+  invoice        Invoice?     @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  orderId        String?
+  order          SoleOrder?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  feedback       String?
+  feedbackAt     DateTime?
+  notes          String?
+  createdById    String?
+  items          SampleItem[]
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([companyId, no])
+  @@index([companyId, status])
+  @@index([companyId, sentAt])
+  @@index([customerId])
+}
+
+model SampleItem {
+  id          String   @id @default(cuid())
+  sampleId    String
+  sample      Sample   @relation(fields: [sampleId], references: [id], onDelete: Cascade)
+  productId   String?
+  product     Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  description String
+  color       String?
+  /// Numara → çift (taban üreticisi)
+  sizes       Json?
+  /// Çift ya da kg
+  quantity    Float
+  unit        String   @default("çift")
+  unitPrice   Float?
+  /// Numune maliyeti (birim), rapor için
+  unitCost    Float?
+
+  @@index([sampleId])
+  @@index([productId])
 }

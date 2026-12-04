@@ -8,7 +8,7 @@ import { usePathname } from 'next/navigation';
 import {
   LayoutDashboard, Settings, Shield, Menu, X, ChevronLeft,
   FileText, Users, Truck, BoxIcon, Receipt, Package, Landmark, ScrollText,
-  UserCog, Calculator, Globe, Factory, ClipboardList, UserCheck, LifeBuoy, LogOut, Send, BarChart3
+  UserCog, Calculator, Globe, Factory, ClipboardList, UserCheck, LifeBuoy, LogOut, Send, BarChart3, PackageOpen
 } from '@/app/components/icons';
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -62,6 +62,7 @@ export default function Sidebar() {
         { href: '/orders', label: t('nav', 'incomingOrders'), icon: ClipboardList },
         { href: '/sevkiyat', label: t('nav', 'dispatch'), icon: Truck },
         { href: '/verilen-siparisler', label: t('nav', 'networkOrders'), icon: Send },
+        { href: '/samples', label: t('nav', 'samples'), icon: PackageOpen },
       ],
     },
     {
