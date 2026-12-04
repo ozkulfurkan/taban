@@ -6,6 +6,7 @@ import { OrderCatalog } from '@/components/order-catalog';
 import { PickerList } from '@/components/picker';
 import { ErrorState, T } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
+import { api } from '@/core/api';
 import { useApi } from '@/core/query';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -15,7 +16,7 @@ type Customer = { id: string; name: string; currency?: string };
 // önce müşteri seçilir (ekranın kendisinde arama kutusu; üstteki geri tuşu her zaman çalışır), sonra firmanın kendi ürünlerinden sepet oluşturulur (çift: beden asortisi, kg/metre: miktar).
 export default function NewIncomingOrder() {
   const c = useTheme();
-  const params = useLocalSearchParams<{ customerId?: string }>();
+  const params = useLocalSearchParams<{ customerId?: string; sample?: string }>();
   const [customerId, setCustomerId] = useState<string | null>(params.customerId ?? null);
   const customers = useApi<Customer[]>('/api/customers', { minimal: 'true' });
   const customer = customers.data?.find(x => x.id === customerId) ?? null;
@@ -56,6 +57,9 @@ export default function NewIncomingOrder() {
       ordersKey="/api/orders"
       detailHref={id => `/siparis/gelen/${id}`}
       sentTitle="Sipariş kaydedildi"
+      onCreated={params.sample
+        ? orderId => api(`/api/samples/${params.sample}/status`, { method: 'POST', body: { action: 'order', orderId } })
+        : undefined}
     />
   );
 }

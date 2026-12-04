@@ -67,6 +67,13 @@ export default function Raporlar() {
           </Card>
         </Section>
 
+        <Section title="Numuneler">
+          <Card onPress={() => router.push('/numune/rapor')} testID="report-samples" style={{ gap: 4 }}>
+            <T style={{ fontWeight: '600' }}>Numune raporu</T>
+            <T variant="small">Kime ne gitti, kaçı siparişe döndü: müşteri, ürün ve ay bazında.</T>
+          </Card>
+        </Section>
+
         <Section title="Vadesi yaklaşan çekler (30 gün)">
           <Card style={{ padding: 0, gap: 0 }}>
             {r.upcomingChecks.length === 0 ? (

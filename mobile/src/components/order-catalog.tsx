@@ -38,10 +38,12 @@ export type CatalogProps = {
   /** Firma ağı: alıcının tabanları ve hammadde eşleştirme ("Tabanlarım" görünümü) */
   solesUrl?: string;
   mapUrl?: string;
+  /** Sipariş kaydedilince (ör. numuneyi siparişe bağlamak için); hata siparişi geri almaz */
+  onCreated?: (orderId: string) => Promise<unknown>;
 };
 
 // Katalog ve sepet: portal müşterisi ve bağlı SoleCost tedarikçisine sipariş veren firma ortak kullanır
-export function OrderCatalog({ catalogUrl, orderUrl, title = 'Katalog', ordersKey, detailHref, extraBody, sentTitle = 'Siparişiniz alındı', solesUrl, mapUrl }: CatalogProps) {
+export function OrderCatalog({ catalogUrl, orderUrl, title = 'Katalog', ordersKey, detailHref, extraBody, sentTitle = 'Siparişiniz alındı', solesUrl, mapUrl, onCreated }: CatalogProps) {
   const c = useTheme();
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
@@ -169,6 +171,7 @@ export function OrderCatalog({ catalogUrl, orderUrl, title = 'Katalog', ordersKe
             sent.current = true;
             setCheckout(false);
             setCart([]);
+            if (onCreated) await onCreated(order.id).catch(() => undefined);
             await qc.invalidateQueries({ queryKey: [ordersKey] });
             router.replace(detailHref(order.id) as any);
             notify(sentTitle, `${order.orderNo} · ${formatQty(total, cartUnit)}`);
