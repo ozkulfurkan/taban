@@ -81,7 +81,9 @@ test('istek → onay → katalog → sipariş → durum takibi', async () => {
   // Katalog: yalnızca portalda açık ve kısıtsız ürün; fiyat ve firma kimliği yok
   const cat = await (await A.owner.get(`/api/network/links/${link.id}/catalog`)).json();
   expect(cat.products.map((p: any) => p.id)).toEqual([shown]);
-  expect(Object.keys(cat.products[0]).sort()).toEqual(['code', 'description', 'id', 'imageUpdatedAt', 'name', 'purchased', 'sizes', 'unit']);
+  expect(Object.keys(cat.products[0]).sort()).toEqual(['code', 'colors', 'description', 'id', 'imageUpdatedAt', 'name', 'parts', 'purchased', 'sizes', 'unit']);
+  // Parça bazında renk seçimi için yalnız parça adları (hammadde, gram, maliyet yok)
+  for (const part of cat.products[0].parts) expect(Object.keys(part).sort()).toEqual(['name', 'sortOrder']);
 
   // Katalog dışı ürün ve görüntüleyici reddedilir
   expect((await order(link.id, hidden)).status()).toBe(400);
