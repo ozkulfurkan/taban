@@ -1,0 +1,436 @@
+# Yeni geliştirmeler
+
+Mobil derleme sayacı: [DERLEME.md](DERLEME.md) (10 mobil işte bir derleme).
+
+"Yeni geliştirme" olarak istenenler burada toplanır. Liste gözden geçirilip "başla" denince seçilen maddeler yapılır.
+Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büyüklük: **S** (birkaç saat) · **M** (bir gün) · **L** (birkaç gün).
+
+## Web'de bekleyenler
+
+| No | Başlık | Web kapsamı | Büyüklük | Durum |
+| --- | --- | --- | --- | --- |
+| G-13 | Usta modunda müşteri adını göster / gizle | Kullanıcı formu seçeneği, sunucu müşteri adını gizler | S | Tamamlandı [#82](https://github.com/ozkulfurkan/taban/pull/82) |
+| G-14 | İptal edilen siparişi kalıcı silme | "Kalıcı sil" ve "İptal edilenleri temizle" | S | Tamamlandı [#82](https://github.com/ozkulfurkan/taban/pull/82) |
+| G-15 | Firma ağı ve firma kodu yalnız firma sahibinde | Sunucu yetkisi, menü ve alanları gizleme | S | Tamamlandı [#82](https://github.com/ozkulfurkan/taban/pull/82) |
+| G-16 | Raporlar: Satış ve Alış raporu | Raporlar menüsü, kur tablosu, rapor ekranı, dışa aktarma, dashboard kartı ([plan](plans/raporlar-satis-alis.md)) | L | Tamamlandı [#83](https://github.com/ozkulfurkan/taban/pull/83) |
+| G-17 | Siparişte gereken hammadde (kg) | Sipariş detayında Gerekli / Stok / Eksik, yeni siparişte tahmini kg, föyde hammadde | S | Tamamlandı [#85](https://github.com/ozkulfurkan/taban/pull/85) |
+| G-19 | Hammaddeci maliyet hesaplayıcıda sabit hammadde satırları kaldırılsın | Tek boş satırla başlama, firmanın kendi geçmiş adlarından öneri | S | Tamamlandı [#86](https://github.com/ozkulfurkan/taban/pull/86) |
+| G-20 | Belgelerin saati 00:00 kaydediliyor | Satış, alış, tahsilat/ödeme, çek, sevk fişi gerçek saatle; eski kayıtlara kayıt anının saati (SQL) | S | Tamamlandı [#87](https://github.com/ozkulfurkan/taban/pull/87) |
+| G-21 | Numara bazında kısmi sevkiyat ve kalan sipariş | Sevkiyatta numara numara miktar, detayda Sipariş / Sevk / Kalan, "Kalanı kapat", portalda kalan, sevk fişinde numaralar | M | Tamamlandı [#88](https://github.com/ozkulfurkan/taban/pull/88) |
+| G-22 | Hammaddeci hesaplayıcıda ondalıklı fiyat/miktar girilemiyor (hata) | Fiyat ve miktar kutularında "12,5" yazılabilsin; yeni ve kayıtlı hesaplama | S | Tamamlandı [#86](https://github.com/ozkulfurkan/taban/pull/86) |
+| G-23 | Her kısmi sevkiyat ayrı satış olarak cariye | Sipariş ekranındaki sevkiyat sevk fişi açar, "Cari hesaba işle"; sevkiyat kartında cari durumu ve fiyat girişi; sevk fişinde numara numara giriş | M | Tamamlandı [#90](https://github.com/ozkulfurkan/taban/pull/90) |
+| G-24 | Uçtan uca test raporu düzeltmeleri ([rapor](TEST-RAPORU-2026-12.md)) | PR-1 H-1..H-5; PR-2 H-6..H-12, H-13/14/16/18; öneriler B-5, B-1, B-7/8, B-11/12, B-3, B-4, B-10 | L | Tamamlandı: PR-1 [#92](https://github.com/ozkulfurkan/taban/pull/92), PR-2 [#93](https://github.com/ozkulfurkan/taban/pull/93), B-5 [#94](https://github.com/ozkulfurkan/taban/pull/94), B-1 [#95](https://github.com/ozkulfurkan/taban/pull/95), B-11/12 [#96](https://github.com/ozkulfurkan/taban/pull/96), B-4 [#97](https://github.com/ozkulfurkan/taban/pull/97), B-10 [#98](https://github.com/ozkulfurkan/taban/pull/98), B-3 [#99](https://github.com/ozkulfurkan/taban/pull/99), B-7/8 [#100](https://github.com/ozkulfurkan/taban/pull/100) |
+| G-25 | Sevkiyat: fişte numara tablosu, kartta doğru kalan, listede kalan çift + kg | Sevk fişi numara/adet tablosu; sevkiyat kartında sevkten sonraki kalan; Gelen Siparişler'de Kalan sütunu (çift + kg) | S | [#101](https://github.com/ozkulfurkan/taban/pull/101) |
+| G-26 | Sevk fişinde kalem rengi, satış detayında asorti | Fiş kalemi siparişin rengini taşır (formda düzenlenir, çıktıda "Ürün · Renk"); satışa numara dağılımı yazılır, detayda Numara/Çift tablosu | M | [#103](https://github.com/ozkulfurkan/taban/pull/103) tamamlandı |
+| G-27 | Sipariş–sevk kolaylaştırma ([rapor](SIPARIS-SEVK-RAPORU-2026-12.md), [tasarım](https://claude.ai/artifact/ScZqzRoBVwB36P1h47GP9v)) | Seçilenler: **PR-1** ([#104](https://github.com/ozkulfurkan/taban/pull/104), birleşti) B-1 boş kutu = 0, B-3 cari varsayılan açık, B-4 sevk özeti, A-5 ürün zorunlu, E-1 düğme adları, A-6 eksik uyarısı, B-6 fazla/eksi uyarısı · **PR-2** A-1 ürün kartında Renkler (migration), A-3 son siparişi kopyala, A-4 çok kalemli sipariş, A-7 yarım form, A-8 kayıttan sonra sipariş, D-1/D-2/D-3 telefonda numara kartı ve altta sabit kaydet ([#105](https://github.com/ozkulfurkan/taban/pull/105), birleşti) · **PR-3** B-2 tek Sevk et yolu, B-5 sevkiyat silme, B-7 Eksik kapandı, E-2 firma içi onay kartı yok, F-1/E-3 durum çizgisi, B-8 aynı fişe ekle, D-4 ([#106](https://github.com/ozkulfurkan/taban/pull/106), birleşti) · **PR-4** C-1/C-2 fiş toplam/kalan + önizleme, F-2 termin uyarısı ([#107](https://github.com/ozkulfurkan/taban/pull/107), birleşti) | L | Tamamlandı (#104–#107 birleşti) |
+
+## Mobilde bekleyenler
+
+| No | Başlık | Mobil kapsamı | Büyüklük | Durum |
+| --- | --- | --- | --- | --- |
+| M-H1 | Mobil ekran hataları (5 madde): sipariş geri çıkışı, müşteri arama kutusu, alt pencere karartması, Link Gönder paylaşımı, Ödemeler'de çekler | PR #112 birleşti; 8 Aralık Expo derlemesine girecek | S | Birleşti (#112), derleme 8 Aralık |
+| M-N1 | Numune takibi (mobil): liste, filtre (müşteri/ürün), yeni numune (çift + numara / kg), durumlar, siparişe ve müşteriye çevirme, rapor | PR #115 main'de (web #114 üretimde); 8 Aralık Expo derlemesine girecek | M | Birleşti, EAS build bekliyor |
+| M-N2 | Numunede iade adımı kaldırıldı; renk elle yazılır ve çok parçalı üründe her parça için ayrı seçilir (mobil sipariş sepeti ve yeni numune) | PR #116 main'de (web üretimde); 8 Aralık Expo derlemesine girecek | M | Birleşti, EAS build bekliyor |
+| G-1 | Dil seçimi (Türkçe / İngilizce) | Çeviri altyapısı, Ayarlar → Dil | L | Bekliyor |
+| G-7 | Koli etiketi, 2. aşama | Siparişten koli etiketi, barkod okutma | M | Bekliyor |
+| G-8 | Müşteri portalı geliştirmeleri | İptal/talep, mesajlaşma, fiyat, irsaliye PDF, kısmi sevk | L | Bekliyor (web tamam) |
+| G-9 | Sevk fişi | Fiş oluşturma, PDF/yazdırma | M | Bekliyor (web tamam) |
+| G-10 | Tahsilat düzenleme, sevk fişi sil/düzenle | Cari hareketinde düzenle | S | Bekliyor (web tamam) |
+| G-11 | Faturada ödeme durumu yerine cari bakiye | Satış belgesinde bakiye | S | Bekliyor (web tamam) |
+| G-13 | Usta modunda müşteri adı | Sunucu kuralı mobilde de geçerli (#82); kalan: mobil kullanıcı formuna seçenek, irsaliye düğmesini gizleme | S | Bekliyor |
+| G-14 | İptal edilen siparişi kalıcı silme | Gelen sipariş detayında "Kalıcı sil" | S | Bekliyor |
+| G-15 | Firma ağı / firma kodu yalnız sahipte | Sunucu yetkisi mobilde de geçerli (#82); kalan: Ayarlar'da kodu ve "Bağla" düğmelerini yönetici olmayana gizleme | S | Bekliyor |
+| G-16 | Raporlar: Satış ve Alış | Raporlar → Satış ve Alış ekranı, PDF paylaşma | M | Bekliyor (plan hazır) |
+| G-17 | Siparişte gereken hammadde (kg) | Gelen sipariş detayında Gerekli / Stok / Eksik | S | Bekliyor |
+| G-18 | Farklı dövizde tahsilat/ödeme: cariye kaydedilecek tutar elle | Tahsilat ve ödeme ekranında düzenlenebilir cari tutarı, kurla iki yönlü bağ (web gibi) | S | Bekliyor |
+| G-21 | Numara bazında kısmi sevkiyat ve kalan sipariş | Sevkiyat penceresinde numara girişi; portalda gönderilen ve kalan | M | Bekliyor |
+| G-24 (B-4) | Modül seçimi | Kapatılan modüller (oturumdaki `disabledModules`) ana sayfa ve menüde gizlenir | S | Bekliyor (web tamam) |
+| G-24 (B-5) | Tek tıkla Tahsilat Al / Ödeme Yap | Cari detayında doğrudan düğme, kasa otomatik | S | Bekliyor (web tamam) |
+| G-25 | Gelen siparişte kalan çift + kg | Gelen sipariş listesinde kalan çift ve kg (API `remainingQty`, `remainingKg` hazır) | S | Bekliyor (web tamam) |
+| G-26 | Satış detayında asorti ve renk | Mobil satış belgesinde kalem altında numara/çift (API `items[].sizes` hazır) | S | Bekliyor (web tamam) |
+| G-27 (PR-1) | Sevkiyatta numara girişi ve özet | Mobil sevkiyatta numara numara giriş (boş = gönderilmez, Kalanın hepsi), kaydetmeden önce özet, cariye işlenmeyecek uyarısı | M | Bekliyor (web [#104](https://github.com/ozkulfurkan/taban/pull/104)) |
+| G-27 (PR-2) | Hızlı sipariş girişi | Mobil yeni siparişte ürün renkleri düğme olarak, son siparişi kopyala, birden çok kalem, numara kartı (+/-) ve aralık doldurma, yarım formu saklama, ürün kartında Renkler düzenleme | M | Bekliyor (web [#105](https://github.com/ozkulfurkan/taban/pull/105)) |
+| G-27 (PR-3) | Sipariş durum çizgisi ve sevkiyat silme | Mobil sipariş ekranında durum çizgisi + sıradaki adım düğmesi, sevkiyat silme (DELETE /api/orders/:id/shipments/:sid), "Eksik kapandı" etiketi, firma içi siparişte onay kartı gizli | M | Bekliyor (web [#106](https://github.com/ozkulfurkan/taban/pull/106)) |
+| G-27 (PR-4) | Termin uyarısı ve fiş önizleme | Mobil sipariş listesinde termini geçen kırmızı / bugün-2 gün turuncu, "Bugün sevk edilecekler" kutusu; mobil fiş paylaşımında toplam satırı; "Siparişte kalan" satırı yalnız yazdırma ayarı `showLeft` açıksa ya da kullanıcı "Fişte kalan adetleri göster"i seçerse (varsayılan kapalı, web [#108](https://github.com/ozkulfurkan/taban/pull/108)) | S | Bekliyor (web [#107](https://github.com/ozkulfurkan/taban/pull/107)) |
+| G-23 | Her kısmi sevkiyat ayrı satış olarak cariye | Gelen sipariş sevkiyatında "Cari hesaba işle", sevkiyatın cari durumu ve fiyat girişi | S | Bekliyor (web tamam) |
+
+## Tamamlananlar
+
+| No | Başlık | Alan | PR |
+| --- | --- | --- | --- |
+| G-2 | Portal müşterisi kendi şifresini değiştirebilsin | Web + mobil | [#39](https://github.com/ozkulfurkan/taban/pull/39) |
+| G-3 | Hammadde siparişinde shore seçimi | Web + mobil + API | [#40](https://github.com/ozkulfurkan/taban/pull/40) |
+| G-4 | Shore değeri elle girilebilsin | Web + mobil + API | [#40](https://github.com/ozkulfurkan/taban/pull/40) |
+| G-5 | Portalda daha önce alınan ürünler üstte | Web + mobil + API | [#39](https://github.com/ozkulfurkan/taban/pull/39) |
+| G-6 | Bildirim kutusu | Web + mobil + API | [#41](https://github.com/ozkulfurkan/taban/pull/41) |
+| G-7 | Koli etiketi, 1. aşama | Web | [#54](https://github.com/ozkulfurkan/taban/pull/54) |
+| G-12 | Usta (üretim) kullanıcısı | Web + mobil | [#76](https://github.com/ozkulfurkan/taban/pull/76), [#78](https://github.com/ozkulfurkan/taban/pull/78) |
+
+---
+
+## G-1 · Mobil uygulamada dil seçimi (Türkçe / İngilizce)
+- **Tarih:** 21.11.2026
+- **İstek:** "Mobil uygulamada dil seçilmiyor. Ayarlara dil ayarı da koyalım."
+- **Mevcut durum:**
+  - Mobil uygulamada çeviri altyapısı yok. Ekran metinleri doğrudan Türkçe yazılmış (150'den fazla metin, onlarca ekran).
+  - Web'de çeviri altyapısı var: `lib/i18n/translations.ts`, `lib/i18n/portal.ts`, `lib/i18n/language-context.tsx`.
+  - Kullanıcı hesabında dil zaten tutuluyor (`User.language`, `PUT /api/settings`); mobil oturum bilgisinde de dönüyor.
+- **Önerilen çözüm:**
+  1. Mobilde küçük bir çeviri katmanı (`useT()` / `t('…')`). Web'in sözlükleri ortak kullanılır; mobile özgü metinler için `mobile/src/core/i18n.ts` eklenir.
+  2. Ayarlar → **Dil**: Türkçe / English.
+     - Firma kullanıcısında seçim hesaba kaydedilir, web ile aynı dil olur.
+     - Portal kullanıcısında seçim cihazda saklanır.
+     - İlk açılışta telefonun dili kullanılır.
+  3. Tarih, sayı ve para biçimi seçilen dile göre (`tr-TR` / `en-US`).
+  4. Metinler aşamalı çevrilir: önce giriş, ana sayfa, ayarlar ve portal (müşterinin gördüğü yerler), sonra firma ekranları.
+- **Etkilenen alanlar:** mobil (ekran metinleri); portal kullanıcısının dili hesapta tutulacaksa API ve veritabanı.
+- **Büyüklük:** L (birkaç gün). Yalnızca portal ve temel ekranlarla başlanırsa ilk aşama M.
+- **Durum:** Bekliyor
+
+---
+
+## G-2 · Portal müşterisi kendi şifresini değiştirebilsin
+- **Tarih:** 21.11.2026
+- **İstek:** "Portal hesabında kullanıcı kendi şifresini değiştirebilsin."
+- **Mevcut durum:**
+  - Mobilde var: portal müşterisi Ayarlar → **Şifre değiştir** (PR #32).
+  - Sunucu tarafı da hazır: `POST /api/account/password`, portal kullanıcısını da destekliyor.
+  - **Web portalında yok:** şifre değiştirme kartı yalnızca firma Ayarlar sayfasında.
+  - **Hata (21.11):** Mobilde portal müşterisi şifre değiştirince "Bu işlem için yetkiniz yok" uyarısı çıkıyor.
+    - Neden: portal kullanıcılarının erişebildiği uçlar listesinde (`lib/access.ts` → `PORTAL_API_PREFIXES`) `/api/account/password` yok; ara katman isteği 403 ile reddediyor.
+- **Önerilen çözüm:**
+  - `PORTAL_API_PREFIXES` listesine `/api/account/password` eklenir.
+  - Portal kullanıcısının şifre değiştirmesi API testine eklenir.
+  - Web portalına "Hesabım / Şifre değiştir" sayfası ya da kartı eklenir (`app/portal/...`, mevcut `ChangePasswordCard` `portal-credentials` ile).
+  - Portal üst menüsüne bağlantı eklenir.
+  - Türkçe/İngilizce metinler `lib/i18n/portal.ts`'e eklenir.
+- **Etkilenen alanlar:** web portal
+- **Büyüklük:** S
+- **Durum:** Tamamlandı [#39](https://github.com/ozkulfurkan/taban/pull/39)
+
+---
+
+## G-3 · Hammadde siparişinde renk yerine shore seçimi
+- **Tarih:** 21.11.2026
+- **İstek:** "Tabancı hammaddeciden sipariş geçtiğinde renk yazmasına gerek olmasın. Onun yerine shore değeri seçsin. Yumuşak, standart ve sert olarak seçim yapsın."
+- **Mevcut durum:**
+  - Sipariş kaleminde (firma ağı siparişi, portal, mobil) renk alanı her ürün için soruluyor.
+  - Üründe `shore` alanı var (`Product.shore`), ama siparişte seçilmiyor.
+- **Önerilen çözüm:**
+  - Hammadde (çift olmayan birim: kg / metre / adet) siparişinde renk alanı gizlenir; yerine **Shore** seçimi gelir: Yumuşak / Standart / Sert.
+  - Taban (çift) siparişinde renk aynen kalır.
+  - Seçim sipariş kaleminde (`orderItems[].shore`) saklanır. Şunlarda gösterilir:
+    - satıcının sipariş detayı;
+    - üretim föyü / PDF;
+    - e-postalar;
+    - alıcının "verilen siparişler" ekranı.
+  - Web (`app/components/order-catalog.tsx`) ve mobil (`mobile/src/components/order-catalog.tsx`) kataloglarında, `lib/orders.ts` → `normalizeOrderItems` doğrulamasında.
+- **Karar (21.11):** Hammadde siparişinde renk **tamamen kalkar**. Taban (çift) siparişinde renk aynen kalır.
+- **Etkilenen alanlar:** web, mobil, API (veritabanı değişikliği yok; kalemler JSON)
+- **Büyüklük:** M
+- **Durum:** Tamamlandı [#40](https://github.com/ozkulfurkan/taban/pull/40)
+
+---
+
+## G-4 · Shore değeri elle girilebilsin
+- **Tarih:** 21.11.2026
+- **İstek:** "Shore değerini manuel giriş yeri olsun; oraya 65 yazsın ama not olarak ±2 shore oynar gibi bir yazı gözüksün."
+- **Önerilen çözüm:**
+  - G-3'teki seçimin yanında sayı alanı: **Shore (elle)**.
+  - Alan 65 değeriyle dolu gelir. Kullanıcı değiştirebilir; elle girilen değer Yumuşak / Standart / Sert seçimiyle birlikte kaydedilir.
+  - Alanın altında her zaman küçük not: "Shore değeri ±2 oynayabilir."
+  - Not, sipariş detayında ve PDF'te de gösterilir.
+  - Doğrulama: 0–100 arası tam sayı.
+- **Karar (21.11):** Alan **65 hazır değeriyle** gelir; kullanıcı değiştirebilir.
+- **Etkilenen alanlar:** web, mobil, API (G-3 ile birlikte yapılır)
+- **Büyüklük:** S
+- **Durum:** Tamamlandı [#40](https://github.com/ozkulfurkan/taban/pull/40)
+
+---
+
+## G-5 · Portal müşterisinin daha önce aldığı ürünler üstte listelensin
+- **Tarih:** 21.11.2026
+- **İstek:** "Her portal müşterisinin hesabında daha önce aldığı ürünler üstte listelensin."
+- **Ek istek (21.11):** "Mobilde ürünler portalda gözüksün ya da gözükmesin seçilebilsin; çoklu seçimle de portalda gözükür hale gelsin."
+- **Test sonucu (21.11):**
+  - Portal kataloğu daha önce alınan ürünleri doğru şekilde üstte ve "Daha önce aldınız" işaretiyle döndürüyor.
+  - Bir ürün faturadan, bir ürün siparişten alınmış olarak denendi; alınmamış ürün altta kaldı.
+- **Mevcut durum:**
+  - Portal **sipariş kataloğunda** (web ve mobil) bu zaten var: daha önce sipariş verilen ya da faturalanan ürünler üstte, "Daha önce aldınız" etiketiyle (commit `a540054`).
+  - Ama sıralama müşterinin bu firmadaki sipariş ve fatura geçmişine bakıyor.
+- **Önerilen çözüm:**
+  - **Mobilde portal görünürlüğü:**
+    - Ürün detayında "Portalda göster" anahtarı.
+    - Ürün listesinde "Seç" modu: birden çok ürün işaretlenip tek seferde "Portalda göster" ya da "Portalda gizle" yapılır.
+    - Kullanılan uçlar: mevcut `PUT /api/products/[id]/portal-visibility`; toplu işlem için yeni `POST /api/products/portal-visibility { ids, visible }` (yalnızca kendi firmasının ürünleri).
+  - Gerekirse portal ana sayfasına (web + mobil) "Daha önce aldıklarınız" kısa listesi eklenir; dokununca katalogda o ürün açılır.
+- **Karar (21.11):** Portal ana sayfasında ayrıca liste gerekmiyor; sipariş kataloğunda üstte olması yeterli.
+- **Etkilenen alanlar:** web portal, mobil portal
+- **Büyüklük:** S
+- **Durum:** Tamamlandı [#39](https://github.com/ozkulfurkan/taban/pull/39)
+
+## G-6 · Web ve mobilde bildirim kutusu
+- **Tarih:** 21.11.2026
+- **İstek:** "Mobil ve web'e bildirimler ekleyebilir miyiz? Daha önce gelen bildirimler orada listelense?"
+- **Çözüm:**
+  - Telefona giden her sipariş bildirimi (yeni sipariş; onay, durum, termin ve sevk) alıcı başına saklanır. Kayıtlar süresiz tutulur, liste sayfalıdır.
+  - Web: üst barda zil ve okunmamış sayısı, açılır liste, `/bildirimler` ve `/portal/bildirimler` sayfaları.
+  - Mobil: ana sayfa ve portal başlığında zil ve rozet, Bildirimler ekranı.
+  - Bildirime dokununca ilgili sipariş açılır ve bildirim okundu olur. "Tümünü okundu yap" seçeneği var.
+- **Karar (21.11):** Kapsam şimdilik mevcut sipariş bildirimleri; saklama süresiz.
+- **Etkilenen alanlar:** web, mobil, API, veritabanı
+- **Büyüklük:** M
+- **Durum:** Tamamlandı [#41](https://github.com/ozkulfurkan/taban/pull/41)
+
+## G-7 · Koli etiketi (tabancı ve ayakkabıcı)
+- **Tarih:** 24.11.2026
+- **İstek:** "Tabancılara ve ayakkabıcılara uygun bir formata getirelim. Onlar genelde koli için barkod yazdırıyor. Kolinin içinde ne var onu yazarlar. Hangi numaradan kaç tane şeklinde. Ve müşteri adı da yazabilirler."
+- **Karar (24.11):** Barkod koli kaydına bağlanır. Hammaddeci firmalarda mevcut barkod ekranı aynen kalır. Önce web, mobil sonra.
+- **1. aşama (web):**
+  - Ürün ve gelen sipariş detayından Koli Etiketi.
+  - İki kip: tek numara koli ("37 No × 40 çift") ve asorti koli ("36×1 37×2 …").
+  - Etikette müşteri, renk, sipariş no, "Koli 1/3" ve tekrar etmeyen barkod.
+  - Durum: tamamlandı [#54](https://github.com/ozkulfurkan/taban/pull/54).
+- **2. aşama (mobil, sonraki derlemeye):**
+  - Ürün ve sipariş ekranından koli etiketi (PDF / AirPrint).
+  - Kamerayla koli barkodunu okutup içeriği görme.
+  - İleride sevkiyatta ve stok sayımında okutma.
+- **Etkilenen alanlar:** web, mobil, API, veritabanı
+- **Büyüklük:** M (web) + M (mobil)
+- **Durum:** 1. aşama (web) tamamlandı [#54](https://github.com/ozkulfurkan/taban/pull/54), 2. aşama (mobil) bekliyor
+
+## G-8 · Müşteri portalı geliştirmeleri (mobil karşılıkları)
+- **Tarih:** 24.11.2026
+- **İstek:** "Geliştirmeye başla. Webte yap ve mobilde yapılacakları not et. Sonra yapacağız onu." Kapsam: "Hepsi" (`docs/PORTAL-DENETIM.md`).
+- **Web:** tümü yapıldı, PR [#59](https://github.com/ozkulfurkan/taban/pull/59) birleşti (25.11); migration Neon'da çalıştırıldı.
+- **Mobil uyumluluk:** mağazadaki sürüm bozulmaz. API'ler `shipment` (son sevkiyat) alanını dönmeye devam eder; eski biçimli sevkiyat kaydı "son sevkiyat" olarak işlenir.
+- **Mobil portal (müşteri):**
+  - onaydan önce sipariş iptali (`POST /api/portal/me/orders/:id/cancel`);
+  - iptal ve değişiklik talebi; sipariş içi mesajlaşma (`/api/portal/me/orders/:id/messages`), okunmamış rozeti;
+  - fiyat ve tahmini tutar: katalogda `price`, sipariş detayında `prices`;
+  - sevkiyat listesi (`shipments[]`); her sevkiyatın irsaliyesi: `@shared/delivery-note-html` + `/delivery-note?shipment=` → expo-print ile PDF / paylaş;
+  - ana sayfa kartları: termini yaklaşan, sevke hazır, yanıt bekleyen mesajlar;
+  - liste filtresi 4 grup (Bekleyen / Üretimde / Sevk edilen / İptal); kaynak etiketi (Portaldan / Firma tarafından);
+  - kg ürünlerde miktar girişi; mükerrer gönderimde 409 mesajı.
+- **Mobil firma:**
+  - gelen siparişte mesajlaşma ve talepleri Onayla/Reddet (`/api/orders/:id/messages`, `…/messages/:mid/resolve`);
+  - kısmi sevk girişi: kalan miktarlar ve "Son sevkiyat" anahtarı (`shipment: { mode: 'new' | shipmentId, final }`);
+  - yalnızca geçerli durumların listelenmesi (`nextStatuses`, `@shared/order-status`);
+  - listede okunmamış mesaj ve talep rozetleri (`unreadMessages`, `openRequest`); irsaliye çıktısı.
+- **Mobil firma ağı (alıcı, PR [#61](https://github.com/ozkulfurkan/taban/pull/61)):** verilen sipariş detayında mesajlaşma (`/api/network/orders/:id/messages`), listede `unreadMessages` rozeti; gelen siparişte kutu yalnızca `messaging: true` ise.
+- **Etkilenen alanlar:** mobil
+- **Büyüklük:** L
+- **Durum:** Web tamam, mobil bekliyor
+
+## G-9 · Sevk fişi (mobil karşılığı)
+- **Tarih:** 26.11.2026
+- **İstek:** "Nakliyeci oradan sevk fişi yazdıracak. Müşteriyi seçip işte şu ürünleri sevk ediyorum dediğinde…"
+- **Önerilen çözüm:** Web'deki Sevkiyat ekranının (PR #66) mobil karşılığı. Müşteri seç → açık sipariş kalemleri → miktar → fiş; PDF olarak paylaş/yazdır (AirPrint, Android yazdırma). Yalnız "Sevkiyat" izni olan nakliyeci fiyat görmez, hesaba işleyemez; yetkili kullanıcı "Cari hesaba işle" ile işler. Nokta vuruşlu çıktı web'den kalır.
+- **Etkilenen alanlar:** mobil (API hazır: /api/dispatches)
+- **Büyüklük:** M
+- **Durum:** Web tamam, mobil bekliyor
+
+## G-10 · Tahsilat düzenleme ve sevk fişi sil/düzenle (mobil karşılığı)
+- **Tarih:** 26.11.2026
+- **İstek:** "Sevk fişi girildiğinde silinemiyor, düzenlenemiyor… girilen tahsilatlar düzenlenemiyor"
+- **Önerilen çözüm:** Web'de yapıldı (PR #70): `PUT /api/payments/[id]`, `PUT/DELETE /api/dispatches/[id]`. Mobilde cari ekstresindeki tahsilat satırına "Düzenle" (tutar, tarih, kasa, açıklama; çek/transferde yalnız tarih ve açıklama); mobil sevk fişi (G-9) yapılınca Düzenle/Sil.
+- **Etkilenen alanlar:** mobil (API hazır)
+- **Büyüklük:** S
+- **Durum:** Web tamam, mobil bekliyor
+
+## G-11 · Mobilde fatura ödeme durumu yerine cari bakiye
+- **Tarih:** 27.11.2026
+- **İstek:** "Faturanın kapanmış olup olmadığı çok önemli değil, önemli olan müşterinin güncel bakiyesi"
+- **Önerilen çözüm:** Web'de tahsilat/ödemeler faturaya bağlanmıyor (PR #72). Mobilde `belgeler/satis/[id].tsx` "ödenen" satırı ve `belgeler/index.tsx` durum rozeti (Bekliyor/Kısmi/Ödendi) kaldırılmalı; satış detayında `customerBalance` (API hazır) gösterilmeli.
+- **Etkilenen alanlar:** mobil
+- **Büyüklük:** S
+- **Durum:** Web tamam, mobil bekliyor
+
+## G-12 · Usta (üretim) kullanıcısı — mobil
+- **Tarih:** 27.11.2026
+- **İstek:** "Sadece siparişleri gören ve sipariş verebilen şekilde üretim departmanına kullanıcı adı şifre verelim. Usta girişi"
+- **Önerilen çözüm:** Web'de yapıldı (PR #76). Mobilde yapılan: panelde Siparişler kutucuğu `orders-view`/`material-orders` ile açılır, kullanıcı formunda yeni izinler. Eksik: mobil sipariş ekranında salt okunur kullanıcıya düzenleme düğmeleri gizlenmeli (sunucu zaten 403 veriyor) ve "Yeni hammadde siparişi" (bağlı tedarikçi seç → katalog).
+- **Etkilenen alanlar:** mobil
+- **Büyüklük:** S
+- **Durum:** Tamamlandı ([#76](https://github.com/ozkulfurkan/taban/pull/76), [#78](https://github.com/ozkulfurkan/taban/pull/78)); 28.11 derlemesine girdi
+
+## G-13 · Usta modunda müşteri adını göster / gizle
+- **Tarih:** 29.11.2026
+- **İstek:** "Siparişler usta modunda açılırken müşteri adı gözüksün veya gözükmesin diye seçilebilsin."
+- **Önerilen çözüm:** Kullanıcı formunda Usta profiline "Müşteri adını göster" seçeneği; yeni sayfa izni (`orders-customer`) olarak `allowedPages` içinde tutulur, veritabanı değişikliği gerekmez. İzin yoksa sunucu `/api/orders` (liste ve detay), sipariş PDF/yazdırma ve ürün bazında özette müşteri adı, portal e-postası ve firma ağı alıcı adını boş döner; ekranda "Müşteri" yerine sipariş no ve termin görünür. Web ve mobil aynı kuralla çalışır.
+- **Etkilenen alanlar:** web / mobil / API (veritabanı yok)
+- **Büyüklük:** S
+- **Durum:** Web tamamlandı [#82](https://github.com/ozkulfurkan/taban/pull/82); mobil kısmı bekliyor
+
+## G-14 · İptal edilen siparişi tamamen silme
+- **Tarih:** 29.11.2026
+- **İstek:** "Siparişi iptal koduna alıyorum ve iptal edilenlerde gözüküyor. Bunda sorun yok fakat tamamen silmek ve görmemek de isteyebilirim."
+- **Mevcut durum:** Sipariş silme yumuşak silme; sipariş "İptal" durumuna geçer ve İptal sekmesinde kalır (`DELETE /api/orders/[id]`).
+- **Önerilen çözüm:** İptal edilmiş siparişte (yalnız firma sahibi/yönetici) **"Kalıcı sil"** düğmesi; onay penceresiyle kayıt ve bağlı kayıtları (kalemler, durum geçmişi, mesajlar, sevkiyat, koli etiketleri) veritabanından tamamen silinir. Kural: sevk edilmiş, satışa/sevk fişine bağlanmış ya da fason/firma ağı karşı tarafında açık kaydı olan sipariş kalıcı silinemez (önce bağ kaldırılır). İptal sekmesinde toplu "İptal edilenleri temizle" seçeneği de eklenebilir. Web ve mobil.
+- **Etkilenen alanlar:** web / mobil / API (veritabanı değişikliği yok)
+- **Büyüklük:** S
+- **Durum:** Web tamamlandı [#82](https://github.com/ozkulfurkan/taban/pull/82); mobil kısmı bekliyor
+
+## G-15 · Firma ağı ve firma kodu yalnız firma sahibinde
+- **Tarih:** 29.11.2026
+- **İstek:** "Usta gibi görüntüleyici moddaki kullanıcılar için firma kodu, firma ağı gibi alanlar gözükmesin. Herhangi firma ağına müşteri ya da tedarikçi ekleme yetkisi yok, sadece company owner'lar bunu yapabilir."
+- **Mevcut durum:** Firma kodunu yenileme ve bağlantı isteğini onaylama/reddetme zaten yalnız yöneticide. Ancak bağlantı isteği gönderme (`POST /api/network/links`) ve bağlantıyı kaldırma (`DELETE /api/network/links/[id]`) her firma kullanıcısına açık; usta da `material-orders` izni `/api/network/` yolunun tamamını açtığı için yapabiliyor (`lib/access.ts`). Firma kodu (`GET /api/network/code`) herkese görünüyor (mobil Ayarlar, web firma ağı bileşeni).
+- **Önerilen çözüm:**
+  - Sunucu: bağlantı isteği gönderme, kaldırma, firma kodunu görme ve yenileme yalnız firma sahibi/yöneticide (`hasFullAccess`). Usta için `/api/network/` erişimi yalnız bağlantı listesini okuma, katalog, sipariş verme ve verilen siparişler/mesajlarla sınırlanır.
+  - Ekran (web + mobil): yönetici olmayan kullanıcıda Ayarlar'daki firma kodu, Firma Ağı menüsü/kutucuğu, cari formundaki "SoleCost kodu ile bağla" alanı ve cari kartındaki "Bağla" düğmesi gizlenir.
+  - Bağlı tedarikçiden sipariş verme (usta için "Yeni hammadde siparişi") açık kalır.
+- **Etkilenen alanlar:** web / mobil / API (veritabanı yok)
+- **Büyüklük:** S
+- **Durum:** Web tamamlandı [#82](https://github.com/ozkulfurkan/taban/pull/82); mobil kısmı bekliyor
+
+## G-16 · Raporlar: Satış ve Alış raporu
+- **Tarih:** 29.11.2026
+- **İstek:** "Projeme bir Satış ve Ciro Raporu modülü eklemek istiyorum: seçilen tarih aralığında toplam ciroyu her döviz türünde ayrı ayrı, toplam kaç çift ayakkabı ve kaç kg hammadde sattığımı ve bunları ürün bazında görmek." Sonra: "Raporlar menüsünde Satış ve Alış raporu. İçerisinde ürüne göre listeleme, müşteri kategorisine göre listeleme şeklinde filtreler olsun. Sonrasında başka raporlar da eklenebilir şekilde kurgulayalım." Dashboard'da "Kasım ayında şu kadar kg hammadde, şu kadar çift taban sattınız" bilgisi; mobilde Raporlar menüsünde, web'de menüye Raporlar sayfası.
+- **Kararlar:** ülke/şehir, temsilci ve ihracat filtreleri bu sürümde yok; ödeme durumu en eskiden kapatma ile; satışta yalnız faturalar; ürünler birime göre (çift / kg ayrı, ton → kg).
+- **Önerilen çözüm (özet):**
+  - Genişletilebilir rapor altyapısı; ilk rapor Satış / Alış / Karşılaştırma.
+  - Listeleme: ürüne, müşteri (tedarikçi) kategorisine ya da cariye göre.
+  - Döviz başına net/brüt ciro ve hedef dövizde genel toplam; birim başına miktar; önceki dönemle karşılaştırma.
+  - Grafikler, sıralanabilir tablo ve belge detayı, Excel/PDF dışa aktarma, favori filtreler.
+  - Yeni tablolar: TCMB günlük kur (`ExchangeRate`) ve kayıtlı filtreler (`SavedReport`). Fatura ve alış kalemine birim kopyası.
+  - Dashboard'a "Bu ay satılan / alınan" kartı.
+  - Ayrıntılı plan: [plans/raporlar-satis-alis.md](plans/raporlar-satis-alis.md)
+- **Etkilenen alanlar:** web / mobil / API / veritabanı
+- **Büyüklük:** L (web) + M (mobil)
+- **Durum:** Web tamamlandı [#83](https://github.com/ozkulfurkan/taban/pull/83); mobil bekliyor
+
+## G-17 · Siparişte gereken hammadde (kg)
+- **Tarih:** 30.11.2026
+- **İstek:** "Burada tabancı sipariş oluşturduğunda gereken hammadde kg yazmalı." (gelen sipariş detayı, Hammadde Seçimleri bölümü)
+- **Mevcut durum:**
+  - Sipariş detayında Hammadde Seçimleri satırındaki kg değeri hammaddenin **stoğu**; etiketsiz olduğu için gereken miktar gibi okunuyor.
+  - Gereken kg zaten hesaplanıyor (`calcMaterialReqs`, `app/orders/[id]/page.tsx`: parça gramı × (1 + fire %) × çift; paket siparişte kalem kalem). Ancak "Hammadde Gereksinimi" tablosu yalnız sipariş **Üretimde** iken görünüyor.
+- **Önerilen çözüm:**
+  - Web sipariş detayı:
+    - Hammadde Seçimleri satırında "Gerekli: X kg · Stok: Y kg"; stok yetmiyorsa kırmızı "Eksik: Z kg".
+    - Hammadde Gereksinimi tablosu sipariş alındığından itibaren görünür; sevk edilmiş ve iptal edilmiş siparişte gizli.
+  - Yeni sipariş formu (elle sipariş): bedenler girilirken seçilen hammaddeler için tahmini gereken kg anında görünür.
+  - Sipariş föyü (PDF / yazdır): hammadde ve gereken kg satırı.
+  - İsteğe bağlı: Gelen siparişler "Ürün bazında" görünümünde bekleyen siparişlerin toplam hammadde ihtiyacı (hammadde başına kg).
+  - Mobil: gelen sipariş detayında aynı Gerekli / Stok / Eksik bilgisi.
+  - Usta (salt okunur) da görür; fiyat içermez.
+- **Etkilenen alanlar:** web / mobil (API değişikliği yok; reçete sipariş detayında zaten geliyor)
+- **Büyüklük:** S (web) + S (mobil)
+- **Durum:** Bekliyor
+
+## G-18 · Mobil: farklı dövizde tahsilat/ödemede cariye kaydedilecek tutar elle girilebilsin
+- **Tarih:** 01.12.2026
+- **İstek:** "Bu ekran ödeme yap ekranı. Aynı şekilde tahsilat alırken de farklı döviz tipinde ödeme hesaba girilecek tutar elle girilebilsin."
+- **Mevcut durum:**
+  - Mobil tahsilat/ödeme ekranında (`mobile/src/app/(app)/cariler/[kind]/[id]/hareket.tsx`) kasa/banka dövizi carininkinden farklıysa yalnız "Tutar (hesap dövizi)" ve "Kur" girilebiliyor; "Cariye kaydedilecek" tutar yalnız hesaplanıp gösteriliyor.
+  - Web'de ("Kaydedilecek tutar") bu alan düzenlenebilir ve kurla iki yönlü bağlı.
+- **Önerilen çözüm** (web ile aynı; tahsilat ve ödeme aynı ekran):
+  - Üç alan: hesaptan çıkan / hesaba giren tutar (hesap dövizi), kur, **cariye kaydedilecek tutar** (cari dövizi, düzenlenebilir).
+  - İki yönlü bağ: tutar ya da kur değişince cari tutarı, cari tutarı değişince kur yeniden hesaplanır (kur = hesap tutarı / cari tutarı, 4 hane). TCMB önerisi ilk değer.
+  - Kayıt mevcut alanlarla: `amount` = cari tutarı, `originalAmount` = hesap tutarı, `exchangeRate`, açıklamada kur notu. API ve veritabanı değişmez.
+  - Üç değer de 0'dan büyük olmalı. Kur TCMB önerisinden %10'dan fazla saparsa "Kuru kontrol edin" uyarısı çıkar; kayıt engellenmez.
+  - Tahsilat ve ödeme düzenleme ekranına (G-10) da aynı alan eklenir.
+- **Etkilenen alanlar:** mobil
+- **Büyüklük:** S
+- **Durum:** Bekliyor
+
+## G-19 · Hammaddeci maliyet hesaplayıcıda sabit hammadde satırları kaldırılsın
+- **Tarih:** 01.12.2026
+- **İstek:** "Hammaddeci modunda maliyet hesaplama modülünde SBS, Kristal, Yağ, Kalsit vs. yazılı geliyor. Onlar gelmesin, çünkü her hammaddeci TPR hammadde üretmiyor. Ürünleri kendi eklesin."
+- **Mevcut durum:** `app/hesaplayici/new/page.tsx` içindeki sabit `DEFAULT_ITEMS` (SBS, Kristal, Yağ, Kalsit, Titandiyoksit, Optik Beyaz Boya); yeni hesaplama bu 6 satırla başlıyor.
+- **Önerilen çözüm:**
+  - `DEFAULT_ITEMS` kaldırılır; yeni hesaplama tek boş satırla başlar.
+  - Malzeme adı alanında öneri listesi: firmanın daha önce kaydettiği hesaplamalardaki malzeme adları (`GET /api/hesaplayici`); sabit ad yok.
+  - Boş adlı satırlar kayıtta atlanır. Kayıtlı hesaplamalar etkilenmez.
+- **Etkilenen alanlar:** web (mobilde bu ekran yok; veritabanı yok)
+- **Büyüklük:** S
+- **Durum:** Bekliyor (gece çalıştırılacak)
+
+## G-20 · Belgelerin saati 00:00 kaydediliyor
+- **Tarih:** 01.12.2026
+- **İstek:** "Bütün satışların saati 00:00 olarak kaydediliyor. Burada da düzeltme şart."
+- **Karar:** gece listesi; eski kayıtlara kayıt anının saati verilecek.
+- **Mevcut durum:**
+  - Formlar tarihi yalnız gün olarak gönderiyor (`type="date"`, mobil de "YYYY-MM-DD").
+  - Sunucu `parseDateInput` (`lib/time.ts`) ile bunu İstanbul gece yarısına çeviriyor: satış `lib/sale-invoice.ts`, alış `app/api/purchases/route.ts`, tahsilat/ödeme `app/api/payments/route.ts`, çek `app/api/cek/route.ts` ve `cek/bulk`, sevk fişi `lib/dispatch.ts`.
+  - Listeler saati gösterdiği için hepsi 00:00 görünüyor. Fatura düzenleme orijinal saati zaten koruyor.
+- **Önerilen çözüm:**
+  - `lib/time.ts` → `parseDocDate(value)`: yalnız gün gelirse, bugünse şu an; başka günse o gün + şu anki İstanbul saati; saatli değer aynen.
+  - Satış/iade, alış/alış iadesi, tahsilat/ödeme, çek, sevk fişi oluşturmada bu kullanılır. Düzenlemede gün değişirse saat korunur (ödeme ve alış düzenleme de fatura gibi).
+  - Mobil aynı sunucu kuralından yararlanır; mobil derleme gerekmez.
+  - Eski kayıtlar: tek seferlik SQL (Neon'da çalıştırılır). Saati tam İstanbul 00:00 olan kayıtlara günü değiştirmeden `createdAt` saati (İstanbul) verilir. Tekrar çalıştırılması güvenli.
+  - Testler: `parseDocDate` birim testi; yeni satış, alış ve ödemenin saati 00:00 değil ve günü doğru; rapor ve ekstre gün filtreleri etkilenmez.
+- **Etkilenen alanlar:** web / API / veri düzeltmesi (mobil otomatik)
+- **Büyüklük:** S
+- **Durum:** Bekliyor (gece çalıştırılacak)
+
+## G-21 · Numara bazında kısmi sevkiyat ve kalan sipariş
+- **Tarih:** 01.12.2026
+- **İstek:** "Tabancı veya ayakkabıcı 36 numaradan 40 numaraya 50'şer çift sipariş eklenmiş. Fakat 25'er çift sevk edecek ya da bazı numaraları önden sevk edecek. Kalan siparişler gözükecek."
+- **Kararlar (01.12):** sevkiyatta numara numara miktar girilir; yalnız gerçekleşen sevkler ve kalan (ileriye dönük plan yok); kalan sipariş detayında ve müşteri portalında görünür; hepsi gidince otomatik kapanır, ayrıca "Kalanı kapat" ile elle kapatılabilir.
+- **Mevcut durum:** Kısmi sevkiyat var ama kalem (ürün) toplamı üzerinden: `OrderShipment.items: [{ index, shipped }]`, kalan hesabı `lib/shipment.ts` (`shippedSoFar`, `remainingLines`). Sevkiyatta numara bilgisi yok.
+- **Önerilen çözüm:**
+  - Veri (veritabanı değişmez): sevkiyat kalemine `sizes: { "36": 25, … }`; `shipped` = toplam. Eski numarasız sevkiyatlar toplam olarak geçerli. kg/metre kalemlerde bugünkü toplam giriş kalır.
+  - Hesap (`lib/shipment.ts`, ortak): kalem ve numara başına sipariş / sevk / kalan; kalanı aşan numara uyarısı, kesirli/negatif çift reddi.
+  - Web sevkiyat formu: çift kalemlerde numara numara giriş (varsayılan kalanın tamamı); paket siparişte kalem kalem.
+  - Sipariş detayı: beden tablosunda Sipariş / Sevk edilen / Kalan; sevkiyat listesinde her sevkin numaraları; "Kısmi sevk edildi" görünümü.
+  - "Kalanı kapat": kalan iptal sayılır, sipariş "Sevk Edildi (eksik kapandı)", durum geçmişine not, müşteriye bildirim. Yalnız sipariş düzenleme yetkisinde.
+  - Müşteri portalı (web + mobil): numara bazında gönderilen ve kalan.
+  - Sevk fişi ve irsaliye: siparişten fişte numara bazında kalan gelir; fiş/irsaliye PDF'inde numaralar.
+  - İleride: sevkiyattaki numaralar koli etiketine öneri olarak gelebilir.
+  - Mobil: gelen sipariş sevkiyat penceresinde numara girişi, portal tarafında kalan (derleme gerekir).
+  - Testler: numara bazında kalan, eski sevkiyat uyumu, iki kısmi sevkle otomatik kapanma, "Kalanı kapat", portal yanıtı, firma ayrımı.
+- **Etkilenen alanlar:** web / mobil / API (veritabanı değişmez)
+- **Büyüklük:** M (web) + M (mobil)
+- **Durum:** Bekliyor
+
+## G-22 · Hammaddeci hesaplayıcıda ondalıklı sayı girilemiyor (hata)
+- **Tarih:** 01.12.2026
+- **İstek:** "Hammaddeci modunda hesaplama sayfasında ondalıklı sayılarla giriş yapamıyorum, fiyatlar kısmında."
+- **Neden:** `app/hesaplayici/new/page.tsx` ve `app/hesaplayici/[id]/page.tsx` içinde `updateItem` yazılan değeri hemen sayıya çeviriyor (`Number(value)`) ve kutu bu sayıyı gösteriyor (`value={item.unitPriceExVat || ''}`). "12," yazınca değer "12." → 12 olur ve virgül anında silinir; "0,05" gibi değerler de yazılamaz. Aynı durum miktar ve KDV dahil fiyat kutusunda da var.
+- **Önerilen çözüm:** Kutularda yazılan metin ayrı tutulur (ör. `qtyText`, `priceExText`, `priceInText`), hesap metinden çözülen sayıyla yapılır; KDV hariç ↔ dahil karşılığı karşı kutuya yazılır ama kullanıcının yazdığı kutu bozulmaz. Kayıtta sayıya çevrilir. Yeni ve kayıtlı hesaplama sayfalarının ikisinde; G-19 ile aynı sayfada birlikte yapılır. Testlerle "12,5", "0,0625", "1.234,56" girişleri doğrulanır.
+- **Etkilenen alanlar:** web
+- **Büyüklük:** S
+- **Durum:** Bekliyor (gece, G-19 ile birlikte)
+
+<!--
+Kayıt şablonu:
+
+## G-n · Başlık
+- **Tarih:**
+- **İstek:** (kullanıcının sözleriyle)
+- **Önerilen çözüm:**
+- **Etkilenen alanlar:** web / mobil / API / veritabanı
+- **Büyüklük:** S / M / L
+- **Durum:** Bekliyor
+-->
+
+## G-23 · Her kısmi sevkiyat ayrı satış olarak cariye işlensin
+**Tarih:** 01.12.2026
+
+**İstek:** "Bu şekilde sevk ettiğimde her kısmi sevki cariye nasıl işleyeceğim. Ayrı ayrı işlenmesi lazım." Plan geri bildirimi: "Sevk edilen fişler sevkiyat ekranına düşsün. Sipariş detay sayfasında da cariye işlensin ama işlenmediyse fiyat girilmediyse vs orda da gözüksün."
+
+**Çözüm (web, [#90](https://github.com/ozkulfurkan/taban/pull/90)):**
+- Sipariş ekranından girilen her sevkiyat bir sevk fişi açar (Sevkiyat ekranında görünür); "Cari hesaba işle" ile ayrı satış olur.
+- Sipariş detayında her sevkiyatın cari durumu görünür: işlendi (satış no), fiyat bekliyor (fiyat orada girilir), işlenmedi ("Cariye işle").
+- Fişi olan sevkiyat sevk fişinden düzenlenir.
+- Sevk fişinde numara numara giriş; numaralar fiş çıktısında.
+
+**Mobil:** gelen sipariş sevkiyatında aynı seçenek ve durum gösterimi (bekliyor).
+
+## G-24 · Uçtan uca test raporu düzeltmeleri
+**Tarih:** 01.12.2026 · **Rapor:** [TEST-RAPORU-2026-12.md](TEST-RAPORU-2026-12.md)
+
+Kullanıcının madde madde seçimleri:
+- **H-1** Taban Hesaplama: hammadde fiyatı kurla çevrilsin.
+- **H-2** E-posta: yalnız yeni kayıtlar küçük harf; giriş harf büyüklüğünden bağımsız (mevcut kayıtlara SQL yok).
+- **H-3** Fatura KDV: firma varsayılanı.
+- **H-4** TL varsayılan + kur 1 iken uyarı.
+- **H-5** Şifremi unuttum: nötr mesaj.
+- **H-6** Varsayılan Türkçe + giriş/kayıtta TR/EN anahtarı.
+- **H-7** Alışta KDV seçilebilsin (varsayılan firma oranı).
+- **H-8/H-9** Hesaplamada etiket, formül, kâr marjı 0–99.
+- **H-10..H-12** Esnek girdi kuralları.
+- **H-13, H-14, H-16, H-18** Küçük düzeltmeler (H-15, H-17 yapılmayacak).
+- **Öneriler:** B-5 tek tıkla Tahsilat Al; B-1 ilk giriş; B-7/B-8 fatura kalemi satırda + KDV üstte; B-11/B-12 rapor ve müşteri formu sadeleştirme; B-3 tek maliyet hesaplama (eski kayıtlar okunur + ürüne dönüştür); B-4 modül seçimi (herkeste hepsi açık); B-10 mobilde kart görünümü.
+
