@@ -1,0 +1,1 @@
+ALTER TABLE "Material" ADD COLUMN "unit" TEXT NOT NULL DEFAULT 'kg';

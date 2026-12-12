@@ -21,7 +21,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
       purchaseMaterials: {
         orderBy: { createdAt: 'asc' },
         include: {
-          material: { select: { id: true, name: true, stock: true } },
+          material: { select: { id: true, name: true, stock: true, unit: true } },
           product: { select: { id: true, name: true, code: true, unit: true, stock: true } },
         },
       },

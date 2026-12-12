@@ -6,6 +6,7 @@ import AppShell from '@/app/components/app-shell';
 import SizeTable from '@/app/portal/components/size-table';
 import { ChevronLeft, ChevronRight, Loader2, Factory, CheckCircle2, Package } from '@/app/components/icons';
 import BackLink from '@/app/components/back-link';
+import { isWeightMaterial } from '@/lib/material-units';
 
 const STEPS = ['Fasoncu & Ürün', 'Numara Dağılımı', 'Hammadde Gereksinimi', 'Termin & Notlar'];
 
@@ -192,10 +193,10 @@ export default function NewSubcontractorOrderPage() {
                       const sameCategory = part.material?.category;
                       const grouped = sameCategory
                         ? [
-                            ...materials.filter((m: any) => m.category === sameCategory),
-                            ...materials.filter((m: any) => m.category !== sameCategory),
+                            ...materials.filter((m: any) => m.category === sameCategory && (isWeightMaterial(m) || m.id === selectedMatId)),
+                            ...materials.filter((m: any) => m.category !== sameCategory && (isWeightMaterial(m) || m.id === selectedMatId)),
                           ]
-                        : materials;
+                        : materials.filter((m: any) => isWeightMaterial(m) || m.id === selectedMatId);
                       return (
                         <div key={part.id} className="flex items-center gap-3">
                           <span className="text-sm text-ink-500 w-28 flex-shrink-0 truncate" title={part.name}>{part.name}</span>

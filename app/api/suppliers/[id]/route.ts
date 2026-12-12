@@ -19,7 +19,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
         orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
         include: {
           purchaseMaterials: {
-            include: { material: { select: { id: true, name: true } }, product: { select: { id: true, name: true, code: true } } },
+            include: { material: { select: { id: true, name: true, unit: true } }, product: { select: { id: true, name: true, code: true } } },
           },
         },
       },

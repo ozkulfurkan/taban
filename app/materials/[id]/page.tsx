@@ -9,6 +9,7 @@ import { toPriceInput, fromPriceInput, blockDot, normalizePriceInput } from '@/l
 import { stockTextClass } from '@/lib/stock-display';
 import DecimalInput from '@/app/components/decimal-input';
 import BackLink from '@/app/components/back-link';
+import { MATERIAL_UNITS, materialUnit } from '@/lib/material-units';
 
 const CURRENCY_SYMBOLS: Record<string, string> = { USD: '$', EUR: '€', TRY: '₺' };
 
@@ -62,7 +63,7 @@ export default function MaterialDetailPage() {
 
   // Düzenle modal
   const [editModal, setEditModal] = useState(false);
-  const [editForm, setEditForm] = useState({ name: '', category: '', supplier: '', pricePerKg: '', currency: 'USD', description: '' });
+  const [editForm, setEditForm] = useState({ name: '', category: '', supplier: '', pricePerKg: '', currency: 'USD', description: '', unit: 'kg' });
   const [editSaving, setEditSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [confirmModal, setConfirmModal] = useState<{ message: string; onConfirm: () => void } | null>(null);
@@ -103,6 +104,7 @@ export default function MaterialDetailPage() {
         pricePerKg: toPriceInput(material.pricePerKg ?? 0),
         currency: material.currency ?? 'USD',
         description: material.description ?? '',
+        unit: material.unit ?? 'kg',
       });
     }
   }, [editModal, material]);
@@ -204,6 +206,7 @@ export default function MaterialDetailPage() {
 
   const totalSubStock = (material.subcontractorStocks ?? []).reduce((s: number, ss: any) => s + (ss.quantity ?? 0), 0);
   const stockValue = (material.stock + totalSubStock) * material.pricePerKg;
+  const U = materialUnit(material);
   const currencySymbol = CURRENCY_SYMBOLS[material.currency] ?? material.currency;
 
   // Stok modal önizleme
@@ -248,9 +251,9 @@ export default function MaterialDetailPage() {
 
         {/* Stat Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <StatCard title="Alış Fiyatı" value={material.pricePerKg} suffix={` ${material.currency}/kg`} icon={Tag} color="blue" decimals={2} />
-          <StatCard title="Ana Depo Stoku" value={material.stock} suffix=" kg" icon={Package} color="green" decimals={2} />
-          <StatCard title="Fasoncudaki Stok" value={totalSubStock} suffix=" kg" icon={Factory} color="orange" decimals={2} />
+          <StatCard title="Alış Fiyatı" value={material.pricePerKg} suffix={` ${material.currency}/${U}`} icon={Tag} color="blue" decimals={2} />
+          <StatCard title="Ana Depo Stoku" value={material.stock} suffix={` ${U}`} icon={Package} color="green" decimals={2} />
+          <StatCard title="Fasoncudaki Stok" value={totalSubStock} suffix={` ${U}`} icon={Factory} color="orange" decimals={2} />
           <StatCard title="Stok Değeri" value={stockValue} prefix={currencySymbol} icon={TrendingUp} color="purple" decimals={2} />
         </div>
 
@@ -289,7 +292,7 @@ export default function MaterialDetailPage() {
                       <th className="px-3 py-2.5 text-left">Tarih</th>
                       <th className="px-3 py-2.5 text-left">İşlem</th>
                       <th className="px-3 py-2.5 text-left">Taraf</th>
-                      <th className="px-3 py-2.5 text-right">Miktar (kg)</th>
+                      <th className="px-3 py-2.5 text-right">Miktar ({U})</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-ink-100">
@@ -340,7 +343,7 @@ export default function MaterialDetailPage() {
                           <div className="flex items-center justify-between mb-3">
                             <span className="font-semibold text-ink-800">{ss.subcontractor?.name}</span>
                             <span className="text-lg font-bold text-amber-600">
-                              {ss.quantity.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg
+                              {ss.quantity.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {U}
                             </span>
                           </div>
                           <div className="flex gap-2 mb-3">
@@ -361,7 +364,7 @@ export default function MaterialDetailPage() {
                                 <div key={t.id} className="flex items-center justify-between text-xs">
                                   <span className="text-ink-400">{new Date(t.transferDate).toLocaleDateString('tr-TR')}</span>
                                   <span className={`font-medium ${t.direction === 'OUTGOING' ? 'text-emerald-600' : 'text-red-500'}`}>
-                                    {t.direction === 'OUTGOING' ? '+' : '−'}{t.quantity.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg
+                                    {t.direction === 'OUTGOING' ? '+' : '−'}{t.quantity.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {U}
                                   </span>
                                 </div>
                               ))}
@@ -386,7 +389,7 @@ export default function MaterialDetailPage() {
                       <div key={h.id} className="flex items-center justify-between px-4 py-2.5">
                         <span className="text-xs text-ink-500">{new Date(h.createdAt).toLocaleDateString('tr-TR')}</span>
                         <span className="font-semibold text-ink-700 text-sm">
-                          {h.pricePerKg.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {h.currency}/kg
+                          {h.pricePerKg.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {h.currency}/{U}
                         </span>
                       </div>
                     ))}
@@ -417,7 +420,7 @@ export default function MaterialDetailPage() {
                   <div className="text-right">
                     <p className="text-xs text-ink-400">Mevcut</p>
                     <p className={`text-lg font-bold ${stockTextClass(stokModal.stock, 'text-emerald-600')}`}>
-                      {stokModal.stock.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg
+                      {stokModal.stock.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {U}
                     </p>
                   </div>
                 </div>
@@ -441,7 +444,7 @@ export default function MaterialDetailPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-ink-500 mb-1">
-                    {stokMode === 'artirma' ? 'Eklenecek Miktar (kg)' : stokMode === 'azaltma' ? 'Azaltılacak Miktar (kg)' : 'Güncel Stok Değeri (kg)'}
+                    {stokMode === 'artirma' ? `Eklenecek Miktar (${U})` : stokMode === 'azaltma' ? `Azaltılacak Miktar (${U})` : `Güncel Stok Değeri (${U})`}
                   </label>
                   <DecimalInput step="0.001" min="0" value={stokValue} onChange={e => setStokValue(e.target.value)}
                     placeholder="0,000" autoFocus
@@ -456,7 +459,7 @@ export default function MaterialDetailPage() {
                   <div className="flex items-center justify-between bg-ink-50 border border-ink-200 rounded-xl px-4 py-2.5">
                     <span className="text-xs text-ink-500">Yeni Stok</span>
                     <span className={`text-base font-bold ${stokPreview <= 0 ? 'text-red-600' : 'text-emerald-600'}`}>
-                      {stokPreview.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg
+                      {stokPreview.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {U}
                     </span>
                   </div>
                 )}
@@ -494,7 +497,7 @@ export default function MaterialDetailPage() {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-medium text-ink-600 mb-1">Miktar (kg) *</label>
+                <label className="block text-xs font-medium text-ink-600 mb-1">Miktar ({U}) *</label>
                 <DecimalInput step="0.001" min="0.001" value={sendQty} onChange={e => setSendQty(e.target.value)} placeholder="0.000"
                   className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm text-right focus:ring-2 focus:ring-brand-600 outline-none" />
               </div>
@@ -527,10 +530,10 @@ export default function MaterialDetailPage() {
             <div className="p-5 space-y-4">
               <div className="flex items-center justify-between bg-amber-50 border border-amber-200 rounded-xl px-4 py-2.5">
                 <span className="text-xs text-ink-500">Fasoncudaki Stok</span>
-                <span className="font-bold text-amber-600">{receiveModal.availableQty.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg</span>
+                <span className="font-bold text-amber-600">{receiveModal.availableQty.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {U}</span>
               </div>
               <div>
-                <label className="block text-xs font-medium text-ink-600 mb-1">Alınacak Miktar (kg) *</label>
+                <label className="block text-xs font-medium text-ink-600 mb-1">Alınacak Miktar ({U}) *</label>
                 <DecimalInput step="0.001" min="0.001" max={receiveModal.availableQty} value={receiveQty}
                   onChange={e => setReceiveQty(e.target.value)} placeholder="0.000" autoFocus
                   className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm text-right focus:ring-2 focus:ring-emerald-500 outline-none" />
@@ -577,9 +580,19 @@ export default function MaterialDetailPage() {
                 <input value={editForm.supplier} onChange={e => setEditForm(p => ({ ...p, supplier: e.target.value }))}
                   className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-brand-600" />
               </div>
+              <div>
+                <label className="block text-xs font-medium text-ink-600 mb-1">Birim</label>
+                <select value={editForm.unit} onChange={e => setEditForm(p => ({ ...p, unit: e.target.value }))} data-testid="material-unit"
+                  className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-brand-600">
+                  {MATERIAL_UNITS.map(u => <option key={u} value={u}>{u}</option>)}
+                </select>
+                {material.unit !== editForm.unit && (material.stock !== 0 || totalSubStock !== 0) && (
+                  <p className="text-xs text-amber-600 mt-1">Mevcut stok ve geçmiş kayıtlar çevrilmez; yalnız birim adı değişir.</p>
+                )}
+              </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-ink-600 mb-1">Fiyat/kg</label>
+                  <label className="block text-xs font-medium text-ink-600 mb-1">Fiyat/{editForm.unit}</label>
                   <input type="text" inputMode="decimal" value={editForm.pricePerKg}
                     onChange={e => setEditForm(p => ({ ...p, pricePerKg: normalizePriceInput(e.target.value) }))}
                     onKeyDown={blockDot} placeholder="0,00"

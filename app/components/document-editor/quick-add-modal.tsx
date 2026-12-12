@@ -5,6 +5,7 @@ import { X, Loader2, AlertTriangle } from '@/app/components/icons';
 import { fromPriceInput, normalizePriceInput, blockDot } from '@/lib/price-input';
 import { CURRENCIES } from '@/lib/money';
 import { ACCENTS, type Accent, useDocText } from './shared';
+import { MATERIAL_UNITS } from '@/lib/material-units';
 
 // Kataloğa yeni ürün ya da hammadde ekler; eklenen kayıt doğrudan kaleme dönüşür.
 export default function QuickAddModal({
@@ -20,7 +21,7 @@ export default function QuickAddModal({
   const tx = useDocText();
   const a = ACCENTS[accent];
   const [type, setType] = useState<'product' | 'material'>(allowMaterial ? defaultType : 'product');
-  const [form, setForm] = useState({ name: '', code: '', categoryId: '', unit: 'çift', price: '', currency });
+  const [form, setForm] = useState({ name: '', code: '', categoryId: '', unit: 'çift', matUnit: 'kg', price: '', currency });
   const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -39,7 +40,7 @@ export default function QuickAddModal({
     try {
       const price = fromPriceInput(form.price);
       const body = type === 'material'
-        ? { name: form.name.trim(), pricePerKg: price, currency: form.currency, allowDuplicate }
+        ? { name: form.name.trim(), unit: form.matUnit, pricePerKg: price, currency: form.currency, allowDuplicate }
         : { name: form.name.trim(), code: form.code.trim() || null, categoryId: form.categoryId || null, unit: form.unit, unitPrice: price, currency: form.currency, allowDuplicate };
       const res = await fetch(type === 'material' ? '/api/materials' : '/api/products', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
@@ -76,6 +77,14 @@ export default function QuickAddModal({
             <label className="block text-xs font-medium text-ink-500 mb-1">{tx('name')} *</label>
             <input autoFocus value={form.name} onChange={e => set('name', e.target.value)} className={input} />
           </div>
+          {type === 'material' && (
+            <div>
+              <label className="block text-xs font-medium text-ink-500 mb-1">{tx('unit')}</label>
+              <select value={form.matUnit} onChange={e => set('matUnit', e.target.value)} className={`${input} bg-white`} data-testid="quick-material-unit">
+                {MATERIAL_UNITS.map(u => <option key={u}>{u}</option>)}
+              </select>
+            </div>
+          )}
           {type === 'product' && (
             <div className="grid grid-cols-2 gap-3">
               <div>
@@ -100,7 +109,7 @@ export default function QuickAddModal({
             </div>
           )}
           <div>
-            <label className="block text-xs font-medium text-ink-500 mb-1">{type === 'material' ? tx('pricePerKg') : tx('unitPrice')}</label>
+            <label className="block text-xs font-medium text-ink-500 mb-1">{type === 'material' ? `${tx('unitPrice')} (/${form.matUnit})` : tx('unitPrice')}</label>
             <div className="flex gap-2">
               <input type="text" inputMode="decimal" value={form.price} placeholder="0,00"
                 onChange={e => set('price', normalizePriceInput(e.target.value))} onKeyDown={blockDot}

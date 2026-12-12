@@ -10,6 +10,7 @@ import { ACCENTS, type Accent, useDocText } from './shared';
 import PartColorPicker from '@/app/components/part-color-picker';
 import { colorSlots, descriptionWithColor, splitDescriptionColor } from '@/lib/part-colors';
 import { productColors } from '@/lib/order-entry';
+import { isWeightMaterial, materialUnit } from '@/lib/material-units';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -116,12 +117,12 @@ export default function LineModal({
 
   const stockInfo = useMemo(() => {
     if (product && parts.length === 0) return { value: product.stock, unit: product.unit ?? '' };
-    if (material) return { value: material.stock, unit: 'kg' };
+    if (material) return { value: material.stock, unit: materialUnit(material) };
     return null;
   }, [product, material, parts.length]);
 
-  const qtyLabel = line.itemType === 'material' ? tx('qtyKg') : tx('qty');
-  const priceLabel = line.itemType === 'material' ? tx('pricePerKg') : tx('unitPrice');
+  const qtyLabel = material ? `${tx('qty')} (${materialUnit(material)})` : tx('qty');
+  const priceLabel = material ? `${tx('unitPrice')} (/${materialUnit(material)})` : tx('unitPrice');
   const input = `w-full px-3 py-2 border border-ink-200 rounded-lg text-sm outline-none focus:ring-2 ${a.ring}`;
 
   return (
@@ -217,13 +218,13 @@ export default function LineModal({
                     <select value={matId} onChange={e => setPartMaterials(p => ({ ...p, [part.id]: e.target.value }))}
                       className={`flex-1 min-w-0 px-2 py-1.5 border border-ink-200 rounded-lg text-xs bg-white outline-none focus:ring-2 ${a.ring}`}>
                       <option value="">{tx('selectPlaceholder')}</option>
-                      {materials.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+                      {materials.filter(m => isWeightMaterial(m) || m.id === matId).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
                     </select>
                     <span className={`w-24 flex-shrink-0 px-2 py-1.5 border rounded-lg text-xs text-right ${
                       stock === null ? 'bg-ink-50 border-ink-200 text-ink-400'
                         : stock < 0 ? 'bg-red-50 border-red-200 text-red-600 font-medium'
                         : 'bg-emerald-50 border-emerald-200 text-emerald-700 font-medium'}`}>
-                      {stock === null ? '—' : `${fmtQty(stock)} kg`}
+                      {stock === null ? '—' : `${fmtQty(stock)} ${materialUnit(materials.find(m => m.id === matId))}`}
                     </span>
                   </div>
                 );

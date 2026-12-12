@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
       supplier: { select: { id: true, name: true } },
       purchaseMaterials: {
         include: {
-          material: { select: { id: true, name: true } },
+          material: { select: { id: true, name: true, unit: true } },
           product: { select: { id: true, name: true, code: true } },
           subcontractor: { select: { id: true, name: true } },
         },
@@ -132,9 +132,9 @@ async function create(req: NextRequest) {
     const mIds = lines.filter(l => l.materialId && !l.subcontractorId).map(l => l.materialId) as string[];
     const [ps, ms] = await Promise.all([
       pIds.length ? prisma.product.findMany({ where: { id: { in: pIds }, companyId: user.companyId, stock: { lt: 0 } }, select: { id: true, name: true, stock: true, unit: true } }) : [],
-      mIds.length ? prisma.material.findMany({ where: { id: { in: mIds }, companyId: user.companyId, stock: { lt: 0 } }, select: { id: true, name: true, stock: true } }) : [],
+      mIds.length ? prisma.material.findMany({ where: { id: { in: mIds }, companyId: user.companyId, stock: { lt: 0 } }, select: { id: true, name: true, stock: true, unit: true } }) : [],
     ]);
-    stockWarnings = [...ps, ...ms.map(m => ({ ...m, unit: 'kg' }))];
+    stockWarnings = [...ps, ...ms];
   }
   return NextResponse.json({ ...purchase, stockWarnings }, { status: 201 });
   } catch (err: any) {

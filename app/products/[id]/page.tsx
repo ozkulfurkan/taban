@@ -13,6 +13,7 @@ import { KoliLabelModal } from '@/app/components/koli-label-modal';
 import DecimalInput from '@/app/components/decimal-input';
 import BackLink from '@/app/components/back-link';
 import { ProductImageEditor } from '@/app/components/product-image';
+import { isWeightMaterial } from '@/lib/material-units';
 
 const ALL_UNITS = ['çift', 'adet', 'kg', 'ton', 'lt', 'metre', 'paket'];
 
@@ -853,7 +854,7 @@ export default function ProductDetailPage() {
                               <select value={part.materialId} onChange={e => onMaterialSelect(idx, e.target.value)}
                                 className="w-full px-2 py-1 border border-ink-200 rounded text-sm bg-white outline-none focus:ring-1 focus:ring-brand-500">
                                 <option value="">— Seç —</option>
-                                {materials.map(m => (
+                                {materials.filter(m => isWeightMaterial(m) || m.id === part.materialId).map(m => (
                                   <option key={m.id} value={m.id}>{m.name} ({fmt(m.pricePerKg)} {m.currency}/kg)</option>
                                 ))}
                               </select>

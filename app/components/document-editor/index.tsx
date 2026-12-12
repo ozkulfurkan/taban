@@ -16,6 +16,7 @@ import LineModal from './line-modal';
 import QuickAddModal from './quick-add-modal';
 import StockConfirm, { stockImpact, type Deduction, type Shortage } from './stock-confirm';
 import { ACCENTS, type Accent, useDocText, fmtMoney } from './shared';
+import { materialUnit } from '@/lib/material-units';
 
 export interface DocHeader {
   partyId: string;
@@ -443,7 +444,7 @@ export default function DocumentEditor({
                         {r.ref.code && <span className="ml-1.5 text-xs text-ink-400">{r.ref.code}</span>}
                       </span>
                       <span className="text-xs text-ink-400 flex-shrink-0 tabular-nums">
-                        {fmtQty(r.ref.stock ?? 0)} {r.type === 'material' ? 'kg' : r.ref.unit ?? ''}
+                        {fmtQty(r.ref.stock ?? 0)} {r.type === 'material' ? materialUnit(r.ref) : r.ref.unit ?? ''}
                       </span>
                     </button>
                   ))}
@@ -488,7 +489,7 @@ export default function DocumentEditor({
                             <input type="text" inputMode="decimal" value={l.quantity} onChange={e => updateLine(i, 'quantity', e.target.value)} onKeyDown={blockDot}
                               aria-label={`${tx('qty')} ${i + 1}`} data-testid={`line-qty-${i}`}
                               className="w-20 px-2 py-1 border border-ink-200 rounded text-right tabular-nums outline-none focus:ring-2 focus:ring-brand-600" />
-                            {l.itemType === 'material' ? <span className="ml-1 text-xs text-ink-400">kg</span> : null}
+                            {l.itemType === 'material' ? <span className="ml-1 text-xs text-ink-400">{materialUnit(materials.find(m => m.id === l.materialId))}</span> : null}
                           </td>
                           <td className="py-1.5 px-2 text-right">
                             <input type="text" inputMode="decimal" value={l.unitPrice} onChange={e => updateLine(i, 'unitPrice', e.target.value)} onKeyDown={blockDot}
@@ -516,7 +517,7 @@ export default function DocumentEditor({
                         <button type="button" className="min-w-0 text-left flex-1" onClick={() => setLineModal({ index: i, line: l })}>
                           <LineName l={l} kind={kind} products={products} tx={tx} />
                           <p className="text-xs text-ink-500 mt-1 tabular-nums">
-                            {fmtQty(fromPriceInput(l.quantity))}{l.itemType === 'material' ? ' kg' : ''} × {fmtMoney(fromPriceInput(l.unitPrice))}
+                            {fmtQty(fromPriceInput(l.quantity))}{l.itemType === 'material' ? ` ${materialUnit(materials.find(m => m.id === l.materialId))}` : ''} × {fmtMoney(fromPriceInput(l.unitPrice))}
                             {fromPriceInput(l.discount) > 0 ? ` · %${l.discount}` : ''}
                           </p>
                         </button>

@@ -9,7 +9,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { matchesText } from '@shared/search';
 
 type ApiProduct = { id: string; name: string; code?: string | null; unit?: string | null; stock: number; category?: { name: string } | null };
-type ApiMaterial = { id: string; name: string; category?: string | null; stock: number };
+type ApiMaterial = { id: string; name: string; unit?: string | null; category?: string | null; stock: number };
 
 // Ürün ve hammadde stokları: arama, eksiye düşenler filtresi
 export default function Stok() {
@@ -26,7 +26,7 @@ export default function Stok() {
 
   const all: StockItem[] = useMemo(() => kind === 'product'
     ? (products.data ?? []).map(p => ({ id: p.id, name: p.name, code: p.code, category: p.category?.name ?? null, stock: p.stock, unit: p.unit || 'çift' }))
-    : (materials.data ?? []).map(m => ({ id: m.id, name: m.name, category: m.category, stock: m.stock, unit: 'kg' }))
+    : (materials.data ?? []).map(m => ({ id: m.id, name: m.name, category: m.category, stock: m.stock, unit: m.unit || 'kg' }))
   , [kind, products.data, materials.data]);
   const negativeCount = all.filter(i => i.stock < 0).length;
   const rows = useMemo(() => all
