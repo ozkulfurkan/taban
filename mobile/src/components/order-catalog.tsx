@@ -13,7 +13,7 @@ import { Button, Empty, ErrorState, Field, ListRow, Loading, Segmented, T } from
 import { SolesView } from '@/components/soles-view';
 import { Spacing } from '@/constants/theme';
 import { api } from '@/core/api';
-import { confirm, notify } from '@/core/dialog';
+import { afterDialog, confirm, notify } from '@/core/dialog';
 import { formatDate } from '@/core/format';
 import { DEFAULT_SHORE_LEVEL, DEFAULT_SHORE_VALUE, SHORE_LEVELS, SHORE_NOTE, cartItem, formatQty, isPairUnit, orderBody, orderUnit, sizeSummary, sizesOf, unitDecimals, variantText, type CatalogProduct, type OrderItem } from '@/core/portal';
 import { formatAmountInput } from '@/core/amount';
@@ -81,10 +81,17 @@ export function OrderCatalog({ catalogUrl, orderUrl, title = 'Katalog', ordersKe
   // Gönderilmemiş sepetle geri çıkılırsa onay iste
   const navigation = useNavigation();
   const sent = useRef(false);
-  usePreventRemove(cart.length > 0, ({ data }) => {
+  // "Çık" onaylanınca koruma kalkar; geri dönüş pencere kapandıktan sonra yapılır
+  // (iOS kapanmakta olan pencerenin altındaki ekranı geri almayı sessizce yok sayar)
+  const [leaving, setLeaving] = useState(false);
+  usePreventRemove(cart.length > 0 && !leaving, ({ data }) => {
     if (sent.current) return navigation.dispatch(data.action);
     void confirm('Sepet boşaltılsın mı?', 'Gönderilmemiş sepetteki ürünler silinecek.', 'Çık', true)
-      .then(ok => { if (ok) navigation.dispatch(data.action); });
+      .then(ok => {
+        if (!ok) return;
+        setLeaving(true);
+        afterDialog(() => navigation.dispatch(data.action));
+      });
   });
 
   return (
