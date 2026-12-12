@@ -9,8 +9,8 @@ type Purchase = {
   id: string; invoiceNo: string | null; date: string; currency: string; isReturn: boolean; total: number; notes: string | null;
   supplier: { id: string; name: string };
   purchaseMaterials: {
-    kgAmount: number; pricePerKg: number | null;
-    material?: { name: string } | null; product?: { name: string; code?: string | null } | null; subcontractor?: { name: string } | null;
+    kgAmount: number; pricePerKg: number | null; unit?: string | null;
+    material?: { name: string; unit?: string | null } | null; product?: { name: string; code?: string | null } | null; subcontractor?: { name: string } | null;
   }[];
 };
 
@@ -41,7 +41,7 @@ export default function PurchaseDetail() {
             code: m.product?.code,
             description: [m.material?.name ?? m.product?.name ?? '', m.subcontractor ? `(${m.subcontractor.name} deposuna)` : ''].filter(Boolean).join(' '),
             quantity: m.kgAmount,
-            unit: m.material ? 'kg' : undefined,
+            unit: m.material ? m.unit || m.material.unit || 'kg' : undefined,
             unitPrice: m.pricePerKg,
             total: round2(m.kgAmount * (m.pricePerKg ?? 0)),
           })),

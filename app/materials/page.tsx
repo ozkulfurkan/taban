@@ -10,6 +10,7 @@ import { Package, Plus, Search, Loader2, Tag } from '@/app/components/icons';
 import { toPriceInput, fromPriceInput, blockDot, normalizePriceInput } from '@/lib/price-input';
 import { motion } from 'framer-motion';
 import { stockTextClass } from '@/lib/stock-display';
+import { MATERIAL_UNITS, materialUnit } from '@/lib/material-units';
 
 export default function MaterialsPage() {
   const router = useRouter();
@@ -23,7 +24,7 @@ export default function MaterialsPage() {
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
-  const [form, setForm] = useState({ name: '', category: '', supplier: '', pricePerKg: '', currency: 'TRY', description: '' });
+  const [form, setForm] = useState({ name: '', category: '', supplier: '', pricePerKg: '', currency: 'TRY', description: '', unit: 'kg' });
   const [saving, setSaving] = useState(false);
   const [nameError, setNameError] = useState('');
 
@@ -42,7 +43,7 @@ export default function MaterialsPage() {
   useEffect(() => { fetchMaterials(); }, [fetchMaterials]);
 
   const openNew = () => {
-    setForm({ name: '', category: '', supplier: '', pricePerKg: '', currency, description: '' });
+    setForm({ name: '', category: '', supplier: '', pricePerKg: '', currency, description: '', unit: 'kg' });
     setNameError('');
     setModalOpen(true);
   };
@@ -151,12 +152,12 @@ export default function MaterialsPage() {
 
                   <div className="flex items-center gap-4 flex-shrink-0">
                     <div className="text-right hidden sm:block">
-                      <p className="font-semibold text-ink-800">{formatAmount(mat?.pricePerKg ?? 0, mat?.currency ?? 'USD')}/kg</p>
+                      <p className="font-semibold text-ink-800">{formatAmount(mat?.pricePerKg ?? 0, mat?.currency ?? 'USD')}/{materialUnit(mat)}</p>
                       <p className="text-xs text-ink-400">{mat?.currency ?? ''}</p>
                     </div>
                     <div className="text-right min-w-[80px]">
                       <p className={`font-semibold text-sm ${stockTextClass(mat?.stock, 'text-emerald-600')}`}>
-                        {(mat?.stock ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg
+                        {(mat?.stock ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {materialUnit(mat)}
                       </p>
                       <p className="text-xs text-ink-400">Stok</p>
                     </div>
@@ -186,9 +187,15 @@ export default function MaterialsPage() {
             <label htmlFor="mat-supplier" className="block text-sm font-medium text-ink-700 mb-1">{t('materials', 'supplier')}</label>
             <input id="mat-supplier" value={form.supplier} onChange={(e) => setForm({ ...form, supplier: e.target.value })} className="w-full px-3 py-2.5 border border-ink-200 rounded-lg focus:ring-2 focus:ring-brand-600 outline-none" />
           </div>
+          <div>
+            <label htmlFor="mat-unit" className="block text-sm font-medium text-ink-700 mb-1">Birim</label>
+            <select id="mat-unit" value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} className="w-full px-3 py-2.5 border border-ink-200 rounded-lg focus:ring-2 focus:ring-brand-600 outline-none bg-white">
+              {MATERIAL_UNITS.map(u => <option key={u} value={u}>{u}</option>)}
+            </select>
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="mat-price" className="block text-sm font-medium text-ink-700 mb-1">{t('materials', 'pricePerKg')}</label>
+              <label htmlFor="mat-price" className="block text-sm font-medium text-ink-700 mb-1">{t('products', 'unitPrice')} (/{form.unit})</label>
               <input id="mat-price" type="text" inputMode="decimal" value={form.pricePerKg} onChange={(e) => setForm({ ...form, pricePerKg: normalizePriceInput(e.target.value) })} onKeyDown={blockDot} placeholder="0,00" className="w-full px-3 py-2.5 border border-ink-200 rounded-lg focus:ring-2 focus:ring-brand-600 outline-none" />
             </div>
             <div>

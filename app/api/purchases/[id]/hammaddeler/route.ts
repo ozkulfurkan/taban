@@ -17,7 +17,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
   const entries = await (prisma.purchaseMaterial as any).findMany({
     where: { purchaseId: params.id },
     include: {
-      material: { select: { id: true, name: true, currency: true, stock: true } },
+      material: { select: { id: true, name: true, currency: true, stock: true, unit: true } },
       product: { select: { id: true, name: true, code: true, unit: true, stock: true } },
       subcontractor: { select: { id: true, name: true } },
     },
@@ -62,9 +62,9 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
     const entry = await prisma.$transaction(async (tx) => {
       const created = await tx.purchaseMaterial.create({
-        data: { purchaseId: params.id, materialId, kgAmount: kg, unit: 'kg', pricePerKg: pricePerKg ? parseFloat(pricePerKg) : null, subcontractorId },
+        data: { purchaseId: params.id, materialId, kgAmount: kg, unit: material.unit, pricePerKg: pricePerKg ? parseFloat(pricePerKg) : null, subcontractorId },
         include: {
-          material: { select: { id: true, name: true, currency: true, stock: true } },
+          material: { select: { id: true, name: true, currency: true, stock: true, unit: true } },
           subcontractor: { select: { id: true, name: true } },
         },
       });
@@ -86,9 +86,9 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
   const [entry] = await prisma.$transaction([
     prisma.purchaseMaterial.create({
-      data: { purchaseId: params.id, materialId, kgAmount: kg, unit: 'kg', pricePerKg: pricePerKg ? parseFloat(pricePerKg) : null },
+      data: { purchaseId: params.id, materialId, kgAmount: kg, unit: material.unit, pricePerKg: pricePerKg ? parseFloat(pricePerKg) : null },
       include: {
-        material: { select: { id: true, name: true, currency: true, stock: true } },
+        material: { select: { id: true, name: true, currency: true, stock: true, unit: true } },
         subcontractor: { select: { id: true, name: true } },
       },
     }),

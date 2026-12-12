@@ -101,7 +101,7 @@ function linesSql(companyId: string, p: ReportParams, range: { from: string; to:
         pu."supplierId" AS party_id, s.name AS party_name, s."categoryId" AS party_cat_id, sc.name AS party_cat_name,
         COALESCE('m:' || pm."materialId", 'p:' || pm."productId", 'line:' || pm.id) AS item_key, COALESCE(pm."materialId", pm."productId") AS item_id,
         p.code AS item_code, COALESCE(m.name, p.name, 'Kalem') AS item_name, p."categoryId" AS item_cat_id, COALESCE(m.category, pc.name) AS item_cat_name,
-        lower(trim(COALESCE(pm.unit, CASE WHEN pm."materialId" IS NOT NULL THEN 'kg' ELSE p.unit END, ''))) AS raw_unit,
+        lower(trim(COALESCE(pm.unit, CASE WHEN pm."materialId" IS NOT NULL THEN COALESCE(m.unit, 'kg') ELSE p.unit END, ''))) AS raw_unit,
         ABS(pm."kgAmount") AS qty_abs, ABS(pm."kgAmount" * COALESCE(pm."pricePerKg", 0)) AS net_abs, pu."vatRate" AS vat_rate
       FROM "PurchaseMaterial" pm
       JOIN "Purchase" pu ON pu.id = pm."purchaseId"

@@ -175,6 +175,8 @@ model Material {
   currency            String                    @default("USD")
   description         String?
   stock               Float                     @default(0)
+  // Stok / alış / fiyat birimi (kg, gr, ton, lt, metre, cm, m², adet, paket)
+  unit                String                    @default("kg")
   soleParts           SolePart[]
   productParts        ProductPart[]
   priceHistory        PriceHistory[]

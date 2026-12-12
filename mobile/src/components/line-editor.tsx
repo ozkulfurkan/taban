@@ -14,7 +14,7 @@ import { Button, Card, Field, Segmented, T } from './ui';
 
 export type Catalog = {
   products: { id: string; name: string; code?: string | null; unit?: string | null; unitPrice?: number | null; currency?: string | null; stock?: number | null }[];
-  materials: { id: string; name: string; pricePerKg?: number | null; currency?: string | null; stock?: number | null }[];
+  materials: { id: string; name: string; unit?: string | null; pricePerKg?: number | null; currency?: string | null; stock?: number | null }[];
   /** Müşteriye özel fiyatlar (productId → fiyat) */
   specialPrices: Record<string, { unitPrice: number; currency: string }>;
   loading: boolean;
@@ -39,7 +39,7 @@ export function LineEditor({ kind, currency, initial, catalog, onSave, onClose }
 
   const items: PickerItem[] = line.type === 'material'
     ? catalog.materials.map(m => ({
-        id: m.id, title: m.name, subtitle: m.stock != null ? `Stok ${amountToInput(m.stock)} kg` : undefined,
+        id: m.id, title: m.name, subtitle: m.stock != null ? `Stok ${amountToInput(m.stock)} ${m.unit || 'kg'}` : undefined,
         right: m.pricePerKg != null ? money(m.pricePerKg, m.currency || '') : undefined,
       }))
     : catalog.products.map(p => {
@@ -69,6 +69,8 @@ export function LineEditor({ kind, currency, initial, catalog, onSave, onClose }
     ? catalog.materials.find(m => m.id === line.materialId)
     : catalog.products.find(p => p.id === line.productId);
   const catalogCurrency = selected?.currency;
+  // Hammadde birimi (eski kayıtlar kg)
+  const matUnit = catalog.materials.find(m => m.id === line.materialId)?.unit || 'kg';
   const total = lineTotal({ quantity: parseAmountInput(line.quantity), unitPrice: parseAmountInput(line.unitPrice), discount: parseAmountInput(line.discount) });
 
   const save = () => {
@@ -107,11 +109,11 @@ export function LineEditor({ kind, currency, initial, catalog, onSave, onClose }
           <Field label="Açıklama" value={line.description} onChangeText={v => set({ description: v })} testID="line-desc" />
           <View style={styles.row}>
             <View style={{ flex: 1 }}>
-              <Field label={line.type === 'material' ? 'Miktar (kg)' : 'Miktar'} value={line.quantity} keyboardType="decimal-pad"
+              <Field label={line.type === 'material' ? `Miktar (${matUnit})` : 'Miktar'} value={line.quantity} keyboardType="decimal-pad"
                 onChangeText={v => set({ quantity: formatAmountInput(v, 3) })} placeholder="0" testID="line-qty" />
             </View>
             <View style={{ flex: 1 }}>
-              <Field label={`${line.type === 'material' ? 'Kg fiyatı' : 'Birim fiyat'} (${currency})`} value={line.unitPrice} keyboardType="decimal-pad"
+              <Field label={`${line.type === 'material' ? `Birim fiyat /${matUnit}` : 'Birim fiyat'} (${currency})`} value={line.unitPrice} keyboardType="decimal-pad"
                 onChangeText={v => set({ unitPrice: formatAmountInput(v, 4) })} placeholder="0,00" testID="line-price" />
             </View>
           </View>

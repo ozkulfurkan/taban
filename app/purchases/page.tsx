@@ -6,6 +6,7 @@ import { Plus, Loader2, ShoppingCart, Building2, Printer, Trash2, Package, Searc
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { matchesText } from '@/lib/search';
+import { purchaseLineUnit } from '@/lib/material-units';
 
 const STATUS_LABELS: Record<string, { label: string; color: string }> = {
   DRAFT:     { label: 'Taslak',    color: 'bg-ink-100 text-ink-600' },
@@ -210,7 +211,7 @@ export default function PurchasesListPage() {
                                     return (
                                       <tr key={pm.id}>
                                         <td className="px-4 py-2.5 text-ink-700">
-                                          <span className="text-ink-400 mr-1">{pm.kgAmount} kg</span>
+                                          <span className="text-ink-400 mr-1">{pm.kgAmount} {purchaseLineUnit(pm)}</span>
                                           {pm.material?.name ?? (pm.product ? `${pm.product.name}${pm.product.code ? ` [${pm.product.code}]` : ''}` : '—')}
                                           {pm.subcontractor && (
                                             <span className="ml-2 text-xs text-amber-600">→ {pm.subcontractor.name}</span>

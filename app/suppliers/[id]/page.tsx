@@ -20,6 +20,7 @@ import BackLink from '@/app/components/back-link';
 import { SupplierNetworkCard } from '@/app/components/network';
 import { convertAmount, type Rates } from '@/lib/fx';
 import { totalsByCurrency } from '@/lib/cek';
+import { purchaseLineUnit } from '@/lib/material-units';
 
 function nowIstanbulISO(): string {
   const now = new Date();
@@ -1265,7 +1266,7 @@ export default function SupplierDetailPage() {
                                       return (
                                         <tr key={pm.id}>
                                           <td className="px-3 py-2 text-ink-700">
-                                            <span className="text-ink-400 mr-1">{pm.kgAmount} kg</span>
+                                            <span className="text-ink-400 mr-1">{pm.kgAmount} {purchaseLineUnit(pm)}</span>
                                             {pm.material?.name}
                                           </td>
                                           <td className="px-3 py-2 text-right text-ink-600">

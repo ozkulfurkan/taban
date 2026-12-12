@@ -9,6 +9,7 @@ import { postPayment } from '@/lib/post-payment';
 import { parseAmount } from '@/lib/money';
 import BackLink from '@/app/components/back-link';
 import { Loader2, Printer, Pencil, X, Building2, Factory, AlertTriangle } from '@/app/components/icons';
+import { purchaseLineUnit } from '@/lib/material-units';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtDate = formatDate;
@@ -100,6 +101,9 @@ export default function PurchaseDetailPage() {
   const bal: number | null = typeof purchase.supplierBalance === 'number' ? purchase.supplierBalance : null;
 
   const totalKg = purchaseMaterials.reduce((s: number, pm: any) => s + (pm.kgAmount ?? 0), 0);
+  // Toplam miktarın birimi yalnız tüm kalemler aynı birimdeyse yazılır
+  const totalUnits = Array.from(new Set(purchaseMaterials.map((pm: any) => purchaseLineUnit(pm))));
+  const totalUnit = totalUnits.length === 1 ? totalUnits[0] : '';
 
   return (
     <AppShell>
@@ -242,9 +246,9 @@ export default function PurchaseDetailPage() {
                             )}
                           </td>
                           <td className="px-4 py-3 text-right">
-                            <p className="font-semibold text-ink-700">{pm.kgAmount.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg</p>
+                            <p className="font-semibold text-ink-700">{pm.kgAmount.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {purchaseLineUnit(pm)}</p>
                             <p className="text-xs text-ink-400">
-                              Stok: {(pm.material?.stock ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg
+                              Stok: {(pm.material?.stock ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {purchaseLineUnit(pm)}
                             </p>
                           </td>
                           <td className="px-4 py-3 text-right text-ink-600">
@@ -267,7 +271,7 @@ export default function PurchaseDetailPage() {
               <div className="max-w-xs ml-auto space-y-2 text-sm">
                 <div className="flex justify-between text-ink-600">
                   <span>Toplam Miktar</span>
-                  <span className="font-medium">{totalKg.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg</span>
+                  <span className="font-medium">{totalKg.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {totalUnit}</span>
                 </div>
                 {Number(purchase.vatRate) > 0 && (<>
                   <div className="flex justify-between text-ink-600">

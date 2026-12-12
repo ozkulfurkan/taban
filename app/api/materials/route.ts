@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma';
 import { getAuthSession, unauthorized, badRequest } from '@/lib/helpers';
 import { logAction, getIp } from '@/lib/audit-logger';
 import { idsMatching } from '@/lib/search-db';
+import { isMaterialUnit } from '@/lib/material-units';
 
 export async function GET(req: NextRequest) {
   try {
@@ -42,9 +43,10 @@ export async function POST(req: NextRequest) {
   if (session.user.role === 'VIEWER') return NextResponse.json({ error: 'No permission' }, { status: 403 });
 
   const body = await req.json();
-  const { name, category, supplier, pricePerKg, currency, description } = body ?? {};
+  const { name, category, supplier, pricePerKg, currency, description, unit } = body ?? {};
 
   if (!name || pricePerKg == null) return badRequest('Name and price required');
+  if (unit != null && !isMaterialUnit(unit)) return badRequest('Geçersiz birim');
 
   const companyId = session.user.companyId;
   if (!companyId) return badRequest('No company assigned');
@@ -60,6 +62,7 @@ export async function POST(req: NextRequest) {
         pricePerKg: parseFloat(pricePerKg),
         currency: currency ?? 'TRY',
         description: description ?? '',
+        unit: unit ?? 'kg',
       },
     });
 

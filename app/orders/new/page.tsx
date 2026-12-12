@@ -13,6 +13,7 @@ import PartColorPicker from '@/app/components/part-color-picker';
 import { colorSlots } from '@/lib/part-colors';
 import { formatQty, isPairUnit, orderUnit, unitDecimals } from '@/lib/order-units';
 import { fmtKg, partNeedKg } from '@/lib/material-needs';
+import { isWeightMaterial } from '@/lib/material-units';
 import {
   type EntryLine, type EntryProduct, buildOrderBody, bump, fillRange, lineTotal, linesFromOrder, newLine,
   orderBrief, productColors, productSizes,
@@ -335,7 +336,7 @@ export default function NewOrderPage() {
                     <select value={selectedMatId} onChange={e => setPartMaterials(prev => ({ ...prev, [part.id]: e.target.value }))}
                       className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none bg-white">
                       <option value="">— Seç —</option>
-                      {materials.map((m: any) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                      {materials.filter((m: any) => isWeightMaterial(m) || m.id === selectedMatId).map((m: any) => <option key={m.id} value={m.id}>{m.name}</option>)}
                     </select>
                     {need != null && (
                       <p className="text-xs text-ink-600" data-testid="new-order-material-need">
