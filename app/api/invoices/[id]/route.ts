@@ -7,6 +7,7 @@ import { rejectForeignRefs } from '@/lib/tenant';
 import { parseDateInput } from '@/lib/time';
 import { sizesFromDispatch, validateInvoiceInput } from '@/lib/invoice-input';
 import { deleteSaleInvoice } from '@/lib/invoice-delete';
+import { LOCKED_MESSAGE, invoiceLocked } from '@/lib/einvoice/lock';
 import { customerBalanceOf } from '@/lib/party-balance';
 import { withSaleUnits } from '@/lib/item-units';
 
@@ -30,6 +31,7 @@ async function getInvoice(id: string, companyId: string) {
         },
       },
       payments: { orderBy: { date: 'desc' } },
+      edocument: true,
     },
   });
 }
@@ -66,6 +68,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
     },
   });
   if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (await invoiceLocked(existing.id)) return NextResponse.json({ error: LOCKED_MESSAGE, code: 'EINVOICE_LOCKED' }, { status: 409 });
 
   const body = await req.json();
   const { items, ...rest } = body;
@@ -238,6 +241,7 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
     },
   });
   if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (await invoiceLocked(existing.id)) return NextResponse.json({ error: LOCKED_MESSAGE, code: 'EINVOICE_LOCKED' }, { status: 409 });
 
   await logAction({
     companyId: user.companyId,

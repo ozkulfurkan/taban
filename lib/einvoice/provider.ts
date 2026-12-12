@@ -5,13 +5,24 @@ import { DigitalPlanetProvider } from './digitalplanet';
 import { MockProvider } from './mock';
 
 export type UserCheck = { isUser: boolean; alias?: string | null; title?: string | null };
-export type SendResult = { ok: boolean; uuid?: string; documentNo?: string; code?: string; message?: string };
+export type SendResult = { code?: string | null; message?: string | null };
+export type DocKind = 'EFATURA' | 'EARSIV';
+/** Entegratördeki durum → bizim durumumuz (SENT | ACCEPTED | REJECTED | CANCELLED | ERROR) */
+export type StatusResult = { status: string | null; code?: string | null; message?: string | null };
 
 export interface EInvoiceProvider {
   /** Bağlantı / kimlik denemesi */
   ping(): Promise<void>;
   /** VKN/TCKN e-Fatura mükellefi mi */
   checkUser(taxId: string): Promise<UserCheck>;
+  /** Belgeyi gönderir. xml: Digital Planet Invoices XML'i (düz metin; base64'e bağdaştırıcı çevirir) */
+  send(kind: DocKind, xml: string, opts: { alias?: string | null }): Promise<SendResult>;
+  status(kind: DocKind, uuid: string, documentNo: string): Promise<StatusResult>;
+  pdf(kind: DocKind, uuid: string, documentNo: string): Promise<Buffer>;
+  /** GİB'deki resmi UBL XML */
+  xml(kind: DocKind, uuid: string, documentNo: string): Promise<Buffer>;
+  /** Yalnız e-Arşiv; tutar belgedeki ödenecek tutar */
+  cancelArchive(documentNo: string, totalAmount: number): Promise<void>;
 }
 
 export class EInvoiceError extends Error {

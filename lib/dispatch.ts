@@ -16,6 +16,7 @@ import { cleanQuantity } from '@/lib/order-units';
 import { dispatchTotals } from '@/lib/dispatch-print-html';
 import { deleteSaleInvoice } from '@/lib/invoice-delete';
 import { isTckn } from '@/lib/einvoice/validators';
+import { LOCKED_MESSAGE, invoiceLocked } from '@/lib/einvoice/lock';
 
 export type DispatchLine = {
   productId?: string | null; code?: string | null; name: string; unit?: string | null; qty: number;
@@ -248,6 +249,7 @@ async function editable(user: User, id: string): Promise<{ ok: true; d: any } | 
   if (!d) return { ok: false, error: 'Sevk fişi bulunamadı', status: 404 };
   if (d.status === 'POSTING') return { ok: false, error: 'Fiş şu an hesaba işleniyor; biraz sonra tekrar deneyin', status: 409 };
   if (d.invoice && !canPrice(user)) return { ok: false, error: 'Hesaba işlenmiş fişi yalnızca yöneticiniz değiştirebilir', status: 403 };
+  if (await invoiceLocked(d.invoiceId)) return { ok: false, error: LOCKED_MESSAGE, status: 409 };
   return { ok: true, d };
 }
 
@@ -383,6 +385,7 @@ export async function deleteShipment(user: User & { companyType?: string | null 
   // Fişsiz eski sevkiyat: kendi satışı varsa (siparişin "Satışa Çevir" faturası değil) o da silinir
   const ownSale = sh.invoiceId && sh.invoiceId !== sh.order.invoiceId ? sh.invoiceId : null;
   if (ownSale && !canPrice(user)) return { ok: false, error: 'Cariye işlenmiş sevkiyatı yalnızca yöneticiniz silebilir', status: 403 };
+  if (await invoiceLocked(ownSale)) return { ok: false, error: LOCKED_MESSAGE, status: 409 };
   await prisma.$transaction(async tx => {
     if (ownSale) await deleteSaleInvoice(tx, user, ownSale);
     await tx.orderShipment.delete({ where: { id: sh.id } });

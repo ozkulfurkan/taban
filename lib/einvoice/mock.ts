@@ -1,10 +1,40 @@
-// Sahte entegratör (EINVOICE_MOCK=1): testler ve demo için. Kural: 10 haneli VKN'nin son hanesi çiftse mükellef.
-import type { EInvoiceProvider, UserCheck } from './provider';
+// Sahte entegratör (EINVOICE_MOCK=1): testler ve demo için. Dış servise istek gitmez.
+// Kurallar: 10 haneli VKN'nin son hanesi çiftse mükellef. Alıcı VKN'si 9999999990 ise gönderim hata verir.
+import type { DocKind, EInvoiceProvider, SendResult, StatusResult, UserCheck } from './provider';
+import { EInvoiceError } from './provider';
+
+export const MOCK_FAIL_TAX_ID = '9999999990';
+
+// Bellekte: uuid → durum (sunucu yeniden başlayınca sıfırlanır)
+const sent = new Map<string, { kind: DocKind; cancelled: boolean; xml: string }>();
 
 export class MockProvider implements EInvoiceProvider {
   async ping() {}
   async checkUser(taxId: string): Promise<UserCheck> {
     const isUser = /^\d{10}$/.test(taxId) && Number(taxId[9]) % 2 === 0;
     return { isUser, alias: isUser ? `urn:mail:defaultpk@${taxId}.test` : null };
+  }
+  async send(kind: DocKind, xml: string): Promise<SendResult> {
+    if (xml.includes(`<Value>${MOCK_FAIL_TAX_ID}</Value>`)) throw new EInvoiceError('Alıcı posta kutusu bulunamadı (deneme hatası)', 'MOCK_FAIL');
+    const uuid = xml.match(/<UUID>([^<]+)<\/UUID>/)?.[1] || '';
+    sent.set(uuid.toLowerCase(), { kind, cancelled: false, xml });
+    return { code: '100', message: 'Kuyruğa alındı' };
+  }
+  async status(kind: DocKind, uuid: string): Promise<StatusResult> {
+    const s = sent.get(uuid.toLowerCase());
+    if (!s) return { status: null, message: 'Belge entegratörde bulunamadı' };
+    if (s.cancelled) return { status: 'CANCELLED', code: '150', message: 'İptal edildi' };
+    return kind === 'EFATURA' ? { status: 'ACCEPTED', code: '130', message: 'Alıcı kabul etti' } : { status: 'SENT', code: '100', message: 'Raporlanacak' };
+  }
+  async pdf(_kind: DocKind, _uuid: string, documentNo: string): Promise<Buffer> {
+    // En küçük geçerli PDF
+    const body = `%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 100]>>endobj\ntrailer<</Root 1 0 R>>\n%${documentNo}\n%%EOF`;
+    return Buffer.from(body);
+  }
+  async xml(_kind: DocKind, uuid: string, documentNo: string): Promise<Buffer> {
+    return Buffer.from(`<?xml version="1.0" encoding="UTF-8"?><Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"><ID>${documentNo}</ID><UUID>${uuid}</UUID></Invoice>`);
+  }
+  async cancelArchive(documentNo: string, _totalAmount: number) {
+    sent.forEach((v) => { if (v.xml.includes(`<InvoiceID>${documentNo}</InvoiceID>`)) v.cancelled = true; });
   }
 }

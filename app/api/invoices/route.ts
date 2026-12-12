@@ -40,6 +40,7 @@ export async function GET(req: NextRequest) {
     items: true,
     createdBy: { select: { name: true } },
     soleOrder: { select: { orderNo: true } },
+    edocument: { select: { kind: true, status: true, documentNo: true } },
   };
   const orderBy = [{ date: 'desc' as const }, { createdAt: 'desc' as const }];
 

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import AppShell from '@/app/components/app-shell';
 import DocumentEditor, { type DocHeader } from '@/app/components/document-editor';
+import EInvoiceOption, { useEInvoiceChoice } from '@/app/invoices/einvoice-option';
 import { useLanguage } from '@/lib/i18n/language-context';
 import { toPriceInput } from '@/lib/price-input';
 import { type DocLine, emptyLine, invoiceItemsPayload } from '@/lib/document-lines';
@@ -75,6 +76,7 @@ export default function NewInvoicePage() {
     return [];
   }, [order, prefillProductId, prefillQuantity]);
 
+  const ei = useEInvoiceChoice(false);
   const onSubmit = async (h: DocHeader, lines: DocLine[]) => {
     const r = await saveInvoice('POST', '/api/invoices', h, invoiceItemsPayload(lines), { isReturn: false });
     if (!r.ok) return r;
@@ -83,7 +85,7 @@ export default function NewInvoicePage() {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ invoiceId: r.id }),
       }).catch(() => {});
     }
-    return { ok: true as const, redirect: h.partyId ? `/customers/${h.partyId}` : `/invoices/${r.id}` };
+    return { ok: true as const, redirect: ei.redirectFor(r.id) ?? (h.partyId ? `/customers/${h.partyId}` : `/invoices/${r.id}`) };
   };
 
   // Siparişten gelindiyse sipariş yüklenince açılır (irsaliye no ve sevk tarihi sevkiyattan gelir)
@@ -111,6 +113,7 @@ export default function NewInvoicePage() {
         prefillLines={orderId || prefillProductId ? prefillLines : undefined}
         infoRows={order?.orderNo ? [{ label: 'Sipariş No', value: order.orderNo }] : []}
         confirmStock
+        extra={ei.available ? <EInvoiceOption isReturn={false} choice={ei.choice} setChoice={ei.setChoice} /> : undefined}
         onSubmit={onSubmit}
       />
     </AppShell>

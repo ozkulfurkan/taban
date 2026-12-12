@@ -1,6 +1,6 @@
 // n11faturam bağdaştırıcısı: Digital Planet IntegrationService (SOAP 1.1, ad alanı http://tempuri.org/).
 // Kimlik: GetFormsAuthenticationTicket(CorporateCode, LoginName, Password) → ticket; sonraki çağrılar ticket ile.
-import type { EInvoiceProvider, UserCheck } from './provider';
+import type { DocKind, EInvoiceProvider, SendResult, StatusResult, UserCheck } from './provider';
 import { EInvoiceError } from './provider';
 
 type Cred = { username: string; password: string; corporateCode: string; serviceUrl: string };
@@ -41,11 +41,7 @@ export class DigitalPlanetProvider implements EInvoiceProvider {
     const text = await res.text();
     const fault = xmlValue(text, 'faultstring');
     if (!res.ok || fault) throw new EInvoiceError(`Entegratör hatası: ${fault || `HTTP ${res.status}`}`, 'SOAP_FAULT');
-    // Digital Planet yanıtları ServiceResult / ServiceResultDescription taşır
-    const result = xmlValue(text, 'ServiceResult');
-    if (result && result !== 'Successful') {
-      throw new EInvoiceError(xmlValue(text, 'ServiceResultDescription') || `İşlem başarısız (${result})`, xmlValue(text, 'ErrorCode') || result);
-    }
+    checkServiceResult(text);
     return text;
   }
 
@@ -68,10 +64,116 @@ export class DigitalPlanetProvider implements EInvoiceProvider {
 
   async checkUser(taxId: string): Promise<UserCheck> {
     const Ticket = await this.ticket();
-    const xml = await this.call('CheckCustomerTaxId', { Ticket, TaxIdOrPersonalId: taxId });
-    const alias = xmlValue(xml, 'Alias') || xmlValue(xml, 'PostboxName');
-    const status = (xmlValue(xml, 'StatusCode') || xmlValue(xml, 'IsEInvoiceUser') || '').toLowerCase();
-    const isUser = !!alias || status === 'true' || status === '1';
-    return { isUser, alias: alias || null, title: xmlValue(xml, 'Title') };
+    return parseCustomerCheck(await this.call('CheckCustomerTaxId', { Ticket, TaxIdOrPersonalId: taxId }));
   }
+
+  // Gönderim (WSDL): FileType zorunlu; bizim gönderdiğimiz Digital Planet "Invoices" XML'i → Xml.
+  // e-Arşiv'de ReceiverPostboxName alanı yok. Alan sırası WSDL ile aynı.
+  async send(kind: DocKind, xml: string, opts: { alias?: string | null }): Promise<SendResult> {
+    const Ticket = await this.ticket();
+    const raw = Buffer.from(xml, 'utf8').toString('base64');
+    const res = kind === 'EARSIV'
+      ? await this.call('SendEArchiveData', { Ticket, FileType: 'Xml', InvoiceRawData: raw, CorporateCode: this.cred.corporateCode, MapCode: '' })
+      : await this.call('SendInvoiceData', { Ticket, FileType: 'Xml', InvoiceRawData: raw, CorporateCode: this.cred.corporateCode, MapCode: '', ReceiverPostboxName: opts.alias || '' });
+    return { code: xmlValue(res, 'StatusCode'), message: xmlValue(res, 'StatusDescription') || xmlValue(res, 'ServiceResultDescription') };
+  }
+
+  // Durum: e-Fatura CheckInvoiceState(UUID), e-Arşiv CheckEArchiveInvoiceState(belge no)
+  async status(kind: DocKind, uuid: string, documentNo: string): Promise<StatusResult> {
+    const Ticket = await this.ticket();
+    if (kind === 'EARSIV') {
+      return parseArchiveState(await this.call('CheckEArchiveInvoiceState', { Ticket, InvoiceNumber: documentNo, InvoiceNumberType: 'INVOICEID' }));
+    }
+    const res = await this.call('CheckInvoiceState', { Ticket, UUID: uuid });
+    const code = xmlValue(res, 'StatusCode');
+    const message = xmlValue(res, 'StatusDescription');
+    return { status: mapStatus(message || ''), code, message: message || `Durum kodu: ${code ?? '-'}` };
+  }
+
+  async pdf(kind: DocKind, uuid: string, documentNo: string): Promise<Buffer> {
+    const Ticket = await this.ticket();
+    const res = kind === 'EARSIV'
+      ? await this.call('GetEArchiveInvoice', { Ticket, Value: documentNo, ValueType: 'INVOICEID', FileType: 'PDF' })
+      : await this.call('GetInvoicePDF', { Ticket, UUID: uuid });
+    return returnValue(res, 'PDF');
+  }
+
+  // GİB'deki resmi UBL XML: e-Fatura GetInvoiceXML(UUID), e-Arşiv GetEArchiveInvoice(FileType XML)
+  async xml(kind: DocKind, uuid: string, documentNo: string): Promise<Buffer> {
+    const Ticket = await this.ticket();
+    const res = kind === 'EARSIV'
+      ? await this.call('GetEArchiveInvoice', { Ticket, Value: documentNo, ValueType: 'INVOICEID', FileType: 'XML' })
+      : await this.call('GetInvoiceXML', { Ticket, UUID: uuid });
+    return returnValue(res, 'XML');
+  }
+
+  async cancelArchive(documentNo: string, totalAmount: number) {
+    const Ticket = await this.ticket();
+    const now = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 19);
+    await this.call('CancelEArchiveInvoice', { Ticket, Value: documentNo, Type: 'INVOICEID', TotalAmount: totalAmount.toFixed(2), CancelDate: now });
+  }
+}
+
+/** Yanıttaki tüm ServiceResult değerleri: dış zarf başarılı olsa da belge düzeyinde Error olabilir */
+export function checkServiceResult(text: string) {
+  const re = /<(?:\w+:)?ServiceResult>([^<]*)<\/(?:\w+:)?ServiceResult>[\s\S]*?(?:<(?:\w+:)?ServiceResultDescription>([^<]*)<\/(?:\w+:)?ServiceResultDescription>)?/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    if (m[1].trim() && m[1].trim() !== 'Successful') {
+      const desc = (m[2] || '').trim() || `İşlem başarısız (${m[1].trim()})`;
+      throw new EInvoiceError(desc, xmlValue(text, 'ErrorCode') || m[1].trim());
+    }
+  }
+}
+
+/** CheckCustomerTaxId: EInvoiceCustomerResult listesi. Posta kutusu (PK) etiketi tercih edilir. */
+export function parseCustomerCheck(xml: string): UserCheck {
+  const blocks = xml.match(/<(?:\w+:)?EInvoiceCustomerResult>[\s\S]*?<\/(?:\w+:)?EInvoiceCustomerResult>/g) ?? [];
+  const rows = blocks.map((b) => ({ alias: xmlValue(b, 'Alias'), exist: (xmlValue(b, 'IsExist') || '').toLowerCase() === 'true', name: xmlValue(b, 'Name') }))
+    .filter((r) => r.alias || r.exist);
+  if (!rows.length) {
+    // Eski/farklı biçim: tek Alias alanı
+    const alias = xmlValue(xml, 'Alias');
+    return { isUser: !!alias, alias: alias || null, title: xmlValue(xml, 'Name') };
+  }
+  const pk = rows.find((r) => /pk@/i.test(r.alias || '')) ?? rows.find((r) => !/gb@/i.test(r.alias || '')) ?? rows[0];
+  return { isUser: true, alias: pk.alias || null, title: pk.name };
+}
+
+/** CheckEArchiveInvoiceState yanıtı */
+export function parseArchiveState(xml: string): StatusResult {
+  const cancelled = (xmlValue(xml, 'HasCancelInvoice') || '').toLowerCase() === 'true';
+  const code = xmlValue(xml, 'InvoiceStatusCode');
+  const message = cancelled ? (xmlValue(xml, 'CancelStatusDescription') || 'İptal edildi') : xmlValue(xml, 'InvoiceStatusDescription');
+  return { status: cancelled ? 'CANCELLED' : mapStatus(message || ''), code, message: message || `Durum kodu: ${code ?? '-'}` };
+}
+
+/** InvoiceInfoResult.ReturnValue (base64) → dosya */
+export function returnValue(xml: string, what: string): Buffer {
+  const b64 = xmlValue(xml, 'ReturnValue') || largestBase64(xml);
+  if (!b64) throw new EInvoiceError(`Entegratör ${what} döndürmedi`, `NO_${what}`);
+  return Buffer.from(b64.replace(/\s/g, ''), 'base64');
+}
+
+/** Entegratörün durum açıklaması → bizim durumumuz */
+export function mapStatus(desc: string): string | null {
+  const d = desc.toLocaleLowerCase('tr-TR');
+  if (!d) return null;
+  if (/iptal/.test(d)) return 'CANCELLED';
+  if (/(^|\s)red(\s|$)|reddedil|reject/.test(d)) return 'REJECTED';
+  if (/kabul|accept|onay/.test(d)) return 'ACCEPTED';
+  if (/hata|error|başarısız/.test(d)) return 'ERROR';
+  return 'SENT';
+}
+
+/** Yanıttaki en uzun base64 içerik (PDF) */
+export function largestBase64(xml: string): string | null {
+  let best: string | null = null;
+  const re = />([A-Za-z0-9+/=\s]{200,})</g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(xml))) {
+    const v = m[1].replace(/\s/g, '');
+    if (!best || v.length > best.length) best = v;
+  }
+  return best;
 }

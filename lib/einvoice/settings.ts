@@ -29,7 +29,7 @@ export type EInvoiceSettingsView = {
   vehiclePlates: string[];
   drivers: Driver[];
   company: { email: string; phone: string; website: string; mersisNo: string; tradeRegistryNo: string; taxOffice: string; city: string; district: string };
-  integrator: { username: string; password: string; corporateCode: string; serviceUrl: string; testMode: boolean; seriesFatura: string; seriesArsiv: string; seriesIrsaliye: string; configured: boolean };
+  integrator: { username: string; password: string; corporateCode: string; serviceUrl: string; testMode: boolean; seriesFatura: string; seriesArsiv: string; seriesIrsaliye: string; autoSend: boolean; configured: boolean };
 };
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -65,6 +65,7 @@ export function toView(s: any, company: any): EInvoiceSettingsView {
       username: username ?? DEFAULT_WS_USER, password, corporateCode,
       serviceUrl: s?.serviceUrl || N11FATURAM_URL, testMode: s?.testMode ?? false,
       seriesFatura: s?.seriesFatura ?? 'FTR', seriesArsiv: s?.seriesArsiv ?? 'ARS', seriesIrsaliye: s?.seriesIrsaliye ?? 'IRS',
+      autoSend: s?.autoSend ?? false,
       configured: !!(password && corporateCode),
     },
   };
@@ -130,6 +131,7 @@ export function parseInput(b: any): { error: string } | { settings: Record<strin
       drivers,
       serviceUrl,
       testMode: bool(i.testMode, false),
+      autoSend: bool(i.autoSend, false),
       seriesFatura: sf, seriesArsiv: sa, seriesIrsaliye: si,
       usernameEnc: encryptSecret(username),
       passwordEnc: password ? encryptSecret(password) : null,

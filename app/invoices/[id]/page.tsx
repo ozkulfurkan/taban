@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import AppShell from '@/app/components/app-shell';
 import { formatDate, toDateInputValue } from '@/lib/time';
@@ -11,6 +11,7 @@ import { parseAmount } from '@/lib/money';
 import { Loader2, Printer, Pencil, X, CreditCard, User, Package, CheckCircle, ChevronDown, ChevronRight, Layers, AlertTriangle } from '@/app/components/icons';
 import DecimalInput from '@/app/components/decimal-input';
 import BackLink from '@/app/components/back-link';
+import EInvoiceCard from '@/app/invoices/einvoice-card';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtDate = formatDate;
@@ -92,10 +93,25 @@ export default function InvoiceDetailPage() {
 
   useEffect(() => { load(); }, [load]);
 
+  // e-Belge kartı değişince sessiz yenile (yükleniyor ekranı kartı yeniden kurmasın)
+  const reload = useCallback(() => {
+    fetch(`/api/invoices/${params.id}`).then(r => r.json()).then(d => { if (!d?.error) setInvoice(d); }).catch(() => {});
+  }, [params?.id]);
+  // Formda "e-belge olarak gönder" işaretlendiyse (?ebelge=1, iade için refNo/refDate)
+  const sp = useSearchParams();
+  const [ebelge] = useState(() => (sp?.get('ebelge') === '1' ? { no: sp.get('refNo') ?? '', date: sp.get('refDate') ?? '' } : null));
+  const LOCKING = ['QUEUED', 'DRAFT', 'SENT', 'ACCEPTED'];
+
   const handleDelete = () => {
     setConfirmModal({ message: 'Bu fatura silinecek. Bu faturayla ilgili tahsilatlar silinmez, müşterinin cari hesabında kalır.\n\n⚠️ Bu faturaya bağlı tüm stok hareketleri (ürün ve hammadde stokları) geri alınacaktır.', onConfirm: async () => {
       setDeleting(true);
-      await fetch(`/api/invoices/${params.id}`, { method: 'DELETE' });
+      const r = await fetch(`/api/invoices/${params.id}`, { method: 'DELETE' });
+      if (!r.ok) {
+        const d = await r.json().catch(() => ({}));
+        setDeleting(false);
+        alert(d.error || 'Fatura silinemedi');
+        return;
+      }
       router.replace(`/customers/${invoice.customerId}`);
     }});
   };
@@ -127,6 +143,7 @@ export default function InvoiceDetailPage() {
   if (!invoice) return <AppShell><div className="text-center py-16 text-ink-400">Fatura bulunamadı</div></AppShell>;
 
   // Tahsilatlar faturaya bağlanmaz; müşterinin güncel cari bakiyesi gösterilir
+  const invoiceLocked = !!invoice.edocument && LOCKING.includes(invoice.edocument.status);
   const bal: number | null = typeof invoice.customerBalance === 'number' ? invoice.customerBalance : null;
 
   // Computed display values from invoice items
@@ -152,14 +169,23 @@ export default function InvoiceDetailPage() {
             className="flex items-center gap-2 px-3 py-1.5 bg-ink-100 hover:bg-ink-200 text-ink-700 rounded-lg text-sm font-medium">
             <Printer className="w-4 h-4" /> Yazdır
           </button>
-          <Link href={`/invoices/${invoice.id}/edit`}
-            className="flex items-center gap-2 px-3 py-1.5 bg-yellow-400 hover:bg-yellow-500 text-white rounded-lg text-sm font-medium">
-            <Pencil className="w-4 h-4" /> Düzenle
-          </Link>
-          <button onClick={handleDelete} disabled={deleting}
-            className="flex items-center gap-2 px-3 py-1.5 bg-red-500 hover:bg-red-600 text-white rounded-lg text-sm font-medium disabled:opacity-60">
-            <X className="w-4 h-4" /> İptal Et
-          </button>
+          {invoiceLocked ? (
+            !invoice.isReturn && (
+              <Link href={`/invoices/return?customerId=${invoice.customerId}&refNo=${encodeURIComponent(invoice.edocument.documentNo)}&refDate=${toDateInputValue(new Date(invoice.date))}`}
+                className="flex items-center gap-2 px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-lg text-sm font-medium" data-testid="einvoice-return-link">
+                <X className="w-4 h-4" /> İade faturası kes
+              </Link>
+            )
+          ) : (<>
+            <Link href={`/invoices/${invoice.id}/edit`}
+              className="flex items-center gap-2 px-3 py-1.5 bg-yellow-400 hover:bg-yellow-500 text-white rounded-lg text-sm font-medium" data-testid="invoice-edit">
+              <Pencil className="w-4 h-4" /> Düzenle
+            </Link>
+            <button onClick={handleDelete} disabled={deleting}
+              className="flex items-center gap-2 px-3 py-1.5 bg-red-500 hover:bg-red-600 text-white rounded-lg text-sm font-medium disabled:opacity-60" data-testid="invoice-delete">
+              <X className="w-4 h-4" /> İptal Et
+            </button>
+          </>)}
           <button onClick={() => setShowPayForm(s => !s)}
             className="flex items-center gap-2 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-medium">
             <CreditCard className="w-4 h-4" /> Tahsilat Gir
@@ -182,6 +208,9 @@ export default function InvoiceDetailPage() {
             )
           )}
         </div>
+
+        <EInvoiceCard invoiceId={invoice.id} isReturn={!!invoice.isReturn} autoSend={!!ebelge}
+          initialRef={ebelge?.no ? { no: ebelge.no, date: ebelge.date } : undefined} onChange={reload} />
 
         {/* Payment form inline */}
         {showPayForm && (
