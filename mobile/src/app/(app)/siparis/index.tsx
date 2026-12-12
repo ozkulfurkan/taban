@@ -1,10 +1,12 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Badge, Button, Empty, ErrorState, Loading, Segmented, T } from '@/components/ui';
-import { useAuth, useOrderAccess } from '@/core/auth';
-import { notify } from '@/core/dialog';
+import { api } from '@/core/api';
+import { useAuth, useCanDelete, useModuleOff, useOrderAccess } from '@/core/auth';
+import { confirm, notify } from '@/core/dialog';
 import { formatDate } from '@/core/format';
 import { printOrders, printProducts, shareOrdersPdf, shareProductsPdf } from '@/core/order-pdf';
 import { formatQty, sizeSummary, stageLabel, statusTone, type PortalOrder } from '@/core/portal';
@@ -39,7 +41,10 @@ const OUT_TABS = [
 // Siparişler: müşterilerden gelen (portal, bağlı SoleCost firmaları, elle) ve tedarikçilere verilen
 export default function Siparisler() {
   const params = useLocalSearchParams<{ side?: Side }>();
-  const access = useOrderAccess();
+  const access0 = useOrderAccess();
+  // B-4: "Verilen siparişler" modülü kapalıysa yalnız gelen (gelen yoksa yine verilen görünür)
+  const verilenOff = useModuleOff()('verilen');
+  const access = verilenOff && access0.incoming ? { ...access0, outgoing: false } : access0;
   // Usta yalnız izinli tarafı görür: gelen (salt okunur) ve/veya verilen (hammadde siparişi)
   const [side, setSide] = useState<Side>(params.side === 'verilen' || !access.incoming ? 'verilen' : 'gelen');
   const both = access.incoming && access.outgoing;
@@ -76,6 +81,7 @@ function Chips<K extends string>({ tabs, value, onChange }: { tabs: readonly { k
 
 function OrderRowView({ o, title, sub, onPress, testID }: { o: PortalOrder; title: string; sub: string; onPress: () => void; testID: string }) {
   const c = useTheme();
+  const remaining = remainingText(o);
   return (
     <Pressable onPress={onPress} accessibilityRole="button" testID={testID}
       style={({ pressed }) => [styles.row, { backgroundColor: c.card, borderBottomColor: c.border }, pressed && { opacity: 0.6 }]}>
@@ -85,10 +91,19 @@ function OrderRowView({ o, title, sub, onPress, testID }: { o: PortalOrder; titl
       </View>
       <View style={{ alignItems: 'flex-end', gap: 4 }}>
         <T variant="money">{formatQty(o.totalQuantity, o.unit)}</T>
+        {remaining ? <T variant="small" color={remaining.partial ? c.warning : undefined} testID={`${testID}-remaining`}>{remaining.text}</T> : null}
         <Badge label={stageLabel(o)} tone={statusTone(o.status, o.confirmedAt)} />
       </View>
     </Pressable>
   );
+}
+
+/** G-25: açık gelen siparişte kalan (sipariş − sevk edilen) ve kalan için hammadde kg; kısmi sevkte vurgulu */
+function remainingText(o: PortalOrder): { text: string; partial: boolean } | null {
+  if (o.status === 'SHIPPED' || o.status === 'CANCELLED' || o.remainingQty == null) return null;
+  const kg = o.remainingKg != null && o.unit !== 'kg'
+    ? ` · ${Number(o.remainingKg).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg` : '';
+  return { text: `Kalan ${formatQty(o.remainingQty, o.unit)}${kg}`, partial: o.remainingQty < o.totalQuantity };
 }
 
 /** Ürün bazlı satır: toplam miktar, sipariş/müşteri sayısı; dokununca beden toplamı ve siparişler */
@@ -130,7 +145,20 @@ function IncomingList({ header }: { header: React.ReactNode }) {
   // Salt okunur (usta): yeni sipariş yok; sipariş detayında durum/sevkiyat/iptal de gizli
   const { edit } = useOrderAccess();
   const { user } = useAuth();
-  const [busy, setBusy] = useState<'pdf' | 'print' | null>(null);
+  const qc = useQueryClient();
+  const canDelete = useCanDelete();
+  const [busy, setBusy] = useState<'pdf' | 'print' | 'purge' | null>(null);
+  // G-14: İptal sekmesinde yönetici, bağlı kaydı olmayan iptal edilmiş siparişleri kalıcı siler
+  const purgeCancelled = async () => {
+    if (!(await confirm('İptal edilenler temizlensin mi?', 'İptal edilmiş siparişler kalıcı silinir. Sevkiyatı ya da satışı olanlar silinmez.', 'Temizle', true))) return;
+    setBusy('purge');
+    try {
+      const r = await api<{ deleted: number; skipped?: { orderNo: string; reason: string }[] }>('/api/orders/purge-cancelled', { method: 'POST' });
+      await qc.invalidateQueries();
+      const skipped = r.skipped ?? [];
+      notify(`${r.deleted} sipariş kalıcı silindi`, skipped.length ? `Silinmeyenler:\n${skipped.map(x => `${x.orderNo}: ${x.reason}`).join('\n')}` : '', 'success');
+    } catch (e: any) { notify('Temizlenemedi', e?.message ?? '', 'error'); } finally { setBusy(null); }
+  };
   // Görünüm: sipariş sipariş ya da ürün bazında (hangi üründen toplam ne kadar)
   const [view, setView] = useState<'order' | 'product'>('order');
   const [open, setOpen] = useState<string | null>(null);
@@ -169,6 +197,10 @@ function IncomingList({ header }: { header: React.ReactNode }) {
             <Button title="Yeni sipariş" icon="plus" onPress={() => router.push('/siparis/yeni')} testID="order-new" />
           ) : null}
           <Chips tabs={IN_TABS} value={tab} onChange={setTab} />
+          {canDelete && tab === 'CANCELLED' && rows.length ? (
+            <Button title="İptal edilenleri temizle" icon="trash" variant="ghost" loading={busy === 'purge'} disabled={!!busy}
+              onPress={() => { void purgeCancelled(); }} testID="orders-purge-cancelled" />
+          ) : null}
           <Segmented value={view} onChange={v => { setView(v); setOpen(null); }}
             options={[{ value: 'order', label: 'Sipariş' }, { value: 'product', label: 'Ürün bazında' }]} />
           {rows.length ? (

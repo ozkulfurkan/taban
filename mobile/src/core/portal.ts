@@ -38,6 +38,8 @@ export type PortalOrder = {
   /** Satıcının onay zamanı ("Alındı" adımında onay bekliyor / onaylandı) */
   confirmedAt?: string | null;
   product?: { id: string; name: string; code: string | null } | null;
+  /** Gelen siparişte sevk edilmemiş kalan miktar ve onun hammadde kg'ı (reçete yoksa null) */
+  remainingQty?: number | null; remainingKg?: number | null;
   statusHistory?: { id: string; status: string; note?: string | null; createdAt: string }[];
   shipment?: {
     shipmentDate: string; deliveryNoteNo?: string | null; trackingNo?: string | null; carrier?: string | null; notes?: string | null;
