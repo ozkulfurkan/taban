@@ -55,6 +55,7 @@ import {
   Factory as PhFactory,
   FileArrowDown as PhFileArrowDown,
   FileText as PhFileText,
+  SealCheck as PhSealCheck,
   FileXls as PhFileXls,
   Flame as PhFlame,
   FloppyDisk as PhFloppyDisk,
@@ -182,6 +183,7 @@ export const Factory = make(PhFactory, 'Factory');
 export const FileDown = make(PhFileArrowDown, 'FileDown');
 export const FileSpreadsheet = make(PhFileXls, 'FileSpreadsheet');
 export const FileText = make(PhFileText, 'FileText');
+export const FileCheck = make(PhSealCheck, 'FileCheck');
 export const Filter = make(PhFunnel, 'Filter');
 export const Flame = make(PhFlame, 'Flame');
 export const Globe = make(PhGlobe, 'Globe');

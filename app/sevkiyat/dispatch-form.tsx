@@ -43,13 +43,16 @@ export function DispatchForm({ editId }: { editId?: string }) {
   const [loading, setLoading] = useState(false);
   const [products, setProducts] = useState<any[] | null>(null);
   const [q, setQ] = useState('');
-  const [form, setForm] = useState({ carrier: '', vehiclePlate: '', driverName: '', notes: '', vatRate: '0', date: new Date().toISOString().slice(0, 10) });
+  const [form, setForm] = useState({ carrier: '', vehiclePlate: '', driverName: '', driverTckn: '', notes: '', vatRate: '0', date: new Date().toISOString().slice(0, 10) });
   const [post, setPost] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   // G-27 B-4: kaydetmeden önce sade özet
   const [ask, setAsk] = useState(false);
   const sending = useRef(false);
+  // E-Fatura Ayarları → E-İrsaliye: kayıtlı araç plakaları ve şoförler (öneri listesi)
+  const [vehicles, setVehicles] = useState<{ plates: string[]; drivers: { name: string; tckn: string }[] }>({ plates: [], drivers: [] });
+  useEffect(() => { fetch('/api/dispatches/vehicles').then(r => (r.ok ? r.json() : null)).then(d => { if (d) setVehicles(d); }).catch(() => {}); }, []);
   // Düzenleme: mevcut fiş
   const [existing, setExisting] = useState<any>(null);
   useEffect(() => {
@@ -60,7 +63,7 @@ export function DispatchForm({ editId }: { editId?: string }) {
       setCustomerId(d.customerId);
       setPost(!!d.invoice);
       setForm({
-        carrier: d.carrier ?? '', vehiclePlate: d.vehiclePlate ?? '', driverName: d.driverName ?? '', notes: d.notes ?? '',
+        carrier: d.carrier ?? '', vehiclePlate: d.vehiclePlate ?? '', driverName: d.driverName ?? '', driverTckn: d.driverTckn ?? '', notes: d.notes ?? '',
         vatRate: String(d.vatRate ?? 0), date: new Date(d.date).toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' }),
       });
     }).catch(() => setError('Sevk fişi yüklenemedi'));
@@ -213,9 +216,14 @@ export function DispatchForm({ editId }: { editId?: string }) {
         <div><label className="block text-xs font-medium text-ink-500 mb-1" htmlFor="sv-carrier">Taşıyıcı / nakliyeci</label>
           <input id="sv-carrier" value={form.carrier} onChange={e => setForm(f => ({ ...f, carrier: e.target.value }))} className={input} placeholder="ör. Aras Kargo, kendi aracımız" data-testid="sv-carrier" /></div>
         <div><label className="block text-xs font-medium text-ink-500 mb-1" htmlFor="sv-plate">Araç plakası</label>
-          <input id="sv-plate" value={form.vehiclePlate} onChange={e => setForm(f => ({ ...f, vehiclePlate: e.target.value.toLocaleUpperCase('tr') }))} className={input} placeholder="34 ABC 123" data-testid="sv-plate" /></div>
+          <input id="sv-plate" list="sv-plates" value={form.vehiclePlate} onChange={e => setForm(f => ({ ...f, vehiclePlate: e.target.value.toLocaleUpperCase('tr') }))} className={input} placeholder="34 ABC 123" data-testid="sv-plate" />
+          <datalist id="sv-plates">{vehicles.plates.map(p => <option key={p} value={p} />)}</datalist></div>
         <div><label className="block text-xs font-medium text-ink-500 mb-1" htmlFor="sv-driver">Şoför</label>
-          <input id="sv-driver" value={form.driverName} onChange={e => setForm(f => ({ ...f, driverName: e.target.value }))} className={input} /></div>
+          <input id="sv-driver" list="sv-drivers" value={form.driverName} data-testid="sv-driver"
+            onChange={e => { const v = e.target.value; const hit = vehicles.drivers.find(d => d.name === v); setForm(f => ({ ...f, driverName: v, driverTckn: hit ? hit.tckn : (f.driverName === v ? f.driverTckn : '') })); }} className={input} />
+          <datalist id="sv-drivers">{vehicles.drivers.map(d => <option key={d.tckn} value={d.name} />)}</datalist></div>
+        <div><label className="block text-xs font-medium text-ink-500 mb-1" htmlFor="sv-driver-tckn">Şoför TCKN</label>
+          <input id="sv-driver-tckn" inputMode="numeric" maxLength={11} value={form.driverTckn} onChange={e => setForm(f => ({ ...f, driverTckn: e.target.value.replace(/\D/g, '') }))} className={input} placeholder="e-İrsaliye için" data-testid="sv-driver-tckn" /></div>
       </section>
 
       {customerId && (

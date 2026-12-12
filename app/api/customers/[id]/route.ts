@@ -76,6 +76,8 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
         email: body.email || null,
         phone: body.phone || null,
         address: body.address || null,
+        ...(body.city !== undefined ? { city: typeof body.city === 'string' && body.city.trim() ? body.city.trim().slice(0, 60) : null } : {}),
+        ...(body.district !== undefined ? { district: typeof body.district === 'string' && body.district.trim() ? body.district.trim().slice(0, 60) : null } : {}),
         notes: body.notes || null,
       },
     });
