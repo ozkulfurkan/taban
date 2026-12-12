@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, View } from 'react-native';
 
 import { Picker } from '@/components/picker';
 import { DateField } from '@/components/date-field';
@@ -25,6 +25,8 @@ export default function NewCek() {
   const [customerId, setCustomerId] = useState<string | null>(params.customerId ?? null);
   const [picking, setPicking] = useState(false);
   const [borclu, setBorclu] = useState('');
+  const [cekSahibi, setCekSahibi] = useState('');
+  const [faturali, setFaturali] = useState(false);
   const [bankasi, setBankasi] = useState('');
   const [seriNo, setSeriNo] = useState('');
   const [tutar, setTutar] = useState('');
@@ -51,6 +53,7 @@ export default function NewCek() {
   const save = async () => {
     setError('');
     if (!customerId || !customer.data) return setError('Müşteri seçin.');
+    if (!cekSahibi.trim()) return setError('Çek sahibini girin.');
     if (!(amount > 0)) return setError('Çek tutarını girin.');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(vadesi)) return setError('Vade tarihini seçin.');
     if (cross && !(customerAmount > 0)) return setError(`Müşteriye yansıyacak ${custCur} tutarını girin.`);
@@ -61,6 +64,8 @@ export default function NewCek() {
         body: {
           customerId,
           borclu: borclu.trim() || customer.data.name,
+          cekSahibi: cekSahibi.trim(),
+          faturali,
           bankasi: bankasi.trim() || null,
           seriNo: seriNo.trim() || null,
           tutar: round2(amount),
@@ -92,7 +97,8 @@ export default function NewCek() {
             {customer.data ? `${customer.data.name} · ${custCur}` : customerId ? 'Yükleniyor…' : 'Seçmek için dokunun'}
           </T>
         </Card>
-        <Field label="Borçlu (çeki yazan)" value={borclu} onChangeText={setBorclu} placeholder={customer.data?.name ?? ''} testID="cek-borclu" />
+        <Field label="Borçlu (çeki veren cari)" value={borclu} onChangeText={setBorclu} placeholder={customer.data?.name ?? ''} testID="cek-borclu" />
+        <Field label="Çek sahibi *" value={cekSahibi} onChangeText={setCekSahibi} placeholder="Çeki yazan kişi / firma" testID="cek-sahibi" />
         <View style={styles.row}>
           <View style={{ flex: 1 }}><Field label="Banka" value={bankasi} onChangeText={setBankasi} /></View>
           <View style={{ flex: 1 }}><Field label="Seri no" value={seriNo} onChangeText={setSeriNo} autoCapitalize="characters" testID="cek-seri" /></View>
@@ -129,6 +135,13 @@ export default function NewCek() {
           </Card>
         ) : null}
         <Field label="Açıklama" value={aciklama} onChangeText={setAciklama} placeholder="İsteğe bağlı" />
+        <View style={[styles.row, { alignItems: 'center', justifyContent: 'space-between' }]}>
+          <View style={{ flex: 1 }}>
+            <T style={{ fontWeight: '600' }}>Faturalı</T>
+            <T variant="small">Makbuz kesilecek çekler listesine düşer</T>
+          </View>
+          <Switch value={faturali} onValueChange={setFaturali} trackColor={{ true: c.primary }} testID="cek-faturali" />
+        </View>
         {error ? <T color={c.danger} testID="cek-error">{error}</T> : null}
         <Button title="Çeki kaydet" onPress={save} loading={saving} testID="cek-save" />
       </Screen>

@@ -6,6 +6,7 @@ import { prisma } from '@/lib/prisma';
 import { parseDocDate, parseDateInput } from '@/lib/time';
 import { logAction, getIp } from '@/lib/audit-logger';
 import { rejectForeignRefs } from '@/lib/tenant';
+import { bearerToken } from '@/lib/mobile-auth';
 
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
@@ -21,6 +22,17 @@ export async function GET(req: NextRequest) {
   const where: any = { companyId: user.companyId };
   if (durum) where.durum = durum;
   if (customerId) where.customerId = customerId;
+  // Arama: borçlu, çek sahibi, seri no, banka, açıklama
+  const q = (searchParams.get('q') || '').trim().slice(0, 100);
+  if (q) {
+    where.OR = ['borclu', 'cekSahibi', 'seriNo', 'bankasi', 'aciklama'].map(f => ({ [f]: { contains: q, mode: 'insensitive' } }));
+  }
+  // Makbuz kesilecek çekler: faturalı, makbuzu kesilmemiş, iptal edilmemiş
+  if (searchParams.get('makbuz') === 'bekleyen') {
+    where.faturali = true;
+    where.makbuzKesildi = false;
+    if (!durum) where.durum = { not: 'IPTAL' };
+  }
   // Hızlı vade filtreleri: sadece tahsil bekleyen (portföy / bankada) çekler
   const vade = searchParams.get('vade');
   if (vade === 'overdue' || vade === 'week') {
@@ -33,7 +45,7 @@ export async function GET(req: NextRequest) {
   const all = searchParams.get('all') === 'true';
 
   const SORT_FIELDS: Record<string, boolean> = {
-    vadesi: true, borclu: true, tutar: true, bankasi: true,
+    vadesi: true, borclu: true, cekSahibi: true, tutar: true, bankasi: true,
     seriNo: true, islemTarihi: true, durum: true,
   };
   const sortBy = SORT_FIELDS[searchParams.get('sortBy') || ''] ? searchParams.get('sortBy')! : 'vadesi';
@@ -81,6 +93,11 @@ async function create(req: NextRequest) {
 
   const body = await req.json();
   const { customerId, supplierId, borclu, islem, aciklama, islemTarihi, vadesi, tutar, currency, seriNo, bankasi, customerAmount, customerCurrency } = body;
+  const cekSahibi = typeof body.cekSahibi === 'string' ? body.cekSahibi.trim().slice(0, 200) : '';
+  // Müşteriden alınan çekte asıl sahip zorunlu. Eski mobil sürümler alanı göndermez: onlarda boş kalabilir
+  if (!supplierId && !cekSahibi && !bearerToken(req.headers.get('authorization'))) {
+    return NextResponse.json({ error: 'Çek sahibini girin' }, { status: 400 });
+  }
   const foreign = await rejectForeignRefs(user.companyId, { customer: customerId, supplier: supplierId });
   if (foreign) return foreign;
 
@@ -90,6 +107,8 @@ async function create(req: NextRequest) {
       customerId: customerId || null,
       supplierId: supplierId || null,
       borclu,
+      cekSahibi: cekSahibi || null,
+      faturali: !supplierId && body.faturali === true,
       islem: islem || 'Müşteriden Alınan Çek Kaydı',
       aciklama: aciklama || null,
       islemTarihi: parseDocDate(islemTarihi) ?? new Date(),
@@ -111,7 +130,7 @@ async function create(req: NextRequest) {
     entity: 'Cek',
     entityId: (cek as any).id,
     detail: `Çek kaydedildi — ${borclu} ${tutar} ${currency || 'TRY'}`,
-    meta: { tutar, currency, borclu, seriNo },
+    meta: { tutar, currency, borclu, cekSahibi: cekSahibi || null, seriNo },
     ip: getIp(req),
   });
   return NextResponse.json(cek, { status: 201 });

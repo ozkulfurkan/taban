@@ -10,6 +10,7 @@ import FitText from '@/app/components/fit-text';
 import { vadeTone, daysToVade, weightedAvgVade, totalsByCurrency } from '@/lib/cek';
 import type { Rates } from '@/lib/fx';
 import { BankModal, CollectModal, SupplierPayModal } from './bulk-modals';
+import MakbuzList from './makbuz-list';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtDate = formatDate;
@@ -139,6 +140,13 @@ export default function CekPortfoyuPage() {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  // Arama sunucuda yapılır (tüm sayfalarda); yazarken her tuşta istek atılmasın
+  const [q, setQ] = useState('');
+  useEffect(() => {
+    const h = setTimeout(() => { setQ(search.trim()); setPage(1); }, 300);
+    return () => clearTimeout(h);
+  }, [search]);
+  const [makbuzKey, setMakbuzKey] = useState(0);
   const [sortBy, setSortBy] = useState('vadesi');
   const [sortDir, setSortDir] = useState<SortDir>('asc');
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
@@ -187,10 +195,12 @@ export default function CekPortfoyuPage() {
       const qs = new URLSearchParams({ page: String(page), sortBy, sortDir });
       if (tab) qs.set('durum', tab);
       if (vadeFilter) qs.set('vade', vadeFilter);
+      if (q) qs.set('q', q);
       const res = await fetch(`/api/cek?${qs}`);
       setData(await res.json());
+      setMakbuzKey(k => k + 1);
     } finally { setLoading(false); }
-  }, [tab, page, sortBy, sortDir, vadeFilter]);
+  }, [tab, page, sortBy, sortDir, vadeFilter, q]);
 
   // İşlemden sonra liste yenilenir ve seçim temizlenir
   const afterBulk = () => { setSelected(new Map()); load(); };
@@ -259,11 +269,14 @@ export default function CekPortfoyuPage() {
   const cekler: any[] = data?.cekler || [];
   const totalPages = data?.pages || 1;
 
+  // Sunucu araması gelene kadar açık sayfa anında süzülür
   const filtered = search
     ? cekler.filter(c =>
         matchesText(c.borclu, search.toLowerCase()) ||
+        matchesText(c.cekSahibi, search.toLowerCase()) ||
         matchesText(c.seriNo, search.toLowerCase()) ||
-        matchesText(c.bankasi, search.toLowerCase())
+        matchesText(c.bankasi, search.toLowerCase()) ||
+        matchesText(c.aciklama, search.toLowerCase())
       )
     : cekler;
 
@@ -335,6 +348,8 @@ export default function CekPortfoyuPage() {
             </div>
           </div>
         )}
+
+        <MakbuzList refreshKey={makbuzKey} />
 
         {/* Tabs */}
         <div className="bg-white rounded-xl shadow-card overflow-x-auto border border-ink-200/80">
@@ -443,7 +458,10 @@ export default function CekPortfoyuPage() {
                         <input type="checkbox" aria-label={`${c.borclu} ${c.seriNo || ''} çekini seç`} checked={selected.has(c.id)} onChange={() => toggle(c)}
                           className="w-4 h-4 rounded border-ink-300 accent-brand-700" />
                       </td>
-                      <td className={`px-2 py-2 font-medium max-w-0 truncate ${tone === 'overdue' ? 'text-red-700' : 'text-ink-800'}`} title={c.borclu}>{c.borclu}</td>
+                      <td className={`px-2 py-2 font-medium max-w-0 truncate ${tone === 'overdue' ? 'text-red-700' : 'text-ink-800'}`} title={c.cekSahibi ? `${c.borclu} — ${t('checks', 'owner')}: ${c.cekSahibi}` : c.borclu}>
+                        {c.borclu}
+                        {c.cekSahibi && c.cekSahibi !== c.borclu && <span className="block text-[11px] font-normal text-ink-500 truncate" data-testid="cek-owner">{t('checks', 'owner')}: {c.cekSahibi}</span>}
+                      </td>
                       <td className="px-2 py-2 text-ink-500 whitespace-nowrap">{fmtDate(c.islemTarihi)}</td>
                       <td className={`px-2 py-2 whitespace-nowrap ${VADE_TEXT[tone]} ${tone !== 'normal' ? 'font-semibold' : ''}`}>
                         {fmtDate(c.vadesi)}
@@ -497,7 +515,7 @@ export default function CekPortfoyuPage() {
                       <input type="checkbox" aria-label={`${c.borclu} çekini seç`} checked={selected.has(c.id)} onChange={() => toggle(c)} className="mt-1 w-5 h-5 accent-brand-700 flex-shrink-0" />
                       <div className="min-w-0 flex-1">
                         <div className="flex justify-between gap-2">
-                          <p className={`font-medium truncate ${tone === 'overdue' ? 'text-red-700' : 'text-ink-800'}`}>{c.borclu}</p>
+                          <p className={`font-medium truncate ${tone === 'overdue' ? 'text-red-700' : 'text-ink-800'}`}>{c.borclu}{c.cekSahibi && c.cekSahibi !== c.borclu && <span className="block text-xs font-normal text-ink-500 truncate">{t('checks', 'owner')}: {c.cekSahibi}</span>}</p>
                           <p className={`font-semibold whitespace-nowrap tabular-nums ${tone === 'overdue' ? 'text-red-700' : 'text-ink-800'}`}>{fmt(c.tutar)} {c.currency}</p>
                         </div>
                         <div className="flex justify-between gap-2 mt-0.5 text-xs">
