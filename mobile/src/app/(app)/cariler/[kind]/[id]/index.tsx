@@ -61,7 +61,8 @@ export default function PartyDetail() {
     } catch (e: any) { notify('Silinemedi', e?.message ?? ''); }
   };
   const [list, setList] = useState<ListKey | null>(null);
-  // Tahsilat / ödeme butonu açılır menü: para hareketi, borç/alacak fişi, çek
+  // B-5: Tahsilat Al / Ödeme Yap doğrudan forma gider (kasa cari dövizinde otomatik seçili);
+  // borç/alacak fişi "Diğer" menüsünde
   const [payOpen, setPayOpen] = useState(false);
 
   if (party.isLoading) return <><Stack.Screen options={{ title: k === 'customer' ? 'Müşteri' : 'Tedarikçi' }} /><Loading /></>;
@@ -96,9 +97,9 @@ export default function PartyDetail() {
         <View style={styles.actions}>
           {canWrite ? (
             <Button
-              title={k === 'customer' ? 'Tahsilat' : 'Ödeme'}
+              title={k === 'customer' ? 'Tahsilat Al' : 'Ödeme Yap'}
               icon={k === 'customer' ? 'arrowDown' : 'arrowUp'}
-              onPress={() => setPayOpen(true)}
+              onPress={() => router.push(`/cariler/${k}/${id}/hareket`)}
               style={styles.action}
               testID="party-payment"
             />
@@ -121,6 +122,16 @@ export default function PartyDetail() {
               onPress={() => router.push(`/cekler/yeni?customerId=${id}`)}
               style={styles.action}
               testID="party-new-cek"
+            />
+          ) : null}
+          {canWrite ? (
+            <Button
+              title="Diğer"
+              icon="doc"
+              variant="secondary"
+              onPress={() => setPayOpen(true)}
+              style={styles.action}
+              testID="party-more"
             />
           ) : null}
           {canWrite && k === 'customer' ? (
@@ -253,16 +264,13 @@ export default function PartyDetail() {
       <Sheet
         visible={payOpen}
         onClose={() => setPayOpen(false)}
-        title={k === 'customer' ? 'Tahsilat' : 'Ödeme'}
+        title="Diğer işlemler"
         description={p.name}
         actions={[
-          { label: k === 'customer' ? 'Tahsilat gir' : 'Ödeme gir', icon: k === 'customer' ? 'arrowDown' : 'arrowUp', testID: 'pay-money',
-            onPress: () => router.push(`/cariler/${k}/${id}/hareket`) },
           { label: 'Alacak fişi', icon: 'doc', testID: 'pay-credit-note',
             onPress: () => router.push(`/cariler/${k}/${id}/fis?tip=${encodeURIComponent('Alacak Fişi')}`) },
           { label: 'Borç fişi', icon: 'doc', testID: 'pay-debit-note',
             onPress: () => router.push(`/cariler/${k}/${id}/fis?tip=${encodeURIComponent('Borç Fişi')}`) },
-          ...(k === 'customer' ? [{ label: 'Çek al', icon: 'cheque' as const, testID: 'pay-cek', onPress: () => router.push(`/cekler/yeni?customerId=${id}`) }] : []),
         ]}
       />
       {linkSheet.sheet}

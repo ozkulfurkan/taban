@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { KeyboardScroll, KeyboardSheet } from '@/components/keyboard-modal';
@@ -7,7 +7,7 @@ import { KeyboardScroll, KeyboardSheet } from '@/components/keyboard-modal';
 import { OrderDetailBody } from '@/components/order-detail';
 import { Sheet } from '@/components/sheet';
 import { DateField } from '@/components/date-field';
-import { Button, ErrorState, Field, Loading, Screen, T } from '@/components/ui';
+import { Button, Card, ErrorState, Field, Loading, Screen, T } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { formatAmountInput } from '@/core/amount';
 import { api } from '@/core/api';
@@ -19,9 +19,14 @@ import { formatDiff, formatQty, orderSteps, statusLabel, unitDecimals, type Port
 import { useApi } from '@/core/query';
 import { useTheme } from '@/hooks/use-theme';
 import { shipLines } from '@shared/shipment';
+import { materialNeeds, orderJobs, type NeedPart } from '@shared/material-needs';
 
 type Incoming = PortalOrder & {
   productId?: string | null;
+  // Hammadde ihtiyacı (G-17): ürün ve paket kalemlerinin reçetesi, siparişte seçilen hammaddeler
+  product?: (PortalOrder['product'] & { parts?: NeedPart[] }) | null;
+  itemProducts?: { id: string; parts?: NeedPart[] }[] | null;
+  partVariantsData?: { partId: string; materialId: string }[] | null;
   customer?: { id: string; name: string } | null;
   portalCustomer?: { email: string } | null;
   link?: { buyerCompany?: { name: string } | null } | null;
@@ -77,6 +82,17 @@ export default function GelenSiparis() {
     setBusy(true);
     try { await api(`/api/orders/${o.id}`, { method: 'DELETE' }); await refresh(); } catch (e: any) { notify('İptal edilemedi', e?.message ?? ''); } finally { setBusy(false); }
   };
+  // G-14: iptal edilmiş sipariş kalıcı silinir (yalnız yönetici; sevkiyatı/satışı olan sunucuda reddedilir)
+  const purge = async () => {
+    if (!(await confirm('Sipariş kalıcı silinsin mi?', `${o.orderNo} ve geçmişi tamamen silinir. Bu işlem geri alınamaz.`, 'Kalıcı sil', true))) return;
+    setBusy(true);
+    try {
+      await api(`/api/orders/${o.id}`, { method: 'DELETE', query: { permanent: '1' } });
+      await refresh();
+      router.back();
+      notify('Sipariş kalıcı silindi', o.orderNo, 'success');
+    } catch (e: any) { notify('Silinemedi', e?.message ?? '', 'error'); } finally { setBusy(false); }
+  };
 
   return (
     <>
@@ -93,6 +109,9 @@ export default function GelenSiparis() {
               {canDelete && o.status !== 'SHIPPED' ? <Button title="İptal" icon="trash" variant="ghost" onPress={cancel} style={styles.action} testID="order-cancel" /> : null}
             </View>
           ) : null}
+          {canDelete && closed ? (
+            <Button title="Kalıcı sil" icon="trash" variant="ghost" onPress={purge} loading={busy} testID="order-purge" />
+          ) : null}
           {/* Sipariş föyü: üretim / depo için PDF ya da doğrudan yazdırma */}
           <View style={styles.actions}>
             <Button title="PDF paylaş" icon="pdf" variant="secondary" style={styles.action} testID="order-pdf"
@@ -101,6 +120,7 @@ export default function GelenSiparis() {
               onPress={() => { void printOrders([o], { title: `Sipariş ${o.orderNo}`, companyName }).catch((e: any) => notify('Yazdırılamadı', e?.message ?? '')); }} />
           </View>
         </OrderDetailBody>
+        {o.status !== 'SHIPPED' && !closed ? <MaterialNeedsCard order={o} /> : null}
       </Screen>
 
       <Sheet
@@ -129,6 +149,28 @@ export default function GelenSiparis() {
 
       {shipOpen ? <ShipModal order={o} onClose={() => setShipOpen(false)} onSaved={refresh} /> : null}
     </>
+  );
+}
+
+// G-17: siparişin gereken hammaddesi (gram × fire × miktar), stok ve eksik; web ile aynı hesap (lib/material-needs)
+function MaterialNeedsCard({ order: o }: { order: Incoming }) {
+  const c = useTheme();
+  // Siparişte başka hammadde seçildiyse onun adı ve stoğu için liste (usta erişemezse reçetedeki hammadde kullanılır)
+  const mats = useApi<{ id: string; name: string; stock?: number | null }[]>(o.partVariantsData?.length ? '/api/materials' : null, undefined, { retry: false });
+  const needs = materialNeeds(orderJobs(o as any), o.partVariantsData, Array.isArray(mats.data) ? mats.data : []);
+  if (!needs.length) return null;
+  const kg = (n: number) => `${n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg`;
+  return (
+    <Card style={{ gap: 8 }} testID="order-material-needs">
+      <T variant="label">Hammadde ihtiyacı</T>
+      {needs.map(n => (
+        <View key={n.materialId} style={{ gap: 2 }}>
+          <T style={{ fontWeight: '600' }} numberOfLines={1}>{n.name}</T>
+          <T variant="small">Gerekli {kg(n.requiredKg)} · Stok {kg(n.currentStock)}</T>
+          {n.shortKg > 0 ? <T variant="small" color={c.danger} style={{ fontWeight: '600' }}>Eksik {kg(n.shortKg)}</T> : null}
+        </View>
+      ))}
+    </Card>
   );
 }
 

@@ -7,6 +7,8 @@ export type StaffUser = {
   id: string; name: string | null; email: string; type: 'staff';
   role: 'ADMIN' | 'COMPANY_OWNER' | 'EDITOR' | 'VIEWER'; companyName: string | null;
   companyType?: string; allowedPages: string[]; language: string; currency: string;
+  /** B-4: firmanın kapattığı modüller (menü/kutucuk gizlenir; erişim kapanmaz) */
+  disabledModules?: string[];
 };
 export type PortalUser = { id: string; name: string | null; email: string; type: 'portal'; portalType: 'CUSTOMER' | 'SUBCONTRACTOR' };
 export type User = StaffUser | PortalUser;
@@ -151,4 +153,11 @@ export function useOrderAccess() {
 export function useCanDelete() {
   const { user } = useAuth();
   return user?.type === 'staff' && (user.role === 'ADMIN' || user.role === 'COMPANY_OWNER');
+}
+
+/** B-4: modül firmada kapalı mı (kapalıysa kutucuk ve sekme gizlenir) */
+export function useModuleOff() {
+  const { user } = useAuth();
+  const off = user?.type === 'staff' ? user.disabledModules ?? [] : [];
+  return (key: string) => off.includes(key);
 }

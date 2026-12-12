@@ -126,3 +126,18 @@ test('gizlilik ve destek sayfaları oturumsuz açılır', async () => {
   expect(html).toContain('15 gün');
   expect(await p.text()).toContain('/hesap-silme');
 });
+
+test('B-4: kapatılan modüller girişte ve /me yanıtında döner', async () => {
+  await prisma.company.update({ where: { id: A.companyId }, data: { disabledModules: ['cek', 'numune'] } });
+  try {
+    const r = await login(A.ownerEmail);
+    expect(r.status(), await r.text()).toBe(200);
+    const body = await r.json();
+    expect(body.user.disabledModules).toEqual(['cek', 'numune']);
+    const me = await anon.get('/api/mobile/auth/me', { headers: auth(body.token) });
+    expect(me.status()).toBe(200);
+    expect((await me.json()).user.disabledModules).toEqual(['cek', 'numune']);
+  } finally {
+    await prisma.company.update({ where: { id: A.companyId }, data: { disabledModules: [] } });
+  }
+});

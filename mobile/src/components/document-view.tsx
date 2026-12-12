@@ -8,13 +8,18 @@ import { useAuth, useCanWrite } from '@/core/auth';
 import { confirm, notify } from '@/core/dialog';
 import { shareDocumentPdf, type PdfDoc } from '@/core/document-pdf';
 import { formatDate, money } from '@/core/format';
+import { sizeSummary } from '@/core/portal';
 import { useTheme } from '@/hooks/use-theme';
 import { Badge, Button, Card, Screen, Section, T } from './ui';
 
-export type DocView = PdfDoc & {
+export type DocView = Omit<PdfDoc, 'lines'> & {
+  /** sizes: numara dağılımı (asorti), satış detayında kalem altında gösterilir */
+  lines: (PdfDoc['lines'][number] & { sizes?: Record<string, number> | null })[];
   partyHref: Href;
   status?: { label: string; tone: 'success' | 'warning' | 'neutral' | 'danger' };
   paid?: number;
+  /** Carinin güncel bakiyesi (satışta ödeme durumu yerine, G-11) */
+  balance?: { label: string; amount: number; currency: string; note?: string };
   /** Aynı cari için yeni belge (örn. satıştan iade) */
   followUp?: { label: string; href: Href };
   /** Düzenleme ekranı ve silme adresi (stok ve cari bakiyesi sunucuda geri alınır) */
@@ -72,6 +77,12 @@ export function DocumentView({ doc, refreshing, onRefresh }: { doc: DocView; ref
       <Card onPress={() => router.push(doc.partyHref)}>
         <T variant="label">{doc.partyLabel}</T>
         <T style={{ fontWeight: '600' }} color={c.primary}>{doc.partyName}</T>
+        {doc.balance ? (
+          <View style={[styles.between, { marginTop: 6 }]} testID="doc-party-balance">
+            <T variant="small">{doc.balance.label}{doc.balance.note ? ` · ${doc.balance.note}` : ''}</T>
+            <T variant="money">{money(doc.balance.amount, doc.balance.currency)}</T>
+          </View>
+        ) : null}
       </Card>
 
       <Section title={`Kalemler (${doc.lines.length})`}>
@@ -85,6 +96,7 @@ export function DocumentView({ doc, refreshing, onRefresh }: { doc: DocView; ref
                   {l.unitPrice != null ? ` × ${money(l.unitPrice, '').trim()}` : ''}
                   {l.discount ? ` · %${l.discount} isk.` : ''}
                 </T>
+                {l.sizes && sizeSummary(l.sizes) ? <T variant="small" testID={`doc-line-sizes-${i}`}>Numara: {sizeSummary(l.sizes)}</T> : null}
               </View>
               <T variant="money">{money(l.total, '').trim()}</T>
             </View>

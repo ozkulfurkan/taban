@@ -6,16 +6,19 @@ import { useApi } from '@/core/query';
 
 type Invoice = {
   id: string; invoiceNo: string; date: string; dueDate: string | null; currency: string; isReturn: boolean; status: string;
-  subtotal: number; vatRate: number; vatAmount: number; total: number; paidAmount: number; notes: string | null;
-  customer: { id: string; name: string };
-  items: { description: string; quantity: number; unitPrice: number; discount: number; total: number; product?: { code?: string | null; unit?: string | null } | null }[];
+  subtotal: number; vatRate: number; vatAmount: number; total: number; notes: string | null;
+  customer: { id: string; name: string; currency?: string | null };
+  /** Müşterinin güncel cari bakiyesi (tahsilatlar faturaya bağlanmaz, G-11) */
+  customerBalance?: number | null;
+  items: {
+    description: string; quantity: number; unitPrice: number; discount: number; total: number;
+    /** Numara dağılımı (asorti, G-26) */
+    sizes?: Record<string, number> | null;
+    product?: { code?: string | null; unit?: string | null } | null;
+  }[];
 };
 
-const STATUS = {
-  PAID: { label: 'Ödendi', tone: 'success' as const },
-  PARTIAL: { label: 'Kısmi ödendi', tone: 'warning' as const },
-  PENDING: { label: 'Açık', tone: 'neutral' as const },
-};
+const balanceNote = (b: number) => (b > 0.005 ? 'borçlu' : b < -0.005 ? 'alacaklı' : 'kapalı');
 
 export default function InvoiceDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -42,15 +45,17 @@ export default function InvoiceDetail() {
           currency: inv.currency,
           lines: inv.items.map(i => ({
             code: i.product?.code, description: i.description, quantity: i.quantity, unit: i.product?.unit ?? undefined,
-            unitPrice: i.unitPrice, discount: i.discount || undefined, total: i.total,
+            unitPrice: i.unitPrice, discount: i.discount || undefined, total: i.total, sizes: i.sizes,
           })),
           subtotal: inv.subtotal,
           vatRate: inv.vatRate,
           vatAmount: inv.vatAmount,
           total: Math.abs(inv.total),
           notes: inv.notes,
-          status: inv.isReturn ? undefined : STATUS[inv.status as keyof typeof STATUS],
-          paid: inv.isReturn ? undefined : inv.paidAmount,
+          balance: typeof inv.customerBalance === 'number' ? {
+            label: 'Güncel bakiye', amount: Math.abs(inv.customerBalance), currency: inv.customer.currency || inv.currency,
+            note: balanceNote(inv.customerBalance),
+          } : undefined,
           manage: { editHref: `/belgeler/duzenle?type=satis&id=${inv.id}`, deletePath: `/api/invoices/${inv.id}` },
           followUp: inv.isReturn ? undefined : {
             label: 'İade al',

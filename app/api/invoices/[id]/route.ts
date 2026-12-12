@@ -14,7 +14,7 @@ async function getInvoice(id: string, companyId: string) {
   return prisma.invoice.findFirst({
     where: { id, companyId },
     include: {
-      customer: { select: { id: true, name: true, taxId: true, email: true, phone: true } },
+      customer: { select: { id: true, name: true, taxId: true, email: true, phone: true, currency: true } },
       items: {
         include: {
           product: {

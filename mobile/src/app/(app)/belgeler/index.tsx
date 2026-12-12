@@ -17,11 +17,7 @@ type Tab = 'sale' | 'return' | 'purchase';
 type Invoice = { id: string; invoiceNo: string; date: string; total: number; currency: string; status: string; isReturn: boolean; customer?: { name: string } };
 type Purchase = { id: string; invoiceNo: string | null; date: string; total: number; currency: string; isReturn: boolean; supplier?: { name: string } };
 
-const STATUS: Record<string, { label: string; tone: 'success' | 'warning' | 'neutral' }> = {
-  PAID: { label: 'Ödendi', tone: 'success' },
-  PARTIAL: { label: 'Kısmi', tone: 'warning' },
-  PENDING: { label: 'Açık', tone: 'neutral' },
-};
+// G-11: tahsilatlar faturaya bağlanmadığı için satışlarda ödeme durumu rozeti gösterilmez (cari bakiyesi esastır)
 
 export default function Belgeler() {
   const c = useTheme();
@@ -47,7 +43,7 @@ export default function Belgeler() {
   const rows = useMemo((): Row[] => {
     if (tab !== 'purchase') return (invoices.data?.pages.flatMap(p => p.items) ?? []).map(i => ({
       id: i.id, href: `/belgeler/satis/${i.id}`, no: i.invoiceNo, party: i.customer?.name ?? '', date: i.date,
-      total: i.total, currency: i.currency, badge: STATUS[i.status],
+      total: i.total, currency: i.currency,
     }));
     return (purchases.data ?? [])
       .filter(p => !q || matchesText(`${p.invoiceNo ?? ''} ${p.supplier?.name ?? ''}`, q))

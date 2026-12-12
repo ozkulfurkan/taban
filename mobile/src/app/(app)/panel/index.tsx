@@ -7,7 +7,7 @@ import { Icon, type IconName } from '@/components/icon';
 import { BellButton } from '@/components/notification-inbox';
 import { Card, T } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
-import { useAuth, useCanWrite, useOrderAccess } from '@/core/auth';
+import { useAuth, useCanWrite, useModuleOff, useOrderAccess } from '@/core/auth';
 import { useIsManager, useLinks } from '@/core/network';
 import { useUnreadCount } from '@/core/notifications-inbox';
 import { useApi } from '@/core/query';
@@ -22,7 +22,8 @@ type Dashboard = {
 };
 
 type Tone = 'primary' | 'success' | 'warning' | 'danger' | 'neutral';
-type Tile = { label: string; icon: IconName; href: Href; tone: Tone; write?: boolean; page?: string; badge?: 'network'; testID: string };
+// module: web'deki modül anahtarı (lib/modules.ts); firma kapattıysa kutucuk gizlenir
+type Tile = { label: string; icon: IconName; href: Href; tone: Tone; write?: boolean; page?: string; module?: string; badge?: 'network'; testID: string };
 
 // Ana menü: yeni modül eklemek / çıkarmak için bu listeyi düzenlemek yeterli
 const TILES: Tile[] = [
@@ -33,13 +34,13 @@ const TILES: Tile[] = [
   { label: 'Satışlar', icon: 'doc', href: '/belgeler?tab=sale', tone: 'success', testID: 'home-sales' },
   { label: 'Alışlar', icon: 'cart', href: '/belgeler?tab=purchase', tone: 'warning', testID: 'home-purchases' },
   { label: 'İadeler', icon: 'undo', href: '/belgeler?tab=return', tone: 'danger', testID: 'home-returns' },
-  { label: 'Çekler', icon: 'cheque', href: '/cekler', tone: 'success', testID: 'home-cekler' },
+  { label: 'Çekler', icon: 'cheque', href: '/cekler', tone: 'success', module: 'cek', testID: 'home-cekler' },
   { label: 'Kasa & Banka', icon: 'bank', href: '/hesaplar', tone: 'primary', testID: 'home-accounts' },
   { label: 'Stok', icon: 'box', href: '/stok', tone: 'warning', testID: 'home-stock' },
   { label: 'Siparişler', icon: 'orders', href: '/siparis', tone: 'primary', page: 'orders', testID: 'home-orders' },
-  { label: 'Numuneler', icon: 'send', href: '/numune', tone: 'warning', page: 'samples', testID: 'home-samples' },
-  { label: 'Personel', icon: 'people', href: '/personel', tone: 'neutral', page: 'personnel', testID: 'home-personnel' },
-  { label: 'Raporlar', icon: 'chart', href: '/raporlar', tone: 'success', page: 'dashboard', testID: 'home-reports' },
+  { label: 'Numuneler', icon: 'send', href: '/numune', tone: 'warning', page: 'samples', module: 'numune', testID: 'home-samples' },
+  { label: 'Personel', icon: 'people', href: '/personel', tone: 'neutral', page: 'personnel', module: 'personel', testID: 'home-personnel' },
+  { label: 'Raporlar', icon: 'chart', href: '/raporlar', tone: 'success', page: 'dashboard', module: 'raporlar', testID: 'home-reports' },
   { label: 'Firma Ağı', icon: 'link', href: '/baglantilar', tone: 'primary', badge: 'network', testID: 'home-network' },
   { label: 'Ayarlar', icon: 'settings', href: '/ayarlar', tone: 'neutral', testID: 'home-settings' },
 ];
@@ -64,7 +65,8 @@ export default function Home() {
   const has = (p: string) => pages.includes(p) || (p === 'orders' && (pages.includes('orders-view') || pages.includes('material-orders')))
     || (p === 'samples' && pages.includes('orders'));
   // Kısıtlı profil (usta): yalnız izinli sayfaların kutucukları ve Ayarlar; cari, kasa, stok, fiyat görünmez
-  const tiles = TILES.filter(t => (!t.write || canWrite) && (restricted
+  const moduleOff = useModuleOff();
+  const tiles = TILES.filter(t => (!t.module || !moduleOff(t.module)) && (!t.write || canWrite) && (restricted
     ? (t.page ? has(t.page) : t.testID === 'home-settings')
     : (!t.page || owner || has(t.page))));
   const tones: Record<Tone, { fg: string; bg: string }> = {

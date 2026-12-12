@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { authorizeStaff, authorizePortalCustomer } from '@/lib/auth-options';
 import { issueMobileToken } from '@/lib/mobile-token';
+import { prisma } from '@/lib/prisma';
 import { ChooseAccountError } from '@/lib/portal-login';
 
 // Mobil giriş: web girişiyle aynı doğrulama (deneme sınırı, e-posta doğrulaması, portal ayrımı).
@@ -41,6 +42,11 @@ export async function POST(req: NextRequest) {
   if (!user) return fail('INVALID_CREDENTIALS');
 
   const { jwt, token, expiresAt } = await issueMobileToken(user);
+  // B-4: kapatılan modüller (girişte token'a henüz yazılmaz; /me her açılışta günceller)
+  if (token.type !== 'portal' && token.companyId) {
+    const company = await prisma.company.findUnique({ where: { id: token.companyId as string }, select: { disabledModules: true } });
+    token.disabledModules = company?.disabledModules ?? [];
+  }
 
   return NextResponse.json({
     token: jwt,
@@ -56,6 +62,6 @@ function publicUser(t: any) {
   return {
     id: t.sub, name: t.name, email: t.email, type: 'staff', role: t.role,
     companyName: t.companyName ?? null, companyType: t.companyType, allowedPages: t.allowedPages ?? [],
-    language: t.language ?? 'tr', currency: t.currency ?? 'TRY',
+    language: t.language ?? 'tr', currency: t.currency ?? 'TRY', disabledModules: t.disabledModules ?? [],
   };
 }

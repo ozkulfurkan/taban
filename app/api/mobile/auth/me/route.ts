@@ -13,6 +13,7 @@ export async function GET() {
     : {
         id: u.id, name: u.name, email: u.email, type: 'staff', role: u.role, companyName: u.companyName ?? null,
         companyType: u.companyType, allowedPages: u.allowedPages ?? [], language: u.language ?? 'tr', currency: u.currency ?? 'TRY',
+        disabledModules: u.disabledModules ?? [],
       };
   return NextResponse.json({ user }, { headers: { 'Cache-Control': 'no-store' } });
 }
