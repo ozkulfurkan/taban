@@ -26,7 +26,7 @@ export async function loadIncoming(id: string, opts: { manage?: boolean } = {}) 
 }
 
 export function incomingErrorResponse(e: unknown, what: string) {
-  if (e instanceof IncomingError) return NextResponse.json({ error: e.message }, { status: e.status });
+  if (e instanceof IncomingError) return NextResponse.json({ error: e.message, ...(e.code ? { code: e.code } : {}) }, { status: e.status });
   if (e instanceof EInvoiceError) {
     return NextResponse.json({ error: `${what}: ${e.message}` }, { status: e.code === 'NOT_CONFIGURED' ? 400 : 502 });
   }

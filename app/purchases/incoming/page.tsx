@@ -1,13 +1,14 @@
 'use client';
 
-// Gelen e-Faturalar: firmaya kesilen e-faturalar entegratörden (n11faturam) çekilir; alış olarak kaydedilir ya da
-// mevcut bir alışa bağlanır. Ticari faturaya kabul/red yanıtı verilebilir.
+// Gelen e-Faturalar: firmaya kesilen e-faturalar entegratörden (n11faturam) çekilir ve alış olarak kaydedilir.
+// Gönderen VKN kayıtlı değilse "Tedarikçi oluştur" faturanın dövizinde tedarikçi açıp alışı oraya kaydeder.
+// Ticari faturaya kabul/red yanıtı verilebilir.
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import AppShell from '@/app/components/app-shell';
 import BackLink from '@/app/components/back-link';
 import { formatDate } from '@/lib/time';
-import { Loader2, RefreshCw, X, AlertTriangle, CheckCircle2 } from '@/app/components/icons';
+import { Loader2, RefreshCw, X, AlertTriangle } from '@/app/components/icons';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -16,8 +17,9 @@ type Doc = {
   currency: string; payable: number; taxTotal: number; profile: string | null; typeCode: string | null;
   status: 'NEW' | 'LINKED' | 'IGNORED'; response: string | null;
   purchase: { id: string; invoiceNo: string | null; total: number; currency: string; supplier: { id: string; name: string } | null } | null;
+  /** Bekleyende gönderen VKN ile kayıtlı tedarikçi */
+  supplier: { id: string; name: string; currency: string } | null;
 };
-type Candidate = { id: string; invoiceNo: string | null; date: string; total: number; currency: string; isReturn: boolean; supplier: { name: string } | null };
 
 const TABS: Array<{ key: Doc['status']; label: string }> = [
   { key: 'NEW', label: 'Bekleyen' },
@@ -31,8 +33,8 @@ export default function IncomingInvoicesPage() {
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
-  const [msg, setMsg] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
-  const [linkFor, setLinkFor] = useState<Doc | null>(null);
+  // Yalnız hata gösterilir; başarılı işlem listeden anlaşılır
+  const [err, setErr] = useState<string | null>(null);
   const [rejectFor, setRejectFor] = useState<Doc | null>(null);
 
   const load = useCallback(async (auto = false) => {
@@ -41,32 +43,30 @@ export default function IncomingInvoicesPage() {
       const qs = new URLSearchParams({ status: tab });
       if (auto) qs.set('sync', 'auto');
       const d = await (await fetch(`/api/einvoice/incoming?${qs}`)).json();
-      if (d?.error) { setMsg({ tone: 'err', text: d.error }); return; }
+      if (d?.error) { setErr(d.error); return; }
       setData(d);
-      if (d.syncError) setMsg({ tone: 'err', text: `n11faturam: ${d.syncError}` });
+      if (d.syncError) setErr(`n11faturam: ${d.syncError}`);
     } finally { setLoading(false); }
   }, [tab]);
   const [first, setFirst] = useState(true);
   useEffect(() => { load(first); setFirst(false); }, [load]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const sync = async () => {
-    setSyncing(true); setMsg(null);
+    setSyncing(true); setErr(null);
     try {
       const r = await fetch('/api/einvoice/incoming/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       const d = await r.json().catch(() => ({}));
-      if (!r.ok) setMsg({ tone: 'err', text: d.error || 'Gelen faturalar alınamadı' });
-      else setMsg({ tone: 'ok', text: d.created ? `${d.created} yeni fatura geldi` : 'Yeni fatura yok' });
+      if (!r.ok) setErr(d.error || 'Gelen faturalar alınamadı');
       await load();
     } finally { setSyncing(false); }
   };
 
-  const act = async (doc: Doc, path: string, body: unknown, okText: string) => {
-    setBusy(doc.id); setMsg(null);
+  const act = async (doc: Doc, path: string, body: unknown) => {
+    setBusy(doc.id); setErr(null);
     try {
       const r = await fetch(`/api/einvoice/incoming/${doc.id}/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const d = await r.json().catch(() => ({}));
-      if (!r.ok) { setMsg({ tone: 'err', text: d.error || 'İşlem yapılamadı' }); return false; }
-      setMsg({ tone: 'ok', text: okText });
+      if (!r.ok) { setErr(d.error || 'İşlem yapılamadı'); await load(); return false; }
       await load();
       return true;
     } finally { setBusy(null); }
@@ -80,23 +80,30 @@ export default function IncomingInvoicesPage() {
       <a href={`/api/einvoice/incoming/${d.id}/pdf`} target="_blank" rel="noopener noreferrer"
         className="px-2.5 py-1.5 border border-ink-200 hover:bg-ink-50 text-ink-700 rounded-lg text-xs font-medium" data-testid="incoming-pdf">PDF</a>
       {canManage && d.status === 'NEW' && d.response !== 'REJECTED' && (<>
-        <button onClick={() => act(d, 'link', { create: true }, `${d.documentNo} alış olarak kaydedildi`)} disabled={busy === d.id}
-          className="px-2.5 py-1.5 bg-brand-700 hover:bg-brand-800 text-white rounded-lg text-xs font-semibold disabled:opacity-60" data-testid="incoming-create">
-          {busy === d.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Alış olarak kaydet'}
-        </button>
-        <button onClick={() => setLinkFor(d)} className="px-2.5 py-1.5 border border-brand-300 text-brand-800 hover:bg-brand-50 rounded-lg text-xs font-medium" data-testid="incoming-link-existing">Mevcut alışa bağla</button>
+        {d.supplier ? (
+          <button onClick={() => act(d, 'link', {})} disabled={busy === d.id}
+            className="px-2.5 py-1.5 bg-brand-700 hover:bg-brand-800 text-white rounded-lg text-xs font-semibold disabled:opacity-60" data-testid="incoming-create">
+            {busy === d.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Alış olarak kaydet'}
+          </button>
+        ) : (
+          <button onClick={() => act(d, 'link', { createSupplier: true })} disabled={busy === d.id}
+            title={`${d.senderName ?? 'Gönderen'} ${d.currency} tedarikçi olarak açılır ve fatura alış olarak kaydedilir`}
+            className="px-2.5 py-1.5 bg-brand-700 hover:bg-brand-800 text-white rounded-lg text-xs font-semibold disabled:opacity-60" data-testid="incoming-create-supplier">
+            {busy === d.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Tedarikçi oluştur'}
+          </button>
+        )}
       </>)}
       {canManage && d.profile === 'TICARIFATURA' && !d.response && d.status !== 'LINKED' && (<>
-        <button onClick={() => act(d, 'respond', { accept: true }, `${d.documentNo} kabul edildi`)} disabled={busy === d.id}
+        <button onClick={() => act(d, 'respond', { accept: true })} disabled={busy === d.id}
           className="px-2.5 py-1.5 border border-emerald-300 text-emerald-800 hover:bg-emerald-50 rounded-lg text-xs font-medium" data-testid="incoming-accept">Kabul</button>
         <button onClick={() => setRejectFor(d)} className="px-2.5 py-1.5 border border-red-200 text-red-700 hover:bg-red-50 rounded-lg text-xs font-medium" data-testid="incoming-reject">Reddet</button>
       </>)}
       {canManage && d.status === 'NEW' && (
-        <button onClick={() => act(d, 'ignore', { ignore: true }, `${d.documentNo} yok sayıldı`)} disabled={busy === d.id}
+        <button onClick={() => act(d, 'ignore', { ignore: true })} disabled={busy === d.id}
           className="px-2.5 py-1.5 text-ink-500 hover:bg-ink-100 rounded-lg text-xs font-medium" data-testid="incoming-ignore">Yok say</button>
       )}
       {canManage && d.status === 'IGNORED' && (
-        <button onClick={() => act(d, 'ignore', { ignore: false }, `${d.documentNo} bekleyenlere alındı`)} disabled={busy === d.id}
+        <button onClick={() => act(d, 'ignore', { ignore: false })} disabled={busy === d.id}
           className="px-2.5 py-1.5 text-brand-700 hover:bg-brand-50 rounded-lg text-xs font-medium">Geri al</button>
       )}
     </div>
@@ -109,6 +116,14 @@ export default function IncomingInvoicesPage() {
       {d.response === 'ACCEPTED' && <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">Kabul edildi</span>}
       {d.response === 'REJECTED' && <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-red-100 text-red-700">Reddedildi</span>}
     </span>
+  );
+
+  const supplierNote = (d: Doc) => d.status === 'NEW' && (
+    d.supplier
+      ? <p className={`text-xs ${d.supplier.currency !== d.currency ? 'text-amber-700' : 'text-emerald-700'}`} data-testid="incoming-supplier">
+          Tedarikçi: {d.supplier.name}{d.supplier.currency !== d.currency ? ` (${d.supplier.currency} çalışıyor)` : ''}
+        </p>
+      : <p className="text-xs text-amber-700" data-testid="incoming-no-supplier">Kayıtlı tedarikçi yok</p>
   );
 
   const linked = (d: Doc) => d.purchase && (
@@ -142,11 +157,11 @@ export default function IncomingInvoicesPage() {
           </div>
         )}
 
-        {msg && (
-          <div role="status" className={`flex items-start gap-2 rounded-lg px-3 py-2 text-sm border ${msg.tone === 'ok' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-red-50 border-red-200 text-red-700'}`} data-testid="incoming-msg">
-            {msg.tone === 'ok' ? <CheckCircle2 className="w-4 h-4 mt-0.5 flex-shrink-0" /> : <AlertTriangle className="w-4 h-4 mt-0.5 flex-shrink-0" />}
-            <span className="flex-1">{msg.text}</span>
-            <button onClick={() => setMsg(null)} aria-label="Kapat"><X className="w-4 h-4" /></button>
+        {err && (
+          <div role="alert" className="flex items-start gap-2 rounded-lg px-3 py-2 text-sm border bg-red-50 border-red-200 text-red-700" data-testid="incoming-msg">
+            <AlertTriangle className="w-4 h-4 mt-0.5 flex-shrink-0" />
+            <span className="flex-1">{err}</span>
+            <button onClick={() => setErr(null)} aria-label="Kapat"><X className="w-4 h-4" /></button>
           </div>
         )}
 
@@ -187,6 +202,7 @@ export default function IncomingInvoicesPage() {
                     <td className="px-3 py-2.5 max-w-[280px]">
                       <p className="font-medium text-ink-800 truncate" title={d.senderName ?? ''}>{d.senderName || '—'}</p>
                       <p className="text-xs text-ink-400">{d.senderTaxId ? `VKN/TCKN ${d.senderTaxId}` : ''}</p>
+                      {supplierNote(d)}
                     </td>
                     <td className="px-3 py-2.5">
                       <p className="font-mono text-ink-700">{d.documentNo}</p>
@@ -210,6 +226,7 @@ export default function IncomingInvoicesPage() {
                     <p className="font-semibold text-ink-800 whitespace-nowrap tabular-nums">{fmt(d.payable)} {d.currency}</p>
                   </div>
                   <p className="text-xs text-ink-500">{formatDate(d.issueDate)} · <span className="font-mono">{d.documentNo}</span></p>
+                  {supplierNote(d)}
                   <div className="flex flex-wrap gap-1 items-center">{badges(d)} {linked(d)}</div>
                   {actions(d)}
                 </li>
@@ -219,10 +236,8 @@ export default function IncomingInvoicesPage() {
         )}
       </div>
 
-      {linkFor && <LinkModal doc={linkFor} onClose={() => setLinkFor(null)}
-        onPick={async id => { if (await act(linkFor, 'link', { purchaseId: id }, `${linkFor.documentNo} alışa bağlandı`)) setLinkFor(null); }} />}
       {rejectFor && <RejectModal doc={rejectFor} onClose={() => setRejectFor(null)}
-        onSubmit={async note => { if (await act(rejectFor, 'respond', { accept: false, note }, `${rejectFor.documentNo} reddedildi`)) setRejectFor(null); }} />}
+        onSubmit={async note => { if (await act(rejectFor, 'respond', { accept: false, note })) setRejectFor(null); }} />}
     </AppShell>
   );
 }
@@ -239,37 +254,6 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
         <div className="p-5 overflow-y-auto">{children}</div>
       </div>
     </div>
-  );
-}
-
-function LinkModal({ doc, onClose, onPick }: { doc: Doc; onClose: () => void; onPick: (purchaseId: string) => void }) {
-  const [list, setList] = useState<{ purchases: Candidate[]; matchedSupplier: boolean } | null>(null);
-  useEffect(() => {
-    fetch(`/api/einvoice/incoming/${doc.id}/candidates`).then(r => r.json()).then(setList).catch(() => setList({ purchases: [], matchedSupplier: false }));
-  }, [doc.id]);
-  return (
-    <Modal title={`${doc.documentNo} — mevcut alışa bağla`} onClose={onClose}>
-      <p className="text-sm text-ink-600 mb-3">
-        {doc.senderName} · {fmt(doc.payable)} {doc.currency}. {list && !list.matchedSupplier ? 'Bu VKN ile kayıtlı tedarikçi bulunamadı; son alışlar listeleniyor.' : 'Aynı tedarikçinin bağlanmamış alışları:'}
-      </p>
-      {!list ? <div className="flex justify-center py-6"><Loader2 className="w-6 h-6 animate-spin text-brand-600" /></div>
-        : list.purchases.length === 0 ? <p className="text-sm text-ink-400 py-4 text-center">Bağlanabilecek alış yok. &quot;Alış olarak kaydet&quot; ile yeni alış oluşturun.</p>
-        : (
-          <ul className="divide-y divide-ink-100 border border-ink-100 rounded-lg">
-            {list.purchases.map(p => (
-              <li key={p.id}>
-                <button onClick={() => onPick(p.id)} className="w-full flex items-center justify-between gap-3 px-3 py-2.5 text-left hover:bg-brand-50" data-testid="incoming-candidate">
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium text-ink-800 truncate">{p.supplier?.name ?? '—'}{p.isReturn ? ' · İade' : ''}</span>
-                    <span className="block text-xs text-ink-500">{formatDate(p.date)} · {p.invoiceNo ?? '—'}</span>
-                  </span>
-                  <span className={`text-sm font-semibold tabular-nums whitespace-nowrap ${Math.abs(p.total - doc.payable) < 0.01 && p.currency === doc.currency ? 'text-emerald-700' : 'text-ink-700'}`}>{fmt(p.total)} {p.currency}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-    </Modal>
   );
 }
 

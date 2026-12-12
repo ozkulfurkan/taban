@@ -19,7 +19,7 @@ export function guessVatRate(payable: number, taxTotal: number): number {
 }
 
 export class IncomingError extends Error {
-  constructor(message: string, public status: number) { super(message); }
+  constructor(message: string, public status: number, public code?: string) { super(message); }
 }
 
 /** Entegratörden son `days` günün gelen faturalarını çeker; var olanın durumu ve bağı korunur */
@@ -58,31 +58,52 @@ export async function syncIncoming(companyId: string, settings: any, days = DEFA
 }
 
 type Tx = Prisma.TransactionClient;
-type LinkInput = { purchaseId: string } | { create: true };
+type LinkInput = { createSupplier?: boolean };
 
-/** Gelen faturayı alışa bağlar; oluşan / bağlanan alışı döner */
-export async function linkToPurchase(companyId: string, docId: string, input: LinkInput) {
+/** Gönderen VKN'ye göre kayıtlı tedarikçi (yoksa null) */
+export async function findSupplierByTaxId(tx: Tx | typeof prisma, companyId: string, taxId: string | null) {
+  if (!taxId) return null;
+  return tx.supplier.findFirst({ where: { companyId, taxId }, orderBy: { createdAt: 'asc' } });
+}
+
+/**
+ * Gelen faturayı alış olarak kaydeder. Tedarikçi gönderen VKN ile bulunur; kayıtlı değilse yalnız
+ * `createSupplier` ile, faturanın döviz tipinde yeni tedarikçi açılır. Aynı numaralı, aynı tedarikçinin
+ * bağlanmamış bir alışı zaten varsa yeni alış açılmaz, o alışa bağlanır.
+ */
+export async function linkToPurchase(companyId: string, docId: string, input: LinkInput = {}) {
   return prisma.$transaction(async (tx: Tx) => {
     const doc = await tx.incomingDocument.findFirst({ where: { id: docId, companyId } });
     if (!doc) throw new IncomingError('Gelen fatura bulunamadı', 404);
-    if (doc.purchaseId) throw new IncomingError('Bu fatura zaten bir alışa bağlı', 409);
-    if (doc.response === 'REJECTED') throw new IncomingError('Reddedilen fatura alışa bağlanamaz', 409);
+    if (doc.purchaseId) throw new IncomingError('Bu fatura zaten alış olarak kayıtlı', 409);
+    if (doc.response === 'REJECTED') throw new IncomingError('Reddedilen fatura alışa kaydedilemez', 409);
+    if (!(doc.payable > 0)) throw new IncomingError('Fatura tutarı 0; alış oluşturulamaz', 422);
 
+    let supplier = await findSupplierByTaxId(tx, companyId, doc.senderTaxId);
+    let supplierCreated = false;
+    if (!supplier) {
+      if (!input.createSupplier) {
+        throw new IncomingError(`${doc.senderTaxId ? `${doc.senderTaxId} VKN/TCKN ile` : 'Bu gönderenle'} kayıtlı tedarikçi yok; "Tedarikçi oluştur" ile ekleyin`, 409, 'SUPPLIER_MISSING');
+      }
+      const name = (doc.senderName || '').trim() || `Tedarikçi ${doc.senderTaxId ?? ''}`.trim();
+      supplier = await tx.supplier.create({ data: { companyId, name, taxId: doc.senderTaxId, currency: doc.currency } });
+      supplierCreated = true;
+    }
+    if (supplier.currency !== doc.currency) {
+      throw new IncomingError(`Fatura ${doc.currency}, tedarikçi (${supplier.name}) ${supplier.currency} çalışıyor. Alışı elle girip bu faturayı "Yok say" ile kapatın.`, 422);
+    }
+
+    const same = await tx.purchase.findFirst({
+      where: { companyId, invoiceNo: doc.documentNo },
+      select: { id: true, supplierId: true, incomingDocument: { select: { id: true } } },
+    });
     let purchaseId: string;
-    if ('purchaseId' in input) {
-      const p = await tx.purchase.findFirst({ where: { id: input.purchaseId, companyId }, include: { incomingDocument: { select: { id: true } } } });
-      if (!p) throw new IncomingError('Alış bulunamadı', 404);
-      if (p.incomingDocument) throw new IncomingError('Bu alış başka bir gelen faturaya bağlı', 409);
-      purchaseId = p.id;
+    if (same) {
+      if (same.supplierId !== supplier.id || same.incomingDocument) {
+        throw new IncomingError(`${doc.documentNo} numaralı alış zaten kayıtlı`, 409);
+      }
+      purchaseId = same.id; // elle girilmiş alış: yenisini açma, ona bağla
     } else {
-      const supplier = await findOrCreateSupplier(tx, companyId, doc);
-      if (supplier.currency !== doc.currency) {
-        throw new IncomingError(`Fatura ${doc.currency}, tedarikçi (${supplier.name}) ${supplier.currency} çalışıyor. Alışı elle girip "Mevcut alışa bağla" ile bağlayın.`, 422);
-      }
-      if (await tx.purchase.findFirst({ where: { companyId, invoiceNo: doc.documentNo }, select: { id: true } })) {
-        throw new IncomingError(`${doc.documentNo} numaralı alış zaten var; "Mevcut alışa bağla" ile bağlayın`, 409);
-      }
-      if (!(doc.payable > 0)) throw new IncomingError('Fatura tutarı 0; alış oluşturulamaz', 422);
       const p = await tx.purchase.create({
         data: {
           companyId,
@@ -99,17 +120,8 @@ export async function linkToPurchase(companyId: string, docId: string, input: Li
       purchaseId = p.id;
     }
     await tx.incomingDocument.update({ where: { id: doc.id }, data: { purchaseId, status: 'LINKED' } });
-    return { purchaseId };
+    return { purchaseId, supplierId: supplier.id, supplierCreated };
   });
-}
-
-async function findOrCreateSupplier(tx: Tx, companyId: string, doc: { senderTaxId: string | null; senderName: string | null; currency: string }) {
-  if (doc.senderTaxId) {
-    const s = await tx.supplier.findFirst({ where: { companyId, taxId: doc.senderTaxId }, orderBy: { createdAt: 'asc' } });
-    if (s) return s;
-  }
-  const name = (doc.senderName || '').trim() || `Tedarikçi ${doc.senderTaxId ?? ''}`.trim();
-  return tx.supplier.create({ data: { companyId, name, taxId: doc.senderTaxId, currency: doc.currency } });
 }
 
 /** Ticari faturaya kabul/red: entegratöre iletilir, yanıt kaydedilir */
