@@ -1,0 +1,231 @@
+// Satış faturasını e-Fatura / e-Arşiv olarak entegratöre gönderir.
+// Akış: eksik kontrolü → tür seçimi (mükellef → e-Fatura, değil → e-Arşiv) → EDocument (QUEUED) → sağlayıcı → SENT ya da ERROR.
+// Hata alan belge aynı UUID ve numarayla yeniden denenir (entegratöre ulaşmışsa aynı UUID mükerrer kaydı önler).
+import { randomUUID } from 'crypto';
+import { Prisma } from '@prisma/client';
+import { prisma } from '@/lib/prisma';
+import { logAction } from '@/lib/audit-logger';
+import { rateOn } from '@/lib/exchange-rates';
+import { customerBalanceOf } from '@/lib/party-balance';
+import { sizesText } from '@/lib/shipment';
+import { LOCKING_STATUSES } from './lock';
+import { buildInvoiceXml, type DocInput } from './invoice-doc';
+import { nextDocNo } from './numbering';
+import { EInvoiceError, getProvider, type DocKind } from './provider';
+import { credentials } from './settings';
+
+export type Missing = { key: string; label: string; href: string };
+type User = { id: string; companyId: string; name?: string | null };
+type Fail = { ok: false; status: number; error: string; missing?: Missing[] };
+
+const CHECK_TTL = 30 * 24 * 3600_000;
+
+export async function loadForSend(companyId: string, invoiceId: string) {
+  return prisma.invoice.findFirst({
+    where: { id: invoiceId, companyId },
+    include: {
+      items: { include: { product: { select: { code: true } } } },
+      customer: true,
+      company: true,
+      edocument: true,
+    },
+  });
+}
+type Loaded = NonNullable<Awaited<ReturnType<typeof loadForSend>>>;
+
+const blank = (v: unknown) => !(typeof v === 'string' && v.trim());
+
+/** Gönderim öncesi eksikler (göndermez) */
+export function missingFields(inv: Loaded, ref?: { documentNo?: string | null; date?: Date | null } | null): Missing[] {
+  const m: Missing[] = [];
+  const c = inv.customer, co = inv.company;
+  const cHref = `/customers/${c.id}`;
+  const taxId = (c.taxId ?? '').replace(/\s/g, '');
+  if (!/^\d{10,11}$/.test(taxId)) m.push({ key: 'customer.taxId', label: 'Müşterinin VKN (10 hane) ya da TCKN (11 hane) bilgisi', href: cHref });
+  if (/^\d{10}$/.test(taxId) && blank(c.taxOffice)) m.push({ key: 'customer.taxOffice', label: 'Müşterinin vergi dairesi', href: cHref });
+  if (blank(c.address)) m.push({ key: 'customer.address', label: 'Müşterinin açık adresi', href: cHref });
+  if (blank(c.city)) m.push({ key: 'customer.city', label: 'Müşterinin ili', href: cHref });
+  if (blank(c.district)) m.push({ key: 'customer.district', label: 'Müşterinin ilçesi', href: cHref });
+  if (!/^\d{10,11}$/.test((co.taxId ?? '').replace(/\s/g, ''))) m.push({ key: 'company.taxId', label: 'Firmanızın VKN / TCKN bilgisi', href: '/settings' });
+  if (blank(co.address)) m.push({ key: 'company.address', label: 'Firmanızın açık adresi', href: '/settings' });
+  if (blank(co.taxOffice)) m.push({ key: 'company.taxOffice', label: 'Firmanızın vergi dairesi', href: '/settings/efatura?tab=firma' });
+  if (blank(co.city)) m.push({ key: 'company.city', label: 'Firmanızın ili', href: '/settings/efatura?tab=firma' });
+  if (blank(co.district)) m.push({ key: 'company.district', label: 'Firmanızın ilçesi', href: '/settings/efatura?tab=firma' });
+  if (!inv.items.length) m.push({ key: 'invoice.items', label: 'Faturada en az bir kalem', href: `/invoices/${inv.id}` });
+  if (!(inv.vatRate > 0)) m.push({ key: 'invoice.vatRate', label: 'KDV oranı (%0 KDV için istisna kodu henüz desteklenmiyor)', href: `/invoices/${inv.id}` });
+  if (inv.date.getTime() > Date.now() + 24 * 3600_000) m.push({ key: 'invoice.date', label: 'Fatura tarihi ileri bir tarih olamaz', href: `/invoices/${inv.id}` });
+  if (inv.isReturn && (!ref?.documentNo || !ref?.date)) m.push({ key: 'ref', label: 'İade edilen faturanın numarası ve tarihi', href: `/invoices/${inv.id}` });
+  return m;
+}
+
+/** Müşteri e-Fatura mükellefi mi (30 günlük önbellek; eskiyse entegratöre sorulur) */
+async function resolveKind(inv: Loaded, settings: any): Promise<{ kind: DocKind; alias: string | null }> {
+  const c = inv.customer;
+  const taxId = (c.taxId ?? '').replace(/\s/g, '');
+  const fresh = c.einvoiceCheckedAt && Date.now() - c.einvoiceCheckedAt.getTime() < CHECK_TTL && c.einvoiceUser !== null;
+  let isUser = !!c.einvoiceUser, alias = c.einvoiceAlias;
+  if (!fresh) {
+    const r = await getProvider(settings).checkUser(taxId);
+    isUser = r.isUser; alias = r.alias ?? null;
+    await prisma.customer.update({ where: { id: c.id }, data: { einvoiceUser: isUser, einvoiceAlias: alias, einvoiceCheckedAt: new Date() } });
+  }
+  return isUser ? { kind: 'EFATURA', alias } : { kind: 'EARSIV', alias: null };
+}
+
+/** XML girdisi (veritabanından okunan fatura + ayarlar) */
+export async function docInput(inv: Loaded, settings: any, doc: { kind: DocKind; documentNo: string; uuid: string; alias: string | null; refDocumentNo?: string | null; refDate?: Date | null }): Promise<DocInput> {
+  const c = inv.customer, co = inv.company;
+  let exchangeRate: number | null = null;
+  if (inv.currency !== 'TRY') {
+    exchangeRate = await rateOn(inv.currency, inv.date.toISOString().slice(0, 10)).catch(() => null);
+    if (!exchangeRate) exchangeRate = inv.currency === 'EUR' ? co.eurToTry : co.usdToTry;
+  }
+  const notes: string[] = [];
+  if (settings?.invoiceFooterText) notes.push(settings.invoiceFooterText);
+  if ((settings?.showSaleNote ?? true) && inv.notes) notes.push(inv.notes);
+  if (settings?.showBalance) {
+    const bal = await customerBalanceOf(co.id, c.id);
+    notes.push(`Güncel bakiye: ${bal.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${c.currency}`);
+  }
+  if ((settings?.showBankInfo ?? true) && co.bankInfo) notes.push(co.bankInfo);
+  const showCode = settings?.showProductCode ?? true;
+  return {
+    documentNo: doc.documentNo,
+    uuid: doc.uuid,
+    kind: doc.kind,
+    isReturn: inv.isReturn,
+    issuedAt: inv.date,
+    currency: inv.currency,
+    exchangeRate,
+    vatRate: inv.vatRate,
+    alias: doc.alias,
+    dueDate: inv.dueDate,
+    sender: {
+      taxId: (co.taxId ?? '').replace(/\s/g, ''), name: co.name, taxOffice: co.taxOffice, address: co.address,
+      city: co.city, district: co.district, email: co.email, phone: co.phone, website: co.website,
+    },
+    receiver: {
+      taxId: (c.taxId ?? '').replace(/\s/g, ''), name: c.name, taxOffice: c.taxOffice, address: c.address,
+      city: c.city, district: c.district, country: c.country, email: c.email, phone: c.phone,
+    },
+    lines: inv.items.map((it) => {
+      const sz = sizesText(it.sizes as any);
+      const note = [sz ? `Numaralar: ${sz}` : '', it.notes ?? ''].filter(Boolean).join(' · ');
+      return {
+        name: it.description, code: showCode ? it.product?.code ?? null : null,
+        quantity: it.quantity, unit: it.unit, unitPrice: it.unitPrice, discount: it.discount, note: note || null,
+      };
+    }),
+    notes,
+    ref: inv.isReturn && doc.refDocumentNo && doc.refDate ? { documentNo: doc.refDocumentNo, date: doc.refDate } : null,
+    despatch: inv.irsaliyeNo ? { no: inv.irsaliyeNo, date: inv.sevkTarihi ?? inv.date } : null,
+  };
+}
+
+function trYear(d: Date) { return new Date(d.getTime() + 3 * 3600_000).getUTCFullYear(); }
+
+export function parseRef(body: any): { documentNo: string | null; date: Date | null } {
+  const documentNo = typeof body?.refDocumentNo === 'string' ? body.refDocumentNo.trim().toUpperCase().slice(0, 40) : '';
+  const d = typeof body?.refDate === 'string' && /^\d{4}-\d{2}-\d{2}/.test(body.refDate) ? new Date(`${body.refDate.slice(0, 10)}T12:00:00.000Z`) : null;
+  return { documentNo: documentNo || null, date: d && !isNaN(d.getTime()) ? d : null };
+}
+
+/** Gönderim öncesi özet (tür + eksikler); entegratöre belge göndermez */
+export async function previewSend(user: User, invoiceId: string) {
+  const inv = await loadForSend(user.companyId, invoiceId);
+  if (!inv) return null;
+  const settings = await prisma.eInvoiceSettings.findUnique({ where: { companyId: user.companyId } });
+  const c = inv.customer;
+  const kind: DocKind | null = c.einvoiceUser === true ? 'EFATURA' : c.einvoiceUser === false ? 'EARSIV' : null;
+  return {
+    configured: process.env.EINVOICE_MOCK === '1' ? !!settings : !!credentials(settings),
+    kind,
+    checkedAt: c.einvoiceCheckedAt,
+    missing: missingFields(inv, { documentNo: 'x', date: new Date() }).filter((x) => x.key !== 'ref'),
+    needsRef: inv.isReturn,
+    edocument: inv.edocument,
+  };
+}
+
+export async function sendInvoiceDoc(user: User, invoiceId: string, body: any): Promise<{ ok: true; doc: any } | Fail> {
+  const inv = await loadForSend(user.companyId, invoiceId);
+  if (!inv) return { ok: false, status: 404, error: 'Fatura bulunamadı' };
+  const existing = inv.edocument;
+  if (existing && (LOCKING_STATUSES as readonly string[]).includes(existing.status)) {
+    return { ok: false, status: 409, error: `Bu satışın e-belgesi zaten gönderildi (${existing.documentNo})` };
+  }
+  const settings = await prisma.eInvoiceSettings.findUnique({ where: { companyId: user.companyId } });
+  if (process.env.EINVOICE_MOCK !== '1' && !credentials(settings)) {
+    return { ok: false, status: 400, error: 'Entegratör bilgileri girilmemiş: Ayarlar → E-Fatura Ayarları → Entegratör Bilgileri' };
+  }
+  const bodyRef = parseRef(body);
+  const ref = inv.isReturn
+    ? { documentNo: bodyRef.documentNo ?? existing?.refDocumentNo ?? null, date: bodyRef.date ?? existing?.refDate ?? null }
+    : null;
+  const missing = missingFields(inv, ref);
+  if (missing.length) return { ok: false, status: 422, error: 'e-Belge için eksik bilgiler var', missing };
+
+  let kind: DocKind, alias: string | null;
+  try {
+    if (existing?.status === 'ERROR') {
+      kind = existing.kind as DocKind;
+      alias = kind === 'EFATURA' ? (await resolveKind(inv, settings)).alias ?? inv.customer.einvoiceAlias : null;
+    } else {
+      ({ kind, alias } = await resolveKind(inv, settings));
+    }
+  } catch (e: any) {
+    return { ok: false, status: 502, error: e instanceof EInvoiceError ? `Mükellef sorgusu yapılamadı: ${e.message}` : 'Mükellef sorgusu yapılamadı' };
+  }
+
+  // Belge kaydı: hata almış kayıt aynı numarayla yeniden kuyruğa alınır; red/iptal edilmiş kayıt geçmişte kalır, yeni numara alınır
+  let doc: any;
+  try {
+    doc = await prisma.$transaction(async (tx) => {
+      if (existing?.status === 'ERROR') {
+        const n = await tx.eDocument.updateMany({ where: { id: existing.id, status: 'ERROR' }, data: { status: 'QUEUED', refDocumentNo: ref?.documentNo ?? null, refDate: ref?.date ?? null } });
+        if (!n.count) throw new EInvoiceError('Belge şu an gönderiliyor', 'BUSY');
+        return tx.eDocument.findUniqueOrThrow({ where: { id: existing.id } });
+      }
+      if (existing) await tx.eDocument.update({ where: { id: existing.id }, data: { invoiceId: null } });
+      const series = kind === 'EFATURA' ? settings?.seriesFatura || 'FTR' : settings?.seriesArsiv || 'ARS';
+      const documentNo = await nextDocNo(tx, user.companyId, series, trYear(inv.date));
+      return tx.eDocument.create({
+        data: {
+          companyId: user.companyId, kind, profile: kind === 'EFATURA' ? 'TEMELFATURA' : 'EARSIVFATURA',
+          invoiceId: inv.id, uuid: randomUUID(), documentNo, status: 'QUEUED', createdById: user.id,
+          refDocumentNo: ref?.documentNo ?? null, refDate: ref?.date ?? null,
+        },
+      });
+    });
+  } catch (e: any) {
+    if (e instanceof EInvoiceError) return { ok: false, status: 409, error: e.message };
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+      const target = String((e.meta as any)?.target ?? '');
+      // Aynı anda iki gönderim ya da numara çakışması: kullanıcı tekrar denesin
+      return { ok: false, status: 409, error: target.includes('invoiceId') ? 'Bu satış şu an gönderiliyor' : 'Belge numarası çakıştı; tekrar deneyin' };
+    }
+    throw e;
+  }
+
+  let status = 'SENT', code: string | null = null, message: string | null = null;
+  try {
+    const xml = buildInvoiceXml(await docInput(inv, settings, { kind, documentNo: doc.documentNo, uuid: doc.uuid, alias, refDocumentNo: doc.refDocumentNo, refDate: doc.refDate }));
+    const r = await getProvider(settings).send(kind, xml, { alias });
+    code = r.code ?? null; message = r.message ?? null;
+  } catch (e: any) {
+    status = 'ERROR';
+    code = e instanceof EInvoiceError ? e.code ?? null : 'INTERNAL';
+    message = e instanceof EInvoiceError ? e.message : 'Beklenmeyen hata';
+    if (!(e instanceof EInvoiceError)) console.error('einvoice send', e);
+  }
+  const saved = await prisma.eDocument.update({
+    where: { id: doc.id },
+    data: { status, providerCode: code, message, attempts: { increment: 1 }, sentAt: status === 'SENT' ? new Date() : undefined },
+  });
+  await logAction({
+    companyId: user.companyId, userId: user.id, userName: user.name ?? undefined,
+    action: status === 'SENT' ? 'CREATE' : 'ERROR', entity: 'EDocument', entityId: saved.id,
+    detail: `${kind === 'EFATURA' ? 'e-Fatura' : 'e-Arşiv'} ${saved.documentNo} (${inv.invoiceNo}): ${status}${message ? ` - ${message}` : ''}`,
+  });
+  return { ok: true, doc: saved };
+}

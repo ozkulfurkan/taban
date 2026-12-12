@@ -5,6 +5,7 @@ import AppShell from '@/app/components/app-shell';
 import { useLanguage } from '@/lib/i18n/language-context';
 import { Plus, Loader2, Minus, ShoppingCart, User, Printer, Trash2, Search, AlertTriangle } from '@/app/components/icons';
 import Link from 'next/link';
+import { KIND_LABEL, STATUS_LABEL, STATUS_TONE } from '@/app/invoices/einvoice-card';
 import { Pager } from '@/app/components/pager';
 import { useSearchParams } from 'next/navigation';
 
@@ -61,7 +62,8 @@ export default function InvoicesPage() {
 
   const handleDelete = async (id: string, no: string) => {
     setConfirmModal({ message: `"${no}" silinecek.`, onConfirm: async () => {
-      await fetch(`/api/invoices/${id}`, { method: 'DELETE' });
+      const r = await fetch(`/api/invoices/${id}`, { method: 'DELETE' });
+      if (!r.ok) alert((await r.json().catch(() => ({}))).error || 'Silinemedi');
       load();
     }});
   };
@@ -136,7 +138,7 @@ export default function InvoicesPage() {
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="font-medium text-ink-800 truncate">{inv.customer?.name ?? '—'}</p>
-                    <p className="text-xs text-ink-500 mt-0.5">{inv.invoiceNo}{inv.soleOrder?.orderNo ? ` · ${inv.soleOrder.orderNo}` : ''}</p>
+                    <p className="text-xs text-ink-500 mt-0.5">{inv.invoiceNo}{inv.soleOrder?.orderNo ? ` · ${inv.soleOrder.orderNo}` : ''}{inv.edocument && <span className={`ml-1.5 inline-block text-[10px] font-medium px-1.5 py-0.5 rounded ${STATUS_TONE[inv.edocument.status] ?? 'bg-ink-100'}`} title={inv.edocument.documentNo} data-testid="einvoice-badge">{KIND_LABEL[inv.edocument.kind] ?? inv.edocument.kind} · {STATUS_LABEL[inv.edocument.status] ?? inv.edocument.status}</span>}</p>
                   </div>
                   <div className="text-right flex-shrink-0">
                     <p className={`font-semibold tabular-nums ${inv.isReturn ? 'text-red-600' : 'text-ink-800'}`}>{inv.isReturn ? '−' : ''}{Math.abs(inv.total).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <span className="text-xs font-normal text-ink-400">{inv.currency}</span></p>
@@ -181,7 +183,7 @@ export default function InvoicesPage() {
                           <div className="text-xs text-ink-400">{new Date(inv.date).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}</div>
                         </td>
                         <td className="px-4 py-3 font-medium text-ink-800">{inv.customer?.name ?? '—'}</td>
-                        <td className="px-4 py-3 text-ink-600 whitespace-nowrap">{inv.invoiceNo}</td>
+                        <td className="px-4 py-3 text-ink-600 whitespace-nowrap">{inv.invoiceNo}{inv.edocument && <span className={`ml-1.5 inline-block text-[10px] font-medium px-1.5 py-0.5 rounded ${STATUS_TONE[inv.edocument.status] ?? 'bg-ink-100'}`} title={inv.edocument.documentNo} data-testid="einvoice-badge">{KIND_LABEL[inv.edocument.kind] ?? inv.edocument.kind} · {STATUS_LABEL[inv.edocument.status] ?? inv.edocument.status}</span>}</td>
                         <td className="px-4 py-3 text-ink-600">{inv.soleOrder?.orderNo ?? '—'}</td>
                         <td className={`px-4 py-3 text-right font-semibold whitespace-nowrap ${inv.isReturn ? 'text-red-600' : 'text-ink-800'}`}>
                           {inv.isReturn ? '−' : ''}{Math.abs(inv.total).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}

@@ -52,7 +52,7 @@ const asList = (d: any): any[] => (Array.isArray(d) ? d : d?.customers ?? d?.sup
 // Satış, iade ve alış belgelerinin (yeni ve düzenleme) ortak ekranı.
 export default function DocumentEditor({
   kind, mode, title, saveLabel, lockedPartyId, initialHeader, initialLines, prefillLines,
-  infoRows = [], notice, minLines = 1, confirmStock = false, onSubmit,
+  infoRows = [], notice, minLines = 1, confirmStock = false, onSubmit, extra,
 }: {
   kind: DocKind;
   mode: 'new' | 'edit';
@@ -67,6 +67,8 @@ export default function DocumentEditor({
   notice?: string;
   minLines?: number;
   confirmStock?: boolean;
+  /** Belge bilgilerinin altında ek alan (ör. e-belge gönderim seçeneği) */
+  extra?: React.ReactNode;
   onSubmit: (header: DocHeader, lines: DocLine[], totals: DocTotals) => Promise<SubmitResult>;
 }) {
   const router = useRouter();
@@ -395,6 +397,7 @@ export default function DocumentEditor({
               </div>
             )}
           </div>
+          {extra && <div className="px-4 pb-4">{extra}</div>}
         </section>
 
         {/* SAĞ: kalemler */}

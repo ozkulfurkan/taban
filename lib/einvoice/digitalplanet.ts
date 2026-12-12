@@ -1,6 +1,6 @@
 // n11faturam bağdaştırıcısı: Digital Planet IntegrationService (SOAP 1.1, ad alanı http://tempuri.org/).
 // Kimlik: GetFormsAuthenticationTicket(CorporateCode, LoginName, Password) → ticket; sonraki çağrılar ticket ile.
-import type { EInvoiceProvider, UserCheck } from './provider';
+import type { DocKind, EInvoiceProvider, SendResult, StatusResult, UserCheck } from './provider';
 import { EInvoiceError } from './provider';
 
 type Cred = { username: string; password: string; corporateCode: string; serviceUrl: string };
@@ -74,4 +74,67 @@ export class DigitalPlanetProvider implements EInvoiceProvider {
     const isUser = !!alias || status === 'true' || status === '1';
     return { isUser, alias: alias || null, title: xmlValue(xml, 'Title') };
   }
+
+  // Gönderim: InvoiceRawData = Invoices XML'inin base64'ü. ReceiverPostboxName = alıcının posta kutusu etiketi (e-Fatura).
+  async send(kind: DocKind, xml: string, opts: { alias?: string | null }): Promise<SendResult> {
+    const Ticket = await this.ticket();
+    const res = await this.call(kind === 'EARSIV' ? 'SendEArchiveData' : 'SendInvoiceData', {
+      Ticket,
+      CorporateCode: this.cred.corporateCode,
+      InvoiceRawData: Buffer.from(xml, 'utf8').toString('base64'),
+      MapCode: '',
+      ReceiverPostboxName: kind === 'EFATURA' ? opts.alias || '' : '',
+    });
+    return { code: xmlValue(res, 'StatusCode'), message: xmlValue(res, 'StatusDescription') || xmlValue(res, 'ServiceResultDescription') };
+  }
+
+  // Durum: yanıttaki açıklamadan eşlenir. Yöntem adları n11faturam dokümanıyla teyit edilecek.
+  async status(kind: DocKind, uuid: string, documentNo: string): Promise<StatusResult> {
+    const Ticket = await this.ticket();
+    const res = kind === 'EARSIV'
+      ? await this.call('GetEArchiveInvoiceStatus', { Ticket, UUID: uuid })
+      : await this.call('GetInvoiceStatus', { Ticket, UUID: uuid });
+    const code = xmlValue(res, 'StatusCode');
+    const message = xmlValue(res, 'StatusDescription');
+    return { status: mapStatus(message || ''), code, message: message || `Durum kodu: ${code ?? '-'} (${documentNo})` };
+  }
+
+  async pdf(kind: DocKind, uuid: string, documentNo: string): Promise<Buffer> {
+    const Ticket = await this.ticket();
+    const res = kind === 'EARSIV'
+      ? await this.call('GetEArchiveInvoice', { Ticket, Value: documentNo, ValueType: 'INVOICEID', FileType: 'PDF' })
+      : await this.call('GetInvoicePDF', { Ticket, UUID: uuid });
+    const b64 = largestBase64(res);
+    if (!b64) throw new EInvoiceError('Entegratör PDF döndürmedi', 'NO_PDF');
+    return Buffer.from(b64, 'base64');
+  }
+
+  async cancelArchive(documentNo: string) {
+    const Ticket = await this.ticket();
+    const now = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 19);
+    await this.call('CancelEArchiveInvoice', { Ticket, Value: documentNo, Type: 'INVOICEID', CancelDate: now });
+  }
+}
+
+/** Entegratörün durum açıklaması → bizim durumumuz */
+export function mapStatus(desc: string): string | null {
+  const d = desc.toLocaleLowerCase('tr-TR');
+  if (!d) return null;
+  if (/iptal/.test(d)) return 'CANCELLED';
+  if (/(^|\s)red(\s|$)|reddedil|reject/.test(d)) return 'REJECTED';
+  if (/kabul|accept|onay/.test(d)) return 'ACCEPTED';
+  if (/hata|error|başarısız/.test(d)) return 'ERROR';
+  return 'SENT';
+}
+
+/** Yanıttaki en uzun base64 içerik (PDF) */
+export function largestBase64(xml: string): string | null {
+  let best: string | null = null;
+  const re = />([A-Za-z0-9+/=\s]{200,})</g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(xml))) {
+    const v = m[1].replace(/\s/g, '');
+    if (!best || v.length > best.length) best = v;
+  }
+  return best;
 }

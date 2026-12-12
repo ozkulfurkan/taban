@@ -52,6 +52,8 @@ const API_PAGE_KEYS: Array<[string, string | string[]]> = [
   ['/api/dispatches', ['sevkiyat', 'orders']],
   ['/api/reports', 'reports'],
   ['/api/samples', ['samples', 'orders']],
+  // e-Belge: gönderim satış detayından; mükellef sorgusu müşteri detayından
+  ['/api/einvoice', ['invoices', 'customers']],
 ];
 
 // Portal kullanıcılarının (müşteri / fasoncu) erişebileceği API'ler.

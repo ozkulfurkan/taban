@@ -15,7 +15,7 @@ type S = {
   incomingEnabled: boolean; showSaleNote: boolean; showBankInfo: boolean; showBalance: boolean; showProductCode: boolean;
   despatchEmailSubject: string; despatchEmailBody: string; vehiclePlates: string[]; drivers: Driver[];
   company: { email: string; phone: string; website: string; mersisNo: string; tradeRegistryNo: string; taxOffice: string; city: string; district: string };
-  integrator: { username: string; password: string; corporateCode: string; serviceUrl: string; testMode: boolean; seriesFatura: string; seriesArsiv: string; seriesIrsaliye: string; configured: boolean };
+  integrator: { username: string; password: string; corporateCode: string; serviceUrl: string; testMode: boolean; seriesFatura: string; seriesArsiv: string; seriesIrsaliye: string; autoSend: boolean; configured: boolean };
 };
 
 const TABS = [
@@ -284,6 +284,9 @@ function EInvoiceSettingsInner() {
                 </button>
                 {s.integrator.configured && <span className="text-xs text-emerald-700" data-testid="en-configured">Entegratör bilgileri girildi</span>}
               </div>
+            </Row>
+            <Row label="Satışta e-belge gönder" help="Açıkken yeni satış ve iade formunda &quot;e-belge olarak gönder&quot; kutusu işaretli gelir. Gönderim, satış detayındaki düğmeyle de yapılabilir.">
+              <Toggle label="Satışta e-belge gönder" value={s.integrator.autoSend} onChange={v => setInt({ autoSend: v })} testId="en-auto-send" />
             </Row>
             <div className="py-3">
               <button type="button" onClick={() => setAdvanced(v => !v)} className="text-sm text-ink-500 hover:text-ink-800" data-testid="en-advanced">{advanced ? '▾' : '▸'} Gelişmiş</button>

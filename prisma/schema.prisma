@@ -1582,6 +1582,8 @@ model EInvoiceSettings {
   showBankInfo         Boolean  @default(true)
   showBalance          Boolean  @default(false)
   showProductCode      Boolean  @default(true)
+  /// Satış formunda "e-belge olarak gönder" kutusu varsayılan işaretli
+  autoSend             Boolean  @default(false)
   despatchEmailSubject String?
   despatchEmailBody    String?
   vehiclePlates        String[] @default([])
@@ -1593,29 +1595,32 @@ model EInvoiceSettings {
 
 /// Entegratöre gönderilen elektronik belge (fatura ya da sevk fişi başına en çok bir kayıt)
 model EDocument {
-  id           String    @id @default(cuid())
-  companyId    String
-  company      Company   @relation(fields: [companyId], references: [id])
+  id            String    @id @default(cuid())
+  companyId     String
+  company       Company   @relation(fields: [companyId], references: [id])
   /// EFATURA | EARSIV | EIRSALIYE
-  kind         String
+  kind          String
   /// TEMELFATURA | TICARIFATURA | EARSIVFATURA | TEMELIRSALIYE
-  profile      String
-  invoiceId    String?   @unique
-  invoice      Invoice?  @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
-  dispatchId   String?   @unique
-  dispatch     Dispatch? @relation(fields: [dispatchId], references: [id], onDelete: Restrict)
-  uuid         String    @unique
+  profile       String
+  invoiceId     String?   @unique
+  invoice       Invoice?  @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  dispatchId    String?   @unique
+  dispatch      Dispatch? @relation(fields: [dispatchId], references: [id], onDelete: Restrict)
+  uuid          String    @unique
   /// GİB biçimi: 3 harf önek + yıl + 9 hane sıra (ör. ARS2026000000001)
-  documentNo   String
+  documentNo    String
   /// QUEUED | SENT | ACCEPTED | REJECTED | ERROR | CANCELLED
-  status       String    @default("QUEUED")
-  providerCode String?
-  message      String?
-  attempts     Int       @default(0)
-  sentAt       DateTime?
-  createdById  String?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  status        String    @default("QUEUED")
+  /// İade faturasında iade edilen belgenin numarası ve tarihi
+  refDocumentNo String?
+  refDate       DateTime?
+  providerCode  String?
+  message       String?
+  attempts      Int       @default(0)
+  sentAt        DateTime?
+  createdById   String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
   @@unique([companyId, documentNo])
   @@index([companyId, kind, createdAt])

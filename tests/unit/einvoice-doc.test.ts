@@ -1,0 +1,112 @@
+// e-Belge XML üreticisi ve numaralama. Çalıştırma: npm run test:unit
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildInvoiceXml, computeTotals, splitPersonName, unitCode, type DocInput } from '../../lib/einvoice/invoice-doc';
+import { formatDocNo } from '../../lib/einvoice/numbering';
+import { invoiceTotals } from '../../lib/money';
+import { mapStatus, largestBase64 } from '../../lib/einvoice/digitalplanet';
+
+// Sahte firma ve müşteri (gerçek kişi/kurum değildir)
+const base: DocInput = {
+  documentNo: 'ARS2026000000001',
+  uuid: '0f0e0d0c-1111-4222-8333-444455556666',
+  kind: 'EARSIV',
+  isReturn: false,
+  issuedAt: new Date('2026-12-10T08:30:00.000Z'),
+  currency: 'TRY',
+  vatRate: 20,
+  sender: { taxId: '1234567890', name: 'Deneme Taban A.Ş.', taxOffice: 'Merter', address: 'Deneme Sk. 1', city: 'İstanbul', district: 'Güngören' },
+  receiver: { taxId: '1234567891', name: 'Örnek Ayakkabı Ltd.', taxOffice: 'Bayrampaşa', address: 'Örnek Cd. 5', city: 'İstanbul', district: 'Bayrampaşa' },
+  lines: [
+    { name: 'Kauçuk taban', code: 'TB-01', quantity: 120, unit: 'çift', unitPrice: 33.33, discount: 5 },
+    { name: 'Termo taban', quantity: 7, unit: 'adet', unitPrice: 10.1 },
+  ],
+};
+
+const tag = (xml: string, t: string) => Array.from(xml.matchAll(new RegExp(`<${t}>([^<]*)</${t}>`, 'g'))).map(m => m[1]);
+
+test('toplamlar faturadaki hesapla birebir aynı (lib/money invoiceTotals)', () => {
+  const t = computeTotals(base.lines, base.vatRate);
+  const ref = invoiceTotals(base.lines, base.vatRate);
+  assert.equal(t.subtotal, ref.subtotal);
+  assert.equal(t.vat, ref.vatAmount);
+  assert.equal(t.total, ref.total);
+  // Kalem KDV'lerinin toplamı belge KDV'sine eşit (kuruş farkı son kaleme)
+  assert.equal(Math.round(t.lineVats.reduce((s, v) => s + v, 0) * 100), Math.round(t.vat * 100));
+});
+
+test('XML: senaryo, tip, numara, UUID, kalemler, iskonto, KDV, ödenecek tutar', () => {
+  const xml = buildInvoiceXml(base);
+  const ref = invoiceTotals(base.lines, 20);
+  assert.match(xml, /^<\?xml version="1.0" encoding="UTF-8"\?><Invoices><Version>2.1<\/Version><Invoice><ReceipentInfo>/);
+  assert.deepEqual(tag(xml, 'Scenario'), ['EARSIVFATURA']);
+  assert.deepEqual(tag(xml, 'InvoiceTypeCode'), ['SATIS']);
+  assert.deepEqual(tag(xml, 'InvoiceID'), ['ARS2026000000001']);
+  assert.deepEqual(tag(xml, 'UUID'), ['0F0E0D0C-1111-4222-8333-444455556666']);
+  assert.deepEqual(tag(xml, 'IssueDate'), ['2026-12-10']);
+  assert.deepEqual(tag(xml, 'IssueTime'), ['11:30:00']); // TR saati
+  assert.deepEqual(tag(xml, 'SendingType'), ['ELEKTRONIK']);
+  assert.deepEqual(tag(xml, 'LineCount'), ['2']);
+  assert.deepEqual(tag(xml, 'UnitCode'), ['PR', 'C62']);
+  assert.ok(xml.includes('<Name>TB-01 Kauçuk taban</Name>'));
+  assert.ok(xml.includes('<MultiplierFactorNumeric>0.05</MultiplierFactorNumeric>'));
+  assert.ok(xml.includes('<TaxTypeCode>0015</TaxTypeCode>'));
+  assert.ok(xml.includes(`<PayableAmount><Currency>TRY</Currency><Amount>${ref.total.toFixed(2)}</Amount></PayableAmount>`));
+  assert.ok(xml.includes(`<TaxExclusiveAmount><Currency>TRY</Currency><Amount>${ref.subtotal.toFixed(2)}</Amount></TaxExclusiveAmount>`));
+  // e-Arşiv'de posta kutusu etiketi yazılmaz; VKN alıcıda kişi adı yok
+  assert.ok(!xml.includes('<Alias>'));
+  assert.ok(!xml.includes('<Person>'));
+  assert.ok(!xml.includes('<ExchangeRate>'));
+});
+
+test('XML: özel karakterler kaçırılır', () => {
+  const xml = buildInvoiceXml({ ...base, receiver: { ...base.receiver, name: 'A & B <Ltd>' }, notes: ['"Not" & açıklama'] });
+  assert.ok(xml.includes('<PartyName>A &amp; B &lt;Ltd&gt;</PartyName>'));
+  assert.ok(xml.includes('<Note>&quot;Not&quot; &amp; açıklama</Note>'));
+});
+
+test('e-Fatura: TEMELFATURA ve alıcı etiketi; USD faturada kur', () => {
+  const xml = buildInvoiceXml({ ...base, kind: 'EFATURA', documentNo: 'FTR2026000000001', alias: 'urn:mail:defaultpk@ornek.test', currency: 'USD', exchangeRate: 42.1234 });
+  assert.deepEqual(tag(xml, 'Scenario'), ['TEMELFATURA']);
+  assert.deepEqual(tag(xml, 'Alias'), ['urn:mail:defaultpk@ornek.test']);
+  assert.ok(!xml.includes('<SendingType>'));
+  assert.ok(xml.includes('<Value>USD</Value>'));
+  assert.ok(xml.includes('<ExchangeRate><Type>TaxExchangeRate</Type><SourceCurrencyCode>USD</SourceCurrencyCode><TargetCurrencyCode>TRY</TargetCurrencyCode><CalculationRate>42.1234</CalculationRate>'));
+  assert.ok(xml.includes('<PayableAmount><Currency>USD</Currency>'));
+});
+
+test('TCKN alıcı: kişi adı/soyadı ayrılır, kimlik türü TCKN', () => {
+  const xml = buildInvoiceXml({ ...base, receiver: { ...base.receiver, taxId: '10000000146', name: 'Ali Veli Deneme' } });
+  assert.ok(xml.includes('<Identification><Attribute>TCKN</Attribute><Value>10000000146</Value></Identification>'));
+  assert.ok(xml.includes('<Person><FirstName>Ali Veli</FirstName><FamilyName>Deneme</FamilyName></Person>'));
+  assert.deepEqual(splitPersonName('Tek'), { first: 'Tek', family: 'Tek' });
+});
+
+test('iade: IADE tipi ve iade edilen belge referansı', () => {
+  const xml = buildInvoiceXml({ ...base, isReturn: true, ref: { documentNo: 'ARS2026000000005', date: new Date('2026-12-01T12:00:00Z') } });
+  assert.deepEqual(tag(xml, 'InvoiceTypeCode'), ['IADE']);
+  assert.ok(xml.includes('<DocumentReference><Type>BillingReference</Type><ID>ARS2026000000005</ID><IssueDate>2026-12-01</IssueDate>'));
+});
+
+test('birim kodları ve numara biçimi', () => {
+  assert.equal(unitCode('Çift'), 'PR');
+  assert.equal(unitCode('kg'), 'KGM');
+  assert.equal(unitCode('m²'), 'MTK');
+  assert.equal(unitCode('paket'), 'PA');
+  assert.equal(unitCode('bilinmeyen'), 'C62');
+  assert.equal(unitCode(null), 'C62');
+  assert.equal(formatDocNo('ars', 2026, 12), 'ARS2026000000012');
+  assert.equal(formatDocNo('FTR', 2027, 1).length, 16);
+});
+
+test('Digital Planet yardımcıları: durum eşleme ve PDF base64', () => {
+  assert.equal(mapStatus('Alıcı tarafından KABUL edildi'), 'ACCEPTED');
+  assert.equal(mapStatus('Fatura reddedildi'), 'REJECTED');
+  assert.equal(mapStatus('İptal edildi'), 'CANCELLED');
+  assert.equal(mapStatus('İşleniyor'), 'SENT');
+  assert.equal(mapStatus('Kredi kartı bilgisi işlendi'), 'SENT');
+  assert.equal(mapStatus('RED'), 'REJECTED');
+  assert.equal(mapStatus(''), null);
+  const b64 = Buffer.from('%PDF-1.4 ' + 'x'.repeat(300)).toString('base64');
+  assert.equal(largestBase64(`<a>kisa</a><ReturnValue>${b64}</ReturnValue>`), b64);
+});

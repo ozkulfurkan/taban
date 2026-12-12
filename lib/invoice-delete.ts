@@ -2,6 +2,7 @@
 // Fatura bir sevk fişinden geldiyse fiş "hesaba işlenmedi" durumuna döner ve sipariş sevkiyatlarının satış bağı kalkar;
 // böylece fiş yeniden hesaba işlenebilir, sipariş de istenirse "Satışa Çevir" ile faturalanabilir.
 import type { Prisma } from '@prisma/client';
+import { EInvoiceLockedError, invoiceLocked } from '@/lib/einvoice/lock';
 
 type Tx = Prisma.TransactionClient;
 type User = { companyId: string; companyType?: string | null };
@@ -12,6 +13,7 @@ export async function deleteSaleInvoice(tx: Tx, user: User, invoiceId: string) {
     include: { items: { include: { product: { include: { parts: true } } } } },
   });
   if (!existing) return null;
+  if (await invoiceLocked(invoiceId, tx)) throw new EInvoiceLockedError();
 
   // Normal satış: stok düşülmüştü, geri ekle. İade: stok eklenmişti, geri düş.
   const sign = existing.isReturn ? -1 : 1;
@@ -44,6 +46,8 @@ export async function deleteSaleInvoice(tx: Tx, user: User, invoiceId: string) {
 
   // Tahsilatlar faturaya değil cariye aittir: silinmez, caride kalır (eski kayıtlardaki bağ kaldırılır)
   await tx.payment.updateMany({ where: { invoiceId }, data: { invoiceId: null } });
+  // Hata almış / iptal edilmiş e-belge kaydı geçmiş olarak kalır, satış bağı kalkar
+  await tx.eDocument.updateMany({ where: { invoiceId }, data: { invoiceId: null } });
   await tx.invoiceItem.deleteMany({ where: { invoiceId } });
   await tx.invoice.delete({ where: { id: invoiceId } });
   return existing;
