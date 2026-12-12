@@ -183,3 +183,32 @@ test('yetki: düzenleyici gönderemez/iptal edemez ama görür; başka firma 404
   expect(await (await B.owner.get('/api/einvoice/status')).json()).toMatchObject({ configured: false });
   expect(await (await A.owner.get('/api/einvoice/status')).json()).toMatchObject({ configured: true, autoSend: false, canSend: true });
 });
+
+test('GİB portalında silindi onayıyla e-belgeli satış silinir: stok geri, e-belge PORTAL_DELETED', async () => {
+  const c = await customer('2222222291');
+  const prod = await prisma.product.create({ data: { companyId: A.companyId, name: `ES Sil Ürün ${RUN}`, code: `ESS-${RUN}`, unitPrice: 10, currency: 'TRY', unit: 'çift', stock: 50 } });
+  const inv = await sale(c.id, { items: [{ productId: prod.id, description: `Sil ${++seq}`, quantity: 6, unitPrice: 10, discount: 0 }] });
+  expect((await prisma.product.findUniqueOrThrow({ where: { id: prod.id } })).stock).toBe(44);
+  const doc = await (await send(inv)).json();
+  expect(doc.status).toBe('SENT');
+
+  // Onaysız: kilitli
+  expect((await A.owner.delete(`/api/invoices/${inv}`)).status()).toBe(409);
+  // Düzenleyici onayla da silemez
+  const editor = await loggedIn(await createUser(A.companyId, `es-del-editor-${RUN}`, 'EDITOR', ['invoices', 'customers']));
+  expect((await editor.delete(`/api/invoices/${inv}?gibDeleted=1`)).status()).toBe(403);
+  // Başka firma göremez
+  expect((await B.owner.delete(`/api/invoices/${inv}?gibDeleted=1`)).status()).toBe(404);
+
+  const r = await A.owner.delete(`/api/invoices/${inv}?gibDeleted=1`);
+  expect(r.status(), await r.text()).toBe(200);
+  expect(await prisma.invoice.count({ where: { id: inv } })).toBe(0);
+  const ed = await prisma.eDocument.findUniqueOrThrow({ where: { id: doc.id } });
+  expect(ed.status).toBe('PORTAL_DELETED');
+  expect(ed.invoiceId).toBeNull();
+  expect((await prisma.product.findUniqueOrThrow({ where: { id: prod.id } })).stock).toBe(50);
+  // Aynı numara yeniden kullanılmaz: sonraki gönderim yeni numara alır
+  const inv2 = await sale(c.id);
+  const doc2 = await (await send(inv2)).json();
+  expect(doc2.documentNo).not.toBe(doc.documentNo);
+});

@@ -2,18 +2,28 @@
 // Fatura bir sevk fişinden geldiyse fiş "hesaba işlenmedi" durumuna döner ve sipariş sevkiyatlarının satış bağı kalkar;
 // böylece fiş yeniden hesaba işlenebilir, sipariş de istenirse "Satışa Çevir" ile faturalanabilir.
 import type { Prisma } from '@prisma/client';
-import { EInvoiceLockedError, invoiceLocked } from '@/lib/einvoice/lock';
+import { EInvoiceLockedError, invoiceLocked, PORTAL_DELETED } from '@/lib/einvoice/lock';
 
 type Tx = Prisma.TransactionClient;
 type User = { companyId: string; companyType?: string | null };
 
-export async function deleteSaleInvoice(tx: Tx, user: User, invoiceId: string) {
+/**
+ * gibDeleted: kullanıcı e-belgeyi GİB portalında sildiğini onayladı. Kilitli fatura da silinir; e-belge kaydı
+ * PORTAL_DELETED olarak geçmişte kalır (numara yeniden kullanılmaz).
+ */
+export async function deleteSaleInvoice(tx: Tx, user: User, invoiceId: string, opts: { gibDeleted?: boolean } = {}) {
   const existing = await tx.invoice.findFirst({
     where: { id: invoiceId, companyId: user.companyId },
     include: { items: { include: { product: { include: { parts: true } } } } },
   });
   if (!existing) return null;
-  if (await invoiceLocked(invoiceId, tx)) throw new EInvoiceLockedError();
+  if (await invoiceLocked(invoiceId, tx)) {
+    if (!opts.gibDeleted) throw new EInvoiceLockedError();
+    await tx.eDocument.updateMany({
+      where: { invoiceId },
+      data: { status: PORTAL_DELETED, message: `GİB portalında silindi; satış ${existing.invoiceNo} silindi` },
+    });
+  }
 
   // Normal satış: stok düşülmüştü, geri ekle. İade: stok eklenmişti, geri düş.
   const sign = existing.isReturn ? -1 : 1;
