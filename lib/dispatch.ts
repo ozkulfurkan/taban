@@ -15,6 +15,7 @@ import type { ShipLine } from '@/lib/shipment';
 import { cleanQuantity } from '@/lib/order-units';
 import { dispatchTotals } from '@/lib/dispatch-print-html';
 import { deleteSaleInvoice } from '@/lib/invoice-delete';
+import { isTckn } from '@/lib/einvoice/validators';
 
 export type DispatchLine = {
   productId?: string | null; code?: string | null; name: string; unit?: string | null; qty: number;
@@ -72,7 +73,7 @@ export async function openLines(user: User, customerId: string, excludeDispatchI
 type Prepared = {
   customerId: string; currency: string; date: Date; vatRate: number; lines: DispatchLine[];
   orders: Array<{ id: string; status: string; orderNo: string; invoiceId: string | null; orderItems: unknown; sizeDistribution: unknown; unit: string | null; totalQuantity: number; productId: string | null; productCode: string | null; color?: string | null; product: { name: string; code: string | null } | null; shipments: Array<{ items: unknown }> }>;
-  header: { carrier: string | null; vehiclePlate: string | null; driverName: string | null; notes: string | null };
+  header: { carrier: string | null; vehiclePlate: string | null; driverName: string | null; driverTckn: string | null; notes: string | null };
 };
 
 /** Girdiyi doğrular ve fiş kalemlerini kurar. excludeDispatchId: düzenlenen fişin kendi sevkiyatları kalandan düşülmez. */
@@ -179,11 +180,14 @@ async function prepareDispatch(user: User, body: any, ex: Exclude = {}): Promise
     const idx = lines.filter(l => l.orderId === o.id).map(l => l.orderLineIndex);
     if (new Set(idx).size !== idx.length) return { ok: false, error: `${o.orderNo}: aynı kalem iki kez seçildi`, status: 400 };
   }
+  // e-İrsaliye şoför TCKN: boş ya da 11 hane
+  const driverTckn = typeof body?.driverTckn === 'string' ? body.driverTckn.replace(/\D/g, '') : '';
+  if (driverTckn && !isTckn(driverTckn)) return { ok: false, error: 'Şoför TC Kimlik No geçersiz', status: 400 };
   return {
     ok: true,
     p: {
       customerId, currency: customer.currency ?? 'TRY', date, vatRate, lines, orders,
-      header: { carrier: str(body?.carrier, 100), vehiclePlate: str(body?.vehiclePlate, 20), driverName: str(body?.driverName, 100), notes: str(body?.notes, 500) },
+      header: { carrier: str(body?.carrier, 100), vehiclePlate: str(body?.vehiclePlate, 20), driverName: str(body?.driverName, 100), driverTckn: driverTckn || null, notes: str(body?.notes, 500) },
     },
   };
 }

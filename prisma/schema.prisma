@@ -74,6 +74,14 @@ model Company {
   phone                   String?
   bankInfo                String?
   logoUrl                 String?
+  /// e-Fatura gönderici bilgisi ve E-Fatura Ayarları → Firma Bilgileri
+  taxOffice               String?
+  city                    String?
+  district                String?
+  email                   String?
+  website                 String?
+  mersisNo                String?
+  tradeRegistryNo         String?
   usdToTry                Float                    @default(1)
   eurToTry                Float                    @default(1)
   vatRate                 Float                    @default(20)
@@ -121,6 +129,8 @@ model Company {
   supportTickets          SupportTicket[]
   barcodeSettings         BarcodeSettings?
   printSettings           PrintSettings?
+  einvoiceSettings        EInvoiceSettings?
+  edocuments              EDocument[]
   dispatches              Dispatch[]
   samples                 Sample[]
   productStockAdjustments ProductStockAdjustment[]
@@ -367,6 +377,14 @@ model Customer {
   email                 String?
   phone                 String?
   address               String?
+  /// e-Fatura alıcı adresi (UBL): il, ilçe, ülke
+  city                  String?
+  district              String?
+  country               String                 @default("Türkiye")
+  /// e-Fatura mükellef sorgusu önbelleği (null = sorgulanmadı)
+  einvoiceUser          Boolean?
+  einvoiceAlias         String?
+  einvoiceCheckedAt     DateTime?
   currency              String                 @default("TRY")
   notes                 String?
   status                Int                    @default(0)
@@ -454,6 +472,7 @@ model Invoice {
   soleOrder     SoleOrder?
   dispatch      Dispatch?
   sample        Sample?
+  edocument     EDocument?
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
@@ -1395,6 +1414,7 @@ model Dispatch {
   carrier      String?
   vehiclePlate String?
   driverName   String?
+  driverTckn   String?
   notes        String?
   /// [{ productId?, code, name, unit, qty, unitPrice?, priceSource, orderId?, orderLineIndex? }]
   lines        Json
@@ -1411,6 +1431,7 @@ model Dispatch {
   createdAt    DateTime        @default(now())
   updatedAt    DateTime        @updatedAt
   shipments    OrderShipment[]
+  edocument    EDocument?
 
   @@unique([companyId, no])
   @@index([companyId, date])
@@ -1534,4 +1555,68 @@ model SampleItem {
 
   @@index([sampleId])
   @@index([productId])
+}
+
+/// E-Fatura / e-Arşiv / e-İrsaliye ayarları (firma başına bir kayıt). Entegratör bilgileri şifreli (lib/einvoice/secret.ts).
+model EInvoiceSettings {
+  id                   String   @id @default(cuid())
+  companyId            String   @unique
+  company              Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  /// n11faturam (Digital Planet altyapısı)
+  provider             String   @default("n11faturam")
+  serviceUrl           String?
+  testMode             Boolean  @default(false)
+  usernameEnc          String?
+  passwordEnc          String?
+  corporateCodeEnc     String?
+  /// GİB belge numarası önekleri (3 harf)
+  seriesFatura         String   @default("FTR")
+  seriesArsiv          String   @default("ARS")
+  seriesIrsaliye       String   @default("IRS")
+  invoiceFooterText    String?
+  notifyEmails         String[] @default([])
+  invoiceEmailSubject  String?
+  invoiceEmailBody     String?
+  incomingEnabled      Boolean  @default(true)
+  showSaleNote         Boolean  @default(true)
+  showBankInfo         Boolean  @default(true)
+  showBalance          Boolean  @default(false)
+  showProductCode      Boolean  @default(true)
+  despatchEmailSubject String?
+  despatchEmailBody    String?
+  vehiclePlates        String[] @default([])
+  /// [{ name, tckn }]
+  drivers              Json     @default("[]")
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+}
+
+/// Entegratöre gönderilen elektronik belge (fatura ya da sevk fişi başına en çok bir kayıt)
+model EDocument {
+  id           String    @id @default(cuid())
+  companyId    String
+  company      Company   @relation(fields: [companyId], references: [id])
+  /// EFATURA | EARSIV | EIRSALIYE
+  kind         String
+  /// TEMELFATURA | TICARIFATURA | EARSIVFATURA | TEMELIRSALIYE
+  profile      String
+  invoiceId    String?   @unique
+  invoice      Invoice?  @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  dispatchId   String?   @unique
+  dispatch     Dispatch? @relation(fields: [dispatchId], references: [id], onDelete: Restrict)
+  uuid         String    @unique
+  /// GİB biçimi: 3 harf önek + yıl + 9 hane sıra (ör. ARS2026000000001)
+  documentNo   String
+  /// QUEUED | SENT | ACCEPTED | REJECTED | ERROR | CANCELLED
+  status       String    @default("QUEUED")
+  providerCode String?
+  message      String?
+  attempts     Int       @default(0)
+  sentAt       DateTime?
+  createdById  String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@unique([companyId, documentNo])
+  @@index([companyId, kind, createdAt])
 }

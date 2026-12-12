@@ -8,7 +8,7 @@ import { usePathname } from 'next/navigation';
 import {
   LayoutDashboard, Settings, Shield, Menu, X, ChevronLeft,
   FileText, Users, Truck, BoxIcon, Receipt, Package, Landmark, ScrollText,
-  UserCog, Calculator, Globe, Factory, ClipboardList, UserCheck, LifeBuoy, LogOut, Send, BarChart3, PackageOpen
+  UserCog, Calculator, Globe, Factory, ClipboardList, UserCheck, LifeBuoy, LogOut, Send, BarChart3, PackageOpen, FileCheck
 } from '@/app/components/icons';
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -87,6 +87,7 @@ export default function Sidebar() {
       title: t('nav', 'system'),
       links: [
         { href: '/settings', label: t('nav', 'settings'), icon: Settings },
+        ...(isAdmin || isOwner ? [{ href: '/settings/efatura', label: 'E-Fatura Ayarları', icon: FileCheck }] : []),
         ...(isAdmin || isOwner ? [{ href: '/settings/users', label: t('nav', 'users'), icon: UserCog }] : []),
         ...(isAdmin ? [{ href: '/logs', label: t('nav', 'logs'), icon: ClipboardList }] : []),
         ...(isAdmin ? [{ href: '/admin/destek', label: t('nav', 'supportAdmin'), icon: LifeBuoy }] : []),

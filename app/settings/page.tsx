@@ -488,6 +488,17 @@ export default function SettingsPage() {
           </a>
         )}
 
+        {/* E-Fatura Ayarları (n11faturam) */}
+        {canEditCompany && (
+          <a href="/settings/efatura" data-testid="einvoice-settings-link" className="flex items-center justify-between gap-3 bg-white rounded-xl shadow-card p-6 border border-ink-200/80 hover:bg-ink-50">
+            <div>
+              <h2 className="text-lg font-semibold text-ink-800">E-Fatura Ayarları</h2>
+              <p className="text-xs text-ink-500">e-Fatura, e-Arşiv ve e-İrsaliye: fatura altı metni, e-posta, araç plakaları ve şoförler, firma bilgileri, n11faturam entegratör bilgileri</p>
+            </div>
+            <span className="text-brand-700 text-sm font-medium">Aç →</span>
+          </a>
+        )}
+
         {/* Barkod Ayarları */}
         {canEditCompany && (
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }} className="bg-white rounded-xl shadow-card p-6 space-y-5 border border-ink-200/80">

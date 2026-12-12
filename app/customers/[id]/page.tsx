@@ -898,7 +898,7 @@ export default function CustomerDetailPage() {
           <div className="flex-1 min-w-0">
             {editing ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {[['name','Firma Adı'], ['taxId','VKN'], ['taxOffice','Vergi Dairesi'], ['phone','Telefon'], ['email','E-posta']].map(([f, l]) => (
+                {[['name','Firma Adı'], ['taxId','VKN'], ['taxOffice','Vergi Dairesi'], ['phone','Telefon'], ['email','E-posta'], ['city','İl'], ['district','İlçe']].map(([f, l]) => (
                   <div key={f}>
                     <label className="block text-xs font-medium text-ink-600 mb-1">{l}</label>
                     <input value={form[f] ?? ''} onChange={e => setForm((p: any) => ({...p, [f]: e.target.value}))}
@@ -935,7 +935,7 @@ export default function CustomerDetailPage() {
                 <div className="space-y-1 text-sm text-ink-600">
                   {customer.currency && <div className="flex items-center gap-2"><span className="text-xs font-semibold bg-brand-100 text-brand-800 px-2 py-0.5 rounded">{customer.currency}</span></div>}
                   {customer.email && <div className="flex items-center gap-2"><Mail className="w-4 h-4 text-ink-400" />{customer.email}</div>}
-                  {customer.address && <div className="flex items-center gap-2"><MapPin className="w-4 h-4 text-ink-400 flex-shrink-0" />{customer.address}</div>}
+                  {(customer.address || customer.city) && <div className="flex items-center gap-2"><MapPin className="w-4 h-4 text-ink-400 flex-shrink-0" />{[customer.address, [customer.district, customer.city].filter(Boolean).join(' / ')].filter(Boolean).join(' · ')}</div>}
                   {(customer.taxId || customer.taxOffice) && (
                     <div className="flex items-center gap-2">
                       <Hash className="w-4 h-4 text-ink-400" />
@@ -944,6 +944,7 @@ export default function CustomerDetailPage() {
                     </div>
                   )}
                   {customer.phone && <div className="flex items-center gap-2"><Phone className="w-4 h-4 text-ink-400" />{customer.phone}</div>}
+                  <EInvoiceUserBadge customer={customer} onChange={patch => setCustomer((c: any) => ({ ...c, ...patch }))} />
                   {customer.notes && <p className="text-xs text-ink-400 italic mt-1">{customer.notes}</p>}
                 </div>
               </>
@@ -1434,3 +1435,28 @@ export default function CustomerDetailPage() {
   );
 }
 
+
+// e-Fatura mükellef sorgusu: sonuç müşteriye kaydedilir; fatura gönderiminde e-Fatura / e-Arşiv seçimi buna göre yapılır
+function EInvoiceUserBadge({ customer, onChange }: { customer: any; onChange: (p: any) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  if (!customer.taxId) return null;
+  const check = async () => {
+    setBusy(true); setErr('');
+    const r = await fetch('/api/einvoice/check-user', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ customerId: customer.id }) });
+    const d = await r.json().catch(() => ({}));
+    setBusy(false);
+    if (!r.ok) { setErr(d.error || 'Sorgulanamadı'); return; }
+    onChange(d);
+  };
+  const state = customer.einvoiceUser === true ? 'e-Fatura mükellefi' : customer.einvoiceUser === false ? 'e-Fatura mükellefi değil (e-Arşiv)' : null;
+  return (
+    <div className="flex flex-wrap items-center gap-2" data-testid="einvoice-user">
+      {state && <span className={`text-xs font-medium px-2 py-0.5 rounded ${customer.einvoiceUser ? 'bg-emerald-50 text-emerald-700' : 'bg-ink-100 text-ink-600'}`} data-testid="einvoice-user-state">{state}</span>}
+      <button type="button" onClick={check} disabled={busy} className="text-xs text-brand-700 hover:underline disabled:opacity-60" data-testid="einvoice-user-check">
+        {busy ? 'Sorgulanıyor…' : state ? 'Yeniden sorgula' : 'e-Fatura mükellefi mi? Sorgula'}
+      </button>
+      {err && <span className="text-xs text-red-600">{err}</span>}
+    </div>
+  );
+}
