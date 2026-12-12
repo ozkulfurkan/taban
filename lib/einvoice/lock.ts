@@ -6,6 +6,9 @@ import { prisma } from '@/lib/prisma';
 export const LOCKING_STATUSES = ['QUEUED', 'DRAFT', 'SENT', 'ACCEPTED'] as const;
 export const LOCKED_MESSAGE = 'Bu satışın e-belgesi gönderildi; değiştirilemez ve silinemez. Düzeltme için iade faturası kesin (e-Arşiv ise önce iptal edebilirsiniz).';
 
+/** Kullanıcı belgeyi GİB portalında sildiğini onaylayıp satışı sildiğinde e-belge kaydının durumu (kilitlemez) */
+export const PORTAL_DELETED = 'PORTAL_DELETED';
+
 export class EInvoiceLockedError extends Error {
   constructor() { super(LOCKED_MESSAGE); }
 }

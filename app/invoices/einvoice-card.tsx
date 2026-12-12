@@ -13,11 +13,21 @@ type Preview = { configured: boolean; kind: 'EFATURA' | 'EARSIV' | null; missing
 export const KIND_LABEL: Record<string, string> = { EFATURA: 'e-Fatura', EARSIV: 'e-Arşiv' };
 export const STATUS_LABEL: Record<string, string> = {
   QUEUED: 'Gönderiliyor', DRAFT: 'Taslak', SENT: 'Gönderildi', ACCEPTED: 'Kabul edildi',
-  REJECTED: 'Reddedildi', ERROR: 'Hata', CANCELLED: 'İptal edildi',
+  REJECTED: 'Reddedildi', ERROR: 'Hata', CANCELLED: 'İptal edildi', PORTAL_DELETED: 'Portalda silindi',
+};
+/** Bu durumlardaki e-belge satışı kilitler (lib/einvoice/lock.ts ile aynı) */
+export const LOCKING_STATUSES = ['QUEUED', 'DRAFT', 'SENT', 'ACCEPTED'];
+/** e-Belgeli satışı silerken sorulan onay */
+export const GIB_DELETE_CONFIRM = {
+  title: 'Bu faturayı GİB portal üzerinden sildiniz mi?',
+  message: 'e-Belgesi gönderilmiş satış ancak belge GİB / entegratör portalında silindiyse silinmelidir.\n\nEvet derseniz satış, stok ve cari hareketleriyle birlikte silinir; e-belge kaydı "Portalda silindi" olarak geçmişte kalır.',
+  yes: 'Evet, sildim',
+  no: 'Hayır',
 };
 export const STATUS_TONE: Record<string, string> = {
   QUEUED: 'bg-ink-100 text-ink-700', DRAFT: 'bg-ink-100 text-ink-700', SENT: 'bg-sky-100 text-sky-800',
   ACCEPTED: 'bg-emerald-100 text-emerald-800', REJECTED: 'bg-red-100 text-red-700', ERROR: 'bg-red-100 text-red-700', CANCELLED: 'bg-amber-100 text-amber-800',
+  PORTAL_DELETED: 'bg-ink-100 text-ink-500',
 };
 
 export default function EInvoiceCard({ invoiceId, isReturn, autoSend, initialRef, onChange }: {

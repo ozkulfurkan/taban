@@ -8,6 +8,7 @@ import { parseDateInput } from '@/lib/time';
 import { sizesFromDispatch, validateInvoiceInput } from '@/lib/invoice-input';
 import { deleteSaleInvoice } from '@/lib/invoice-delete';
 import { LOCKED_MESSAGE, invoiceLocked } from '@/lib/einvoice/lock';
+import { hasFullAccess } from '@/lib/access';
 import { customerBalanceOf } from '@/lib/party-balance';
 import { withSaleUnits } from '@/lib/item-units';
 
@@ -241,7 +242,11 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
     },
   });
   if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  if (await invoiceLocked(existing.id)) return NextResponse.json({ error: LOCKED_MESSAGE, code: 'EINVOICE_LOCKED' }, { status: 409 });
+  // e-Belgesi gönderilmiş satış: kullanıcı GİB portalında sildiğini onaylarsa (?gibDeleted=1) silinir
+  const locked = await invoiceLocked(existing.id);
+  const gibDeleted = locked && new URL(req.url).searchParams.get('gibDeleted') === '1';
+  if (locked && !gibDeleted) return NextResponse.json({ error: LOCKED_MESSAGE, code: 'EINVOICE_LOCKED' }, { status: 409 });
+  if (gibDeleted && !hasFullAccess(user)) return NextResponse.json({ error: 'e-Belgeli satışı yalnız firma yöneticisi silebilir' }, { status: 403 });
 
   await logAction({
     companyId: user.companyId,
@@ -250,11 +255,11 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
     action: 'DELETE',
     entity: existing.isReturn ? 'ReturnInvoice' : 'Invoice',
     entityId: params.id,
-    detail: `Fatura silindi — ${existing.invoiceNo}`,
+    detail: `Fatura silindi — ${existing.invoiceNo}${gibDeleted ? ' (e-belge GİB portalında silindi onayıyla)' : ''}`,
     meta: { total: existing.total, currency: existing.currency },
     ip: getIp(req),
   });
-  await prisma.$transaction(tx => deleteSaleInvoice(tx, user, params.id));
+  await prisma.$transaction(tx => deleteSaleInvoice(tx, user, params.id, { gibDeleted }));
 
   return NextResponse.json({ ok: true });
 }

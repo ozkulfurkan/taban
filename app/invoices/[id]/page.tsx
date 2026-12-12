@@ -8,10 +8,10 @@ import { formatDate, toDateInputValue } from '@/lib/time';
 
 import { postPayment } from '@/lib/post-payment';
 import { parseAmount } from '@/lib/money';
-import { Loader2, Printer, Pencil, X, CreditCard, User, Package, CheckCircle, ChevronDown, ChevronRight, Layers, AlertTriangle } from '@/app/components/icons';
+import { Loader2, Printer, Pencil, X, CreditCard, User, Package, CheckCircle, ChevronDown, ChevronRight, Layers, AlertTriangle, Trash2 } from '@/app/components/icons';
 import DecimalInput from '@/app/components/decimal-input';
 import BackLink from '@/app/components/back-link';
-import EInvoiceCard from '@/app/invoices/einvoice-card';
+import EInvoiceCard, { LOCKING_STATUSES, GIB_DELETE_CONFIRM } from '@/app/invoices/einvoice-card';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtDate = formatDate;
@@ -25,7 +25,7 @@ export default function InvoiceDetailPage() {
   const [invoice, setInvoice] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState(false);
-  const [confirmModal, setConfirmModal] = useState<{ message: string; onConfirm: () => void } | null>(null);
+  const [confirmModal, setConfirmModal] = useState<{ message: string; onConfirm: () => void; title?: string; yes?: string; no?: string } | null>(null);
   const [showPayForm, setShowPayForm] = useState(false);
   const [payLoading, setPayLoading] = useState(false);
 
@@ -100,20 +100,25 @@ export default function InvoiceDetailPage() {
   // Formda "e-belge olarak gönder" işaretlendiyse (?ebelge=1, iade için refNo/refDate)
   const sp = useSearchParams();
   const [ebelge] = useState(() => (sp?.get('ebelge') === '1' ? { no: sp.get('refNo') ?? '', date: sp.get('refDate') ?? '' } : null));
-  const LOCKING = ['QUEUED', 'DRAFT', 'SENT', 'ACCEPTED'];
+  const LOCKING = LOCKING_STATUSES;
+
+  const deleteNow = async (gib: boolean) => {
+    setDeleting(true);
+    const r = await fetch(`/api/invoices/${params.id}${gib ? '?gibDeleted=1' : ''}`, { method: 'DELETE' });
+    if (!r.ok) {
+      const d = await r.json().catch(() => ({}));
+      setDeleting(false);
+      alert(d.error || 'Fatura silinemedi');
+      return;
+    }
+    router.replace(`/customers/${invoice.customerId}`);
+  };
+
+  // e-Belgesi gönderilmiş satış: önce GİB portalında silindiği sorulur
+  const handleGibDelete = () => setConfirmModal({ ...GIB_DELETE_CONFIRM, onConfirm: () => deleteNow(true) });
 
   const handleDelete = () => {
-    setConfirmModal({ message: 'Bu fatura silinecek. Bu faturayla ilgili tahsilatlar silinmez, müşterinin cari hesabında kalır.\n\n⚠️ Bu faturaya bağlı tüm stok hareketleri (ürün ve hammadde stokları) geri alınacaktır.', onConfirm: async () => {
-      setDeleting(true);
-      const r = await fetch(`/api/invoices/${params.id}`, { method: 'DELETE' });
-      if (!r.ok) {
-        const d = await r.json().catch(() => ({}));
-        setDeleting(false);
-        alert(d.error || 'Fatura silinemedi');
-        return;
-      }
-      router.replace(`/customers/${invoice.customerId}`);
-    }});
+    setConfirmModal({ message: 'Bu fatura silinecek. Bu faturayla ilgili tahsilatlar silinmez, müşterinin cari hesabında kalır.\n\n⚠️ Bu faturaya bağlı tüm stok hareketleri (ürün ve hammadde stokları) geri alınacaktır.', onConfirm: () => deleteNow(false) });
   };
 
   const handlePayment = async (e: React.FormEvent) => {
@@ -169,14 +174,18 @@ export default function InvoiceDetailPage() {
             className="flex items-center gap-2 px-3 py-1.5 bg-ink-100 hover:bg-ink-200 text-ink-700 rounded-lg text-sm font-medium">
             <Printer className="w-4 h-4" /> Yazdır
           </button>
-          {invoiceLocked ? (
-            !invoice.isReturn && (
+          {invoiceLocked ? (<>
+            {!invoice.isReturn && (
               <Link href={`/invoices/return?customerId=${invoice.customerId}&refNo=${encodeURIComponent(invoice.edocument.documentNo)}&refDate=${toDateInputValue(new Date(invoice.date))}`}
                 className="flex items-center gap-2 px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-lg text-sm font-medium" data-testid="einvoice-return-link">
                 <X className="w-4 h-4" /> İade faturası kes
               </Link>
-            )
-          ) : (<>
+            )}
+            <button onClick={handleGibDelete} disabled={deleting}
+              className="flex items-center gap-2 px-3 py-1.5 bg-white hover:bg-red-50 text-red-600 border border-red-200 rounded-lg text-sm font-medium disabled:opacity-60" data-testid="invoice-delete-gib">
+              <Trash2 className="w-4 h-4" /> Sil
+            </button>
+          </>) : (<>
             <Link href={`/invoices/${invoice.id}/edit`}
               className="flex items-center gap-2 px-3 py-1.5 bg-yellow-400 hover:bg-yellow-500 text-white rounded-lg text-sm font-medium" data-testid="invoice-edit">
               <Pencil className="w-4 h-4" /> Düzenle
@@ -564,15 +573,15 @@ export default function InvoiceDetailPage() {
                 <AlertTriangle className="w-5 h-5 text-amber-600" />
               </div>
               <div>
-                <h3 className="font-semibold text-ink-800 mb-1">Emin misiniz?</h3>
+                <h3 className="font-semibold text-ink-800 mb-1">{confirmModal.title ?? 'Emin misiniz?'}</h3>
                 <p className="text-sm text-ink-600 whitespace-pre-line">{confirmModal.message}</p>
               </div>
             </div>
             <div className="flex gap-3">
               <button onClick={() => setConfirmModal(null)}
-                className="flex-1 py-2 border border-ink-200 text-ink-600 rounded-lg text-sm hover:bg-ink-50">İptal</button>
+                className="flex-1 py-2 border border-ink-200 text-ink-600 rounded-lg text-sm hover:bg-ink-50">{confirmModal.no ?? 'İptal'}</button>
               <button onClick={() => { const fn = confirmModal.onConfirm; setConfirmModal(null); fn(); }}
-                className="flex-1 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-sm font-medium">Tamam</button>
+                className="flex-1 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-sm font-medium" data-testid="confirm-yes">{confirmModal.yes ?? 'Tamam'}</button>
             </div>
           </div>
         </div>
