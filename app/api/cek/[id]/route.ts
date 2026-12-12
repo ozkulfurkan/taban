@@ -13,6 +13,17 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   const { removeSupplierPayment, removePayment, ...raw } = await req.json();
   // Sadece arayüzün değiştirdiği alanlar yazılabilir (companyId vb. alanların taşınmasını önler)
   const body: any = pick(raw, ['durum', 'paymentId', 'supplierId', 'islemTarihi', 'aciklama']);
+  // Çek sahibi, faturalı ve makbuz takibi
+  if (typeof raw.cekSahibi === 'string') {
+    const v = raw.cekSahibi.trim().slice(0, 200);
+    if (!v) return NextResponse.json({ error: 'Çek sahibini girin' }, { status: 400 });
+    body.cekSahibi = v;
+  }
+  if (typeof raw.faturali === 'boolean') body.faturali = raw.faturali;
+  if (typeof raw.makbuzKesildi === 'boolean') {
+    body.makbuzKesildi = raw.makbuzKesildi;
+    body.makbuzAt = raw.makbuzKesildi ? new Date() : null;
+  }
   const foreign = await rejectForeignRefs(user.companyId, { supplier: body.supplierId, payment: body.paymentId });
   if (foreign) return foreign;
 

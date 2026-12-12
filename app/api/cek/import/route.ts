@@ -62,6 +62,9 @@ export async function POST(req: NextRequest) {
     }
 
     const seriNo = String(row['Çek No'] ?? '').trim() || null;
+    // Çek Sahibi sütunu yoksa (eski şablon) müşteri adı kullanılır
+    const cekSahibi = String(row['Çek Sahibi'] ?? '').trim().slice(0, 200) || borclu;
+    const faturali = /^(e|evet|x|1|true)$/i.test(String(row['Faturalı (E/H)'] ?? row['Faturalı'] ?? '').trim());
     const bankasi = String(row['Bankası'] ?? '').trim() || null;
     const currencyRaw = String(row['Para Birimi'] ?? 'TRY').trim().toUpperCase();
     const currency = VALID_CURRENCIES.includes(currencyRaw) ? currencyRaw : 'TRY';
@@ -71,6 +74,8 @@ export async function POST(req: NextRequest) {
         data: {
           companyId: user.companyId,
           borclu,
+          cekSahibi,
+          faturali,
           vadesi,
           tutar,
           currency,

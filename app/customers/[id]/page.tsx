@@ -473,6 +473,8 @@ function CekTanimModal({ borclu: defaultBorclu, customerCurrency, onClose, onAdd
   const { t } = useLanguage();
   const [form, setForm] = useState({
     borclu: defaultBorclu,
+    cekSahibi: '',
+    faturali: false,
     islemTarihi: nowIstanbulISO(),
     vadesi: '',
     tutar: '',
@@ -482,11 +484,12 @@ function CekTanimModal({ borclu: defaultBorclu, customerCurrency, onClose, onAdd
     bankasi: '',
   });
 
-  const set = (k: string, v: string) => setForm(f => ({ ...f, [k]: v }));
+  const set = (k: string, v: string | boolean) => setForm(f => ({ ...f, [k]: v }));
   const isCrossCurrency = form.currency !== customerCurrency;
+  const ready = !!form.vadesi && !!form.tutar && !!form.cekSahibi.trim() && (!isCrossCurrency || !!form.customerAmount);
 
   const handleAdd = () => {
-    if (!form.vadesi || !form.tutar) return;
+    if (!ready) return;
     if (isCrossCurrency && !form.customerAmount) return;
     onAdd({
       ...form,
@@ -518,8 +521,14 @@ function CekTanimModal({ borclu: defaultBorclu, customerCurrency, onClose, onAdd
             </div>
           </div>
           <div>
-            <label className="text-xs font-medium text-ink-500 mb-1 block">Borçlu</label>
+            <label className="text-xs font-medium text-ink-500 mb-1 block">Borçlu (çeki veren cari)</label>
             <input value={form.borclu} onChange={e => set('borclu', e.target.value)}
+              className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-brand-600" />
+          </div>
+          <div>
+            <label htmlFor="cek-sahibi" className="text-xs font-medium text-ink-500 mb-1 block">Çek Sahibi *</label>
+            <input id="cek-sahibi" value={form.cekSahibi} onChange={e => set('cekSahibi', e.target.value)} required
+              placeholder="Çeki yazan kişi / firma" data-testid="cek-sahibi"
               className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-brand-600" />
           </div>
           <div>
@@ -564,9 +573,14 @@ function CekTanimModal({ borclu: defaultBorclu, customerCurrency, onClose, onAdd
               {BANKS.map(b => <option key={b}>{b}</option>)}
             </select>
           </div>
+          <label className="flex items-center gap-2 text-sm text-ink-700 cursor-pointer">
+            <input type="checkbox" checked={form.faturali} onChange={e => set('faturali', e.target.checked)}
+              className="w-4 h-4 accent-brand-700" data-testid="cek-faturali" />
+            Faturalı <span className="text-xs text-ink-400">(makbuz kesilecek çekler listesine düşer)</span>
+          </label>
           <div className="flex justify-end gap-2 pt-2">
             <button onClick={onClose} className="px-4 py-2 text-sm text-ink-600 border border-ink-200 rounded-lg hover:bg-ink-50">{t('common', 'cancel')}</button>
-            <button onClick={handleAdd} disabled={!form.vadesi || !form.tutar || (isCrossCurrency && !form.customerAmount)}
+            <button onClick={handleAdd} disabled={!ready} data-testid="cek-tanim-ok"
               className="px-4 py-2 text-sm bg-brand-700 hover:bg-brand-800 text-white rounded-lg disabled:opacity-50">Tamam</button>
           </div>
         </div>
@@ -595,6 +609,8 @@ function CekKayitModal({ customer, onClose, onSaved }: { customer: any; onClose:
             lineNo,
             customerId: customer.id,
             borclu: c.borclu,
+            cekSahibi: c.cekSahibi.trim(),
+            faturali: !!c.faturali,
             islem,
             aciklama: aciklama || null,
             islemTarihi: c.islemTarihi,
@@ -652,6 +668,7 @@ function CekKayitModal({ customer, onClose, onSaved }: { customer: any; onClose:
                   <thead className="bg-ink-50 text-xs font-semibold text-ink-500">
                     <tr>
                       <th className="px-3 py-2 text-left">{t('customerDetail', 'amount')}</th>
+                      <th className="px-3 py-2 text-left">Sahibi</th>
                       <th className="px-3 py-2 text-left">Vade</th>
                       <th className="px-3 py-2 text-left">Banka</th>
                       <th className="px-3 py-2 text-left">No</th>
@@ -662,6 +679,7 @@ function CekKayitModal({ customer, onClose, onSaved }: { customer: any; onClose:
                     {checks.map(c => (
                       <tr key={c.id} className="border-t border-ink-100">
                         <td className="px-3 py-2 font-medium">{fmt(parseFloat(c.tutar))} {c.currency}</td>
+                        <td className="px-3 py-2 text-ink-700 max-w-[140px] truncate" title={c.cekSahibi}>{c.cekSahibi}{c.faturali && <span className="ml-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">Faturalı</span>}</td>
                         <td className="px-3 py-2 text-ink-500">{fmtDate(c.vadesi)}</td>
                         <td className="px-3 py-2 text-ink-500">{c.bankasi || '—'}</td>
                         <td className="px-3 py-2 text-ink-500">{c.seriNo || '—'}</td>

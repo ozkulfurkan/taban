@@ -635,6 +635,12 @@ model Cek {
   supplierId       String?
   supplier         Supplier? @relation(fields: [supplierId], references: [id])
   borclu           String
+  /// Çekin asıl sahibi (keşideci); çeki getiren cariden farklı olabilir. Eski kayıtlarda boş
+  cekSahibi        String?
+  /// Faturalı tahsilat: makbuz kesilmesi gerekir
+  faturali         Boolean   @default(false)
+  makbuzKesildi    Boolean   @default(false)
+  makbuzAt         DateTime?
   islem            String    @default("Müşteriden Alınan Çek Kaydı")
   aciklama         String?
   islemTarihi      DateTime  @default(now())
@@ -656,6 +662,7 @@ model Cek {
   @@index([customerId])
   @@index([supplierId])
   @@index([bankAccountId])
+  @@index([companyId, faturali, makbuzKesildi])
 }
 
 // ─── B2B Customer Portal ───────────────────────────────────────────────────
