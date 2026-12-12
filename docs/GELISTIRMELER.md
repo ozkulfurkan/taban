@@ -38,18 +38,18 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-8 | Müşteri portalı geliştirmeleri | İptal/talep, mesajlaşma, fiyat, irsaliye PDF, kısmi sevk | L | Bekliyor (web tamam) |
 | G-9 | Sevk fişi | Fiş oluşturma, PDF/yazdırma | M | Bekliyor (web tamam) |
 | G-10 | Tahsilat düzenleme, sevk fişi sil/düzenle | Cari hareketinde düzenle | S | Bekliyor (web tamam) |
-| G-11 | Faturada ödeme durumu yerine cari bakiye | Satış belgesinde bakiye | S | Bekliyor (web tamam) |
+| G-11 | Faturada ödeme durumu yerine cari bakiye | Satış belgesinde bakiye | S | Birleşti ([#121](https://github.com/ozkulfurkan/taban/pull/121)), sonraki Expo derlemesi |
 | G-13 | Usta modunda müşteri adı | Sunucu kuralı mobilde de geçerli (#82); kalan: mobil kullanıcı formuna seçenek, irsaliye düğmesini gizleme | S | Bekliyor |
-| G-14 | İptal edilen siparişi kalıcı silme | Gelen sipariş detayında "Kalıcı sil" | S | Bekliyor |
+| G-14 | İptal edilen siparişi kalıcı silme | Gelen sipariş detayında "Kalıcı sil" | S | Birleşti ([#121](https://github.com/ozkulfurkan/taban/pull/121)), sonraki Expo derlemesi |
 | G-15 | Firma ağı / firma kodu yalnız sahipte | Sunucu yetkisi mobilde de geçerli (#82); kalan: Ayarlar'da kodu ve "Bağla" düğmelerini yönetici olmayana gizleme | S | Bekliyor |
 | G-16 | Raporlar: Satış ve Alış | Raporlar → Satış ve Alış ekranı, PDF paylaşma | M | Bekliyor (plan hazır) |
-| G-17 | Siparişte gereken hammadde (kg) | Gelen sipariş detayında Gerekli / Stok / Eksik | S | Bekliyor |
+| G-17 | Siparişte gereken hammadde (kg) | Gelen sipariş detayında Gerekli / Stok / Eksik | S | Birleşti ([#121](https://github.com/ozkulfurkan/taban/pull/121)), sonraki Expo derlemesi |
 | G-18 | Farklı dövizde tahsilat/ödeme: cariye kaydedilecek tutar elle | Tahsilat ve ödeme ekranında düzenlenebilir cari tutarı, kurla iki yönlü bağ (web gibi) | S | Bekliyor |
 | G-21 | Numara bazında kısmi sevkiyat ve kalan sipariş | Sevkiyat penceresinde numara girişi; portalda gönderilen ve kalan | M | Bekliyor |
-| G-24 (B-4) | Modül seçimi | Kapatılan modüller (oturumdaki `disabledModules`) ana sayfa ve menüde gizlenir | S | Bekliyor (web tamam) |
-| G-24 (B-5) | Tek tıkla Tahsilat Al / Ödeme Yap | Cari detayında doğrudan düğme, kasa otomatik | S | Bekliyor (web tamam) |
-| G-25 | Gelen siparişte kalan çift + kg | Gelen sipariş listesinde kalan çift ve kg (API `remainingQty`, `remainingKg` hazır) | S | Bekliyor (web tamam) |
-| G-26 | Satış detayında asorti ve renk | Mobil satış belgesinde kalem altında numara/çift (API `items[].sizes` hazır) | S | Bekliyor (web tamam) |
+| G-24 (B-4) | Modül seçimi | Kapatılan modüller (oturumdaki `disabledModules`) ana sayfa ve menüde gizlenir | S | Birleşti ([#121](https://github.com/ozkulfurkan/taban/pull/121)), sonraki Expo derlemesi |
+| G-24 (B-5) | Tek tıkla Tahsilat Al / Ödeme Yap | Cari detayında doğrudan düğme, kasa otomatik | S | Birleşti ([#121](https://github.com/ozkulfurkan/taban/pull/121)), sonraki Expo derlemesi |
+| G-25 | Gelen siparişte kalan çift + kg | Gelen sipariş listesinde kalan çift ve kg (API `remainingQty`, `remainingKg` hazır) | S | Birleşti ([#121](https://github.com/ozkulfurkan/taban/pull/121)), sonraki Expo derlemesi |
+| G-26 | Satış detayında asorti ve renk | Mobil satış belgesinde kalem altında numara/çift (API `items[].sizes` hazır) | S | Birleşti ([#121](https://github.com/ozkulfurkan/taban/pull/121)), sonraki Expo derlemesi |
 | G-27 (PR-1) | Sevkiyatta numara girişi ve özet | Mobil sevkiyatta numara numara giriş (boş = gönderilmez, Kalanın hepsi), kaydetmeden önce özet, cariye işlenmeyecek uyarısı | M | Bekliyor (web [#104](https://github.com/ozkulfurkan/taban/pull/104)) |
 | G-27 (PR-2) | Hızlı sipariş girişi | Mobil yeni siparişte ürün renkleri düğme olarak, son siparişi kopyala, birden çok kalem, numara kartı (+/-) ve aralık doldurma, yarım formu saklama, ürün kartında Renkler düzenleme | M | Bekliyor (web [#105](https://github.com/ozkulfurkan/taban/pull/105)) |
 | G-27 (PR-3) | Sipariş durum çizgisi ve sevkiyat silme | Mobil sipariş ekranında durum çizgisi + sıradaki adım düğmesi, sevkiyat silme (DELETE /api/orders/:id/shipments/:sid), "Eksik kapandı" etiketi, firma içi siparişte onay kartı gizli | M | Bekliyor (web [#106](https://github.com/ozkulfurkan/taban/pull/106)) |
