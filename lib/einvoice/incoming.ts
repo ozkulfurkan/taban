@@ -1,0 +1,129 @@
+// Gelen e-faturalar: entegratörden çekilir, listelenir ve alış evrağına bağlanır.
+// Bağlama iki yolla: (1) "Alış olarak kaydet": tedarikçi VKN'den bulunur (yoksa açılır), kalemsiz alış oluşur;
+// (2) "Mevcut alışa bağla": aynı firmanın bağlanmamış bir alışı seçilir.
+import type { Prisma } from '@prisma/client';
+import { prisma } from '@/lib/prisma';
+import { round2 } from '@/lib/money';
+import { EInvoiceError, getProvider } from './provider';
+
+export const SYNC_EVERY_MS = 60 * 60 * 1000;
+export const DEFAULT_SYNC_DAYS = 30;
+
+/** Ödenecek tutar ve KDV toplamından standart KDV oranı (tek oranlı fatura); bulunamazsa 0 */
+export function guessVatRate(payable: number, taxTotal: number): number {
+  const base = payable - taxTotal;
+  if (!(base > 0) || !(taxTotal > 0)) return 0;
+  const rate = (taxTotal / base) * 100;
+  const hit = [1, 8, 10, 18, 20].find(r => Math.abs(rate - r) < 0.15);
+  return hit ?? 0;
+}
+
+export class IncomingError extends Error {
+  constructor(message: string, public status: number) { super(message); }
+}
+
+/** Entegratörden son `days` günün gelen faturalarını çeker; var olanın durumu ve bağı korunur */
+export async function syncIncoming(companyId: string, settings: any, days = DEFAULT_SYNC_DAYS) {
+  const end = new Date();
+  const start = new Date(end.getTime() - days * 86400000);
+  const list = await getProvider(settings).incoming(start, end);
+  let created = 0;
+  for (const it of list) {
+    const data = {
+      documentNo: it.documentNo,
+      issueDate: it.issueDate ?? new Date(),
+      senderTaxId: it.senderTaxId,
+      senderName: it.senderName,
+      currency: it.currency || 'TRY',
+      payable: it.payable,
+      taxTotal: it.taxTotal,
+      profile: it.profile,
+      typeCode: it.typeCode,
+      fetchedAt: new Date(),
+    };
+    const existing = await prisma.incomingDocument.findUnique({ where: { companyId_uuid: { companyId, uuid: it.uuid } }, select: { id: true } });
+    if (existing) {
+      await prisma.incomingDocument.update({ where: { id: existing.id }, data });
+    } else {
+      try {
+        await prisma.incomingDocument.create({ data: { companyId, kind: 'EFATURA', uuid: it.uuid, ...data } });
+        created++;
+      } catch (e: any) {
+        if (e?.code !== 'P2002') throw e; // aynı anda iki eşitleme
+      }
+    }
+  }
+  await prisma.eInvoiceSettings.update({ where: { companyId }, data: { incomingSyncedAt: new Date() } });
+  return { fetched: list.length, created };
+}
+
+type Tx = Prisma.TransactionClient;
+type LinkInput = { purchaseId: string } | { create: true };
+
+/** Gelen faturayı alışa bağlar; oluşan / bağlanan alışı döner */
+export async function linkToPurchase(companyId: string, docId: string, input: LinkInput) {
+  return prisma.$transaction(async (tx: Tx) => {
+    const doc = await tx.incomingDocument.findFirst({ where: { id: docId, companyId } });
+    if (!doc) throw new IncomingError('Gelen fatura bulunamadı', 404);
+    if (doc.purchaseId) throw new IncomingError('Bu fatura zaten bir alışa bağlı', 409);
+    if (doc.response === 'REJECTED') throw new IncomingError('Reddedilen fatura alışa bağlanamaz', 409);
+
+    let purchaseId: string;
+    if ('purchaseId' in input) {
+      const p = await tx.purchase.findFirst({ where: { id: input.purchaseId, companyId }, include: { incomingDocument: { select: { id: true } } } });
+      if (!p) throw new IncomingError('Alış bulunamadı', 404);
+      if (p.incomingDocument) throw new IncomingError('Bu alış başka bir gelen faturaya bağlı', 409);
+      purchaseId = p.id;
+    } else {
+      const supplier = await findOrCreateSupplier(tx, companyId, doc);
+      if (supplier.currency !== doc.currency) {
+        throw new IncomingError(`Fatura ${doc.currency}, tedarikçi (${supplier.name}) ${supplier.currency} çalışıyor. Alışı elle girip "Mevcut alışa bağla" ile bağlayın.`, 422);
+      }
+      if (await tx.purchase.findFirst({ where: { companyId, invoiceNo: doc.documentNo }, select: { id: true } })) {
+        throw new IncomingError(`${doc.documentNo} numaralı alış zaten var; "Mevcut alışa bağla" ile bağlayın`, 409);
+      }
+      if (!(doc.payable > 0)) throw new IncomingError('Fatura tutarı 0; alış oluşturulamaz', 422);
+      const p = await tx.purchase.create({
+        data: {
+          companyId,
+          supplierId: supplier.id,
+          invoiceNo: doc.documentNo,
+          date: doc.issueDate,
+          currency: doc.currency,
+          total: round2(doc.payable),
+          vatRate: guessVatRate(doc.payable, doc.taxTotal),
+          isReturn: doc.typeCode === 'IADE',
+          notes: `Gelen e-Fatura ${doc.documentNo}${doc.senderName ? ` — ${doc.senderName}` : ''}`,
+        },
+      });
+      purchaseId = p.id;
+    }
+    await tx.incomingDocument.update({ where: { id: doc.id }, data: { purchaseId, status: 'LINKED' } });
+    return { purchaseId };
+  });
+}
+
+async function findOrCreateSupplier(tx: Tx, companyId: string, doc: { senderTaxId: string | null; senderName: string | null; currency: string }) {
+  if (doc.senderTaxId) {
+    const s = await tx.supplier.findFirst({ where: { companyId, taxId: doc.senderTaxId }, orderBy: { createdAt: 'asc' } });
+    if (s) return s;
+  }
+  const name = (doc.senderName || '').trim() || `Tedarikçi ${doc.senderTaxId ?? ''}`.trim();
+  return tx.supplier.create({ data: { companyId, name, taxId: doc.senderTaxId, currency: doc.currency } });
+}
+
+/** Ticari faturaya kabul/red: entegratöre iletilir, yanıt kaydedilir */
+export async function respondIncoming(companyId: string, docId: string, accept: boolean, note: string | undefined, settings: any) {
+  const doc = await prisma.incomingDocument.findFirst({ where: { id: docId, companyId } });
+  if (!doc) throw new IncomingError('Gelen fatura bulunamadı', 404);
+  if (doc.profile !== 'TICARIFATURA') throw new IncomingError('Kabul/red yalnız ticari faturada yapılır', 400);
+  if (doc.response) throw new IncomingError('Bu faturaya zaten yanıt verildi', 409);
+  if (!accept && !(note || '').trim()) throw new IncomingError('Red gerekçesi girin', 400);
+  try {
+    await getProvider(settings).respond(doc.uuid, accept, note?.trim());
+  } catch (e) {
+    if (e instanceof EInvoiceError) throw new IncomingError(`Entegratör: ${e.message}`, 502);
+    throw e;
+  }
+  return prisma.incomingDocument.update({ where: { id: doc.id }, data: { response: accept ? 'ACCEPTED' : 'REJECTED' } });
+}

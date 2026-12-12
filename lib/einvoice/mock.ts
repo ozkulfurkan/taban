@@ -1,9 +1,11 @@
 // Sahte entegratör (EINVOICE_MOCK=1): testler ve demo için. Dış servise istek gitmez.
 // Kurallar: 10 haneli VKN'nin son hanesi çiftse mükellef. Alıcı VKN'si 9999999990 ise gönderim hata verir.
-import type { DocKind, EInvoiceProvider, SendResult, StatusResult, UserCheck } from './provider';
+import type { DocKind, EInvoiceProvider, IncomingInvoice, SendResult, StatusResult, UserCheck } from './provider';
 import { EInvoiceError } from './provider';
 
 export const MOCK_FAIL_TAX_ID = '9999999990';
+/** Sahte gelen faturalar (tümü uydurma VKN ve unvanlarla) */
+export const MOCK_INCOMING_UUIDS = ['0f3c2a10-0000-4000-8000-00000000a001', '0f3c2a10-0000-4000-8000-00000000a002'];
 
 // Bellekte: uuid → durum (sunucu yeniden başlayınca sıfırlanır)
 const sent = new Map<string, { kind: DocKind; cancelled: boolean; xml: string }>();
@@ -37,4 +39,18 @@ export class MockProvider implements EInvoiceProvider {
   async cancelArchive(documentNo: string, _totalAmount: number) {
     sent.forEach((v) => { if (v.xml.includes(`<InvoiceID>${documentNo}</InvoiceID>`)) v.cancelled = true; });
   }
+  async incoming(): Promise<IncomingInvoice[]> {
+    const day = (n: number) => new Date(Date.now() - n * 86400000);
+    return [
+      { uuid: MOCK_INCOMING_UUIDS[0], documentNo: 'DNM2026000000101', issueDate: day(2), senderTaxId: '3333333330', senderName: 'Deneme Hammadde A.Ş.', currency: 'TRY', payable: 1200, taxTotal: 200, profile: 'TICARIFATURA', typeCode: 'SATIS' },
+      { uuid: MOCK_INCOMING_UUIDS[1], documentNo: 'ORN2026000000007', issueDate: day(5), senderTaxId: '3333333341', senderName: 'Örnek Kimya Ltd. Şti.', currency: 'USD', payable: 590, taxTotal: 90, profile: 'TEMELFATURA', typeCode: 'SATIS' },
+    ];
+  }
+  async incomingPdf(uuid: string): Promise<Buffer> {
+    return this.pdf('EFATURA', uuid, uuid);
+  }
+  async incomingXml(uuid: string): Promise<Buffer> {
+    return Buffer.from(`<?xml version="1.0" encoding="UTF-8"?><Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"><UUID>${uuid}</UUID></Invoice>`);
+  }
+  async respond() {}
 }

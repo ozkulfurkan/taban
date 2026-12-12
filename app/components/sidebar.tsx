@@ -51,6 +51,7 @@ export default function Sidebar() {
         { href: '/suppliers', label: t('nav', 'suppliers'), icon: Truck },
         { href: '/invoices', label: t('nav', 'sales'), icon: Receipt },
         { href: '/purchases', label: t('nav', 'purchases'), icon: Package },
+        { href: '/purchases/incoming', label: t('nav', 'incomingInvoices'), icon: Receipt },
         { href: '/raporlar', label: t('nav', 'reports'), icon: BarChart3 },
       ],
     },
@@ -99,6 +100,7 @@ export default function Sidebar() {
   const isActive = (href: string) => {
     if (href === '/products/new?from=maliyet') return pathname === '/products/new';
     if (href === '/quotes/new') return pathname === href || pathname?.startsWith('/quotes');
+    if (href === '/purchases' && pathname?.startsWith('/purchases/incoming')) return false;
     return pathname === href || pathname?.startsWith(href + '/');
   };
 
