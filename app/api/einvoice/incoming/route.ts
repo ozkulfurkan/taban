@@ -40,8 +40,16 @@ export async function GET(req: NextRequest) {
     prisma.incomingDocument.groupBy({ by: ['status'], where: { companyId: user.companyId }, _count: true }),
     prisma.eInvoiceSettings.findUnique({ where: { companyId: user.companyId }, select: { incomingSyncedAt: true } }),
   ]);
+  // Bekleyen faturalarda gönderen VKN ile kayıtlı tedarikçi (yoksa ekranda "Tedarikçi oluştur" çıkar)
+  const taxIds = Array.from(new Set(docs.filter(d => d.status === 'NEW' && d.senderTaxId).map(d => d.senderTaxId as string)));
+  const suppliers = taxIds.length
+    ? await prisma.supplier.findMany({ where: { companyId: user.companyId, taxId: { in: taxIds } }, orderBy: { createdAt: 'asc' }, select: { id: true, name: true, currency: true, taxId: true } })
+    : [];
+  const byTax = new Map<string, { id: string; name: string; currency: string }>();
+  for (const s of suppliers) if (s.taxId && !byTax.has(s.taxId)) byTax.set(s.taxId, { id: s.id, name: s.name, currency: s.currency });
+
   return NextResponse.json({
-    docs,
+    docs: docs.map(d => ({ ...d, supplier: d.status === 'NEW' && d.senderTaxId ? byTax.get(d.senderTaxId) ?? null : null })),
     counts: Object.fromEntries(counts.map(c => [c.status, c._count])),
     configured,
     canManage: hasFullAccess(user),

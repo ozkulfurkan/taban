@@ -41,50 +41,65 @@ test('eşitleme: iki belge gelir, tekrar eşitleme kopya oluşturmaz; otomatik e
   expect(b.docs.every((d: any) => !all.docs.some((x: any) => x.id === d.id))).toBe(true);
 });
 
-test('alış olarak kaydet: tedarikçi VKN ile açılır, tutar ve KDV doğru; ikinci bağlama 409; alış silinince fatura bekleyene döner', async () => {
+test('VKN kayıtlı değil: önce SUPPLIER_MISSING; "Tedarikçi oluştur" faturanın dövizinde tedarikçi açar ve alışı oraya kaydeder; ikinci kayıt 409; alış silinince bekleyene döner', async () => {
   const doc = await byNo('DNM2026000000101');
-  const r = await A.owner.post(`/api/einvoice/incoming/${doc.id}/link`, { data: { create: true } });
+  expect((await list()).docs.find((d: any) => d.id === doc.id).supplier).toBeNull();
+  const miss = await A.owner.post(`/api/einvoice/incoming/${doc.id}/link`, { data: {} });
+  expect(miss.status()).toBe(409);
+  expect((await miss.json()).code).toBe('SUPPLIER_MISSING');
+  expect(await prisma.supplier.count({ where: { companyId: A.companyId, taxId: '3333333330' } })).toBe(0);
+
+  const r = await A.owner.post(`/api/einvoice/incoming/${doc.id}/link`, { data: { createSupplier: true } });
   expect(r.status(), await r.text()).toBe(200);
-  const { purchaseId } = await r.json();
+  const { purchaseId, supplierCreated } = await r.json();
+  expect(supplierCreated).toBe(true);
   const p = await prisma.purchase.findUniqueOrThrow({ where: { id: purchaseId }, include: { supplier: true } });
   expect(p).toMatchObject({ invoiceNo: 'DNM2026000000101', total: 1200, vatRate: 20, currency: 'TRY', isReturn: false });
   expect(p.supplier).toMatchObject({ taxId: '3333333330', name: 'Deneme Hammadde A.Ş.', currency: 'TRY' });
   expect((await byNo('DNM2026000000101')).status).toBe('LINKED');
+  expect((await A.owner.post(`/api/einvoice/incoming/${doc.id}/link`, { data: { createSupplier: true } })).status()).toBe(409);
 
-  expect((await A.owner.post(`/api/einvoice/incoming/${doc.id}/link`, { data: { create: true } })).status()).toBe(409);
-  // Alış detayı ve listede bağ görünür
   const det = await (await A.owner.get(`/api/purchases/${purchaseId}`)).json();
   expect(det.incomingDocument).toMatchObject({ documentNo: 'DNM2026000000101', payable: 1200 });
   expect((await list(A.owner, '?status=LINKED')).docs[0].purchase.id).toBe(purchaseId);
-  // Bağlı fatura yok sayılamaz
   expect((await A.owner.post(`/api/einvoice/incoming/${doc.id}/ignore`, { data: { ignore: true } })).status()).toBe(409);
 
   expect((await A.owner.delete(`/api/purchases/${purchaseId}`)).status()).toBe(200);
-  const back = await byNo('DNM2026000000101');
-  expect(back).toMatchObject({ status: 'NEW', purchaseId: null });
+  expect(await byNo('DNM2026000000101')).toMatchObject({ status: 'NEW', purchaseId: null });
+  // Tedarikçi artık kayıtlı: listede görünür, düz "Alış olarak kaydet" yeni tedarikçi açmaz
+  expect((await list()).docs.find((d: any) => d.id === doc.id).supplier).toMatchObject({ name: 'Deneme Hammadde A.Ş.', currency: 'TRY' });
+  const again = await A.owner.post(`/api/einvoice/incoming/${doc.id}/link`, { data: {} });
+  expect(again.status(), await again.text()).toBe(200);
+  expect((await again.json()).supplierCreated).toBe(false);
+  expect(await prisma.supplier.count({ where: { companyId: A.companyId, taxId: '3333333330' } })).toBe(1);
+  await A.owner.delete(`/api/purchases/${(await again.json()).purchaseId}`);
 });
 
-test('mevcut alışa bağla: aday listesi tedarikçiye göre; döviz uyuşmazlığında yeni alış 422', async () => {
+test('USD fatura: yeni tedarikçi USD açılır; kayıtlı tedarikçi farklı dövizdeyse 422; elle girilmiş aynı numaralı alışa bağlanır', async () => {
   const doc = await byNo('ORN2026000000007');
-  // Aynı VKN ile TRY çalışan tedarikçi: USD faturadan otomatik alış açılmaz
   const sup = await prisma.supplier.create({ data: { companyId: A.companyId, name: `Örnek Kimya ${RUN}`, taxId: '3333333341', currency: 'TRY' } });
-  const bad = await A.owner.post(`/api/einvoice/incoming/${doc.id}/link`, { data: { create: true } });
-  expect(bad.status()).toBe(422);
+  expect((await A.owner.post(`/api/einvoice/incoming/${doc.id}/link`, { data: {} })).status()).toBe(422);
+  expect((await A.owner.post(`/api/einvoice/incoming/${doc.id}/link`, { data: { createSupplier: true } })).status()).toBe(422);
+  await prisma.supplier.delete({ where: { id: sup.id } });
 
-  const pr = await A.owner.post('/api/purchases', { data: { supplierId: sup.id, total: 19000, invoiceNo: `ELLE-${RUN}`, date: '2026-12-01' } });
+  // Elle girilmiş (aynı numara, aynı tedarikçi) alış varsa yenisi açılmaz
+  const usd = await prisma.supplier.create({ data: { companyId: A.companyId, name: `Örnek Kimya USD ${RUN}`, taxId: '3333333341', currency: 'USD' } });
+  const pr = await A.owner.post('/api/purchases', { data: { supplierId: usd.id, total: 590, invoiceNo: 'ORN2026000000007', date: '2026-12-08' } });
   expect(pr.status(), await pr.text()).toBe(201);
-  const purchase = await pr.json();
-  const cand = await (await A.owner.get(`/api/einvoice/incoming/${doc.id}/candidates`)).json();
-  expect(cand.matchedSupplier).toBe(true);
-  expect(cand.purchases.map((p: any) => p.id)).toContain(purchase.id);
-
-  const ok = await A.owner.post(`/api/einvoice/incoming/${doc.id}/link`, { data: { purchaseId: purchase.id } });
+  const manual = await pr.json();
+  const ok = await A.owner.post(`/api/einvoice/incoming/${doc.id}/link`, { data: {} });
   expect(ok.status(), await ok.text()).toBe(200);
-  expect((await byNo('ORN2026000000007')).purchaseId).toBe(purchase.id);
-  // Bağlı alış artık aday değil; başka faturaya bağlanamaz
-  const other = await byNo('DNM2026000000101');
-  expect((await (await A.owner.get(`/api/einvoice/incoming/${other.id}/candidates`)).json()).purchases.map((p: any) => p.id)).not.toContain(purchase.id);
-  expect((await A.owner.post(`/api/einvoice/incoming/${other.id}/link`, { data: { purchaseId: purchase.id } })).status()).toBe(409);
+  expect((await ok.json()).purchaseId).toBe(manual.id);
+  expect(await prisma.purchase.count({ where: { companyId: A.companyId, invoiceNo: 'ORN2026000000007' } })).toBe(1);
+
+  // Tedarikçi yoksa USD tedarikçi açılır
+  await A.owner.delete(`/api/purchases/${manual.id}`);
+  await prisma.supplier.delete({ where: { id: usd.id } });
+  const cr = await A.owner.post(`/api/einvoice/incoming/${doc.id}/link`, { data: { createSupplier: true } });
+  expect(cr.status(), await cr.text()).toBe(200);
+  const p = await prisma.purchase.findUniqueOrThrow({ where: { id: (await cr.json()).purchaseId }, include: { supplier: true } });
+  expect(p).toMatchObject({ currency: 'USD', total: 590 });
+  expect(p.supplier).toMatchObject({ taxId: '3333333341', currency: 'USD' });
 });
 
 test('kabul/red: yalnız ticari faturada, gerekçe zorunlu, tek yanıt; reddedilen alışa bağlanamaz; yok say / geri al', async () => {
@@ -96,7 +111,7 @@ test('kabul/red: yalnız ticari faturada, gerekçe zorunlu, tek yanıt; reddedil
   expect(rej.status(), await rej.text()).toBe(200);
   expect((await rej.json()).response).toBe('REJECTED');
   expect((await A.owner.post(`/api/einvoice/incoming/${tic.id}/respond`, { data: { accept: true } })).status()).toBe(409);
-  expect((await A.owner.post(`/api/einvoice/incoming/${tic.id}/link`, { data: { create: true } })).status()).toBe(409);
+  expect((await A.owner.post(`/api/einvoice/incoming/${tic.id}/link`, { data: { createSupplier: true } })).status()).toBe(409);
 
   expect((await A.owner.post(`/api/einvoice/incoming/${tic.id}/ignore`, { data: { ignore: true } })).status()).toBe(200);
   expect((await list(A.owner, '?status=IGNORED')).docs.map((d: any) => d.id)).toEqual([tic.id]);
@@ -116,12 +131,12 @@ test('PDF/XML; yetki: düzenleyici görür ama işleyemez; başka firma 404; al�
   expect(ev.canManage).toBe(false);
   expect(ev.docs.length).toBe(2);
   expect((await editor.get(`/api/einvoice/incoming/${doc.id}/pdf`)).status()).toBe(200);
-  for (const [p, body] of [['link', { create: true }], ['ignore', { ignore: true }], ['respond', { accept: true }]] as const) {
+  for (const [p, body] of [['link', { createSupplier: true }], ['ignore', { ignore: true }], ['respond', { accept: true }]] as const) {
     expect((await editor.post(`/api/einvoice/incoming/${doc.id}/${p}`, { data: body })).status()).toBe(403);
   }
 
-  for (const p of ['pdf', 'xml', 'candidates']) expect((await B.owner.get(`/api/einvoice/incoming/${doc.id}/${p}`)).status()).toBe(404);
-  for (const p of ['link', 'ignore', 'respond']) expect((await B.owner.post(`/api/einvoice/incoming/${doc.id}/${p}`, { data: { create: true, accept: true } })).status()).toBe(404);
+  for (const p of ['pdf', 'xml']) expect((await B.owner.get(`/api/einvoice/incoming/${doc.id}/${p}`)).status()).toBe(404);
+  for (const p of ['link', 'ignore', 'respond']) expect((await B.owner.post(`/api/einvoice/incoming/${doc.id}/${p}`, { data: { createSupplier: true, accept: true } })).status()).toBe(404);
 
   const salesOnly = await loggedIn(await createUser(A.companyId, `inc-sales-${RUN}`, 'EDITOR', ['invoices']));
   expect((await salesOnly.get('/api/einvoice/incoming')).status()).toBe(403);
