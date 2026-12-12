@@ -187,6 +187,9 @@ export default function EInvoiceCard({ invoiceId, isReturn, autoSend, initialRef
             <a href={`/api/einvoice/${doc.id}/pdf`} target="_blank" rel="noopener" className={`${btn} border border-ink-200 text-ink-700 hover:bg-ink-50`} data-testid="einvoice-pdf">
               <FileDown className="w-4 h-4" /> PDF
             </a>
+            <a href={`/api/einvoice/${doc.id}/xml`} className={`${btn} border border-ink-200 text-ink-700 hover:bg-ink-50`} data-testid="einvoice-xml" title="GİB'deki resmi UBL XML">
+              <FileDown className="w-4 h-4" /> XML
+            </a>
           </>)}
           {doc && p.canSend && doc.kind === 'EARSIV' && ['SENT', 'ACCEPTED'].includes(doc.status) && (
             <button type="button" disabled={!!busy} onClick={() => setConfirm('cancel')} className={`${btn} border border-red-200 text-red-700 hover:bg-red-50`} data-testid="einvoice-cancel">

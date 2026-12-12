@@ -19,8 +19,10 @@ export interface EInvoiceProvider {
   send(kind: DocKind, xml: string, opts: { alias?: string | null }): Promise<SendResult>;
   status(kind: DocKind, uuid: string, documentNo: string): Promise<StatusResult>;
   pdf(kind: DocKind, uuid: string, documentNo: string): Promise<Buffer>;
-  /** Yalnız e-Arşiv */
-  cancelArchive(documentNo: string): Promise<void>;
+  /** GİB'deki resmi UBL XML */
+  xml(kind: DocKind, uuid: string, documentNo: string): Promise<Buffer>;
+  /** Yalnız e-Arşiv; tutar belgedeki ödenecek tutar */
+  cancelArchive(documentNo: string, totalAmount: number): Promise<void>;
 }
 
 export class EInvoiceError extends Error {

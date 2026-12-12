@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { buildInvoiceXml, computeTotals, splitPersonName, unitCode, type DocInput } from '../../lib/einvoice/invoice-doc';
 import { formatDocNo } from '../../lib/einvoice/numbering';
 import { invoiceTotals } from '../../lib/money';
-import { mapStatus, largestBase64 } from '../../lib/einvoice/digitalplanet';
+import { mapStatus, largestBase64, checkServiceResult, parseCustomerCheck, parseArchiveState, returnValue } from '../../lib/einvoice/digitalplanet';
 
 // Sahte firma ve müşteri (gerçek kişi/kurum değildir)
 const base: DocInput = {
@@ -109,4 +109,39 @@ test('Digital Planet yardımcıları: durum eşleme ve PDF base64', () => {
   assert.equal(mapStatus(''), null);
   const b64 = Buffer.from('%PDF-1.4 ' + 'x'.repeat(300)).toString('base64');
   assert.equal(largestBase64(`<a>kisa</a><ReturnValue>${b64}</ReturnValue>`), b64);
+});
+
+// Yanıt biçimleri n11faturam WSDL'indeki tiplerle aynı (EInvoiceCustomerListResult, EArchiveInvoiceStateResult, InvoiceInfoResult)
+const env = (body: string) => `<?xml version="1.0"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body>${body}</soap:Body></soap:Envelope>`;
+
+test('ServiceResult: dış zarf başarılı, belge düzeyinde Error → hata', () => {
+  assert.doesNotThrow(() => checkServiceResult(env('<R><ServiceResult>Successful</ServiceResult></R>')));
+  assert.throws(
+    () => checkServiceResult(env('<R><Invoices><InvoiceStateResult><ServiceResult>Error</ServiceResult><ServiceResultDescription>Alıcı etiketi geçersiz</ServiceResultDescription></InvoiceStateResult></Invoices><ServiceResult>Successful</ServiceResult></R>')),
+    /Alıcı etiketi geçersiz/,
+  );
+});
+
+test('mükellef sorgusu: PK etiketi tercih edilir; boş liste mükellef değil', () => {
+  const r = parseCustomerCheck(env(`<CheckCustomerTaxIdResponse><CheckCustomerTaxIdResult><ServiceResult>Successful</ServiceResult><CustomerInfoList>
+    <EInvoiceCustomerResult><TaxIdOrPersonalId>2222222220</TaxIdOrPersonalId><Alias>urn:mail:defaultgb@ornek.test</Alias><Name>Örnek Ltd</Name><IsExist>true</IsExist></EInvoiceCustomerResult>
+    <EInvoiceCustomerResult><TaxIdOrPersonalId>2222222220</TaxIdOrPersonalId><Alias>urn:mail:defaultpk@ornek.test</Alias><Name>Örnek Ltd</Name><IsExist>true</IsExist></EInvoiceCustomerResult>
+  </CustomerInfoList></CheckCustomerTaxIdResult></CheckCustomerTaxIdResponse>`));
+  assert.deepEqual(r, { isUser: true, alias: 'urn:mail:defaultpk@ornek.test', title: 'Örnek Ltd' });
+  const none = parseCustomerCheck(env('<CheckCustomerTaxIdResponse><CheckCustomerTaxIdResult><ServiceResult>Successful</ServiceResult><CustomerInfoList /></CheckCustomerTaxIdResult></CheckCustomerTaxIdResponse>'));
+  assert.equal(none.isUser, false);
+});
+
+test('e-Arşiv durumu: iptal bilgisi ve açıklama', () => {
+  const sent = parseArchiveState(env('<X><InvoiceStatusCode>3</InvoiceStatusCode><InvoiceStatusDescription>Raporlandı</InvoiceStatusDescription><HasCancelInvoice>false</HasCancelInvoice></X>'));
+  assert.deepEqual(sent, { status: 'SENT', code: '3', message: 'Raporlandı' });
+  const canc = parseArchiveState(env('<X><InvoiceStatusCode>3</InvoiceStatusCode><InvoiceStatusDescription>Raporlandı</InvoiceStatusDescription><HasCancelInvoice>true</HasCancelInvoice><CancelStatusDescription>İptal edildi</CancelStatusDescription></X>'));
+  assert.equal(canc.status, 'CANCELLED');
+});
+
+test('ReturnValue (base64) dosyaya çevrilir', () => {
+  const ubl = '<Invoice>UBL</Invoice>';
+  const b = returnValue(env(`<GetInvoiceXMLResult><ServiceResult>Successful</ServiceResult><ReturnValue>${Buffer.from(ubl).toString('base64')}</ReturnValue></GetInvoiceXMLResult>`), 'XML');
+  assert.equal(b.toString(), ubl);
+  assert.throws(() => returnValue(env('<R><ServiceResult>Successful</ServiceResult></R>'), 'XML'), /XML döndürmedi/);
 });

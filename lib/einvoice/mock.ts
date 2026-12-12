@@ -31,7 +31,10 @@ export class MockProvider implements EInvoiceProvider {
     const body = `%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 100]>>endobj\ntrailer<</Root 1 0 R>>\n%${documentNo}\n%%EOF`;
     return Buffer.from(body);
   }
-  async cancelArchive(documentNo: string) {
+  async xml(_kind: DocKind, uuid: string, documentNo: string): Promise<Buffer> {
+    return Buffer.from(`<?xml version="1.0" encoding="UTF-8"?><Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"><ID>${documentNo}</ID><UUID>${uuid}</UUID></Invoice>`);
+  }
+  async cancelArchive(documentNo: string, _totalAmount: number) {
     sent.forEach((v) => { if (v.xml.includes(`<InvoiceID>${documentNo}</InvoiceID>`)) v.cancelled = true; });
   }
 }

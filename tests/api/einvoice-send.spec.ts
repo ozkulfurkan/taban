@@ -128,6 +128,11 @@ test('e-Arşiv iptali kilidi açar; e-Fatura iptal edilemez; PDF ve durum', asyn
   expect(pdf.status()).toBe(200);
   expect(pdf.headers()['content-type']).toContain('application/pdf');
   expect((await pdf.body()).subarray(0, 4).toString()).toBe('%PDF');
+  const xml = await A.owner.get(`/api/einvoice/${ars.id}/xml`);
+  expect(xml.status()).toBe(200);
+  expect(xml.headers()['content-disposition']).toContain(`${ars.documentNo}.xml`);
+  expect(await xml.text()).toContain(`<ID>${ars.documentNo}</ID>`);
+  expect((await B.owner.get(`/api/einvoice/${ars.id}/xml`)).status()).toBe(404);
 
   const c1 = await A.owner.post(`/api/einvoice/${ars.id}/cancel`);
   expect(c1.status(), await c1.text()).toBe(200);
