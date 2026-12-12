@@ -18,6 +18,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
     include: {
       supplier: { select: { id: true, name: true, phone: true, email: true, taxId: true } },
       payments: { orderBy: { date: 'desc' } },
+      incomingDocument: { select: { id: true, documentNo: true, uuid: true, issueDate: true, senderName: true, senderTaxId: true, payable: true, currency: true, profile: true, response: true } },
       purchaseMaterials: {
         orderBy: { createdAt: 'asc' },
         include: {
@@ -133,6 +134,8 @@ export async function DELETE(_: NextRequest, { params }: { params: { id: string 
 
     // Ödemeler alışa değil tedarikçinin carisine aittir: silinmez, caride kalır (eski kayıtlardaki bağ kaldırılır)
     await tx.payment.updateMany({ where: { purchaseId: params.id }, data: { purchaseId: null } });
+    // Bağlı gelen e-fatura yeniden "bağlanmamış" olur
+    await tx.incomingDocument.updateMany({ where: { purchaseId: params.id, companyId: user.companyId }, data: { purchaseId: null, status: 'NEW' } });
     await tx.purchase.delete({ where: { id: params.id } });
   });
 

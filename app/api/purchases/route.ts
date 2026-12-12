@@ -20,6 +20,7 @@ export async function GET(req: NextRequest) {
     where: { companyId: user.companyId },
     include: {
       supplier: { select: { id: true, name: true } },
+      incomingDocument: { select: { id: true, documentNo: true } },
       purchaseMaterials: {
         include: {
           material: { select: { id: true, name: true, unit: true } },

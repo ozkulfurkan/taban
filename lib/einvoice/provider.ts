@@ -10,6 +10,20 @@ export type DocKind = 'EFATURA' | 'EARSIV';
 /** Entegratördeki durum → bizim durumumuz (SENT | ACCEPTED | REJECTED | CANCELLED | ERROR) */
 export type StatusResult = { status: string | null; code?: string | null; message?: string | null };
 
+/** Firmaya gelen e-fatura (liste bilgisi) */
+export type IncomingInvoice = {
+  uuid: string;
+  documentNo: string;
+  issueDate: Date | null;
+  senderTaxId: string | null;
+  senderName: string | null;
+  currency: string;
+  payable: number;
+  taxTotal: number;
+  profile: string | null;
+  typeCode: string | null;
+};
+
 export interface EInvoiceProvider {
   /** Bağlantı / kimlik denemesi */
   ping(): Promise<void>;
@@ -23,6 +37,12 @@ export interface EInvoiceProvider {
   xml(kind: DocKind, uuid: string, documentNo: string): Promise<Buffer>;
   /** Yalnız e-Arşiv; tutar belgedeki ödenecek tutar */
   cancelArchive(documentNo: string, totalAmount: number): Promise<void>;
+  /** Düzenleme tarihine göre gelen e-faturalar */
+  incoming(start: Date, end: Date): Promise<IncomingInvoice[]>;
+  incomingPdf(uuid: string): Promise<Buffer>;
+  incomingXml(uuid: string): Promise<Buffer>;
+  /** Ticari faturaya kabul / red yanıtı */
+  respond(uuid: string, accept: boolean, note?: string): Promise<void>;
 }
 
 export class EInvoiceError extends Error {

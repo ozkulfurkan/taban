@@ -137,6 +137,22 @@ export default function PurchaseDetailPage() {
           </Link>
         </div>
 
+        {/* Bağlı gelen e-fatura */}
+        {purchase.incomingDocument && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 bg-sky-50 border border-sky-200 rounded-lg px-3 py-2 text-sm" data-testid="purchase-incoming-card">
+            <span className="font-semibold text-sky-900">Gelen e-Fatura</span>
+            <span className="font-mono text-ink-700">{purchase.incomingDocument.documentNo}</span>
+            <span className="text-ink-600">{fmtDate(purchase.incomingDocument.issueDate)}</span>
+            {purchase.incomingDocument.senderName && <span className="text-ink-600 truncate max-w-full">{purchase.incomingDocument.senderName}</span>}
+            <span className="font-semibold text-ink-800 tabular-nums">{fmt(purchase.incomingDocument.payable)} {purchase.incomingDocument.currency}</span>
+            {Math.abs(purchase.incomingDocument.payable - purchase.total) > 0.01 && (
+              <span className="text-amber-700 text-xs font-medium">Alış tutarından farklı</span>
+            )}
+            <a href={`/api/einvoice/incoming/${purchase.incomingDocument.id}/pdf`} target="_blank" rel="noopener noreferrer"
+              className="ml-auto text-sky-800 font-semibold underline">PDF</a>
+          </div>
+        )}
+
         {/* Main two-column layout */}
         <div className="grid grid-cols-1 lg:grid-cols-[300px_1fr] gap-4 items-start">
 

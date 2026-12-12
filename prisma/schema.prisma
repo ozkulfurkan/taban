@@ -131,6 +131,7 @@ model Company {
   printSettings           PrintSettings?
   einvoiceSettings        EInvoiceSettings?
   edocuments              EDocument[]
+  incomingDocuments       IncomingDocument[]
   dispatches              Dispatch[]
   samples                 Sample[]
   productStockAdjustments ProductStockAdjustment[]
@@ -522,6 +523,7 @@ model Purchase {
   notes             String?
   payments          Payment[]
   purchaseMaterials PurchaseMaterial[]
+  incomingDocument  IncomingDocument?
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
 
@@ -1584,6 +1586,8 @@ model EInvoiceSettings {
   showProductCode      Boolean  @default(true)
   /// Satış formunda "e-belge olarak gönder" kutusu varsayılan işaretli
   autoSend             Boolean  @default(false)
+  /// Gelen e-faturaların entegratörden son çekildiği an (sayfa açılışında saatte bir eşitlenir)
+  incomingSyncedAt     DateTime?
   despatchEmailSubject String?
   despatchEmailBody    String?
   vehiclePlates        String[] @default([])
@@ -1624,4 +1628,38 @@ model EDocument {
 
   @@unique([companyId, documentNo])
   @@index([companyId, kind, createdAt])
+}
+
+/// Firmaya gelen e-belge (entegratörden çekilir). Alış evrağına bağlanır; e-İrsaliye de ileride aynı tabloya girer.
+model IncomingDocument {
+  id          String    @id @default(cuid())
+  companyId   String
+  company     Company   @relation(fields: [companyId], references: [id])
+  /// EFATURA | EIRSALIYE
+  kind        String    @default("EFATURA")
+  uuid        String
+  documentNo  String
+  issueDate   DateTime
+  senderTaxId String?
+  senderName  String?
+  currency    String    @default("TRY")
+  /// Ödenecek tutar (KDV dahil) ve KDV toplamı
+  payable     Float     @default(0)
+  taxTotal    Float     @default(0)
+  /// TEMELFATURA | TICARIFATURA …
+  profile     String?
+  /// SATIS | IADE …
+  typeCode    String?
+  /// NEW | LINKED | IGNORED
+  status      String    @default("NEW")
+  /// Ticari faturaya verilen yanıt: ACCEPTED | REJECTED
+  response    String?
+  purchaseId  String?   @unique
+  purchase    Purchase? @relation(fields: [purchaseId], references: [id], onDelete: SetNull)
+  fetchedAt   DateTime  @default(now())
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([companyId, uuid])
+  @@index([companyId, status, issueDate])
 }

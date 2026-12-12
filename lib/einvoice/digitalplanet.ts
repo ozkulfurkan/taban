@@ -1,6 +1,6 @@
 // n11faturam bağdaştırıcısı: Digital Planet IntegrationService (SOAP 1.1, ad alanı http://tempuri.org/).
 // Kimlik: GetFormsAuthenticationTicket(CorporateCode, LoginName, Password) → ticket; sonraki çağrılar ticket ile.
-import type { DocKind, EInvoiceProvider, SendResult, StatusResult, UserCheck } from './provider';
+import type { DocKind, EInvoiceProvider, IncomingInvoice, SendResult, StatusResult, UserCheck } from './provider';
 import { EInvoiceError } from './provider';
 
 type Cred = { username: string; password: string; corporateCode: string; serviceUrl: string };
@@ -112,6 +112,65 @@ export class DigitalPlanetProvider implements EInvoiceProvider {
     const now = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 19);
     await this.call('CancelEArchiveInvoice', { Ticket, Value: documentNo, Type: 'INVOICEID', TotalAmount: totalAmount.toFixed(2), CancelDate: now });
   }
+
+  // Gelen faturalar: GetIncomingInvoicesByIssueDate(Ticket, CorporateCode, StartDate, EndDate) → InvoiceInfoResult listesi
+  async incoming(start: Date, end: Date): Promise<IncomingInvoice[]> {
+    const Ticket = await this.ticket();
+    const fmt = (d: Date) => d.toISOString().slice(0, 19);
+    return parseIncoming(await this.call('GetIncomingInvoicesByIssueDate', {
+      Ticket, CorporateCode: this.cred.corporateCode, StartDate: fmt(start), EndDate: fmt(end),
+    }));
+  }
+
+  async incomingPdf(uuid: string): Promise<Buffer> {
+    const Ticket = await this.ticket();
+    return returnValue(await this.call('GetInvoicePDF', { Ticket, UUID: uuid }), 'PDF');
+  }
+
+  async incomingXml(uuid: string): Promise<Buffer> {
+    const Ticket = await this.ticket();
+    return returnValue(await this.call('GetInvoice', { Ticket, UUID: uuid }), 'XML');
+  }
+
+  async respond(uuid: string, accept: boolean, note?: string) {
+    const Ticket = await this.ticket();
+    if (accept) await this.call('AcceptInvoice', { Ticket, UUID: uuid });
+    else await this.call('RejectInvoice', { Ticket, UUID: uuid, Description: note || 'Reddedildi' });
+  }
+}
+
+const num = (v: string | null) => {
+  const n = parseFloat((v || '').replace(',', '.'));
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0;
+};
+
+/** GetIncomingInvoicesByIssueDate yanıtı: her InvoiceInfoResult bir gelen fatura */
+export function parseIncoming(xml: string): IncomingInvoice[] {
+  const blocks = xml.match(/<(?:\w+:)?InvoiceInfoResult>[\s\S]*?<\/(?:\w+:)?InvoiceInfoResult>/g) ?? [];
+  const out: IncomingInvoice[] = [];
+  for (const b of blocks) {
+    // Base64 içerik ayrıştırmayı yavaşlatmasın
+    const x = b.replace(/<(?:\w+:)?ReturnValue>[\s\S]*?<\/(?:\w+:)?ReturnValue>/, '');
+    const uuid = xmlValue(x, 'UUID');
+    const documentNo = xmlValue(x, 'InvoiceId');
+    if (!uuid || !documentNo) continue;
+    const tax = num(xmlValue(x, 'TaxTotalAmount'));
+    const issue = xmlValue(x, 'Issuedate');
+    const d = issue ? new Date(issue.length <= 10 ? `${issue}T00:00:00Z` : issue) : null;
+    out.push({
+      uuid: uuid.toLowerCase(),
+      documentNo,
+      issueDate: d && !isNaN(d.getTime()) ? d : null,
+      senderTaxId: xmlValue(x, 'Sendertaxid'),
+      senderName: xmlValue(x, 'Partyname'),
+      currency: (xmlValue(x, 'DocumentCurrency') || 'TRY').toUpperCase().replace('TL', 'TRY'),
+      payable: num(xmlValue(x, 'Payableamount')),
+      taxTotal: tax,
+      profile: xmlValue(x, 'Profileid'),
+      typeCode: xmlValue(x, 'Invoicetypecode'),
+    });
+  }
+  return out;
 }
 
 /** Yanıttaki tüm ServiceResult değerleri: dış zarf başarılı olsa da belge düzeyinde Error olabilir */
