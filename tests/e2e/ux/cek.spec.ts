@@ -20,9 +20,9 @@ test.beforeEach(async ({ page }) => {
 
 test('vadesi geçmiş çek kırmızı; seçince ortalama vade; tedarikçiye USD karşılıkla ödeme', async ({ page }) => {
   const tag = `CekUI${RUN}`;
-  await post(page, '/api/cek', { borclu: `${tag} Gecmis`, tutar: 500, currency: 'TRY', vadesi: day(-4), seriNo: `${tag}-0` });
-  const c1 = await post(page, '/api/cek', { borclu: `${tag} Bir`, tutar: 3400, currency: 'TRY', vadesi: day(10), seriNo: `${tag}-1` });
-  const c2 = await post(page, '/api/cek', { borclu: `${tag} Iki`, tutar: 6800, currency: 'TRY', vadesi: day(40), seriNo: `${tag}-2` });
+  await post(page, '/api/cek', { cekSahibi: 'Deneme Sahip', borclu: `${tag} Gecmis`, tutar: 500, currency: 'TRY', vadesi: day(-4), seriNo: `${tag}-0` });
+  const c1 = await post(page, '/api/cek', { cekSahibi: 'Deneme Sahip', borclu: `${tag} Bir`, tutar: 3400, currency: 'TRY', vadesi: day(10), seriNo: `${tag}-1` });
+  const c2 = await post(page, '/api/cek', { cekSahibi: 'Deneme Sahip', borclu: `${tag} Iki`, tutar: 6800, currency: 'TRY', vadesi: day(40), seriNo: `${tag}-2` });
   const sup = await post(page, '/api/suppliers', { name: `${tag} Tedarik`, currency: 'USD' });
 
   await page.goto('/cek-portfolyo');
@@ -59,7 +59,7 @@ test('vadesi geçmiş çek kırmızı; seçince ortalama vade; tedarikçiye USD 
 
 test('bankaya gönder, sonra tahsil et: banka hesabı varsayılan gelir ve bakiye artar', async ({ page }) => {
   const tag = `CekBank${RUN}`;
-  await post(page, '/api/cek', { borclu: `${tag} Musteri`, tutar: 2500, currency: 'TRY', vadesi: day(15), seriNo: `${tag}-1` });
+  await post(page, '/api/cek', { cekSahibi: 'Deneme Sahip', borclu: `${tag} Musteri`, tutar: 2500, currency: 'TRY', vadesi: day(15), seriNo: `${tag}-1` });
   const bank = await post(page, '/api/accounts', { name: `${tag} Banka`, type: 'Banka', currency: 'TRY', balance: 0 });
   await post(page, '/api/accounts', { name: `${tag} Kasa`, type: 'Kasa', currency: 'TRY', balance: 0 });
 

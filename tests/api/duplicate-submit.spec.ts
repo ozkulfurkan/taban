@@ -23,7 +23,7 @@ const cases = () => [
   ['alış iadesi', '/api/purchases', { supplierId: sup, isReturn: true, items: [{ materialId: mat, qty: 1, unitPrice: 3 }] }, () => prisma.purchase.count({ where: { companyId: A.companyId, isReturn: true } })],
   ['tahsilat', '/api/payments', { type: 'RECEIVED', customerId: cust, amount: 11, currency: 'TRY', method: 'Nakit' }, () => prisma.payment.count({ where: { companyId: A.companyId, customerId: cust } })],
   ['ödeme', '/api/payments', { type: 'PAID', supplierId: sup, amount: 12, currency: 'TRY', method: 'Nakit' }, () => prisma.payment.count({ where: { companyId: A.companyId, supplierId: sup } })],
-  ['çek', '/api/cek', { customerId: cust, borclu: 'Borçlu', islemTarihi: '2026-11-25', vadesi: '2027-01-15', tutar: 500, currency: 'TRY' }, () => prisma.cek.count({ where: { companyId: A.companyId } })],
+  ['çek', '/api/cek', { customerId: cust, borclu: 'Borçlu', cekSahibi: 'Deneme Sahip', islemTarihi: '2026-11-25', vadesi: '2027-01-15', tutar: 500, currency: 'TRY' }, () => prisma.cek.count({ where: { companyId: A.companyId } })],
 ] as const;
 
 test('aynı anda gelen 3 aynı kayıt isteği tek kayıt açar; diğerleri 409', async () => {
@@ -39,7 +39,7 @@ test('aynı anda gelen 3 aynı kayıt isteği tek kayıt açar; diğerleri 409',
 });
 
 test('içerik farklıysa (ör. toplu çekte sıra no) ve başka firmada engellenmez', async () => {
-  const body = { customerId: cust, borclu: 'İkiz', islemTarihi: '2026-11-25', vadesi: '2027-02-01', tutar: 750, currency: 'TRY' };
+  const body = { customerId: cust, borclu: 'İkiz', cekSahibi: 'Deneme Sahip', islemTarihi: '2026-11-25', vadesi: '2027-02-01', tutar: 750, currency: 'TRY' };
   const twins = await Promise.all([0, 1].map(lineNo => A.owner.post('/api/cek', { data: { ...body, lineNo } })));
   expect(twins.map(r => r.status())).toEqual([201, 201]);
   // Aynı gövde başka firmada: o firmanın müşterisi değil → kendi kuralıyla reddedilir, 409 değil

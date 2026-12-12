@@ -126,7 +126,7 @@ async function create(req: NextRequest) {
           ...(rate != null ? { originalAmount: round2(c.tutar), originalCurrency: c.currency, exchangeRate: rate } : {}),
           date,
           method: 'Çek',
-          notes: [c.seriNo ? `Çek No: ${c.seriNo}` : '', c.bankasi ? `Banka: ${c.bankasi}` : '', `Vade: ${formatDate(c.vadesi)}`, c.borclu ? `Sahibi: ${c.borclu}` : '', note].filter(Boolean).join(' | '),
+          notes: [c.seriNo ? `Çek No: ${c.seriNo}` : '', c.bankasi ? `Banka: ${c.bankasi}` : '', `Vade: ${formatDate(c.vadesi)}`, (c.cekSahibi || c.borclu) ? `Sahibi: ${c.cekSahibi || c.borclu}` : '', note].filter(Boolean).join(' | '),
         },
       });
       await tx.cek.update({

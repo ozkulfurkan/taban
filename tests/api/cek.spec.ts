@@ -16,7 +16,7 @@ const uniq = (p: string) => `${p} ${RUN} ${Math.random().toString(36).slice(2, 7
 const day = (offset: number) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
 
 async function cek(owner: APIRequestContext, tutar: number, currency = 'TRY', vadeOffset = 30, seriNo = uniq('S')) {
-  const r = await owner.post('/api/cek', { data: { borclu: uniq('Borçlu'), tutar, currency, vadesi: day(vadeOffset), seriNo } });
+  const r = await owner.post('/api/cek', { data: { borclu: uniq('Borçlu'), cekSahibi: 'Deneme Sahip', tutar, currency, vadesi: day(vadeOffset), seriNo } });
   expect(r.status(), await r.text()).toBe(201);
   return r.json();
 }
@@ -118,4 +118,80 @@ test('liste: döviz bazında toplamlar ve vade filtresi', async () => {
   expect(overdue.cekler[0].tutar).toBe(1000);
   const week = await (await C.owner.get('/api/cek?vade=week')).json();
   expect(week.cekler.map((c: any) => c.currency)).toEqual(['USD']);
+});
+
+test('çek sahibi: müşteri çekinde zorunlu; tedarikçiye verilen kendi çekinde değil; boşla güncellenemez', async () => {
+  const r = await A.owner.post('/api/cek', { data: { borclu: uniq('Borçlu'), tutar: 100, currency: 'TRY', vadesi: day(10), seriNo: uniq('S') } });
+  expect(r.status()).toBe(400);
+  expect((await r.json()).error).toMatch(/sahib/i);
+  const blank = await A.owner.post('/api/cek', { data: { borclu: uniq('Borçlu'), cekSahibi: '   ', tutar: 100, currency: 'TRY', vadesi: day(10), seriNo: uniq('S') } });
+  expect(blank.status()).toBe(400);
+
+  const sup = await prisma.supplier.create({ data: { companyId: A.companyId, name: uniq('Tedarikçi'), currency: 'TRY' } });
+  const own = await A.owner.post('/api/cek', { data: { supplierId: sup.id, borclu: 'Firmamız', islem: 'Tedarikçiye Verilen Çek Kaydı', tutar: 100, currency: 'TRY', vadesi: day(10), seriNo: uniq('S'), faturali: true } });
+  expect(own.status(), await own.text()).toBe(201);
+  expect((await own.json()).faturali).toBe(false); // makbuz yalnız müşteriden alınan çekte
+
+  const c = await A.owner.post('/api/cek', { data: { borclu: uniq('Borçlu'), cekSahibi: '  Ahmet Deneme  ', tutar: 100, currency: 'TRY', vadesi: day(10), seriNo: uniq('S') } });
+  const saved = await c.json();
+  expect(saved.cekSahibi).toBe('Ahmet Deneme');
+  expect((await A.owner.patch(`/api/cek/${saved.id}`, { data: { cekSahibi: ' ' } })).status()).toBe(400);
+});
+
+test('arama: çek sahibi adıyla tüm sayfalarda bulunur; başka firmanın çeki görünmez', async () => {
+  const owner = uniq('Keşideci');
+  const c = await A.owner.post('/api/cek', { data: { borclu: uniq('Getiren'), cekSahibi: owner, tutar: 250, currency: 'TRY', vadesi: day(20), seriNo: uniq('S') } });
+  expect(c.status()).toBe(201);
+  await B.owner.post('/api/cek', { data: { borclu: uniq('Getiren'), cekSahibi: owner, tutar: 250, currency: 'TRY', vadesi: day(20), seriNo: uniq('S') } });
+  const found = await (await A.owner.get(`/api/cek?q=${encodeURIComponent(owner.toLocaleLowerCase('tr'))}`)).json();
+  expect(found.cekler.map((x: any) => x.cekSahibi)).toEqual([owner]);
+  expect(found.total).toBe(1);
+});
+
+test('makbuz: faturalı çek bekleyen listede; kesildi işaretlenince kalkar, geri alınabilir; iptal edilen düşmez', async () => {
+  const mk = (faturali: boolean) => A.owner.post('/api/cek', { data: { borclu: uniq('Borçlu'), cekSahibi: uniq('Sahip'), faturali, tutar: 300, currency: 'TRY', vadesi: day(15), seriNo: uniq('S') } }).then(r => r.json());
+  const before = (await (await A.owner.get('/api/cek?makbuz=bekleyen&all=true')).json()).cekler.length;
+  const f1 = await mk(true);
+  const f2 = await mk(true);
+  await mk(false);
+  const list = async () => (await (await A.owner.get('/api/cek?makbuz=bekleyen&all=true')).json()).cekler.map((x: any) => x.id) as string[];
+  let ids = await list();
+  expect(ids.length).toBe(before + 2);
+  expect(ids).toEqual(expect.arrayContaining([f1.id, f2.id]));
+
+  expect((await A.owner.patch(`/api/cek/${f1.id}`, { data: { makbuzKesildi: true } })).status()).toBe(200);
+  const row = await prisma.cek.findUniqueOrThrow({ where: { id: f1.id } });
+  expect(row.makbuzKesildi).toBe(true);
+  expect(row.makbuzAt).not.toBeNull();
+  ids = await list();
+  expect(ids).not.toContain(f1.id);
+
+  await A.owner.patch(`/api/cek/${f1.id}`, { data: { makbuzKesildi: false } });
+  expect(await list()).toContain(f1.id);
+  expect((await prisma.cek.findUniqueOrThrow({ where: { id: f1.id } })).makbuzAt).toBeNull();
+
+  await A.owner.patch(`/api/cek/${f2.id}`, { data: { durum: 'IPTAL' } });
+  expect(await list()).not.toContain(f2.id);
+
+  // Başka firma işaretleyemez
+  await B.owner.patch(`/api/cek/${f1.id}`, { data: { makbuzKesildi: true } });
+  expect((await prisma.cek.findUniqueOrThrow({ where: { id: f1.id } })).makbuzKesildi).toBe(false);
+});
+
+test('içeri aktarma: Çek Sahibi ve Faturalı sütunları; eski şablonda sahip müşteri adı olur', async () => {
+  const XLSX = await import('xlsx');
+  const name = uniq('Aktarılan');
+  const ws = XLSX.utils.aoa_to_sheet([
+    ['Müşteri Adı', 'Çek Sahibi', 'Vadesi', 'Çek No', 'Bankası', 'Tutar', 'Para Birimi', 'Faturalı (E/H)'],
+    [name, 'Asıl Sahip Deneme', new Date('2027-12-31T00:00:00Z'), uniq('N'), 'Deneme Bankası', '1500', 'TRY', 'E'],
+    [name, '', new Date('2027-12-31T00:00:00Z'), uniq('N'), 'Deneme Bankası', '700', 'TRY', 'H'],
+  ]);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Çekler');
+  const buf: Buffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+  const r = await A.owner.post('/api/cek/import', { multipart: { file: { name: 'cek.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: buf } } });
+  expect(r.status(), await r.text()).toBe(200);
+  expect(await r.json()).toMatchObject({ created: 2, skipped: 0 });
+  const rows = await prisma.cek.findMany({ where: { companyId: A.companyId, borclu: name }, orderBy: { tutar: 'desc' } });
+  expect(rows.map(x => [x.cekSahibi, x.faturali])).toEqual([['Asıl Sahip Deneme', true], [name, false]]);
 });

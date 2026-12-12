@@ -85,7 +85,7 @@ test.describe('Firmalar arası veri ayrımı', () => {
 
   test('çek güncellemesi kaydı başka firmaya taşıyamaz', async () => {
     const cek = await (await A.owner.post('/api/cek', {
-      data: { customerId: ids.customer, borclu: 'Test', islemTarihi: '2026-11-01', vadesi: '2027-01-01', tutar: 100, currency: 'TRY' },
+      data: { customerId: ids.customer, borclu: 'Test', cekSahibi: 'Test Sahip', islemTarihi: '2026-11-01', vadesi: '2027-01-01', tutar: 100, currency: 'TRY' },
     })).json();
     const r = await A.owner.patch(`/api/cek/${cek.id}`, { data: { companyId: B.companyId, tutar: 1 } });
     expect(r.status()).toBeLessThan(300);

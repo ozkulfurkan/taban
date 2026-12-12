@@ -492,7 +492,7 @@ function PortfoySecimModal({ onClose, onConfirm }: {
     setSelectedIds(s => s.includes(id) ? s.filter(x => x !== id) : [...s, id]);
 
   const filtered = cekler.filter(c =>
-    matchesText(`${c.borclu} ${c.seriNo || ''} ${c.tutar} ${c.customer?.name || ''}`, search.toLowerCase())
+    matchesText(`${c.borclu} ${c.cekSahibi || ''} ${c.seriNo || ''} ${c.tutar} ${c.customer?.name || ''}`, search.toLowerCase())
   );
 
   return (
@@ -541,7 +541,7 @@ function PortfoySecimModal({ onClose, onConfirm }: {
                             {sel && '✓'}
                           </div>
                           <span className="text-xs leading-tight">
-                            {c.borclu}{c.customer?.name ? ` (${c.customer.name})` : ''} — {fmtDateC(c.vadesi)} — {fmtC(c.tutar)} {c.currency} No:{c.seriNo || '—'}
+                            {c.borclu}{c.customer?.name ? ` (${c.customer.name})` : ''}{c.cekSahibi ? ` · Sahibi: ${c.cekSahibi}` : ''} — {fmtDateC(c.vadesi)} — {fmtC(c.tutar)} {c.currency} No:{c.seriNo || '—'}
                           </span>
                         </div>
                       );
@@ -695,7 +695,7 @@ function TedarikciCekModal({ supplier, onClose, onSaved }: {
                 c.seriNo ? `Çek No: ${c.seriNo}` : '',
                 c.bankasi ? `Banka: ${c.bankasi}` : '',
                 `Vade: ${fmtDateC(c.vadesi)}`,
-                c.borclu ? `Sahibi: ${c.borclu}` : '',
+                (c.cekSahibi || c.borclu) ? `Sahibi: ${c.cekSahibi || c.borclu}` : '',
                 aciklama,
               ].filter(Boolean).join(' | '),
           });
@@ -787,7 +787,7 @@ function TedarikciCekModal({ supplier, onClose, onSaved }: {
                           )}
                         </td>
                         <td className="px-3 py-2 text-ink-500 text-xs">{fmtDateC(c.vadesi)}</td>
-                        <td className="px-3 py-2 text-ink-500 text-xs max-w-[120px] truncate">{c.borclu}</td>
+                        <td className="px-3 py-2 text-ink-500 text-xs max-w-[120px] truncate" title={c.cekSahibi || c.borclu}>{c.cekSahibi || c.borclu}</td>
                         <td className="px-3 py-2 text-ink-500 text-xs">{c.bankasi || '—'}</td>
                         <td className="px-3 py-2 text-center">
                           <button onClick={() => removeCheck(c.id)} className="text-red-400 hover:text-red-600">
