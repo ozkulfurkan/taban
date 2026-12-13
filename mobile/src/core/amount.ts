@@ -35,3 +35,17 @@ export function parseAmountInput(s: string): number {
   const n = Number(s.replace(/\./g, '').replace(',', '.'));
   return Number.isFinite(n) ? n : 0;
 }
+
+/**
+ * Farklı dövizde tahsilat/ödeme (G-18): kasa tutarı, kur ve cariye kaydedilecek tutar birbirine bağlıdır.
+ * Cari tutarı elle girildiyse kur ondan hesaplanır (kur = kasa / cari); girilmediyse cari = kasa / kur.
+ * Web'deki tahsilat penceresiyle aynı kural.
+ */
+export function crossAmounts(amount: number, rate: number, recordedInput: string | null): { recorded: number; rate: number } {
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  if (recordedInput !== null) {
+    const rec = r2(parseAmountInput(recordedInput));
+    return { recorded: rec, rate: amount > 0 && rec > 0 ? Math.round((amount / rec) * 10000) / 10000 : rate };
+  }
+  return { recorded: rate > 0 ? r2(amount / rate) : 0, rate };
+}

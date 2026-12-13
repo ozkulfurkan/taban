@@ -41,3 +41,15 @@ test('kur: 4 ondalık', () => {
   assert.equal(f('34,56789', 4), '34,5678');
   assert.equal(p('34,5678'), 34.5678);
 });
+
+test('farklı dövizde cari tutarı: kurdan hesaplanır ya da elle girilince kuru belirler', async () => {
+  const { crossAmounts } = await import('../src/core/amount');
+  // 4.450 TL, kur 44,5 → 100 USD
+  assert.deepEqual(crossAmounts(4450, 44.5, null), { recorded: 100, rate: 44.5 });
+  // Cari tutarı elle 98 USD → kur 45,4082
+  assert.deepEqual(crossAmounts(4450, 44.5, '98'), { recorded: 98, rate: 45.4082 });
+  // Kur yok, tutar elle de yok → 0
+  assert.deepEqual(crossAmounts(4450, 0, null), { recorded: 0, rate: 0 });
+  // Cari tutarı boş bırakıldı → kur değişmez
+  assert.deepEqual(crossAmounts(4450, 44.5, ''), { recorded: 0, rate: 44.5 });
+});
