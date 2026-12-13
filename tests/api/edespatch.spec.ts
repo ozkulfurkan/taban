@@ -1,0 +1,144 @@
+import { test, expect, APIRequestContext } from '@playwright/test';
+import { prisma, RUN, createCompany, createUser, loggedIn, cleanup } from '../security/helpers';
+
+// Sevk fişinden e-İrsaliye (sahte entegratör, EINVOICE_MOCK=1: 9999999990 VKN'li alıcıda gönderim hata verir).
+// Tüm firma, müşteri, şoför ve VKN/TCKN bilgileri sahtedir.
+let A: { companyId: string; owner: APIRequestContext };
+let B: { companyId: string; owner: APIRequestContext };
+let editor: APIRequestContext;
+let product: string;
+
+const DRIVER = { driverName: 'Deneme Şoför', driverTckn: '10000000146', vehiclePlate: '34 TST 001' };
+
+test.beforeAll(async () => {
+  A = await createCompany('edsp');
+  B = await createCompany('edsp-b');
+  const s = await A.owner.put('/api/settings/einvoice', { data: { integrator: { password: `p-${RUN}`, corporateCode: 'TSTFIRMA04', seriesIrsaliye: 'TIR' } } });
+  expect(s.status(), await s.text()).toBe(200);
+  await prisma.company.update({
+    where: { id: A.companyId },
+    data: { taxId: '1111111110', address: 'Deneme Sk. 1', taxOffice: 'Deneme VD', city: 'İstanbul', district: 'Güngören' },
+  });
+  product = (await prisma.product.create({ data: { companyId: A.companyId, name: `ED Taban ${RUN}`, code: 'ED-1', unitPrice: 50, currency: 'TRY', unit: 'çift', stock: 1000 } })).id;
+  editor = await loggedIn(await createUser(A.companyId, 'edsp-ed', 'EDITOR', ['sevkiyat']));
+});
+test.afterAll(async () => { await editor.dispose(); await cleanup(); });
+
+const full = { taxOffice: 'Örnek VD', address: 'Örnek Cd. 5', city: 'Ankara', district: 'Çankaya' };
+async function customer(taxId: string | null, extra: Record<string, unknown> = full) {
+  return (await prisma.customer.create({ data: { companyId: A.companyId, name: `ED Müşteri ${RUN} ${Math.random().toString(36).slice(2, 6)}`, currency: 'TRY', taxId, ...extra } })).id;
+}
+async function dispatch(customerId: string, extra: Record<string, unknown> = DRIVER, post = false) {
+  const r = await A.owner.post('/api/dispatches', {
+    data: { customerId, vatRate: 20, post, ...extra, lines: [{ productId: product, name: 'ED Taban', qty: 24, unitPrice: 50 }] },
+  });
+  expect(r.status(), await r.text()).toBe(201);
+  return (await r.json()).id as string;
+}
+const send = (id: string, who = A.owner) => who.post(`/api/dispatches/${id}/edespatch`);
+
+test('gönder: numara seri+yıl+sıra, SENT; ikinci gönderim 409; fiş detayı belgeyi taşır', async () => {
+  const d = await dispatch(await customer('2222222220'));
+  const pre = await (await A.owner.get(`/api/dispatches/${d}/edespatch`)).json();
+  expect(pre).toMatchObject({ configured: true, missing: [], canSend: true, edocument: null });
+
+  const r = await send(d);
+  expect(r.status(), await r.text()).toBe(200);
+  const doc = await r.json();
+  expect(doc).toMatchObject({ kind: 'EIRSALIYE', profile: 'TEMELIRSALIYE', status: 'SENT', attempts: 1, dispatchId: d });
+  expect(doc.documentNo).toMatch(/^TIR\d{4}\d{9}$/);
+  expect((await send(d)).status()).toBe(409);
+
+  const detail = await (await A.owner.get(`/api/dispatches/${d}`)).json();
+  expect(detail.edocument).toMatchObject({ documentNo: doc.documentNo, status: 'SENT' });
+
+  // Durum, PDF ve UBL ortak e-belge uçlarından
+  const st = await (await A.owner.post(`/api/einvoice/${doc.id}/refresh`)).json();
+  expect(st).toMatchObject({ status: 'SENT', providerCode: '54' });
+  const pdf = await A.owner.get(`/api/einvoice/${doc.id}/pdf`);
+  expect(pdf.headers()['content-type']).toBe('application/pdf');
+  const xml = await (await A.owner.get(`/api/einvoice/${doc.id}/xml`)).text();
+  expect(xml).toContain('<cbc:ProfileID>TEMELIRSALIYE</cbc:ProfileID>');
+  expect(xml).toContain('<cbc:LicensePlateID schemeID="PLAKA">34TST001</cbc:LicensePlateID>');
+  expect(xml).toContain('<cbc:DeliveredQuantity unitCode="PR">24</cbc:DeliveredQuantity>');
+  expect(xml).not.toMatch(/PriceAmount|LineExtensionAmount/);
+
+  // Sıradaki numara bir fazlası
+  const doc2 = await (await send(await dispatch(await customer('2222222221')))).json();
+  expect(Number(doc2.documentNo.slice(-9))).toBe(Number(doc.documentNo.slice(-9)) + 1);
+});
+
+test('eksik bilgi 422 (plaka, şoför, müşteri adresi); belge kaydı açılmaz', async () => {
+  const d = await dispatch(await customer('2222222230', { address: null, city: null, district: null }), { vehiclePlate: null, driverName: null });
+  const r = await send(d);
+  expect(r.status()).toBe(422);
+  const keys = (await r.json()).missing.map((m: any) => m.key);
+  expect(keys).toEqual(expect.arrayContaining(['customer.address', 'customer.city', 'customer.district', 'dispatch.vehiclePlate', 'dispatch.driverName', 'dispatch.driverTckn']));
+  const noTax = await dispatch(await customer(null));
+  expect((await (await send(noTax)).json()).missing.map((m: any) => m.key)).toContain('customer.taxId');
+  expect(await prisma.eDocument.count({ where: { dispatchId: { in: [d, noTax] } } })).toBe(0);
+});
+
+test('hata: ERROR kaydı kilitlemez, düzeltip aynı UUID ve numarayla yeniden gönderilir', async () => {
+  const c = await customer('9999999990');
+  const d = await dispatch(c);
+  const r = await send(d);
+  expect(r.status()).toBe(502);
+  const e = await r.json();
+  expect(e).toMatchObject({ status: 'ERROR', providerCode: 'MOCK_FAIL' });
+  // Hatalı fiş düzenlenebilir
+  const put = await A.owner.put(`/api/dispatches/${d}`, { data: { customerId: c, vatRate: 20, ...DRIVER, notes: 'düzeltildi', lines: [{ productId: product, name: 'ED Taban', qty: 20, unitPrice: 50 }] } });
+  expect(put.status(), await put.text()).toBe(200);
+  await prisma.customer.update({ where: { id: c }, data: { taxId: '2222222240' } });
+  const ok = await (await send(d)).json();
+  expect(ok).toMatchObject({ id: e.id, uuid: e.uuid, documentNo: e.documentNo, status: 'SENT', attempts: 2 });
+});
+
+test('kilit: gönderilmiş fiş düzenlenemez; silme yalnız GİB onayıyla ve yöneticiyle; kayıt PORTAL_DELETED kalır', async () => {
+  const c = await customer('2222222250');
+  const d = await dispatch(c);
+  const doc = await (await send(d)).json();
+  const put = await A.owner.put(`/api/dispatches/${d}`, { data: { customerId: c, vatRate: 20, ...DRIVER, lines: [{ productId: product, name: 'x', qty: 1, unitPrice: 1 }] } });
+  expect(put.status()).toBe(409);
+  expect((await put.json()).code).toBe('EDESPATCH_LOCKED');
+  const del = await A.owner.delete(`/api/dispatches/${d}`);
+  expect(del.status()).toBe(409);
+  expect((await del.json()).code).toBe('EDESPATCH_LOCKED');
+  expect((await editor.delete(`/api/dispatches/${d}?gibDeleted=1`)).status()).toBe(403);
+  expect((await A.owner.delete(`/api/dispatches/${d}?gibDeleted=1`)).status()).toBe(200);
+  expect(await prisma.dispatch.count({ where: { id: d } })).toBe(0);
+  expect(await prisma.eDocument.findUniqueOrThrow({ where: { id: doc.id } })).toMatchObject({ status: 'PORTAL_DELETED', dispatchId: null });
+
+  // Hata almış belgeli fiş normal silinir (belge kaydı geçmişte kalır)
+  const bad = await dispatch(await customer('9999999990'));
+  const err = await (await send(bad)).json();
+  expect((await A.owner.delete(`/api/dispatches/${bad}`)).status()).toBe(200);
+  expect(await prisma.eDocument.findUniqueOrThrow({ where: { id: err.id } })).toMatchObject({ status: 'ERROR', dispatchId: null });
+});
+
+test('satışa bağ: önce e-İrsaliye sonra cariye işle → satışın irsaliye no\'su e-İrsaliye no; sonra gönderilirse güncellenir', async () => {
+  const c = await customer('2222222260');
+  const d1 = await dispatch(c);
+  const doc1 = await (await send(d1)).json();
+  const post = await A.owner.post(`/api/dispatches/${d1}/post`, { data: {} });
+  expect(post.status(), await post.text()).toBe(200);
+  const inv1 = await prisma.invoice.findUniqueOrThrow({ where: { id: (await post.json()).invoice.id } });
+  expect(inv1.irsaliyeNo).toBe(doc1.documentNo);
+
+  const d2 = await dispatch(c, DRIVER, true);
+  const before = await prisma.dispatch.findUniqueOrThrow({ where: { id: d2 } });
+  expect(before.invoiceId).toBeTruthy();
+  const doc2 = await (await send(d2)).json();
+  const inv2 = await prisma.invoice.findUniqueOrThrow({ where: { id: before.invoiceId! } });
+  expect(inv2.irsaliyeNo).toBe(doc2.documentNo);
+  expect(inv2.sevkTarihi).toBeTruthy();
+});
+
+test('yetki ve firma ayrımı: yönetici olmayan 403, başka firma 404, portal yok', async () => {
+  const d = await dispatch(await customer('2222222270'));
+  expect((await send(d, editor)).status()).toBe(403);
+  expect((await editor.get(`/api/dispatches/${d}/edespatch`)).status()).toBe(200);
+  expect((await send(d, B.owner)).status()).toBe(404);
+  expect((await B.owner.get(`/api/dispatches/${d}/edespatch`)).status()).toBe(404);
+  expect(await prisma.eDocument.count({ where: { dispatchId: d } })).toBe(0);
+});

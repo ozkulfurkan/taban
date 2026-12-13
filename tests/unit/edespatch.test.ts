@@ -1,0 +1,121 @@
+// e-İrsaliye: UBL DespatchAdvice üretimi, durum kodu eşlemesi, gelen irsaliye ve mükellef ayrıştırma. Çalıştırma: npm run test:unit
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+process.env.EINVOICE_SECRET_KEY = 'unit-test-key';
+import { buildDespatchUbl, type DespatchInput } from '../../lib/einvoice/despatch-doc';
+import { mapDespatchStatus, redirectTarget, parseCustomerCheck, parseDespatchState, parseIncomingDespatches, soapEnvelope } from '../../lib/einvoice/digitalplanet';
+import { despatchServiceUrl, DESPATCH_URL_LIVE, DESPATCH_URL_TEST } from '../../lib/einvoice/settings';
+
+// Tümü uydurma: VKN/TCKN'ler algoritmaya uygun deneme değerleri
+const base: DespatchInput = {
+  documentNo: 'IRS2026000000001',
+  uuid: '11111111-2222-4333-8444-555555555555',
+  issuedAt: new Date('2026-12-13T07:30:00Z'),
+  despatchAt: new Date('2026-12-13T08:00:00Z'),
+  sender: { taxId: '1234567890', name: 'Deneme Taban A.Ş.', taxOffice: 'Merter', address: 'Deneme Sk. No:1', city: 'İstanbul', district: 'Güngören' },
+  receiver: { taxId: '12345678950', name: 'Ali Veli Yılmaz', address: 'Örnek Cad. 5 <Blok A> & B', city: 'İzmir', district: 'Bornova' },
+  plate: '34ABC123',
+  driver: { name: 'MEHMET ŞOFÖR', tckn: '10000000146' },
+  lines: [
+    { name: 'Taban 4012 · Siyah', code: 'T-4012', quantity: 120, unit: 'çift', note: 'Numaralar: 40×60, 41×60' },
+    { name: 'Koli', quantity: 2.5, unit: 'kg' },
+  ],
+  notes: ['Sevk fişi SF-0007'],
+};
+
+test('UBL: başlık alanları, sıra ve fiyatsız kalemler', () => {
+  const x = buildDespatchUbl(base);
+  assert.ok(x.startsWith('<?xml version="1.0" encoding="UTF-8"?><DespatchAdvice xmlns="urn:oasis:names:specification:ubl:schema:xsd:DespatchAdvice-2"'));
+  for (const s of ['<cbc:UBLVersionID>2.1</cbc:UBLVersionID>', '<cbc:CustomizationID>TR1.2.1</cbc:CustomizationID>', '<cbc:ProfileID>TEMELIRSALIYE</cbc:ProfileID>',
+    '<cbc:ID>IRS2026000000001</cbc:ID>', '<cbc:CopyIndicator>false</cbc:CopyIndicator>', '<cbc:UUID>11111111-2222-4333-8444-555555555555</cbc:UUID>',
+    '<cbc:IssueDate>2026-12-13</cbc:IssueDate>', '<cbc:IssueTime>10:30:00</cbc:IssueTime>', '<cbc:DespatchAdviceTypeCode>SEVK</cbc:DespatchAdviceTypeCode>',
+    '<cbc:LineCountNumeric>2</cbc:LineCountNumeric>', '<cbc:ActualDespatchDate>2026-12-13</cbc:ActualDespatchDate>', '<cbc:ActualDespatchTime>11:00:00</cbc:ActualDespatchTime>']) {
+    assert.ok(x.includes(s), s);
+  }
+  // Eleman sırası (şema): Signature → Supplier → Customer → Shipment → DespatchLine
+  const at = (s: string) => x.indexOf(s);
+  assert.ok(at('<cbc:UBLVersionID>') < at('<cbc:ID>IRS') && at('<cbc:ID>IRS') < at('<cbc:UUID>'));
+  assert.ok(at('<cac:Signature>') < at('<cac:DespatchSupplierParty>'));
+  assert.ok(at('<cac:DespatchSupplierParty>') < at('<cac:DeliveryCustomerParty>'));
+  assert.ok(at('<cac:DeliveryCustomerParty>') < at('<cac:Shipment>'));
+  assert.ok(at('<cac:Shipment>') < at('<cac:DespatchLine>'));
+  assert.ok(at('<cac:TransportMeans>') < at('<cac:DriverPerson>'));
+  // Fiyat ve tutar yok
+  assert.ok(!/Price|Amount|LineExtension/.test(x));
+});
+
+test('UBL: taraflar, şoför, plaka, birim kodları ve kaçış karakterleri', () => {
+  const x = buildDespatchUbl(base);
+  assert.ok(x.includes('<cbc:ID schemeID="VKN">1234567890</cbc:ID>'));
+  assert.ok(x.includes('<cbc:ID schemeID="TCKN">12345678950</cbc:ID>'));
+  // TCKN'li alıcıda kişi adı
+  assert.ok(x.includes('<cac:Person><cbc:FirstName>Ali Veli</cbc:FirstName><cbc:FamilyName>Yılmaz</cbc:FamilyName></cac:Person>'));
+  assert.ok(x.includes('<cbc:LicensePlateID schemeID="PLAKA">34ABC123</cbc:LicensePlateID>'));
+  assert.ok(x.includes('<cbc:FirstName>MEHMET</cbc:FirstName><cbc:FamilyName>ŞOFÖR</cbc:FamilyName><cbc:Title>Şoför</cbc:Title><cbc:NationalityID>10000000146</cbc:NationalityID>'));
+  assert.ok(x.includes('<cbc:DeliveredQuantity unitCode="PR">120</cbc:DeliveredQuantity>'));
+  assert.ok(x.includes('<cbc:DeliveredQuantity unitCode="KGM">2.5</cbc:DeliveredQuantity>'));
+  assert.ok(x.includes('<cac:SellersItemIdentification><cbc:ID>T-4012</cbc:ID></cac:SellersItemIdentification>'));
+  assert.ok(x.includes('<cbc:Note>Numaralar: 40×60, 41×60</cbc:Note>'));
+  assert.ok(x.includes('Örnek Cad. 5 &lt;Blok A&gt; &amp; B'));
+  assert.ok(!x.includes('<Blok A>'));
+  // Vergi dairesi yoksa PartyTaxScheme yazılmaz; dorse yoksa TransportHandlingUnit yok
+  assert.equal(x.match(/<cac:PartyTaxScheme>/g)?.length, 1);
+  assert.ok(!x.includes('TransportHandlingUnit'));
+  assert.ok(buildDespatchUbl({ ...base, trailerPlate: '34DRS99' }).includes('<cbc:ID schemeID="DORSEPLAKA">34DRS99</cbc:ID>'));
+});
+
+test('durum kodu eşlemesi (Ek-1)', () => {
+  assert.equal(mapDespatchStatus('1', 'GÖNDERİLİYOR'), 'SENT');
+  assert.equal(mapDespatchStatus('54', 'İrsaliye Durum Kodu: 54 İrsaliye Durum Açıklama : FATURA ALICIYA ULAŞTI - İrsaliye Maliye Durum Açıklama : 1300- BASARIYLA TAMAMLANDI'), 'SENT');
+  assert.equal(mapDespatchStatus('42', 'REDDEDILDI'), 'REJECTED');
+  assert.equal(mapDespatchStatus('9101', 'ONAYLANDI'), 'ACCEPTED');
+  assert.equal(mapDespatchStatus('1160', 'XML SEMA KONTROLUNDEN GECEMEDI'), 'ERROR');
+  assert.equal(mapDespatchStatus('20', 'KURAL ONAYI BAŞARISIZ'), 'ERROR');
+  assert.equal(mapDespatchStatus('17', 'XML ONAYLANDI'), 'SENT');
+  assert.equal(mapDespatchStatus('29', 'IRSALIYE MEVCUT'), 'SENT');
+  assert.equal(mapDespatchStatus(null, 'Durum: 1150- SCHEMATRON KONTROL SONUCU HATALI'), 'ERROR');
+  // Tarih ya da sayı içeren açıklama yanlışlıkla hata sayılmaz
+  assert.equal(mapDespatchStatus('24', 'SİSTEME KAYDEDİLDİ 2026-12-13'), 'SENT');
+  assert.equal(mapDespatchStatus(null, ''), null);
+  const s = parseDespatchState('<CheckDespatchStateResult><ServiceResult>Successful</ServiceResult><UUID>x</UUID><StatusDescription>REDDEDILDI</StatusDescription><StatusCode>42</StatusCode></CheckDespatchStateResult>');
+  assert.deepEqual(s, { status: 'REJECTED', code: '42', message: 'REDDEDILDI' });
+});
+
+test('gelen irsaliye listesi: alanlar, giden olanlar atlanır, base64 içerik okunmaz', () => {
+  const row = (uuid: string, no: string, dir: string) => `<DespatchInfoResult><ServiceResult>Successful</ServiceResult><UUID>${uuid}</UUID><DespatchId>${no}</DespatchId><StatusCode>24</StatusCode>`
+    + `<Despatchadvicetypecode>SEVK</Despatchadvicetypecode><Sendertaxid>3333333330</Sendertaxid><Profileid>TEMELIRSALIYE</Profileid><Issuedate>2026-12-10T00:00:00</Issuedate>`
+    + `<Partyname>Deneme Hammadde A.Ş.</Partyname><TotalAmount>2909.00</TotalAmount><DocumentCurreny>TRY</DocumentCurreny><ReturnValue>${'A'.repeat(300)}</ReturnValue><Direction>${dir}</Direction></DespatchInfoResult>`;
+  const xml = `<GetAvailableDespatchesByDateResult><ServiceResult>Successful</ServiceResult><Despatches>${row('AAAA-1', 'DNI2026000000001', 'Incoming')}${row('BBBB-2', 'IRS2026000000009', 'Outgoing')}</Despatches></GetAvailableDespatchesByDateResult>`;
+  const r = parseIncomingDespatches(xml);
+  assert.equal(r.length, 1);
+  assert.deepEqual(r[0], {
+    uuid: 'aaaa-1', documentNo: 'DNI2026000000001', issueDate: new Date('2026-12-10T00:00:00Z'), senderTaxId: '3333333330',
+    senderName: 'Deneme Hammadde A.Ş.', currency: 'TRY', total: 2909, profile: 'TEMELIRSALIYE', typeCode: 'SEVK',
+  });
+});
+
+test('e-İrsaliye mükellef sorgusu: EDespatchCustomerResult, pk etiketi tercih edilir', () => {
+  const xml = '<CheckCustomerTaxIdResult><ServiceResult>Successful</ServiceResult><CustomerInfoList>'
+    + '<EDespatchCustomerResult><Alias>urn:mail:defaultgb@deneme.test</Alias><Name>DENEME A.Ş.</Name><IsExist>true</IsExist></EDespatchCustomerResult>'
+    + '<EDespatchCustomerResult><Alias>urn:mail:defaultpk@deneme.test</Alias><Name>DENEME A.Ş.</Name><IsExist>true</IsExist></EDespatchCustomerResult>'
+    + '</CustomerInfoList></CheckCustomerTaxIdResult>';
+  assert.deepEqual(parseCustomerCheck(xml, 'EDespatchCustomerResult'), { isUser: true, alias: 'urn:mail:defaultpk@deneme.test', title: 'DENEME A.Ş.' });
+  assert.equal(parseCustomerCheck('<CheckCustomerTaxIdResult><ServiceResult>Successful</ServiceResult><CustomerInfoList/></CheckCustomerTaxIdResult>', 'EDespatchCustomerResult').isUser, false);
+});
+
+test('servis adresi test modundan gelir; SOAP gövdesinde irsaliye parametre adları', () => {
+  assert.equal(despatchServiceUrl({ testMode: true }), DESPATCH_URL_TEST);
+  assert.equal(despatchServiceUrl({ testMode: false }), DESPATCH_URL_LIVE);
+  assert.equal(despatchServiceUrl(null), DESPATCH_URL_LIVE);
+  const env = soapEnvelope('SendDespatchData', { Ticket: 't', FileType: 'UBL', despatchRawData: 'QUJD', CorporateCode: 'X', MapCode: '', ReceiverPostboxName: '' });
+  assert.ok(env.includes('<SendDespatchData xmlns="http://tempuri.org/"><Ticket>t</Ticket><FileType>UBL</FileType><despatchRawData>QUJD</despatchRawData>'));
+});
+
+test('yönlendirme: yol düşerse servis dosyası hedef köke eklenir; https dışı reddedilir', () => {
+  const from = 'https://www.n11faturam.com/n11netdespatchintegrationwithoutmtomtest/IntegrationService.asmx';
+  assert.equal(redirectTarget(from, 'https://n11netdespatchintegrationwithoutmtomtest.digitalplanet.com.tr'),
+    'https://n11netdespatchintegrationwithoutmtomtest.digitalplanet.com.tr/IntegrationService.asmx');
+  assert.equal(redirectTarget(from, 'https://x.digitalplanet.com.tr/IntegrationService.asmx'), 'https://x.digitalplanet.com.tr/IntegrationService.asmx');
+  assert.throws(() => redirectTarget(from, 'http://x.example/IntegrationService.asmx'));
+});

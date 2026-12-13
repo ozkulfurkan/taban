@@ -5,8 +5,8 @@ import { DigitalPlanetProvider } from './digitalplanet';
 import { MockProvider } from './mock';
 
 export type UserCheck = { isUser: boolean; alias?: string | null; title?: string | null };
-export type SendResult = { code?: string | null; message?: string | null };
-export type DocKind = 'EFATURA' | 'EARSIV';
+export type SendResult = { code?: string | null; message?: string | null; documentNo?: string | null };
+export type DocKind = 'EFATURA' | 'EARSIV' | 'EIRSALIYE';
 /** Entegratördeki durum → bizim durumumuz (SENT | ACCEPTED | REJECTED | CANCELLED | ERROR) */
 export type StatusResult = { status: string | null; code?: string | null; message?: string | null };
 
@@ -20,6 +20,19 @@ export type IncomingInvoice = {
   currency: string;
   payable: number;
   taxTotal: number;
+  profile: string | null;
+  typeCode: string | null;
+};
+
+/** Firmaya gelen e-irsaliye (liste bilgisi) */
+export type IncomingDespatch = {
+  uuid: string;
+  documentNo: string;
+  issueDate: Date | null;
+  senderTaxId: string | null;
+  senderName: string | null;
+  currency: string;
+  total: number;
   profile: string | null;
   typeCode: string | null;
 };
@@ -43,6 +56,17 @@ export interface EInvoiceProvider {
   incomingXml(uuid: string): Promise<Buffer>;
   /** Ticari faturaya kabul / red yanıtı */
   respond(uuid: string, accept: boolean, note?: string): Promise<void>;
+
+  // e-İrsaliye (status / pdf / xml için kind 'EIRSALIYE' kullanılır)
+  /** VKN/TCKN e-İrsaliye mükellefi mi (posta kutusu etiketi) */
+  despatchCheckUser(taxId: string): Promise<UserCheck>;
+  /** UBL DespatchAdvice gönderir (alıcı mükellef değilse entegratör sanal kullanıcıya iletir) */
+  sendDespatch(xml: string, alias: string | null): Promise<SendResult>;
+  incomingDespatches(start: Date, end: Date): Promise<IncomingDespatch[]>;
+  incomingDespatchPdf(uuid: string): Promise<Buffer>;
+  incomingDespatchXml(uuid: string): Promise<Buffer>;
+  /** Gelen irsaliyeye kabul / red yanıtı */
+  respondDespatch(uuid: string, accept: boolean, note?: string): Promise<void>;
 }
 
 export class EInvoiceError extends Error {

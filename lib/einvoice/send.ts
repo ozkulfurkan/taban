@@ -92,7 +92,7 @@ export async function docInput(inv: Loaded, settings: any, doc: { kind: DocKind;
   return {
     documentNo: doc.documentNo,
     uuid: doc.uuid,
-    kind: doc.kind,
+    kind: doc.kind as DocInput['kind'],
     isReturn: inv.isReturn,
     issuedAt: inv.date,
     currency: inv.currency,

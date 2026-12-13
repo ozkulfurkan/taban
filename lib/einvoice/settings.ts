@@ -2,8 +2,12 @@
 // yalnız ayar ekranına (yönetici) döner, başka yanıtlara ve işlem kaydına girmez.
 import { decryptSecret, encryptSecret } from './secret';
 
+
 export const N11FATURAM_URL = 'https://www.n11faturam.com/integrationservicewithoutmtom/IntegrationService.asmx';
 export const DEFAULT_WS_USER = 'wsadminuser';
+// e-İrsaliye ayrı bir servis adresindedir (aynı kullanıcı ve şifre). "withoutmtom" uçları düz SOAP 1.1 kabul eder.
+export const DESPATCH_URL_LIVE = 'https://netdespatchintegrationservicewithoutmtom.n11faturam.com/IntegrationService.asmx';
+export const DESPATCH_URL_TEST = 'https://www.n11faturam.com/n11netdespatchintegrationwithoutmtomtest/IntegrationService.asmx';
 
 export const DEFAULTS = {
   invoiceEmailSubject: 'Elektronik faturanız',
@@ -151,9 +155,17 @@ export function parseInput(b: any): { error: string } | { settings: Record<strin
 }
 
 /** Gönderim için çözülmüş entegratör bilgileri (yoksa null) */
-export function credentials(s: any): { username: string; password: string; corporateCode: string; serviceUrl: string } | null {
+export function credentials(s: any): { username: string; password: string; corporateCode: string; serviceUrl: string; despatchUrl: string } | null {
   const password = decryptSecret(s?.passwordEnc);
   const corporateCode = decryptSecret(s?.corporateCodeEnc);
   if (!password || !corporateCode) return null;
-  return { username: decryptSecret(s?.usernameEnc) || DEFAULT_WS_USER, password, corporateCode, serviceUrl: s?.serviceUrl || N11FATURAM_URL };
+  return {
+    username: decryptSecret(s?.usernameEnc) || DEFAULT_WS_USER, password, corporateCode, serviceUrl: s?.serviceUrl || N11FATURAM_URL,
+    despatchUrl: despatchServiceUrl(s),
+  };
+}
+
+/** e-İrsaliye servis adresi: Test Modu açıksa n11faturam test ortamı, değilse canlı ortam */
+export function despatchServiceUrl(s: any): string {
+  return s?.testMode ? DESPATCH_URL_TEST : DESPATCH_URL_LIVE;
 }
