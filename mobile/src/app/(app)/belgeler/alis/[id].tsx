@@ -1,9 +1,12 @@
 import { Stack, useLocalSearchParams, useSegments } from 'expo-router';
 
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { DocumentView } from '@/components/document-view';
-import { Badge, Card, ErrorState, Loading, Section, T } from '@/components/ui';
+import { Badge, Button, Card, ErrorState, Loading, Section, T } from '@/components/ui';
+import { notify } from '@/core/dialog';
+import { shareRemotePdf } from '@/core/remote-pdf';
 import { money } from '@/core/format';
 import { useTheme } from '@/hooks/use-theme';
 import { useApi } from '@/core/query';
@@ -12,7 +15,11 @@ import { round2 } from '@shared/money';
 type Purchase = {
   id: string; invoiceNo: string | null; date: string; currency: string; isReturn: boolean; total: number; notes: string | null;
   supplier: { id: string; name: string };
-  incomingDocument?: { documentNo: string; matchedAt: string | null; lines: InvoiceLine[] | null } | null;
+  incomingDocument?: {
+    id: string; documentNo: string; matchedAt: string | null; lines: InvoiceLine[] | null;
+    /** Faturaya bağlı gelen e-irsaliyeler (G-34) */
+    despatches?: { id: string; documentNo: string }[];
+  } | null;
   purchaseMaterials: {
     kgAmount: number; pricePerKg: number | null; unit?: string | null;
     material?: { name: string; unit?: string | null } | null; product?: { name: string; code?: string | null } | null; subcontractor?: { name: string } | null;
@@ -46,6 +53,26 @@ function InvoiceLines({ doc, currency }: { doc: NonNullable<Purchase['incomingDo
         {!matched ? <T variant="small" style={{ paddingVertical: 8 }}>Kalemleri hammaddeye eşleştirmek için web’de alış detayını açın.</T> : null}
       </Card>
     </Section>
+  );
+}
+
+/** Gelen e-fatura ve bağlı e-irsaliyelerin PDF'leri (paylaş / yazdır) */
+function IncomingPdfs({ doc }: { doc: NonNullable<Purchase['incomingDocument']> }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const share = async (id: string, name: string) => {
+    setBusy(id);
+    try { await shareRemotePdf(`/api/einvoice/incoming/${id}/pdf`, name); }
+    catch (e: any) { notify('PDF açılamadı', e?.message || ''); }
+    finally { setBusy(null); }
+  };
+  return (
+    <Card testID="incoming-pdfs">
+      <T variant="label">Gelen e-Belgeler</T>
+      <Button title={`e-Fatura PDF (${doc.documentNo})`} icon="pdf" variant="secondary" onPress={() => share(doc.id, doc.documentNo)} loading={busy === doc.id} testID="incoming-einvoice-pdf" />
+      {(doc.despatches ?? []).map(d => (
+        <Button key={d.id} title={`e-İrsaliye PDF (${d.documentNo})`} icon="pdf" variant="secondary" onPress={() => share(d.id, d.documentNo)} loading={busy === d.id} testID="incoming-despatch-pdf" />
+      ))}
+    </Card>
   );
 }
 
@@ -85,7 +112,7 @@ export default function PurchaseDetail() {
           subtotal: Math.abs(p.total),
           total: Math.abs(p.total),
           notes: p.notes,
-          extra: p.incomingDocument ? <InvoiceLines doc={p.incomingDocument} currency={p.currency} /> : undefined,
+          extra: p.incomingDocument ? <><IncomingPdfs doc={p.incomingDocument} /><InvoiceLines doc={p.incomingDocument} currency={p.currency} /></> : undefined,
           manage: { editHref: `/belgeler/duzenle?type=alis&id=${p.id}`, deletePath: `/api/purchases/${p.id}` },
           followUp: p.isReturn ? undefined : {
             label: 'İade et',

@@ -1,6 +1,7 @@
 'use client';
 
 import RelatedSamples from '@/app/samples/related-samples';
+import { CustomerUnbilledDispatches } from '@/app/components/unbilled-despatches';
 import { amountInput, rateInput, round2, round4 } from '@/lib/money';
 const fmtMoney = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 import PaymentEditModal, { type EditablePayment } from '@/app/components/payment-edit-modal';
@@ -1123,6 +1124,8 @@ export default function CustomerDetailPage() {
         )}
 
         <RelatedSamples customerId={customer.id} />
+
+        <CustomerUnbilledDispatches customerId={customer.id} />
 
         {/* Previous Sales + Previous Payments (side by side) */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

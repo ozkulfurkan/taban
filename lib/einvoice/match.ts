@@ -31,7 +31,7 @@ export async function ensureLines(doc: { id: string; uuid: string; lines: unknow
 async function loadPurchase(companyId: string, purchaseId: string) {
   const p = await prisma.purchase.findFirst({
     where: { id: purchaseId, companyId },
-    select: { id: true, currency: true, isReturn: true, supplierId: true, incomingDocument: true },
+    select: { id: true, currency: true, isReturn: true, supplierId: true, stockViaDespatch: true, incomingDocument: true },
   });
   if (!p) throw new IncomingError('Alış bulunamadı', 404);
   if (!p.incomingDocument) throw new IncomingError('Bu alış gelen e-faturadan kaydedilmedi', 400);
@@ -54,6 +54,8 @@ export async function matchView(companyId: string, purchaseId: string, settings:
     currency: p.currency,
     isReturn: p.isReturn,
     matchedAt: p.incomingDocument.matchedAt,
+    /** Stok bağlı irsaliyelerin mal kabulüyle girdi: eşleştirme stoğu değiştirmez */
+    stockViaDespatch: p.stockViaDespatch,
     lines: lines.map(l => ({
       ...l,
       unit: unitFromCode(l.unitCode),

@@ -1,15 +1,19 @@
 'use client';
 
 // Belge detayındaki "Yazdır" düğmesi. Belgenin e-Fatura / e-Arşiv PDF'i varsa düğme açılır menü olur:
-// iç belge çıktısı ve entegratörden gelen resmî PDF.
+// iç belge çıktısı ve entegratörden gelen resmî PDF. `extra` ek resmî belgeler (ör. e-İrsaliye) içindir.
 import { useEffect, useRef, useState } from 'react';
 import { Printer, ChevronDown, FileDown } from '@/app/components/icons';
 
-export default function PrintMenu({ onPrint, eLabel, eHref, className, testId, align = 'left' }: {
+export type PrintExtra = { label: string; href: string; testId?: string };
+
+export default function PrintMenu({ onPrint, eLabel, eHref, extra, className, testId, align = 'left' }: {
   onPrint: () => void;
   /** Örn. "e-Fatura yazdır"; eHref yoksa düz Yazdır düğmesi */
   eLabel?: string;
   eHref?: string | null;
+  /** Ek resmî PDF'ler (ör. "e-İrsaliye yazdır") */
+  extra?: PrintExtra[];
   className: string;
   /** Düz Yazdır düğmesinin test kimliği */
   testId?: string;
@@ -27,7 +31,8 @@ export default function PrintMenu({ onPrint, eLabel, eHref, className, testId, a
     return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
   }, [open]);
 
-  if (!eHref) {
+  const extras = extra ?? [];
+  if (!eHref && !extras.length) {
     return <button type="button" onClick={onPrint} className={className} data-testid={testId}><Printer className="w-4 h-4" /> Yazdır</button>;
   }
   const item = 'flex w-full items-center gap-2 px-3 py-2 text-sm text-ink-700 hover:bg-ink-50 text-left';
@@ -41,9 +46,16 @@ export default function PrintMenu({ onPrint, eLabel, eHref, className, testId, a
           <button role="menuitem" className={item} onClick={() => { setOpen(false); onPrint(); }} data-testid="print-own">
             <Printer className="w-4 h-4 text-ink-500" /> Yazdır
           </button>
-          <a role="menuitem" href={eHref} target="_blank" rel="noopener noreferrer" className={item} onClick={() => setOpen(false)} data-testid="print-einvoice">
-            <FileDown className="w-4 h-4 text-ink-500" /> {eLabel ?? 'e-Fatura yazdır'}
-          </a>
+          {eHref && (
+            <a role="menuitem" href={eHref} target="_blank" rel="noopener noreferrer" className={item} onClick={() => setOpen(false)} data-testid="print-einvoice">
+              <FileDown className="w-4 h-4 text-ink-500" /> {eLabel ?? 'e-Fatura yazdır'}
+            </a>
+          )}
+          {extras.map(x => (
+            <a key={x.href} role="menuitem" href={x.href} target="_blank" rel="noopener noreferrer" className={item} onClick={() => setOpen(false)} data-testid={x.testId ?? 'print-extra'}>
+              <FileDown className="w-4 h-4 text-ink-500" /> {x.label}
+            </a>
+          ))}
         </div>
       )}
     </div>
