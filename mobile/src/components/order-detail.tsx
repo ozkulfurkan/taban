@@ -1,23 +1,30 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { SizeProgress } from '@/components/size-progress';
 import { Badge, Card, Section, T } from '@/components/ui';
 import { formatDate } from '@/core/format';
 import { SHORE_NOTE, formatDiff, formatQty, isPairUnit, orderLines, orderSteps, sizeSummary, stageLabel, statusLabel, statusTone, stepIndex, variantText, type PortalOrder } from '@/core/portal';
 import { useTheme } from '@/hooks/use-theme';
+import type { Stage } from '@shared/order-timeline';
+import { shipLines } from '@shared/shipment';
 
 /**
  * Sipariş detay gövdesi: durum adımları, kalemler, bilgiler, sevkiyat ve geçmiş.
  * Portal müşterisi, gelen sipariş (satıcı) ve verilen sipariş (alıcı) ekranları ortak kullanır.
  * `subtitle` (ör. kaynak / tedarikçi adı) üstte, `children` (ör. satıcının yönetim kartları) adımların altında.
+ * `timeline` verilirse (satıcı, G-27 F-1) ayrıntılı adımlar yerine 5 aşamalı durum çizgisi gösterilir.
  */
-export function OrderDetailBody({ order: o, subtitle, children }: { order: PortalOrder; subtitle?: string; children?: ReactNode }) {
+export function OrderDetailBody({ order: o, subtitle, children, timeline, badge }: {
+  order: PortalOrder; subtitle?: string; children?: ReactNode; timeline?: Stage[]; badge?: ReactNode;
+}) {
   const c = useTheme();
   const current = stepIndex(o.status, o.unit);
   const steps = orderSteps(o.unit);
   const cancelled = o.status === 'CANCELLED';
   const lines = orderLines(o);
   const partials = (o.colorPartials ?? []).filter(p => p.color);
+  const shipments = o.shipments ?? [];
 
   return (
     <>
@@ -27,9 +34,12 @@ export function OrderDetailBody({ order: o, subtitle, children }: { order: Porta
             {subtitle ? <T style={{ fontWeight: '600' }} numberOfLines={2} testID="order-subtitle">{subtitle}</T> : null}
             <T variant="small">{formatDate(o.createdAt)} · {formatQty(o.totalQuantity, o.unit)}</T>
           </View>
-          <Badge label={stageLabel(o)} tone={statusTone(o.status, o.confirmedAt)} />
+          <View style={{ alignItems: 'flex-end', gap: 4 }}>
+            <Badge label={stageLabel(o)} tone={statusTone(o.status, o.confirmedAt)} />
+            {badge}
+          </View>
         </View>
-        <View style={{ gap: 0 }} testID="order-steps">
+        {timeline && !cancelled ? <Timeline stages={timeline} /> : <View style={{ gap: 0 }} testID="order-steps">
           {cancelled ? <T color={c.danger} style={{ fontWeight: '600' }} testID="order-cancelled">Bu sipariş iptal edildi.</T> : steps.map((s, i) => {
             const done = i <= current;
             return (
@@ -46,7 +56,7 @@ export function OrderDetailBody({ order: o, subtitle, children }: { order: Porta
               </View>
             );
           })}
-        </View>
+        </View>}
       </Card>
 
       {children}
@@ -81,8 +91,14 @@ export function OrderDetailBody({ order: o, subtitle, children }: { order: Porta
         </Section>
       ) : null}
 
+      {shipments.length ? (
+        <Section title="Sevk durumu">
+          <Card><SizeProgress lines={shipLines(o as any)} shipments={shipments} closed={o.status === 'SHIPPED'} /></Card>
+        </Section>
+      ) : null}
+
       {o.shipment ? (
-        <Section title="Sevkiyat">
+        <Section title={shipments.length > 1 ? 'Son sevkiyat' : 'Sevkiyat'}>
           <Card style={{ gap: 6 }} testID="order-shipment">
             <Info label="Sevk tarihi" value={formatDate(o.shipment.shipmentDate)} />
             {o.shipment.deliveryNoteNo ? <Info label="İrsaliye no" value={o.shipment.deliveryNoteNo} /> : null}
@@ -116,6 +132,34 @@ export function OrderDetailBody({ order: o, subtitle, children }: { order: Porta
         </Section>
       ) : null}
     </>
+  );
+}
+
+/** G-27 F-1: Alındı → Üretimde → Hazır → Sevk → Cariye işlendi (yarım: kısmi) */
+function Timeline({ stages }: { stages: Stage[] }) {
+  const c = useTheme();
+  return (
+    <View testID="order-timeline">
+      {stages.map((s, i) => {
+        const bg = s.state === 'done' ? c.success : s.state === 'partial' ? c.warning : c.card;
+        const border = s.state === 'done' ? c.success : s.state === 'partial' ? c.warning : s.state === 'current' ? c.primary : c.border;
+        return (
+          <View key={s.key} style={styles.step} testID={`tl-${s.key}`} accessibilityLabel={`${s.label}: ${s.state}`}>
+            <View style={{ alignItems: 'center' }}>
+              <View style={[styles.dot, { backgroundColor: bg, borderColor: border }]}>
+                {s.state === 'done' ? <T color={c.primaryText} style={{ fontSize: 11, fontWeight: '700' }}>✓</T>
+                  : s.state === 'partial' ? <T color={c.primaryText} style={{ fontSize: 10, fontWeight: '700' }}>½</T> : null}
+              </View>
+              {i < stages.length - 1 ? <View style={[styles.line, { backgroundColor: stages[i + 1].state === 'todo' ? c.border : c.success }]} /> : null}
+            </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <T style={{ fontWeight: s.state === 'current' ? '700' : '400' }} color={s.state === 'todo' ? c.textMuted : c.text}>{s.label}</T>
+              {s.sub ? <T variant="small" testID={`tl-${s.key}-sub`}>{s.sub}</T> : null}
+            </View>
+          </View>
+        );
+      })}
+    </View>
   );
 }
 
