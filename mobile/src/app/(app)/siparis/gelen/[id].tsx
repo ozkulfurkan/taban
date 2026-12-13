@@ -108,7 +108,13 @@ export default function GelenSiparis() {
           {canWrite && !closed ? (
             <View style={styles.actions}>
               {needsConfirm ? null : <Button title="Durum" icon="edit" onPress={() => setStatusOpen(true)} loading={busy} style={styles.action} testID="order-status" />}
-              <Button title={o.shipment && !o.shipment.dispatchId ? 'Sevkiyatı düzenle' : 'Sevk et'} icon="truck" variant="secondary" onPress={() => setShipOpen(true)} style={styles.action} testID="order-ship" />
+              {/* G-27 B-2: tek "Sevk et" yolu: sevk fişi ekranı (fiyat, cari, yazdırma tek yerde). Fişsiz eski sevkiyat yerinde düzenlenir. */}
+              {o.shipment && !o.shipment.dispatchId
+                ? <Button title="Sevkiyatı düzenle" icon="truck" variant="secondary" onPress={() => setShipOpen(true)} style={styles.action} testID="order-ship-edit" />
+                : null}
+              {o.status !== 'SHIPPED'
+                ? <Button title="Sevk et" icon="truck" variant="secondary" onPress={() => router.push({ pathname: '/sevkiyat/yeni', params: { orderId: o.id } })} style={styles.action} testID="order-ship" />
+                : null}
               {canDelete && o.status !== 'SHIPPED' ? <Button title="İptal" icon="trash" variant="ghost" onPress={cancel} style={styles.action} testID="order-cancel" /> : null}
             </View>
           ) : null}

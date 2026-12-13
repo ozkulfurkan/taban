@@ -41,6 +41,7 @@ const TILES: Tile[] = [
   { label: 'Kasa & Banka', icon: 'bank', href: '/hesaplar', tone: 'primary', testID: 'home-accounts' },
   { label: 'Stok', icon: 'box', href: '/stok', tone: 'warning', testID: 'home-stock' },
   { label: 'Siparişler', icon: 'orders', href: '/siparis', tone: 'primary', page: 'orders', testID: 'home-orders' },
+  { label: 'Sevkiyat', icon: 'truck', href: '/sevkiyat', tone: 'success', page: 'sevkiyat', module: 'sevkiyat', testID: 'home-dispatch' },
   { label: 'Numuneler', icon: 'send', href: '/numune', tone: 'warning', page: 'samples', module: 'numune', testID: 'home-samples' },
   { label: 'Personel', icon: 'people', href: '/personel', tone: 'neutral', page: 'personnel', module: 'personel', testID: 'home-personnel' },
   { label: 'Raporlar', icon: 'chart', href: '/raporlar', tone: 'success', page: 'dashboard', module: 'raporlar', testID: 'home-reports' },
@@ -66,7 +67,9 @@ export default function Home() {
   // Web'deki sayfa izinleriyle aynı: sahip her kutuyu, diğerleri izin verilen sayfaları görür
   // Usta: "orders-view" (salt okunur) ve "material-orders" (hammadde siparişi) izinleri de Siparişler kutucuğunu açar
   const has = (p: string) => pages.includes(p) || (p === 'orders' && (pages.includes('orders-view') || pages.includes('material-orders')))
-    || (p === 'samples' && pages.includes('orders'));
+    || (p === 'samples' && pages.includes('orders'))
+    // Sevk fişi: "Sevkiyat" izni (nakliyeci) ya da sipariş düzenleme izni (web /api/dispatches ile aynı)
+    || (p === 'sevkiyat' && pages.includes('orders'));
   // Kısıtlı profil (usta): yalnız izinli sayfaların kutucukları ve Ayarlar; cari, kasa, stok, fiyat görünmez
   const moduleOff = useModuleOff();
   // Gelen e-faturalar: ayarı yapılmış firmada kutucuk ve kaydedilmemiş sayısı (n11faturam'a gitmez)
