@@ -1,7 +1,9 @@
 import { Stack, useLocalSearchParams, useSegments } from 'expo-router';
 
 import { DocumentView } from '@/components/document-view';
+import { EDocCard } from '@/components/edoc-card';
 import { ErrorState, Loading } from '@/components/ui';
+import { isLocked, type EDoc } from '@/core/einvoice';
 import { useApi } from '@/core/query';
 
 type Invoice = {
@@ -10,6 +12,8 @@ type Invoice = {
   customer: { id: string; name: string; currency?: string | null };
   /** Müşterinin güncel cari bakiyesi (tahsilatlar faturaya bağlanmaz, G-11) */
   customerBalance?: number | null;
+  /** Gönderilmiş e-Fatura / e-Arşiv (G-28a) */
+  edocument?: EDoc | null;
   items: {
     description: string; quantity: number; unitPrice: number; discount: number; total: number;
     /** Numara dağılımı (asorti, G-26) */
@@ -28,6 +32,7 @@ export default function InvoiceDetail() {
   if (q.isLoading) return <><Stack.Screen options={{ title: 'Satış' }} /><Loading /></>;
   if (q.error || !q.data) return <><Stack.Screen options={{ title: 'Satış' }} /><ErrorState message={(q.error as Error)?.message || 'Belge bulunamadı'} onRetry={() => { void q.refetch(); }} /></>;
   const inv = q.data;
+  const edoc = inv.edocument ?? null;
   return (
     <>
       <Stack.Screen options={{ title: inv.invoiceNo }} />
@@ -56,7 +61,8 @@ export default function InvoiceDetail() {
             label: 'Güncel bakiye', amount: Math.abs(inv.customerBalance), currency: inv.customer.currency || inv.currency,
             note: balanceNote(inv.customerBalance),
           } : undefined,
-          manage: { editHref: `/belgeler/duzenle?type=satis&id=${inv.id}`, deletePath: `/api/invoices/${inv.id}` },
+          manage: { editHref: `/belgeler/duzenle?type=satis&id=${inv.id}`, deletePath: `/api/invoices/${inv.id}`, locked: isLocked(edoc) },
+          extra: edoc ? <EDocCard doc={edoc} /> : undefined,
           followUp: inv.isReturn ? undefined : {
             label: 'İade al',
             href: inCariler ? `/cariler/customer/${inv.customer.id}/yeni?doc=return` : `/belgeler/yeni?kind=return&partyId=${inv.customer.id}`,

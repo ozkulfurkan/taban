@@ -11,6 +11,7 @@ import { useAuth, useCanWrite, useModuleOff, useOrderAccess } from '@/core/auth'
 import { useIsManager, useLinks } from '@/core/network';
 import { useUnreadCount } from '@/core/notifications-inbox';
 import { useApi } from '@/core/query';
+import { pendingCount, type IncomingList } from '@/core/einvoice';
 import { homeRates } from '@/core/rates';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -23,7 +24,7 @@ type Dashboard = {
 
 type Tone = 'primary' | 'success' | 'warning' | 'danger' | 'neutral';
 // module: web'deki modül anahtarı (lib/modules.ts); firma kapattıysa kutucuk gizlenir
-type Tile = { label: string; icon: IconName; href: Href; tone: Tone; write?: boolean; page?: string; module?: string; badge?: 'network'; testID: string };
+type Tile = { label: string; icon: IconName; href: Href; tone: Tone; write?: boolean; page?: string; module?: string; badge?: 'network' | 'incoming'; testID: string };
 
 // Ana menü: yeni modül eklemek / çıkarmak için bu listeyi düzenlemek yeterli
 const TILES: Tile[] = [
@@ -33,6 +34,8 @@ const TILES: Tile[] = [
   { label: 'Katalog', icon: 'catalog', href: '/katalog', tone: 'success', testID: 'home-catalog' },
   { label: 'Satışlar', icon: 'doc', href: '/belgeler?tab=sale', tone: 'success', testID: 'home-sales' },
   { label: 'Alışlar', icon: 'cart', href: '/belgeler?tab=purchase', tone: 'warning', testID: 'home-purchases' },
+  // Yalnız e-Fatura ayarı yapılmış firmada görünür (aşağıda incomingOn)
+  { label: 'Gelen Faturalar', icon: 'inbox', href: '/gelen-faturalar', tone: 'warning', badge: 'incoming', testID: 'home-incoming' },
   { label: 'İadeler', icon: 'undo', href: '/belgeler?tab=return', tone: 'danger', testID: 'home-returns' },
   { label: 'Çekler', icon: 'cheque', href: '/cekler', tone: 'success', module: 'cek', testID: 'home-cekler' },
   { label: 'Kasa & Banka', icon: 'bank', href: '/hesaplar', tone: 'primary', testID: 'home-accounts' },
@@ -66,7 +69,10 @@ export default function Home() {
     || (p === 'samples' && pages.includes('orders'));
   // Kısıtlı profil (usta): yalnız izinli sayfaların kutucukları ve Ayarlar; cari, kasa, stok, fiyat görünmez
   const moduleOff = useModuleOff();
-  const tiles = TILES.filter(t => (!t.module || !moduleOff(t.module)) && (!t.write || canWrite) && (restricted
+  // Gelen e-faturalar: ayarı yapılmış firmada kutucuk ve kaydedilmemiş sayısı (n11faturam'a gitmez)
+  const incoming = useApi<IncomingList>(restricted ? null : '/api/einvoice/incoming', { status: 'NEW' }, { retry: false });
+  const incomingOn = !!incoming.data?.configured;
+  const tiles = TILES.filter(t => (t.testID !== 'home-incoming' || incomingOn) && (!t.module || !moduleOff(t.module)) && (!t.write || canWrite) && (restricted
     ? (t.page ? has(t.page) : t.testID === 'home-settings')
     : (!t.page || owner || has(t.page))));
   const tones: Record<Tone, { fg: string; bg: string }> = {
@@ -81,13 +87,13 @@ export default function Home() {
   const manager = useIsManager();
   const links = useLinks(null, manager);
   const unread = useUnreadCount();
-  const badges = { network: links.data?.asSeller.filter(l => l.status === 'PENDING').length ?? 0 };
+  const badges = { network: links.data?.asSeller.filter(l => l.status === 'PENDING').length ?? 0, incoming: pendingCount(incoming.data) };
 
   return (
     <SafeAreaView edges={['left', 'right']} style={{ flex: 1, backgroundColor: c.background }}>
       <ScrollView
         contentContainerStyle={{ paddingBottom: Spacing.six }}
-        refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { void q.refetch(); void tcmb.refetch(); void unread.refetch(); if (manager) void links.refetch(); }} />}
+        refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { void q.refetch(); void tcmb.refetch(); void unread.refetch(); void incoming.refetch(); if (manager) void links.refetch(); }} />}
       >
         {/* Bordo karşılama bandı: durum çubuğunun arkasına kadar uzanır */}
         <View style={[styles.hero, { backgroundColor: c.strong, paddingTop: insets.top + Spacing.three }]}>

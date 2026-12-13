@@ -21,6 +21,11 @@ export function setUnauthorizedHandler(fn: (() => void) | null) { onUnauthorized
 export function authHeaders(): Record<string, string> {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
+/** Dosya indirme için: anahtar henüz yüklenmediyse önce güvenli depodan okunur */
+export async function authHeadersAsync(): Promise<Record<string, string>> {
+  if (token === undefined) token = await getItem(TOKEN_KEY);
+  return authHeaders();
+}
 
 type Options = { method?: string; body?: unknown; query?: Record<string, string | number | undefined | null>; signal?: AbortSignal };
 
