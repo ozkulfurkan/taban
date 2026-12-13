@@ -82,7 +82,7 @@ export default function PurchasesListPage() {
             </div>
             <Link href="/purchases/incoming" data-testid="incoming-link"
               className="flex items-center gap-2 px-4 py-2 bg-white border border-ink-200 hover:bg-ink-50 text-ink-700 rounded-lg font-medium transition-colors shadow-sm text-sm">
-              <Package className="w-4 h-4" /> Gelen e-Faturalar
+              <Package className="w-4 h-4" /> Gelen e-Belgeler
             </Link>
             <Link href="/purchases/new"
               className="flex items-center gap-2 px-4 py-2 bg-brand-700 hover:bg-brand-800 text-white rounded-lg font-medium transition-colors shadow-sm text-sm">

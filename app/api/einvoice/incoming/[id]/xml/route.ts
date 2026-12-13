@@ -9,7 +9,8 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
   const r = await loadIncoming(params.id);
   if ('res' in r) return r.res;
   try {
-    const buf = await getProvider(r.settings).incomingXml(r.doc.uuid);
+    const p = getProvider(r.settings);
+    const buf = r.doc.kind === 'EIRSALIYE' ? await p.incomingDespatchXml(r.doc.uuid) : await p.incomingXml(r.doc.uuid);
     return fileResponse(buf, 'application/xml', `${r.doc.documentNo}.xml`);
   } catch (e) {
     return incomingErrorResponse(e, 'XML alınamadı');

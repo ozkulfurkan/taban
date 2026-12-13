@@ -1,6 +1,7 @@
 'use client';
 
-// Gelen e-Faturalar: firmaya kesilen e-faturalar entegratörden (n11faturam) çekilir ve alış olarak kaydedilir.
+// Gelen e-Belgeler: firmaya kesilen e-faturalar ve e-irsaliyeler entegratörden (n11faturam) çekilir.
+// Faturalar alış olarak kaydedilir; irsaliyelere kabul/red yanıtı verilir (irsaliye alış açmaz).
 // Gönderen VKN kayıtlı değilse "Tedarikçi oluştur" faturanın dövizinde tedarikçi açıp alışı oraya kaydeder.
 // Ticari faturaya kabul/red yanıtı verilebilir.
 import { useCallback, useEffect, useState } from 'react';
@@ -12,8 +13,9 @@ import { Loader2, RefreshCw, X, AlertTriangle } from '@/app/components/icons';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+type Kind = 'EFATURA' | 'EIRSALIYE';
 type Doc = {
-  id: string; uuid: string; documentNo: string; issueDate: string; senderTaxId: string | null; senderName: string | null;
+  id: string; kind: Kind; uuid: string; documentNo: string; issueDate: string; senderTaxId: string | null; senderName: string | null;
   currency: string; payable: number; taxTotal: number; profile: string | null; typeCode: string | null;
   status: 'NEW' | 'LINKED' | 'IGNORED'; response: string | null; matchedAt: string | null;
   purchase: { id: string; invoiceNo: string | null; total: number; currency: string; supplier: { id: string; name: string } | null } | null;
@@ -28,8 +30,12 @@ const TABS: Array<{ key: Doc['status']; label: string }> = [
 ];
 
 export default function IncomingInvoicesPage() {
+  const [kind, setKind] = useState<Kind>('EFATURA');
+  // ?tur=irsaliye ile doğrudan irsaliye sekmesi
+  useEffect(() => { if (new URLSearchParams(window.location.search).get('tur') === 'irsaliye') setKind('EIRSALIYE'); }, []);
   const [tab, setTab] = useState<Doc['status']>('NEW');
-  const [data, setData] = useState<{ docs: Doc[]; counts: Record<string, number>; configured: boolean; canManage: boolean; syncedAt: string | null; syncError: string | null } | null>(null);
+  const despatch = kind === 'EIRSALIYE';
+  const [data, setData] = useState<{ docs: Doc[]; counts: Record<string, number>; newByKind?: Record<string, number>; configured: boolean; canManage: boolean; syncedAt: string | null; syncError: string | null } | null>(null);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -40,14 +46,14 @@ export default function IncomingInvoicesPage() {
   const load = useCallback(async (auto = false) => {
     setLoading(true);
     try {
-      const qs = new URLSearchParams({ status: tab });
+      const qs = new URLSearchParams({ status: tab, kind });
       if (auto) qs.set('sync', 'auto');
       const d = await (await fetch(`/api/einvoice/incoming?${qs}`)).json();
       if (d?.error) { setErr(d.error); return; }
       setData(d);
       if (d.syncError) setErr(`n11faturam: ${d.syncError}`);
     } finally { setLoading(false); }
-  }, [tab]);
+  }, [tab, kind]);
   const [first, setFirst] = useState(true);
   useEffect(() => { load(first); setFirst(false); }, [load]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -56,7 +62,8 @@ export default function IncomingInvoicesPage() {
     try {
       const r = await fetch('/api/einvoice/incoming/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       const d = await r.json().catch(() => ({}));
-      if (!r.ok) setErr(d.error || 'Gelen faturalar alınamadı');
+      if (!r.ok) setErr(d.error || 'Gelen belgeler alınamadı');
+      else if (despatch && d.despatchError) setErr(`e-İrsaliye: ${d.despatchError}`);
       await load();
     } finally { setSyncing(false); }
   };
@@ -79,7 +86,7 @@ export default function IncomingInvoicesPage() {
     <div className="flex flex-wrap gap-1.5 justify-end">
       <a href={`/api/einvoice/incoming/${d.id}/pdf`} target="_blank" rel="noopener noreferrer"
         className="px-2.5 py-1.5 border border-ink-200 hover:bg-ink-50 text-ink-700 rounded-lg text-xs font-medium" data-testid="incoming-pdf">PDF</a>
-      {canManage && d.status === 'NEW' && d.response !== 'REJECTED' && (<>
+      {canManage && d.kind !== 'EIRSALIYE' && d.status === 'NEW' && d.response !== 'REJECTED' && (<>
         {d.supplier ? (
           <button onClick={() => act(d, 'link', {})} disabled={busy === d.id}
             className="px-2.5 py-1.5 bg-brand-700 hover:bg-brand-800 text-white rounded-lg text-xs font-semibold disabled:opacity-60" data-testid="incoming-create">
@@ -93,7 +100,7 @@ export default function IncomingInvoicesPage() {
           </button>
         )}
       </>)}
-      {canManage && d.profile === 'TICARIFATURA' && !d.response && d.status !== 'LINKED' && (<>
+      {canManage && (d.kind === 'EIRSALIYE' || d.profile === 'TICARIFATURA') && !d.response && d.status !== 'LINKED' && (<>
         <button onClick={() => act(d, 'respond', { accept: true })} disabled={busy === d.id}
           className="px-2.5 py-1.5 border border-emerald-300 text-emerald-800 hover:bg-emerald-50 rounded-lg text-xs font-medium" data-testid="incoming-accept">Kabul</button>
         <button onClick={() => setRejectFor(d)} className="px-2.5 py-1.5 border border-red-200 text-red-700 hover:bg-red-50 rounded-lg text-xs font-medium" data-testid="incoming-reject">Reddet</button>
@@ -118,7 +125,7 @@ export default function IncomingInvoicesPage() {
     </span>
   );
 
-  const supplierNote = (d: Doc) => d.status === 'NEW' && (
+  const supplierNote = (d: Doc) => d.kind !== 'EIRSALIYE' && d.status === 'NEW' && (
     d.supplier
       ? <p className={`text-xs ${d.supplier.currency !== d.currency ? 'text-amber-700' : 'text-emerald-700'}`} data-testid="incoming-supplier">
           Tedarikçi: {d.supplier.name}{d.supplier.currency !== d.currency ? ` (${d.supplier.currency} çalışıyor)` : ''}
@@ -145,9 +152,9 @@ export default function IncomingInvoicesPage() {
         <BackLink href="/purchases" label="Alışlar" />
         <div className="flex items-end justify-between gap-3 flex-wrap">
           <div>
-            <h1 className="page-title">Gelen e-Faturalar</h1>
+            <h1 className="page-title">Gelen e-Belgeler</h1>
             <p className="text-ink-500 text-sm">
-              Firmanıza kesilen e-faturalar{data?.syncedAt ? ` · son güncelleme ${new Date(data.syncedAt).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}` : ''}
+              Firmanıza kesilen e-faturalar ve e-irsaliyeler{data?.syncedAt ? ` · son güncelleme ${new Date(data.syncedAt).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}` : ''}
             </p>
           </div>
           {data?.configured && (
@@ -160,7 +167,7 @@ export default function IncomingInvoicesPage() {
 
         {data && !data.configured && (
           <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-900">
-            Gelen faturaları görmek için önce <Link href="/settings/efatura" className="font-semibold underline">Ayarlar → E-Fatura Ayarları</Link> sayfasında entegratör bilgilerini girin.
+            Gelen belgeleri görmek için önce <Link href="/settings/efatura" className="font-semibold underline">Ayarlar → E-Fatura Ayarları</Link> sayfasında entegratör bilgilerini girin.
           </div>
         )}
 
@@ -172,9 +179,19 @@ export default function IncomingInvoicesPage() {
           </div>
         )}
 
+        <div className="inline-flex rounded-lg border border-ink-200 bg-white p-0.5" role="tablist" aria-label="Belge türü">
+          {([['EFATURA', 'Faturalar'], ['EIRSALIYE', 'İrsaliyeler']] as Array<[Kind, string]>).map(([k, label]) => (
+            <button key={k} role="tab" aria-selected={kind === k} data-testid={`incoming-kind-${k === 'EFATURA' ? 'fatura' : 'irsaliye'}`}
+              onClick={() => { setKind(k); setTab('NEW'); setData(null); window.history.replaceState(null, '', k === 'EIRSALIYE' ? '?tur=irsaliye' : window.location.pathname); }}
+              className={`px-4 py-1.5 rounded-md text-sm font-medium ${kind === k ? 'bg-brand-700 text-white' : 'text-ink-600 hover:bg-ink-50'}`}>
+              {label}{data?.newByKind?.[k] ? <span className={`ml-1.5 text-xs px-1.5 py-0.5 rounded-full ${kind === k ? 'bg-white/20' : 'bg-ink-100 text-ink-600'}`}>{data.newByKind[k]}</span> : null}
+            </button>
+          ))}
+        </div>
+
         <div className="bg-white rounded-xl shadow-card overflow-x-auto border border-ink-200/80">
           <div className="flex border-b border-ink-100 min-w-max">
-            {TABS.map(t => (
+            {TABS.filter(t => !(despatch && t.key === 'LINKED')).map(t => (
               <button key={t.key} onClick={() => setTab(t.key)} aria-pressed={tab === t.key}
                 className={`px-4 py-3 text-sm font-medium whitespace-nowrap border-b-2 ${tab === t.key ? 'border-brand-600 text-brand-700' : 'border-transparent text-ink-500 hover:text-ink-700'}`}>
                 {t.label}{data?.counts?.[t.key] ? <span className="ml-1.5 text-xs px-1.5 py-0.5 rounded-full bg-ink-100 text-ink-600">{data.counts[t.key]}</span> : null}
@@ -187,7 +204,7 @@ export default function IncomingInvoicesPage() {
           <div className="flex justify-center py-16"><Loader2 className="w-8 h-8 animate-spin text-brand-600" /></div>
         ) : docs.length === 0 ? (
           <div className="bg-white rounded-xl shadow-card py-14 text-center text-ink-400 border border-ink-200/80 text-sm">
-            {tab === 'NEW' ? 'Bekleyen gelen fatura yok' : 'Kayıt yok'}
+            {tab === 'NEW' ? (despatch ? 'Bekleyen gelen irsaliye yok' : 'Bekleyen gelen fatura yok') : 'Kayıt yok'}
           </div>
         ) : (
           <div className="bg-white rounded-xl shadow-card border border-ink-200/80 overflow-hidden">
@@ -198,7 +215,7 @@ export default function IncomingInvoicesPage() {
                   <th className="px-3 py-2.5 text-left">Tarih</th>
                   <th className="px-3 py-2.5 text-left">Gönderen</th>
                   <th className="px-3 py-2.5 text-left">Belge No</th>
-                  <th className="px-3 py-2.5 text-right">Tutar</th>
+                  {!despatch && <th className="px-3 py-2.5 text-right">Tutar</th>}
                   <th className="px-3 py-2.5 text-right">İşlem</th>
                 </tr>
               </thead>
@@ -215,10 +232,10 @@ export default function IncomingInvoicesPage() {
                       <p className="font-mono text-ink-700">{d.documentNo}</p>
                       <div className="mt-0.5">{badges(d)} {linked(d)}</div>
                     </td>
-                    <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                    {!despatch && <td className="px-3 py-2.5 text-right whitespace-nowrap">
                       <p className="font-semibold text-ink-800 tabular-nums">{fmt(d.payable)} {d.currency}</p>
                       <p className="text-xs text-ink-400">KDV {fmt(d.taxTotal)}</p>
-                    </td>
+                    </td>}
                     <td className="px-3 py-2.5">{actions(d)}</td>
                   </tr>
                 ))}
@@ -230,7 +247,7 @@ export default function IncomingInvoicesPage() {
                 <li key={d.id} className="px-4 py-3 space-y-1.5" data-testid="incoming-card">
                   <div className="flex justify-between gap-2">
                     <p className="font-medium text-ink-800 truncate">{d.senderName || '—'}</p>
-                    <p className="font-semibold text-ink-800 whitespace-nowrap tabular-nums">{fmt(d.payable)} {d.currency}</p>
+                    {!despatch && <p className="font-semibold text-ink-800 whitespace-nowrap tabular-nums">{fmt(d.payable)} {d.currency}</p>}
                   </div>
                   <p className="text-xs text-ink-500">{formatDate(d.issueDate)} · <span className="font-mono">{d.documentNo}</span></p>
                   {supplierNote(d)}
@@ -268,7 +285,7 @@ function RejectModal({ doc, onClose, onSubmit }: { doc: Doc; onClose: () => void
   const [note, setNote] = useState('');
   return (
     <Modal title={`${doc.documentNo} — reddet`} onClose={onClose}>
-      <label htmlFor="reject-note" className="text-sm text-ink-600 block mb-1">Red gerekçesi (gönderen firmaya iletilir)</label>
+      <label htmlFor="reject-note" className="text-sm text-ink-600 block mb-1">Red gerekçesi (gönderen firmaya iletilir){doc.kind === 'EIRSALIYE' ? ' — ör. mal teslim alınmadı, eksik geldi' : ''}</label>
       <textarea id="reject-note" value={note} onChange={e => setNote(e.target.value)} rows={3} maxLength={500} data-testid="incoming-reject-note"
         className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-brand-600" />
       <div className="flex justify-end gap-2 mt-3">
