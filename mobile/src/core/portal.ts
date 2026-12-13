@@ -8,6 +8,8 @@ export { formatDiff } from '@shared/shipment';
 export { DEFAULT_SHORE_LEVEL, DEFAULT_SHORE_VALUE, SHORE_LEVELS, SHORE_NOTE, variantText } from '@shared/shore';
 
 export { formatQty, isPairUnit, orderUnit, unitDecimals } from '@shared/order-units';
+// G-27 F-2: termin durumu (gecikti / bugün / 2 gün içinde), web ve günlük e-postayla aynı kural
+export { DUE_LABEL, dueState, type DueState } from '@shared/order-due';
 
 export type CatalogProduct = {
   id: string; code: string | null; name: string; description: string | null; sizes: string[]; unit?: string | null;
@@ -41,11 +43,22 @@ export type PortalOrder = {
   /** Gelen siparişte sevk edilmemiş kalan miktar ve onun hammadde kg'ı (reçete yoksa null) */
   remainingQty?: number | null; remainingKg?: number | null;
   statusHistory?: { id: string; status: string; note?: string | null; createdAt: string }[];
+  /** Tüm sevkiyatlar (kısmi sevk); G-23: her biri sevk fişi ve ayrı satış olarak cariye işlenir */
+  shipments?: OrderShipment[] | null;
   shipment?: {
+    id?: string; dispatchId?: string | null; invoiceId?: string | null;
     shipmentDate: string; deliveryNoteNo?: string | null; trackingNo?: string | null; carrier?: string | null; notes?: string | null;
     /** Sevk edilen gerçek miktarlar (sipariş miktarından az/çok olabilir) */
     items?: ShippedLine[] | null; totalQuantity?: number | null;
   } | null;
+};
+
+/** Sevk fişi satırında fiyatı eksik kalem (i = fiş satır no; unitPrice null ise fiyat girilmeli) */
+export type MissingPrice = { i: number; name: string; qty: number; unit: string | null; unitPrice?: number | null };
+export type OrderShipment = {
+  id: string; shipmentDate: string; deliveryNoteNo?: string | null; totalQuantity?: number | null; invoiceId?: string | null;
+  items?: ShippedLine[] | null; dispatchId?: string | null;
+  dispatch?: { id: string; no: string; status: string; invoiceId: string | null; invoiceNo: string | null; missing: MissingPrice[] } | null;
 };
 
 // Durum adımları ürün birimine göre (web ile aynı kural): taban 7 adım, hammadde vb. 4 adım
