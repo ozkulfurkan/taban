@@ -6,9 +6,11 @@ import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import AppShell from '@/app/components/app-shell';
 import BackLink from '@/app/components/back-link';
-import { CheckCircle, Loader2, Printer, Truck, AlertTriangle, Edit2, Trash2 } from '@/app/components/icons';
+import { CheckCircle, Loader2, Truck, AlertTriangle, Edit2, Trash2 } from '@/app/components/icons';
 import { DispatchPreview } from '@/app/components/dispatch-preview';
 import { formatQty } from '@/lib/order-units';
+import PrintMenu from '@/app/components/print-menu';
+import EDespatchCard, { GIB_DESPATCH_DELETE_CONFIRM, despatchLocked } from '@/app/sevkiyat/edespatch-card';
 import { leftTexts, qtyTotalText } from '@/lib/dispatch-print-html';
 
 const money = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -41,9 +43,10 @@ function Detail() {
     const warn = d.invoice
       ? `${d.no} silinecek. Bağlı satış (${d.invoice.invoiceNo}) cari hesaptan silinir, stok geri eklenir ve sipariş sevkiyatı geri alınır. Emin misiniz?`
       : `${d.no} silinecek ve sipariş sevkiyatı geri alınacak. Emin misiniz?`;
-    if (!window.confirm(warn)) return;
+    const gib = despatchLocked(d.edocument);
+    if (!window.confirm(gib ? `${GIB_DESPATCH_DELETE_CONFIRM}\n\n${warn}` : warn)) return;
     setBusy(true); setMsg(null);
-    const r = await fetch(`/api/dispatches/${id}`, { method: 'DELETE' });
+    const r = await fetch(`/api/dispatches/${id}${gib ? '?gibDeleted=1' : ''}`, { method: 'DELETE' });
     const j = await r.json().catch(() => ({}));
     setBusy(false);
     if (r.ok) router.replace('/sevkiyat'); else setMsg({ ok: false, text: j.error || 'Fiş silinemedi' });
@@ -51,6 +54,8 @@ function Detail() {
 
   if (!d) return <div className="flex justify-center py-16"><Loader2 className="w-7 h-7 animate-spin text-brand-700" /></div>;
   if (d.error) return <p className="text-ink-500">Sevk fişi bulunamadı.</p>;
+  const locked = despatchLocked(d.edocument);
+  const ePdf = d.edocument && !['QUEUED', 'ERROR', 'PORTAL_DELETED'].includes(d.edocument.status) ? `/api/einvoice/${d.edocument.id}/pdf` : null;
   const orders = Array.from(new Map((d.shipments ?? []).map((s: any) => [s.orderId, s.order?.orderNo])).entries()) as Array<[string, string]>;
 
   return (
@@ -61,12 +66,11 @@ function Detail() {
           <h1 className="page-title flex items-center gap-2"><Truck className="w-6 h-6 text-brand-700" /> {d.no}</h1>
           <div className="flex flex-wrap gap-2">
             {(d.canPrice || !d.invoice) && <>
-              <Link href={`/sevkiyat/${id}/duzenle`} data-testid="sv-edit" className="inline-flex items-center gap-2 px-4 py-2 border border-ink-200 bg-white hover:bg-ink-50 rounded-lg text-sm font-medium"><Edit2 className="w-4 h-4" /> Düzenle</Link>
+              {!locked && <Link href={`/sevkiyat/${id}/duzenle`} data-testid="sv-edit" className="inline-flex items-center gap-2 px-4 py-2 border border-ink-200 bg-white hover:bg-ink-50 rounded-lg text-sm font-medium"><Edit2 className="w-4 h-4" /> Düzenle</Link>}
               <button type="button" onClick={() => void remove()} disabled={busy} data-testid="sv-delete" className="inline-flex items-center gap-2 px-4 py-2 border border-red-200 bg-white hover:bg-red-50 text-red-700 rounded-lg text-sm font-medium disabled:opacity-60"><Trash2 className="w-4 h-4" /> Sil</button>
             </>}
-            <button type="button" onClick={() => setPreview(true)} data-testid="sv-print" className="inline-flex items-center gap-2 px-4 py-2 border border-ink-200 bg-white hover:bg-ink-50 rounded-lg text-sm font-medium">
-              <Printer className="w-4 h-4" /> Yazdır
-            </button>
+            <PrintMenu onPrint={() => setPreview(true)} eLabel="e-İrsaliye yazdır" eHref={ePdf} testId="sv-print" align="right"
+              className="inline-flex items-center gap-2 px-4 py-2 border border-ink-200 bg-white hover:bg-ink-50 rounded-lg text-sm font-medium" />
           </div>
         </div>
       </div>
@@ -112,6 +116,8 @@ function Detail() {
         <p className="text-2xl font-bold text-ink-900" data-testid="sv-total-qty">Toplam {qtyTotalText(d.lines ?? [])}</p>
         {leftTexts(d.left).length > 0 && <p className="text-sm text-ink-700" data-testid="sv-left">Siparişte kalan: {leftTexts(d.left).join(' · ')}</p>}
       </section>
+
+      <EDespatchCard dispatchId={id} onChange={load} />
 
       {!d.invoice && d.status !== 'CANCELLED' && (d.canPrice ? (
         <button type="button" data-submit onClick={() => void post()} disabled={busy} data-testid="sv-post-now"

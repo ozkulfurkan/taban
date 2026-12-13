@@ -4,7 +4,8 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import AppShell from '@/app/components/app-shell';
-import { Loader2, Plus, Truck, Printer } from '@/app/components/icons';
+import { Loader2, Plus, Truck, Printer, FileDown } from '@/app/components/icons';
+import { STATUS_LABEL, STATUS_TONE } from '@/app/invoices/einvoice-card';
 import { printDispatch } from '@/app/components/dispatch-print';
 import { formatQty } from '@/lib/order-units';
 
@@ -75,8 +76,14 @@ export default function DispatchListPage() {
                           <td className="px-4 py-2 text-ink-500">{[d.carrier, d.vehiclePlate].filter(Boolean).join(' · ') || '—'}</td>
                           <td className="px-4 py-2 text-right whitespace-nowrap">{d.total != null ? `${money(d.total)} ${d.currency}` : '—'}</td>
                           <td className="px-4 py-2"><span className={`px-2 py-0.5 rounded-full text-xs font-medium ${cls}`}>{label}</span>
-                            {d.status === 'DRAFT' && d.missingPrice && <span className="block text-[11px] text-red-600">Fiyat bekliyor</span>}</td>
-                          <td className="px-4 py-2 text-right"><button type="button" onClick={() => void printDispatch(d.id)} className="p-1.5 text-ink-500 hover:text-ink-800" aria-label={`${d.no} yazdır`}><Printer className="w-4 h-4" /></button></td>
+                            {d.status === 'DRAFT' && d.missingPrice && <span className="block text-[11px] text-red-600">Fiyat bekliyor</span>}
+                            {d.edocument && <span className={`mt-1 inline-block px-2 py-0.5 rounded-full text-[11px] font-medium ${STATUS_TONE[d.edocument.status] ?? 'bg-ink-100'}`} title={d.edocument.documentNo} data-testid="sv-edespatch-badge">
+                              e-İrsaliye · {STATUS_LABEL[d.edocument.status] ?? d.edocument.status}</span>}</td>
+                          <td className="px-4 py-2 text-right whitespace-nowrap">
+                            {d.edocument && !['QUEUED', 'ERROR', 'PORTAL_DELETED'].includes(d.edocument.status) && (
+                              <a href={`/api/einvoice/${d.edocument.id}/pdf`} target="_blank" rel="noopener" className="inline-block p-1.5 text-ink-500 hover:text-ink-800" aria-label={`${d.no} e-İrsaliye PDF`} title="e-İrsaliye yazdır" data-testid="sv-edespatch-pdf"><FileDown className="w-4 h-4" /></a>
+                            )}
+                            <button type="button" onClick={() => void printDispatch(d.id)} className="p-1.5 text-ink-500 hover:text-ink-800" aria-label={`${d.no} yazdır`} title="Yazdır"><Printer className="w-4 h-4" /></button></td>
                         </tr>
                       );
                     })}

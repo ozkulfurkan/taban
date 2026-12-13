@@ -30,6 +30,7 @@ export async function GET(req: NextRequest) {
     select: {
       id: true, no: true, date: true, status: true, total: true, currency: true, carrier: true, vehiclePlate: true, lines: true,
       customer: { select: { id: true, name: true } }, invoice: { select: { id: true, invoiceNo: true } },
+      edocument: { select: { id: true, status: true, documentNo: true } },
     },
     orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
     take: 200,
