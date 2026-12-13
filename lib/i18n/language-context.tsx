@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
+import { useSession } from 'next-auth/react';
 import { translations, Language } from './translations';
 
 interface LanguageContextType {
@@ -19,16 +20,45 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const [language, setLanguage] = useState<Language>('tr');
   const [currency, setCurrency] = useState<string>('USD');
 
+  // Dil önceliği: hesaptaki dil (Ayarlar) → bu tarayıcıda seçilen → tarayıcı dili.
+  // Hesap dili her cihazda geçerli olsun diye oturumdan okunur; portal kullanıcılarının
+  // hesabında dil yoktur, onlar için tarayıcı dili kullanılır (yabancı müşteriler İngilizce görür).
+  const { data: session } = useSession() || {};
+  const accountLanguage = (session?.user as any)?.language;
+
   useEffect(() => {
-    const stored = typeof window !== 'undefined' ? localStorage.getItem('app-language') : null;
+    let stored: string | null = null;
+    try { stored = localStorage.getItem('app-language'); } catch {}
     if (stored === 'en' || stored === 'tr') setLanguage(stored);
-    const storedCur = typeof window !== 'undefined' ? localStorage.getItem('app-currency') : null;
+    // Tarayıcı dili Türkçe değilse de varsayılan Türkçe kalır (giriş/kayıtta TR | EN anahtarı ve Ayarlar'da seçilir)
+    let storedCur: string | null = null;
+    try { storedCur = localStorage.getItem('app-currency'); } catch {}
     if (storedCur) setCurrency(storedCur);
   }, []);
 
+  // Hesabın para birimi (Ayarlar → Para Birimi; yeni hesaplarda TRY): tarayıcıda seçim yoksa kullanılır
+  const accountCurrency = (session?.user as any)?.currency;
+  useEffect(() => {
+    let stored: string | null = null;
+    try { stored = localStorage.getItem('app-currency'); } catch {}
+    if (!stored && (accountCurrency === 'TRY' || accountCurrency === 'USD' || accountCurrency === 'EUR')) setCurrency(accountCurrency);
+  }, [accountCurrency]);
+
+  useEffect(() => {
+    if (accountLanguage === 'tr' || accountLanguage === 'en') {
+      setLanguage(accountLanguage);
+      try { localStorage.setItem('app-language', accountLanguage); } catch {}
+    }
+  }, [accountLanguage]);
+
+  // <html lang> dile göre: büyük harfe çevirme Türkçe kurala göre yapılmasın ("COMMERCİAL")
+  useEffect(() => {
+    if (typeof document !== 'undefined') document.documentElement.lang = language;
+  }, [language]);
+
   const handleSetLanguage = useCallback((lang: Language) => {
     setLanguage(lang);
-    if (typeof window !== 'undefined') localStorage.setItem('app-language', lang);
+    try { localStorage.setItem('app-language', lang); } catch {}
   }, []);
 
   const handleSetCurrency = useCallback((c: string) => {

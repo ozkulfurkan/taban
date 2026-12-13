@@ -1,4 +1,5 @@
 import nodemailer from 'nodemailer';
+import { writeOutbox } from '@/lib/outbox';
 
 interface SendMailOptions {
   to: string | string[];
@@ -19,6 +20,7 @@ const transporter = nodemailer.createTransport({
 });
 
 export async function sendMail({ to, subject, html, text, cc }: SendMailOptions) {
+  if (writeOutbox({ kind: 'mail', to, cc: cc ?? null, subject, html })) return { info: null, previewUrl: null };
   const from = process.env.SMTP_FROM ?? `SoleCost <${process.env.SMTP_USER}>`;
 
   const info = await transporter.sendMail({
@@ -32,4 +34,18 @@ export async function sendMail({ to, subject, html, text, cc }: SendMailOptions)
 
   console.log('✅ Mail gönderildi:', info.messageId);
   return { info, previewUrl: null };
+}
+
+/**
+ * Gönderimi bekler ama işlemi asla bozmaz: hata loglanır, sonuç true/false döner.
+ * Sunucusuz ortamda (Vercel) yanıt dönünce iş kesilebildiği için e-postalar her zaman beklenmeli.
+ */
+export async function sendMailSafe(opts: SendMailOptions): Promise<boolean> {
+  try {
+    await sendMail(opts);
+    return true;
+  } catch (e) {
+    console.error('sendMail failed:', (e as Error)?.message ?? e, '| konu:', opts.subject);
+    return false;
+  }
 }

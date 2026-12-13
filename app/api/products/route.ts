@@ -2,16 +2,32 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
+import { rejectForeignRefs } from '@/lib/tenant';
+import { isRestricted } from '@/lib/access';
+import { normColors } from '@/lib/product-colors';
 
-export async function GET() {
+// ?list=1: liste ekranları için hafif yanıt (reçete parçaları olmadan)
+export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
   if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const user = session.user as any;
   if (!user.companyId) return NextResponse.json([]);
 
+  // Kısıtlı profil (nakliyeci, usta): yalnız ad/kod/birim; fiyat ve maliyet yok
+  if (isRestricted(user)) {
+    return NextResponse.json(await prisma.product.findMany({
+      where: { companyId: user.companyId }, select: { id: true, name: true, code: true, unit: true, sizes: true, colors: true, parts: { select: { name: true, sortOrder: true }, orderBy: { sortOrder: 'asc' } } }, orderBy: { name: 'asc' },
+    }));
+  }
+
   const products = await prisma.product.findMany({
     where: { companyId: user.companyId },
-    include: {
+    include: req.nextUrl.searchParams.get('list') === '1' ? {
+      _count: { select: { portalCustomers: true } },
+      category: { select: { id: true, name: true } },
+      // Parça bazında renk seçimi için yalnız parça adları
+      parts: { select: { name: true, sortOrder: true }, orderBy: { sortOrder: 'asc' } },
+    } : {
       parts: {
         include: {
           material: {
@@ -39,6 +55,8 @@ export async function POST(req: NextRequest) {
   if (!user.companyId) return NextResponse.json({ error: 'No company' }, { status: 400 });
 
   const body = await req.json();
+  const foreign = await rejectForeignRefs(user.companyId, { productCategory: body?.categoryId });
+  if (foreign) return foreign;
   const product = await prisma.product.create({
     data: {
       companyId: user.companyId,
@@ -51,6 +69,8 @@ export async function POST(req: NextRequest) {
       stock: parseFloat(body.stock) || 0,
       notes: body.notes || null,
       categoryId: body.categoryId || null,
+      sizes: Array.isArray(body.sizes) ? body.sizes.map(String).filter(Boolean) : [],
+      colors: normColors(body.colors),
     },
   });
   return NextResponse.json(product);

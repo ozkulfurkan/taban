@@ -11,11 +11,12 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
   const body = await req.json();
   const account = await prisma.account.updateMany({
     where: { id: params.id, companyId: user.companyId },
+    // Yalnız gönderilen alanlar güncellenir; bakiye gönderilmezse ya da sayı değilse dokunulmaz (eskiden NaN → 500)
     data: {
-      name: body.name,
-      currency: body.currency,
-      balance: parseFloat(body.balance) ?? 0,
-      color: body.color,
+      ...(typeof body.name === 'string' && body.name.trim() ? { name: body.name.trim() } : {}),
+      ...(typeof body.currency === 'string' && ['TRY', 'USD', 'EUR'].includes(body.currency) ? { currency: body.currency } : {}),
+      ...(body.balance !== undefined && body.balance !== null && body.balance !== '' && Number.isFinite(parseFloat(body.balance)) ? { balance: parseFloat(body.balance) } : {}),
+      ...(typeof body.color === 'string' ? { color: body.color } : {}),
     },
   });
   return NextResponse.json(account);

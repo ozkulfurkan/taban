@@ -1,31 +1,53 @@
 'use client';
+import { usePortalText } from '@/lib/i18n/portal';
 
-const STEPS = [
-  { key: 'ORDER_RECEIVED', label: 'Sipariş Alındı' },
-  { key: 'IN_PRODUCTION', label: 'Üretime Girdi' },
-  { key: 'MOLDING', label: 'Kalıplama' },
-  { key: 'PAINTING', label: 'Boya / Apre' },
-  { key: 'PACKAGING', label: 'Paketleme' },
-  { key: 'READY_FOR_SHIPMENT', label: 'Sevkiyata Hazır' },
-  { key: 'SHIPPED', label: 'Sevk Edildi' },
-];
+import { orderSteps, stepIndexOf } from '@/lib/order-status';
 
-export default function OrderStepper({ status }: { status: string }) {
-  const currentIdx = STEPS.findIndex(s => s.key === status);
+// Sipariş adımları ürün birimine göre: taban (çift) 7 üretim adımı, hammadde vb. 4 adım
+export default function OrderStepper({ status, unit }: { status: string; unit?: string | null }) {
+  const { tp } = usePortalText();
+  const STEPS = orderSteps(unit);
+  const currentIdx = stepIndexOf(status, unit);
+
+  if (status === 'CANCELLED') {
+    return (
+      <div className="px-4 py-3 rounded-lg bg-red-50 border border-red-200 text-sm font-semibold text-red-700" data-testid="order-cancelled">
+        {tp('Bu sipariş iptal edildi.')}
+      </div>
+    );
+  }
 
   return (
-    <div className="w-full overflow-x-auto">
+    <>
+    {/* Telefonda dikey zaman çizelgesi */}
+    <ol className="sm:hidden space-y-0 py-2" data-testid="order-stepper-vertical">
+      {STEPS.map((step, i) => {
+        const done = i < currentIdx || (status === 'SHIPPED' && i === currentIdx);
+        const active = i === currentIdx && !done;
+        return (
+          <li key={step.key} className="flex gap-3">
+            <div className="flex flex-col items-center">
+              <span className={`w-3 h-3 rounded-full border-2 ${done ? 'bg-brand-700 border-brand-700' : active ? 'bg-white border-brand-700' : 'bg-white border-ink-300'}`} />
+              {i < STEPS.length - 1 && <span className={`w-0.5 flex-1 min-h-[18px] ${i < currentIdx ? 'bg-brand-700' : 'bg-ink-200'}`} />}
+            </div>
+            <span className={`text-sm -mt-0.5 pb-3 ${active ? 'font-semibold text-brand-700' : done ? 'text-ink-700' : 'text-ink-400'}`}>{tp(step.label)}</span>
+          </li>
+        );
+      })}
+    </ol>
+    <div className="hidden sm:block w-full overflow-x-auto">
       <div className="flex items-center min-w-max px-2 py-4">
         {STEPS.map((step, i) => {
-          const done = i < currentIdx;
-          const active = i === currentIdx;
+          // Sevk edildi son adımdır: tamamlanmış gösterilir
+          const done = i < currentIdx || (status === 'SHIPPED' && i === currentIdx);
+          const active = i === currentIdx && !done;
           return (
             <div key={step.key} className="flex items-center">
               <div className="flex flex-col items-center">
                 <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold border-2 transition-all ${
-                  done ? 'bg-blue-600 border-blue-600 text-white' :
-                  active ? 'bg-white border-blue-600 text-blue-600' :
-                  'bg-white border-slate-300 text-slate-400'
+                  done ? 'bg-brand-700 border-brand-700 text-white' :
+                  active ? 'bg-white border-brand-700 text-brand-700' :
+                  'bg-white border-ink-300 text-ink-400'
                 }`}>
                   {done ? (
                     <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -34,16 +56,17 @@ export default function OrderStepper({ status }: { status: string }) {
                   ) : i + 1}
                 </div>
                 <span className={`mt-1.5 text-xs font-medium whitespace-nowrap ${
-                  active ? 'text-blue-600' : done ? 'text-slate-600' : 'text-slate-400'
-                }`}>{step.label}</span>
+                  active ? 'text-brand-700' : done ? 'text-ink-600' : 'text-ink-400'
+                }`}>{tp(step.label)}</span>
               </div>
               {i < STEPS.length - 1 && (
-                <div className={`h-0.5 w-10 mx-1 mb-5 transition-all ${i < currentIdx ? 'bg-blue-600' : 'bg-slate-200'}`} />
+                <div className={`h-0.5 w-10 mx-1 mb-5 transition-all ${i < currentIdx ? 'bg-brand-700' : 'bg-ink-200'}`} />
               )}
             </div>
           );
         })}
       </div>
     </div>
+    </>
   );
 }

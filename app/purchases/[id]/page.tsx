@@ -5,15 +5,17 @@ import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import AppShell from '@/app/components/app-shell';
 import { formatDate, toDateInputValue } from '@/lib/time';
-import { toPriceInput, fromPriceInput, blockDot, normalizePriceInput } from '@/lib/price-input';
-import {
-  Loader2, Printer, Pencil, X, CreditCard, Building2,
-  Save, ChevronLeft, Plus, Trash2, Factory, AlertTriangle,
-} from 'lucide-react';
+import { postPayment } from '@/lib/post-payment';
+import { parseAmount } from '@/lib/money';
+import BackLink from '@/app/components/back-link';
+import { Loader2, Pencil, X, Building2, Factory, AlertTriangle } from '@/app/components/icons';
+import { purchaseLineUnit } from '@/lib/material-units';
+import { EInvoiceLinesCard } from './einvoice-lines';
+import PrintMenu from '@/app/components/print-menu';
+import { addJsPdfFooter } from '@/lib/pdf-footer';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtDate = formatDate;
-const toInput = (d: string | Date | null) => toDateInputValue(d);
 
 const METHODS = ['Nakit', 'Havale/EFT', 'Çek', 'Kredi Kartı', 'POS'];
 
@@ -23,27 +25,17 @@ export default function PurchaseDetailPage() {
 
   const [purchase, setPurchase] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [editing, setEditing] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [confirmModal, setConfirmModal] = useState<{ message: string; onConfirm: () => void } | null>(null);
   const [showPayForm, setShowPayForm] = useState(false);
   const [payLoading, setPayLoading] = useState(false);
 
-  const [editForm, setEditForm] = useState<any>({});
   const [payForm, setPayForm] = useState({
     amount: '', method: 'Nakit', date: toDateInputValue(), notes: '',
   });
 
   // Hammadde girişleri
   const [purchaseMaterials, setPurchaseMaterials] = useState<any[]>([]);
-  const [matList, setMatList] = useState<any[]>([]);
-  const [subcontractorList, setSubcontractorList] = useState<any[]>([]);
-  const [newMat, setNewMat] = useState({ materialId: '', kgAmount: '', pricePerKg: '', subcontractorId: '' });
-  const [matSaving, setMatSaving] = useState(false);
-  const [matDeleting, setMatDeleting] = useState<string | null>(null);
-  const [priceEdits, setPriceEdits] = useState<Record<string, string>>({});
-  const [priceUpdating, setPriceUpdating] = useState<string | null>(null);
 
 
   const loadPurchaseMaterials = useCallback(() => {
@@ -54,58 +46,8 @@ export default function PurchaseDetailPage() {
   }, [params?.id]);
 
   useEffect(() => {
-    fetch('/api/materials?includeVariants=true').then(r => r.json()).then(d => { if (Array.isArray(d)) setMatList(d); });
-    fetch('/api/subcontractors').then(r => r.json()).then(d => { if (Array.isArray(d)) setSubcontractorList(d); });
     loadPurchaseMaterials();
   }, [loadPurchaseMaterials]);
-
-  const handleAddMat = async () => {
-    if (!newMat.materialId || !newMat.kgAmount) return;
-    setMatSaving(true);
-    try {
-      await fetch(`/api/purchases/${params.id}/hammaddeler`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          materialId: newMat.materialId,
-          kgAmount: fromPriceInput(newMat.kgAmount),
-          pricePerKg: newMat.pricePerKg ? fromPriceInput(newMat.pricePerKg) : null,
-          subcontractorId: newMat.subcontractorId || null,
-        }),
-      });
-      setNewMat({ materialId: '', kgAmount: '', pricePerKg: '', subcontractorId: '' });
-      loadPurchaseMaterials();
-      load();
-    } finally { setMatSaving(false); }
-  };
-
-
-  const handleUpdatePrice = async (entryId: string, value: string) => {
-    setPriceUpdating(entryId);
-    try {
-      await fetch(`/api/purchases/${params.id}/hammaddeler`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ entryId, pricePerKg: fromPriceInput(value) }),
-      });
-      setPriceEdits(p => { const n = { ...p }; delete n[entryId]; return n; });
-      loadPurchaseMaterials();
-      load();
-    } finally { setPriceUpdating(null); }
-  };
-
-  const handleDeleteMat = async (entryId: string) => {
-    setMatDeleting(entryId);
-    try {
-      await fetch(`/api/purchases/${params.id}/hammaddeler`, {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ entryId }),
-      });
-      loadPurchaseMaterials();
-      load();
-    } finally { setMatDeleting(null); }
-  };
 
   const load = useCallback(() => {
     if (!params?.id) return;
@@ -115,12 +57,6 @@ export default function PurchaseDetailPage() {
       .then(d => {
         if (!d?.error) {
           setPurchase(d);
-          setEditForm({
-            invoiceNo: d.invoiceNo || '',
-            date: toInput(d.date),
-            currency: d.currency || 'TRY',
-            notes: d.notes || '',
-          });
         }
       })
       .finally(() => setLoading(false));
@@ -128,87 +64,96 @@ export default function PurchaseDetailPage() {
 
   useEffect(() => { load(); }, [load]);
 
-  const handleSave = async () => {
-    setSaving(true);
-    try {
-      const res = await fetch(`/api/purchases/${params.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(editForm),
-      });
-      const updated = await res.json();
-      if (!updated?.error) { setPurchase(updated); }
-    } finally { setSaving(false); }
-  };
-
   const handleDelete = () => {
-    setConfirmModal({ message: 'Bu alış faturası silinecek. Bağlı ödemeler de silinir.\n\n⚠️ Bu alışta eklenen tüm hammadde stokları (kg) geri alınacaktır.', onConfirm: async () => {
+    setConfirmModal({ message: purchase.isReturn
+      ? 'Bu iade silinecek.\n\n⚠️ İade edilen hammadde ve ürünler stoğa geri eklenecek, tedarikçi borcu iade tutarı kadar artacak.'
+      : 'Bu alış faturası silinecek. Bu alışla ilgili ödemeler silinmez, tedarikçinin cari hesabında kalır.\n\n⚠️ Bu alışla eklenen hammadde ve ürün stokları geri alınacaktır.', onConfirm: async () => {
       setDeleting(true);
       await fetch(`/api/purchases/${params.id}`, { method: 'DELETE' });
-      router.back();
+      router.replace(`/suppliers/${purchase.supplierId}`);
     }});
   };
 
   const handlePayment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!payForm.amount || parseFloat(payForm.amount) <= 0) return;
+    if (!payForm.amount || !(parseAmount(payForm.amount) > 0)) return;
     setPayLoading(true);
     try {
-      await fetch('/api/payments', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          purchaseId: purchase.id,
-          supplierId: purchase.supplierId,
-          amount: payForm.amount,
-          currency: purchase.currency,
-          date: payForm.date,
-          method: payForm.method,
-          notes: payForm.notes,
-        }),
+      const result = await postPayment({
+        supplierId: purchase.supplierId,
+        amount: payForm.amount,
+        currency: purchase.currency,
+        date: payForm.date,
+        method: payForm.method,
+        notes: payForm.notes,
       });
+      if (!result.ok) {
+        if (result.error) window.alert(result.error);
+        return;
+      }
       setShowPayForm(false);
       setPayForm({ amount: '', method: 'Nakit', date: toDateInputValue(), notes: '' });
       load();
     } finally { setPayLoading(false); }
   };
 
-  if (loading) return <AppShell><div className="flex justify-center py-16"><Loader2 className="w-8 h-8 animate-spin text-teal-600" /></div></AppShell>;
-  if (!purchase) return <AppShell><div className="text-center py-16 text-slate-400">Alış faturası bulunamadı</div></AppShell>;
+  if (loading) return <AppShell><div className="flex justify-center py-16"><Loader2 className="w-8 h-8 animate-spin text-brand-700" /></div></AppShell>;
+  if (!purchase) return <AppShell><div className="text-center py-16 text-ink-400">Alış faturası bulunamadı</div></AppShell>;
 
-  const remaining = purchase.total - purchase.paidAmount;
+  // Ödemeler alışa bağlanmaz; tedarikçinin güncel cari bakiyesi gösterilir (pozitif = borcumuz)
+  const bal: number | null = typeof purchase.supplierBalance === 'number' ? purchase.supplierBalance : null;
 
   const totalKg = purchaseMaterials.reduce((s: number, pm: any) => s + (pm.kgAmount ?? 0), 0);
-  const statusLabel = remaining <= 0 ? 'Faturalaşmış' : remaining < purchase.total ? 'Kısmi Ödeme' : 'Beklemede';
-  const statusColor = remaining <= 0 ? 'bg-green-100 text-green-700' : remaining < purchase.total ? 'bg-yellow-100 text-yellow-700' : 'bg-orange-100 text-orange-700';
+  // Toplam miktarın birimi yalnız tüm kalemler aynı birimdeyse yazılır
+  const totalUnits = Array.from(new Set(purchaseMaterials.map((pm: any) => purchaseLineUnit(pm))));
+  const totalUnit = totalUnits.length === 1 ? totalUnits[0] : '';
 
   return (
     <AppShell>
-      <div className="space-y-3 max-w-6xl">
+      <div className="space-y-3">
+
+        <BackLink href={`/suppliers/${purchase.supplierId}`} prefix="Tedarikçi" label={purchase.supplier?.name ?? ''} />
+
+        {purchase.isReturn && (
+          <div className="flex items-center gap-2 bg-amber-50 border border-amber-200 text-amber-800 rounded-lg px-3 py-2 text-sm font-medium">
+            Tedarikçiye iade — bu belge stoğu düşürür ve tedarikçi borcunu azaltır.
+          </div>
+        )}
 
         {/* Action bar */}
         <div className="flex flex-wrap gap-2 items-center">
-          <button onClick={() => router.back()}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg text-sm font-medium">
-            <ChevronLeft className="w-4 h-4" /> Geri
-          </button>
-          <button onClick={() => handlePdf(purchase)}
-            className="flex items-center gap-2 px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-sm font-medium">
-            <Printer className="w-4 h-4" /> Yazdır
-          </button>
-          <button onClick={() => setEditing(true)}
-            className="flex items-center gap-2 px-3 py-1.5 bg-slate-700 hover:bg-slate-800 text-white rounded-lg text-sm font-medium">
+          <PrintMenu onPrint={() => { void handlePdf(purchase); }}
+            eHref={purchase.incomingDocument ? `/api/einvoice/incoming/${purchase.incomingDocument.id}/pdf` : null}
+            className="flex items-center gap-2 px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-sm font-medium" />
+          <Link href={`/purchases/${purchase.id}/edit`}
+            className="flex items-center gap-2 px-3 py-1.5 bg-ink-700 hover:bg-ink-800 text-white rounded-lg text-sm font-medium">
             <Pencil className="w-4 h-4" /> Düzenle
-          </button>
+          </Link>
           <button onClick={handleDelete} disabled={deleting}
             className="flex items-center gap-2 px-3 py-1.5 bg-red-500 hover:bg-red-600 text-white rounded-lg text-sm font-medium disabled:opacity-60">
             {deleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <X className="w-4 h-4" />} İptal Et
           </button>
           <Link href={`/suppliers/${purchase.supplierId}`}
-            className="flex items-center gap-2 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium">
+            className="flex items-center gap-2 px-3 py-1.5 bg-brand-700 hover:bg-brand-800 text-white rounded-lg text-sm font-medium">
             <Building2 className="w-4 h-4" /> Tedarikçi Sayfası
           </Link>
         </div>
+
+        {/* Bağlı gelen e-fatura */}
+        {purchase.incomingDocument && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 bg-sky-50 border border-sky-200 rounded-lg px-3 py-2 text-sm" data-testid="purchase-incoming-card">
+            <span className="font-semibold text-sky-900">Gelen e-Fatura</span>
+            <span className="font-mono text-ink-700">{purchase.incomingDocument.documentNo}</span>
+            <span className="text-ink-600">{fmtDate(purchase.incomingDocument.issueDate)}</span>
+            {purchase.incomingDocument.senderName && <span className="text-ink-600 truncate max-w-full">{purchase.incomingDocument.senderName}</span>}
+            <span className="font-semibold text-ink-800 tabular-nums">{fmt(purchase.incomingDocument.payable)} {purchase.incomingDocument.currency}</span>
+            {Math.abs(purchase.incomingDocument.payable - purchase.total) > 0.01 && (
+              <span className="text-amber-700 text-xs font-medium">Alış tutarından farklı</span>
+            )}
+            <a href={`/api/einvoice/incoming/${purchase.incomingDocument.id}/pdf`} target="_blank" rel="noopener noreferrer"
+              className="ml-auto text-sky-800 font-semibold underline">PDF</a>
+          </div>
+        )}
 
         {/* Main two-column layout */}
         <div className="grid grid-cols-1 lg:grid-cols-[300px_1fr] gap-4 items-start">
@@ -216,134 +161,121 @@ export default function PurchaseDetailPage() {
           {/* LEFT: Supplier info panel */}
           <div className="space-y-3">
             {/* Supplier header */}
-            <div className="bg-blue-700 rounded-xl px-4 py-4">
+            <div className="bg-brand-800 rounded-xl px-4 py-4">
               <p className="text-white font-bold text-base">{purchase.supplier?.name}</p>
-              {purchase.supplier?.taxId && <p className="text-blue-200 text-xs mt-0.5">VKN: {purchase.supplier.taxId}</p>}
+              {purchase.supplier?.taxId && <p className="text-brand-200 text-xs mt-0.5">VKN: {purchase.supplier.taxId}</p>}
             </div>
 
             {/* Meta fields */}
-            <div className="bg-white rounded-xl shadow-sm overflow-hidden">
-              <div className="divide-y divide-slate-100">
+            <div className="bg-white rounded-xl shadow-card overflow-hidden border border-ink-200/80">
+              <div className="divide-y divide-ink-100">
                 <div className="flex items-center px-4 py-3">
-                  <span className="text-xs font-semibold text-slate-400 w-20 flex-shrink-0">Belge No</span>
-                  <span className="text-sm text-slate-700 font-medium">{purchase.invoiceNo || <span className="text-slate-300 italic">—</span>}</span>
+                  <span className="text-xs font-semibold text-ink-400 w-20 flex-shrink-0">Belge No</span>
+                  <span className="text-sm text-ink-700 font-medium">{purchase.invoiceNo || <span className="text-ink-300 italic">—</span>}</span>
                 </div>
                 <div className="flex items-center px-4 py-3">
-                  <span className="text-xs font-semibold text-slate-400 w-20 flex-shrink-0">Tarihi</span>
-                  <span className="text-sm text-slate-700 font-medium">{fmtDate(purchase.date)}</span>
+                  <span className="text-xs font-semibold text-ink-400 w-20 flex-shrink-0">Tarihi</span>
+                  <span className="text-sm text-ink-700 font-medium">{fmtDate(purchase.date)}</span>
                 </div>
                 <div className="flex items-center px-4 py-3">
-                  <span className="text-xs font-semibold text-slate-400 w-20 flex-shrink-0">Para Bir.</span>
-                  <span className="text-sm text-slate-700 font-medium">{purchase.currency}</span>
+                  <span className="text-xs font-semibold text-ink-400 w-20 flex-shrink-0">Para Bir.</span>
+                  <span className="text-sm text-ink-700 font-medium">{purchase.currency}</span>
                 </div>
                 <div className="px-4 py-3">
-                  <span className="text-xs font-semibold text-slate-400 block mb-1">Açıklama</span>
-                  <p className="text-sm text-slate-600">{purchase.notes || <span className="text-slate-300 italic">—</span>}</p>
+                  <span className="text-xs font-semibold text-ink-400 block mb-1">Açıklama</span>
+                  <p className="text-sm text-ink-600">{purchase.notes || <span className="text-ink-300 italic">—</span>}</p>
                 </div>
               </div>
             </div>
 
-            {/* Payment history */}
-            {purchase.payments?.length > 0 && (
-              <div className="bg-white rounded-xl shadow-sm overflow-hidden">
-                <div className="px-4 py-2.5 border-b border-slate-100 bg-slate-50">
-                  <p className="text-xs font-bold text-slate-500 uppercase tracking-wide">Ödeme Geçmişi</p>
-                </div>
-                <div className="p-4 space-y-2">
-                  {purchase.payments.map((p: any) => (
-                    <div key={p.id} className="flex justify-between text-sm">
-                      <span className="text-slate-500">{fmtDate(p.date)} — {p.method}</span>
-                      <span className="font-semibold text-teal-600">{fmt(p.amount)}</span>
-                    </div>
-                  ))}
-                  <div className={`flex justify-between text-sm font-bold pt-2 border-t ${remaining > 0 ? 'text-red-500' : 'text-teal-600'}`}>
-                    <span>{remaining > 0 ? 'Kalan Borç' : 'Tümü Ödendi ✓'}</span>
-                    {remaining > 0 && <span>{fmt(remaining)} {purchase.currency}</span>}
-                  </div>
-                </div>
+            {/* Tedarikçinin güncel bakiyesi (ödemeler cariye işlenir) */}
+            {bal != null && (
+              <div className="bg-white rounded-xl shadow-card p-4 border border-ink-200/80" data-testid="purchase-supplier-balance">
+                <p className="text-xs font-bold text-ink-500 uppercase tracking-wide mb-2">Tedarikçinin güncel bakiyesi</p>
+                <p className={`text-xl font-bold ${bal > 0.005 ? 'text-red-600' : bal < -0.005 ? 'text-emerald-600' : 'text-ink-700'}`}>
+                  {fmt(Math.abs(bal))} {purchase.supplier?.currency ?? purchase.currency}
+                  <span className="ml-2 text-xs font-medium">{bal > 0.005 ? 'borcumuz' : bal < -0.005 ? 'alacağımız' : 'kapalı'}</span>
+                </p>
+                <p className="text-xs text-ink-400 mt-1">Ödemeler alışa değil tedarikçinin cari hesabına işlenir.</p>
+                {purchase.supplierId && <Link href={`/suppliers/${purchase.supplierId}`} className="text-xs text-brand-700 hover:underline">Cari hesaba git →</Link>}
               </div>
             )}
 
             {/* Supplier contact */}
             {(purchase.supplier?.phone || purchase.supplier?.email) && (
-              <div className="bg-white rounded-xl shadow-sm p-4 space-y-1 text-sm">
+              <div className="bg-white rounded-xl shadow-card p-4 space-y-1 text-sm border border-ink-200/80">
                 {purchase.supplier?.phone && (
-                  <div className="flex gap-2"><span className="text-slate-400 w-16">Telefon</span><span className="text-slate-700">{purchase.supplier.phone}</span></div>
+                  <div className="flex gap-2"><span className="text-ink-400 w-16">Telefon</span><span className="text-ink-700">{purchase.supplier.phone}</span></div>
                 )}
                 {purchase.supplier?.email && (
-                  <div className="flex gap-2"><span className="text-slate-400 w-16">E-posta</span><span className="text-slate-700">{purchase.supplier.email}</span></div>
+                  <div className="flex gap-2"><span className="text-ink-400 w-16">E-posta</span><span className="text-ink-700">{purchase.supplier.email}</span></div>
                 )}
               </div>
             )}
           </div>
 
           {/* RIGHT: Details */}
-          <div className="bg-white rounded-xl shadow-sm overflow-hidden">
+          <div className="bg-white rounded-xl shadow-card overflow-hidden border border-ink-200/80">
             {/* Header */}
-            <div className="bg-green-600 px-5 py-3">
+            <div className="bg-emerald-600 px-5 py-3">
               <h2 className="text-white font-bold text-sm uppercase tracking-widest">Detaylar</h2>
             </div>
 
             {/* Items table */}
             {purchaseMaterials.length === 0 ? (
-              <div className="text-center py-12 text-slate-400 text-sm italic">Henüz hammadde girişi yok</div>
+              <div className="text-center py-12 text-ink-400 text-sm italic">{purchase.incomingDocument
+                ? 'Stoğa işlenmiş kalem yok. Aşağıdaki e-Fatura kalemlerini hammaddeyle eşleştirebilirsiniz.'
+                : 'Bu alışta kalem yok. Eklemek için Düzenle düğmesini kullanın.'}</div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="text-xs font-semibold text-slate-500 bg-slate-50 border-b">
+                    <tr className="text-xs font-semibold text-ink-500 bg-ink-50 border-b">
                       <th className="px-4 py-3 text-center w-8">#</th>
                       <th className="px-4 py-3 text-left">Açıklama</th>
                       <th className="px-4 py-3 text-left">Hedef</th>
                       <th className="px-4 py-3 text-right">Miktar</th>
                       <th className="px-4 py-3 text-right">Fiyat</th>
                       <th className="px-4 py-3 text-right">Tutar</th>
-                      <th className="px-4 py-3 w-8"></th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-ink-100">
                     {purchaseMaterials.map((pm: any, idx: number) => {
                       const tutar = (pm.kgAmount ?? 0) * (pm.pricePerKg ?? 0);
                       return (
-                        <tr key={pm.id} className="hover:bg-slate-50/50">
-                          <td className="px-4 py-3 text-center text-xs text-slate-400">{idx + 1}</td>
+                        <tr key={pm.id} className="hover:bg-ink-50/50">
+                          <td className="px-4 py-3 text-center text-xs text-ink-400">{idx + 1}</td>
                           <td className="px-4 py-3">
                             {pm.material ? (
-                              <p className="font-medium text-slate-700">{pm.material.name}</p>
+                              <p className="font-medium text-ink-700">{pm.material.name}</p>
                             ) : pm.product ? (
                               <div>
-                                <p className="font-medium text-slate-700">{pm.product.name}</p>
-                                {pm.product.code && <p className="text-xs font-mono text-slate-400">[{pm.product.code}]</p>}
+                                <p className="font-medium text-ink-700">{pm.product.name}</p>
+                                {pm.product.code && <p className="text-xs font-mono text-ink-400">[{pm.product.code}]</p>}
                               </div>
-                            ) : <span className="text-slate-300">—</span>}
+                            ) : <span className="text-ink-300">—</span>}
                           </td>
                           <td className="px-4 py-3">
                             {pm.subcontractor ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-orange-100 text-orange-700 rounded-full text-xs font-medium">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-amber-100 text-amber-700 rounded-full text-xs font-medium">
                                 <Factory className="w-2.5 h-2.5" />
                                 {pm.subcontractor.name}
                               </span>
                             ) : (
-                              <span className="text-xs text-slate-400">Ana Depo</span>
+                              <span className="text-xs text-ink-400">Ana Depo</span>
                             )}
                           </td>
                           <td className="px-4 py-3 text-right">
-                            <p className="font-semibold text-slate-700">{pm.kgAmount.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg</p>
-                            <p className="text-xs text-slate-400">
-                              Stok: {(pm.material?.stock ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg
+                            <p className="font-semibold text-ink-700">{pm.kgAmount.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {purchaseLineUnit(pm)}</p>
+                            <p className="text-xs text-ink-400">
+                              Stok: {(pm.material?.stock ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {purchaseLineUnit(pm)}
                             </p>
                           </td>
-                          <td className="px-4 py-3 text-right text-slate-600">
-                            {pm.pricePerKg ? pm.pricePerKg.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : <span className="text-slate-300">—</span>}
+                          <td className="px-4 py-3 text-right text-ink-600">
+                            {pm.pricePerKg ? pm.pricePerKg.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : <span className="text-ink-300">—</span>}
                           </td>
-                          <td className="px-4 py-3 text-right font-semibold text-slate-700">
-                            {tutar > 0 ? tutar.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : <span className="text-slate-300">—</span>}
-                          </td>
-                          <td className="px-2 py-3 text-center">
-                            <button onClick={() => handleDeleteMat(pm.id)} disabled={matDeleting === pm.id}
-                              className="p-1 text-red-400 hover:text-red-600 hover:bg-red-50 rounded transition-all">
-                              {matDeleting === pm.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
-                            </button>
+                          <td className="px-4 py-3 text-right font-semibold text-ink-700">
+                            {tutar > 0 ? tutar.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : <span className="text-ink-300">—</span>}
                           </td>
                         </tr>
                       );
@@ -355,184 +287,51 @@ export default function PurchaseDetailPage() {
 
 
             {/* Totals summary */}
-            <div className="px-5 py-4 border-t border-slate-100 bg-slate-50/60">
+            <div className="px-5 py-4 border-t border-ink-100 bg-ink-50/60">
               <div className="max-w-xs ml-auto space-y-2 text-sm">
-                <div className="flex justify-between text-slate-600">
+                <div className="flex justify-between text-ink-600">
                   <span>Toplam Miktar</span>
-                  <span className="font-medium">{totalKg.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg</span>
+                  <span className="font-medium">{totalKg.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {totalUnit}</span>
                 </div>
-                <div className="flex justify-between text-slate-600">
-                  <span>Brüt Toplam</span>
+                {Number(purchase.vatRate) > 0 && (<>
+                  <div className="flex justify-between text-ink-600">
+                    <span>Ara Toplam (KDV hariç)</span>
+                    <span className="font-medium">{fmt(purchase.total / (1 + purchase.vatRate / 100))} {purchase.currency}</span>
+                  </div>
+                  <div className="flex justify-between text-ink-600" data-testid="purchase-vat">
+                    <span>KDV (%{purchase.vatRate})</span>
+                    <span className="font-medium">{fmt(purchase.total - purchase.total / (1 + purchase.vatRate / 100))} {purchase.currency}</span>
+                  </div>
+                </>)}
+                <div className="flex justify-between text-ink-600">
+                  <span>{Number(purchase.vatRate) > 0 ? 'Genel Toplam (KDV dahil)' : 'Brüt Toplam'}</span>
                   <span className="font-medium">{fmt(purchase.total)} {purchase.currency}</span>
                 </div>
-                <div className="flex justify-between text-teal-600">
-                  <span>Ödenen</span>
-                  <span className="font-medium">{fmt(purchase.paidAmount)} {purchase.currency}</span>
-                </div>
-                <div className={`flex justify-between font-bold text-base pt-2 border-t ${remaining > 0 ? 'text-red-500' : 'text-teal-600'}`}>
-                  <span>KALAN BORÇ</span>
-                  <span>{fmt(remaining)} {purchase.currency}</span>
-                </div>
               </div>
             </div>
           </div>
         </div>
+
+        {purchase.incomingDocument && (
+          <EInvoiceLinesCard purchase={purchase} purchaseMaterials={purchaseMaterials} onSaved={() => { load(); loadPurchaseMaterials(); }} />
+        )}
       </div>
-      {/* Edit modal */}
-      {editing && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/50" onClick={() => { setEditing(false); load(); }} />
-          <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-            <div className="bg-slate-800 rounded-t-2xl px-5 py-4 flex items-center justify-between sticky top-0 z-10">
-              <h3 className="text-white font-semibold">Alış Düzenle — {purchase.invoiceNo}</h3>
-              <button onClick={() => { setEditing(false); load(); }} className="text-white/80 hover:text-white"><X className="w-5 h-5" /></button>
-            </div>
-            <div className="p-5 space-y-4">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-500 mb-1">Belge No</label>
-                  <input value={editForm.invoiceNo || ''} onChange={e => setEditForm((p: any) => ({ ...p, invoiceNo: e.target.value }))}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-teal-400" />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-500 mb-1">Tarih</label>
-                  <input type="date" value={editForm.date || ''} onChange={e => setEditForm((p: any) => ({ ...p, date: e.target.value }))}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-teal-400" />
-                </div>
-                <div className="col-span-2">
-                  <label className="block text-xs font-semibold text-slate-500 mb-1">Açıklama</label>
-                  <textarea value={editForm.notes || ''} onChange={e => setEditForm((p: any) => ({ ...p, notes: e.target.value }))} rows={2}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-teal-400 resize-none" />
-                </div>
-              </div>
-
-              {/* Existing materials */}
-              {purchaseMaterials.length > 0 && (
-                <div>
-                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Mevcut Hammaddeler</p>
-                  <div className="border border-slate-200 rounded-lg overflow-hidden">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="bg-slate-50 text-xs font-semibold text-slate-500 border-b">
-                          <th className="px-3 py-2 text-left">Hammadde</th>
-                          <th className="px-3 py-2 text-right">Miktar</th>
-                          <th className="px-3 py-2 text-right">Fiyat</th>
-                          <th className="w-8"></th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {purchaseMaterials.map((pm: any) => {
-                          const priceVal = priceEdits[pm.id] ?? toPriceInput(pm.pricePerKg ?? '');
-                          const isDirty = priceEdits[pm.id] !== undefined;
-                          return (
-                            <tr key={pm.id} className="hover:bg-slate-50/50">
-                              <td className="px-3 py-2 font-medium text-slate-700">
-                                {pm.material?.name ?? (pm.product ? `${pm.product.name}${pm.product.code ? ` [${pm.product.code}]` : ''}` : '—')}
-                              </td>
-                              <td className="px-3 py-2 text-right text-slate-600">{pm.kgAmount} kg</td>
-                              <td className="px-3 py-2 text-right">
-                                <div className="flex items-center justify-end gap-1">
-                                  <input
-                                    type="text" inputMode="decimal"
-                                    value={priceVal}
-                                    onChange={e => setPriceEdits(p => ({ ...p, [pm.id]: normalizePriceInput(e.target.value) }))}
-                                    onKeyDown={blockDot}
-                                    onBlur={() => { if (isDirty) handleUpdatePrice(pm.id, priceVal); }}
-                                    className={`w-24 px-2 py-1 border rounded text-sm text-right outline-none focus:ring-1 focus:ring-teal-400 ${isDirty ? 'border-teal-400 bg-teal-50' : 'border-slate-200'}`}
-                                  />
-                                  {priceUpdating === pm.id && <Loader2 className="w-3.5 h-3.5 animate-spin text-teal-600" />}
-                                </div>
-                              </td>
-                              <td className="px-2 py-2 text-center">
-                                <button onClick={() => handleDeleteMat(pm.id)} disabled={matDeleting === pm.id}
-                                  className="p-1 text-red-400 hover:text-red-600 hover:bg-red-50 rounded">
-                                  {matDeleting === pm.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
-                                </button>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
-
-              {/* Add new material */}
-              <div className="bg-blue-50/40 border border-blue-100 rounded-lg p-4">
-                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">Yeni Hammadde Ekle</p>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-3">
-                  <div className="col-span-2 sm:col-span-1">
-                    <label className="block text-xs text-slate-500 mb-1">Hammadde *</label>
-                    <select value={newMat.materialId} onChange={e => setNewMat(p => ({ ...p, materialId: e.target.value }))}
-                      className="w-full px-2 py-1.5 border border-slate-200 rounded text-sm outline-none focus:ring-1 focus:ring-teal-400 bg-white">
-                      <option value="">— Seçin —</option>
-                      {matList.map((m: any) => <option key={m.id} value={m.id}>{m.name}</option>)}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs text-slate-500 mb-1">Miktar (kg) *</label>
-                    <input type="text" inputMode="decimal" value={newMat.kgAmount}
-                      onChange={e => setNewMat(p => ({ ...p, kgAmount: normalizePriceInput(e.target.value) }))}
-                      onKeyDown={blockDot} placeholder="0,00"
-                      className="w-full px-2 py-1.5 border border-slate-200 rounded text-sm outline-none focus:ring-1 focus:ring-teal-400" />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-slate-500 mb-1">Birim Fiyat</label>
-                    <input type="text" inputMode="decimal" value={newMat.pricePerKg}
-                      onChange={e => setNewMat(p => ({ ...p, pricePerKg: normalizePriceInput(e.target.value) }))}
-                      onKeyDown={blockDot} placeholder="0,00"
-                      className="w-full px-2 py-1.5 border border-slate-200 rounded text-sm outline-none focus:ring-1 focus:ring-teal-400" />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-slate-500 mb-1">Fasoncu</label>
-                    <select value={newMat.subcontractorId} onChange={e => setNewMat(p => ({ ...p, subcontractorId: e.target.value }))}
-                      className="w-full px-2 py-1.5 border border-slate-200 rounded text-sm outline-none focus:ring-1 focus:ring-teal-400 bg-white">
-                      <option value="">— Ana Depo —</option>
-                      {subcontractorList.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                    </select>
-                  </div>
-                </div>
-                <button onClick={handleAddMat} disabled={matSaving || !newMat.materialId || !newMat.kgAmount}
-                  className="flex items-center gap-2 px-4 py-2 bg-teal-600 hover:bg-teal-700 disabled:opacity-40 text-white rounded-lg text-sm font-medium">
-                  {matSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />} Hammadde Ekle
-                </button>
-              </div>
-
-              <div className="flex gap-3 pt-2 border-t border-slate-100">
-                <button onClick={() => { setEditing(false); load(); }}
-                  className="flex-1 py-2 border border-slate-200 text-slate-600 rounded-lg text-sm hover:bg-slate-50">Vazgeç</button>
-                <button onClick={async () => {
-                  for (const [entryId, val] of Object.entries(priceEdits)) {
-                    await handleUpdatePrice(entryId, val);
-                  }
-                  await handleSave(); setEditing(false);
-                }}
-                  disabled={saving}
-                  className="flex-1 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-50">
-                  {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Kaydet
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
 
       {confirmModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/40" onClick={() => setConfirmModal(null)} />
-          <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 space-y-4">
+          <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 space-y-4 border border-ink-200/80">
             <div className="flex items-start gap-3">
               <div className="w-10 h-10 rounded-full bg-amber-100 flex items-center justify-center flex-shrink-0">
                 <AlertTriangle className="w-5 h-5 text-amber-600" />
               </div>
               <div>
-                <h3 className="font-semibold text-slate-800 mb-1">Emin misiniz?</h3>
-                <p className="text-sm text-slate-600 whitespace-pre-line">{confirmModal.message}</p>
+                <h3 className="font-semibold text-ink-800 mb-1">Emin misiniz?</h3>
+                <p className="text-sm text-ink-600 whitespace-pre-line">{confirmModal.message}</p>
               </div>
             </div>
             <div className="flex gap-3">
-              <button onClick={() => setConfirmModal(null)} className="flex-1 py-2 border border-slate-200 text-slate-600 rounded-lg text-sm hover:bg-slate-50">İptal</button>
+              <button onClick={() => setConfirmModal(null)} className="flex-1 py-2 border border-ink-200 text-ink-600 rounded-lg text-sm hover:bg-ink-50">İptal</button>
               <button onClick={() => { const fn = confirmModal.onConfirm; setConfirmModal(null); fn(); }} className="flex-1 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-sm font-medium">Tamam</button>
             </div>
           </div>
@@ -560,8 +359,6 @@ async function handlePdf(purchase: any) {
   y = 34;
   doc.setTextColor(30, 30, 30); doc.setFontSize(10); doc.setFont('helvetica', 'normal');
   doc.text(`Toplam: ${fmt2(purchase.total)} ${purchase.currency}`, M, y); y += 8;
-  doc.text(`Odenen: ${fmt2(purchase.paidAmount)} ${purchase.currency}`, M, y); y += 8;
-  doc.setFont('helvetica', 'bold');
-  doc.text(`Kalan: ${fmt2(purchase.total - purchase.paidAmount)} ${purchase.currency}`, M, y);
+  addJsPdfFooter(doc);
   doc.save(`${tr(purchase.invoiceNo || 'alis-faturasi')}.pdf`);
 }

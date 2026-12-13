@@ -1,6 +1,8 @@
 export const dynamic = 'force-dynamic';
 
+import { PRODUCTION_STATUSES } from '@/lib/order-status';
 import { NextRequest, NextResponse } from 'next/server';
+import { SHIPMENT_ORDER, withLastShipment } from '@/lib/order-shipments';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
@@ -11,7 +13,7 @@ export async function GET(req: NextRequest) {
   if (!user?.companyId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const orders = await prisma.soleOrder.findMany({
-    where: { companyId: user.companyId, status: 'IN_PRODUCTION' },
+    where: { companyId: user.companyId, status: { in: PRODUCTION_STATUSES as any } },
     include: {
       customer: { select: { id: true, name: true } },
       product: {
@@ -22,7 +24,7 @@ export async function GET(req: NextRequest) {
           },
         },
       },
-      shipment: true,
+      shipments: { orderBy: SHIPMENT_ORDER },
     },
     orderBy: { createdAt: 'desc' },
   });
@@ -42,11 +44,11 @@ export async function GET(req: NextRequest) {
 
   const [pvMaterials, packageProducts] = await Promise.all([
     allPvMatIds.size > 0
-      ? prisma.material.findMany({ where: { id: { in: Array.from(allPvMatIds) } }, select: { id: true, name: true, stock: true } })
+      ? prisma.material.findMany({ where: { id: { in: Array.from(allPvMatIds) }, companyId: user.companyId }, select: { id: true, name: true, stock: true } })
       : [],
     allPackageProductIds.size > 0
       ? prisma.product.findMany({
-          where: { id: { in: Array.from(allPackageProductIds) } },
+          where: { id: { in: Array.from(allPackageProductIds) }, companyId: user.companyId },
           include: { parts: { include: { material: { select: { id: true, name: true, stock: true } } } } },
         })
       : [],
@@ -100,5 +102,5 @@ export async function GET(req: NextRequest) {
     requiredKg: Math.round(m.requiredKg * 1000) / 1000,
   }));
 
-  return NextResponse.json({ orders, materialRequirements });
+  return NextResponse.json({ orders: orders.map(withLastShipment), materialRequirements });
 }

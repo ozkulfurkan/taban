@@ -1,8 +1,11 @@
+import { contactError } from '@/lib/contact-validate';
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
+import { supplierBalance } from '@/lib/money';
 import { logAction, getIp } from '@/lib/audit-logger';
+import { partyInputError } from '@/lib/party-input';
 
 export async function GET(_: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
@@ -16,29 +19,17 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
         orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
         include: {
           purchaseMaterials: {
-            include: { material: { select: { id: true, name: true } } },
+            include: { material: { select: { id: true, name: true, unit: true } }, product: { select: { id: true, name: true, code: true } } },
           },
         },
       },
-      payments: { orderBy: [{ date: 'desc' }, { createdAt: 'desc' }], select: { amount: true, method: true, notes: true, id: true, date: true, currency: true } },
+      payments: { orderBy: [{ date: 'desc' }, { createdAt: 'desc' }], select: { amount: true, method: true, notes: true, id: true, date: true, currency: true, accountId: true, originalAmount: true, originalCurrency: true, exchangeRate: true, invoiceId: true, purchaseId: true } },
     },
   });
   if (!supplier) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
-  const totalPurchased = supplier.purchases.reduce((s: number, p: any) => s + p.total, 0);
-
-  let balanceDelta = 0;
-  let totalPaid = 0;
-  for (const p of supplier.payments) {
-    if (p.method === 'Borç Fişi' || (p.method === 'Bakiye Düzeltme' && p.notes?.startsWith('+'))) {
-      balanceDelta += p.amount;
-    } else {
-      balanceDelta -= p.amount;
-      totalPaid += p.amount;
-    }
-  }
-
-  const balance = totalPurchased + balanceDelta;
+  // Net alış (iadeler düşülür) − ödemeler (+ borç fişleri)
+  const { totalPurchased, totalPaid, balance } = supplierBalance(supplier.purchases as any, supplier.payments as any);
 
   return NextResponse.json({
     ...supplier,
@@ -54,12 +45,16 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
   const user = session.user as any;
 
   const body = await req.json();
+  const inputError = partyInputError(body, { requireName: false });
+  if (inputError) return NextResponse.json({ error: inputError }, { status: 400 });
   try {
+    const contactErr = contactError(body);
+    if (contactErr) return NextResponse.json({ error: contactErr }, { status: 400 });
     await prisma.supplier.updateMany({
       where: { id: params.id, companyId: user.companyId },
       data: {
         name: body.name,
-        taxId: body.taxId || null,
+        taxId: typeof body.taxId === 'string' && body.taxId.trim() ? body.taxId.replace(/\s/g, '') : null,
         email: body.email || null,
         phone: body.phone || null,
         address: body.address || null,

@@ -1,11 +1,11 @@
 generator client {
-    provider = "prisma-client-js"
+  provider = "prisma-client-js"
 }
 
 datasource db {
-    provider = "postgresql"
-    url      = env("DATABASE_URL")
-    directUrl = env("DIRECT_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 enum Role {
@@ -65,98 +65,144 @@ enum CompanyType {
 }
 
 model Company {
-  id                 String             @id @default(cuid())
-  name               String
-  subscriptionStatus SubscriptionStatus @default(TRIAL)
-  trialEndsAt        DateTime?
-  address            String?
-  taxId              String?
-  phone              String?
-  bankInfo           String?
-  logoUrl            String?
-  usdToTry           Float              @default(1)
-  eurToTry           Float              @default(1)
-  vatRate            Float              @default(20)
-  companyType        CompanyType        @default(SOLE_MANUFACTURER)
-  createdAt          DateTime           @default(now())
-  updatedAt          DateTime           @updatedAt
-  users              User[]
-  auditLogs          AuditLog[]
-  employees          Employee[]
-  personnelDocuments PersonnelDocument[]
-  materials          Material[]
-  soleCalculations   SoleCalculation[]
-  customers          Customer[]
-  suppliers          Supplier[]
-  invoices           Invoice[]
-  purchases          Purchase[]
-  payments           Payment[]
-  products           Product[]
-  accounts           Account[]
-  cekler             Cek[]
-  soleOrders            SoleOrder[]
-  subcontractors        Subcontractor[]
-  subcontractorOrders   SubcontractorOrder[]
-  materialTransfers     MaterialTransfer[]
-  subcontractorScraps   SubcontractorScrap[]
-  stockAdjustments      StockAdjustment[]
-  productCategories     ProductCategory[]
-  customerCategories    CustomerCategory[]
-  supplierCategories    SupplierCategory[]
-  customerProductPrices CustomerProductPrice[]
-  materialCalculations  MaterialCalculation[]
-  supportTickets        SupportTicket[]
+  id                      String                   @id @default(cuid())
+  name                    String
+  subscriptionStatus      SubscriptionStatus       @default(TRIAL)
+  trialEndsAt             DateTime?
+  address                 String?
+  taxId                   String?
+  phone                   String?
+  bankInfo                String?
+  logoUrl                 String?
+  /// e-Fatura gönderici bilgisi ve E-Fatura Ayarları → Firma Bilgileri
+  taxOffice               String?
+  city                    String?
+  district                String?
+  email                   String?
+  website                 String?
+  mersisNo                String?
+  tradeRegistryNo         String?
+  usdToTry                Float                    @default(1)
+  eurToTry                Float                    @default(1)
+  vatRate                 Float                    @default(20)
+  /// Menüde gizlenen modüller (B-4): fason, personel, portal, cek, sevkiyat, verilen, raporlar
+  disabledModules         String[]                 @default([])
+  companyType             CompanyType              @default(SOLE_MANUFACTURER)
+  // Firmalar arası bağlantı kodu (örn. SC-7K4P9Q); başka firma bununla tedarikçi olarak ekler
+  code                    String?                  @unique
+  // Firma sahibi hesabını silince: firma pasif, bu tarihte tüm verisiyle silinir (talep eden giriş yaparsa iptal)
+  deletionScheduledAt     DateTime?
+  deletionRequestedById   String?
+  createdAt               DateTime                 @default(now())
+  updatedAt               DateTime                 @updatedAt
+  /// Her sabah TR 10:00'da firma sahibi/yöneticilere özet e-postası (bekleyen siparişler, kasa/banka)
+  dailySummaryEmail       Boolean                  @default(true)
+  /// Müşteri portalında birim fiyat ve tahmini tutar gösterilsin mi (müşteriye özel fiyat önceliklidir)
+  portalShowPrices        Boolean                  @default(false)
+  users                   User[]
+  buyerLinks              CompanyLink[]            @relation("LinkBuyer")
+  sellerLinks             CompanyLink[]            @relation("LinkSeller")
+  auditLogs               AuditLog[]
+  employees               Employee[]
+  personnelDocuments      PersonnelDocument[]
+  materials               Material[]
+  soleCalculations        SoleCalculation[]
+  customers               Customer[]
+  suppliers               Supplier[]
+  invoices                Invoice[]
+  purchases               Purchase[]
+  payments                Payment[]
+  products                Product[]
+  accounts                Account[]
+  cekler                  Cek[]
+  soleOrders              SoleOrder[]
+  subcontractors          Subcontractor[]
+  subcontractorOrders     SubcontractorOrder[]
+  materialTransfers       MaterialTransfer[]
+  subcontractorScraps     SubcontractorScrap[]
+  stockAdjustments        StockAdjustment[]
+  productCategories       ProductCategory[]
+  customerCategories      CustomerCategory[]
+  supplierCategories      SupplierCategory[]
+  customerProductPrices   CustomerProductPrice[]
+  materialCalculations    MaterialCalculation[]
+  supportTickets          SupportTicket[]
   barcodeSettings         BarcodeSettings?
+  printSettings           PrintSettings?
+  einvoiceSettings        EInvoiceSettings?
+  edocuments              EDocument[]
+  incomingDocuments       IncomingDocument[]
+  supplierItemMaps        SupplierItemMap[]
+  dispatches              Dispatch[]
+  samples                 Sample[]
   productStockAdjustments ProductStockAdjustment[]
+  statementShareLinks     StatementShareLink[]
+  kolis                   Koli[]
+  savedReports            SavedReport[]
 }
 
 model User {
-  id               String           @id @default(cuid())
-  email            String           @unique
-  name             String?
-  password         String
-  role             Role             @default(EDITOR)
-  language         String           @default("tr")
-  currency         String           @default("USD")
-  allowedPages     String[]         @default([])
-  resetToken             String?          @unique
+  id                     String            @id @default(cuid())
+  email                  String            @unique
+  name                   String?
+  password               String
+  role                   Role              @default(EDITOR)
+  language               String            @default("tr")
+  currency               String            @default("USD")
+  allowedPages           String[]          @default([])
+  savedReports           SavedReport[]
+  resetToken             String?           @unique
   resetTokenExpiry       DateTime?
-  emailVerified          Boolean          @default(false)
-  emailVerifyToken       String?          @unique
-  impersonateToken       String?          @unique
+  /// Şifre değişince bu tarihten önce açılmış oturumlar (web ve mobil) geçersiz olur
+  passwordChangedAt      DateTime?
+  emailVerified          Boolean           @default(false)
+  emailVerifyToken       String?           @unique
+  impersonateToken       String?           @unique
   impersonateTokenExpiry DateTime?
+  // Hesap silme: e-postaya giden onay kodu (sha256) ve silinme tarihi (pasif dönem; girişte iptal olur)
+  deleteCodeHash         String?
+  deleteCodeExpiry       DateTime?
+  deletionScheduledAt    DateTime?
   companyId              String?
-  company          Company?         @relation(fields: [companyId], references: [id])
-  soleCalculations SoleCalculation[]
-  invoices         Invoice[]
-  auditLogs        AuditLog[]
-  supportTickets   SupportTicket[]  @relation("ticketCreator")
-  ticketMessages   TicketMessage[]  @relation("messageAuthor")
-  createdAt        DateTime         @default(now())
-  updatedAt        DateTime         @updatedAt
+  company                Company?          @relation(fields: [companyId], references: [id])
+  soleCalculations       SoleCalculation[]
+  invoices               Invoice[]
+  auditLogs              AuditLog[]
+  supportTickets         SupportTicket[]   @relation("ticketCreator")
+  ticketMessages         TicketMessage[]   @relation("messageAuthor")
+  pushTokens             PushToken[]
+  notifications          Notification[]
+  createdAt              DateTime          @default(now())
+  updatedAt              DateTime          @updatedAt
 }
 
 model Material {
-  id                String             @id @default(cuid())
-  companyId         String
-  company           Company            @relation(fields: [companyId], references: [id])
-  name              String
-  category          String?
-  supplier          String?
-  pricePerKg        Float
-  currency          String             @default("USD")
-  description       String?
-  stock             Float              @default(0)
-  soleParts         SolePart[]
-  productParts      ProductPart[]
-  priceHistory      PriceHistory[]
+  id                  String                    @id @default(cuid())
+  companyId           String
+  company             Company                   @relation(fields: [companyId], references: [id])
+  name                String
+  category            String?
+  supplier            String?
+  pricePerKg          Float
+  currency            String                    @default("USD")
+  description         String?
+  stock               Float                     @default(0)
+  // Stok / alış / fiyat birimi (kg, gr, ton, lt, metre, cm, m², adet, paket)
+  unit                String                    @default("kg")
+  soleParts           SolePart[]
+  productParts        ProductPart[]
+  priceHistory        PriceHistory[]
   purchaseMaterials   PurchaseMaterial[]
   subcontractorStocks SubcontractorStock[]
   materialTransfers   MaterialTransfer[]
   subcontractorScraps SubcontractorScrap[]
   stockAdjustments    StockAdjustment[]
-  createdAt           DateTime           @default(now())
-  updatedAt           DateTime           @updatedAt
+  supplierProducts    MaterialSupplierProduct[]
+  supplierItemMaps    SupplierItemMap[]
+  createdAt           DateTime                  @default(now())
+  updatedAt           DateTime                  @updatedAt
+
+  @@index([companyId])
 }
 
 model PriceHistory {
@@ -166,33 +212,37 @@ model PriceHistory {
   pricePerKg Float
   currency   String
   createdAt  DateTime @default(now())
+
+  @@index([materialId])
 }
 
 model SoleCalculation {
-  id           String     @id @default(cuid())
-  companyId    String
-  company      Company    @relation(fields: [companyId], references: [id])
-  userId       String
-  user         User       @relation(fields: [userId], references: [id])
-  name         String
-  parts        SolePart[]
-  laborMethod         String   @default("direct")
-  laborCurrency       String   @default("USD")
+  id                  String     @id @default(cuid())
+  companyId           String
+  company             Company    @relation(fields: [companyId], references: [id])
+  userId              String
+  user                User       @relation(fields: [userId], references: [id])
+  name                String
+  parts               SolePart[]
+  laborMethod         String     @default("direct")
+  laborCurrency       String     @default("USD")
   monthlySalary       Float?
   workDays            Int?
   dailyProduction     Int?
-  laborCostPerPair    Float    @default(0)
-  paintCost           Float    @default(0)
-  profitMargin        Float    @default(0)
-  vatRate             Float    @default(0)
-  totalMaterialCost   Float    @default(0)
-  totalCost           Float    @default(0)
-  sellingPrice        Float    @default(0)
-  sellingPriceWithVat Float    @default(0)
-  currency            String   @default("USD")
+  laborCostPerPair    Float      @default(0)
+  paintCost           Float      @default(0)
+  profitMargin        Float      @default(0)
+  vatRate             Float      @default(0)
+  totalMaterialCost   Float      @default(0)
+  totalCost           Float      @default(0)
+  sellingPrice        Float      @default(0)
+  sellingPriceWithVat Float      @default(0)
+  currency            String     @default("USD")
   notes               String?
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
+
+  @@index([companyId])
 }
 
 enum OrderStatus {
@@ -220,39 +270,63 @@ enum PaymentType {
 }
 
 model Product {
-  id               String             @id @default(cuid())
-  companyId        String
-  company          Company            @relation(fields: [companyId], references: [id])
-  code             String?
-  name             String
-  description      String?
-  unit             String             @default("çift")
-  unitPrice        Float              @default(0)
-  currency         String             @default("USD")
-  stock            Float              @default(0)
-  notes            String?
-  sizes            String[]           @default([])
-  laborCostPerPair Float              @default(0)
-  laborCurrency    String             @default("USD")
-  ciftPerKoli      Float              @default(0)
-  koliFiyati       Float              @default(0)
-  koliCurrency     String             @default("USD")
-  renk             String?
-  shore            String?
-  portalVisible    Boolean            @default(false)
-  categoryId       String?
-  category         ProductCategory?   @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  parts               ProductPart[]
-  extraCosts          ProductExtraCost[]
-  invoiceItems        InvoiceItem[]
-  soleOrders          SoleOrder[]
-  portalCustomers     ProductPortalCustomer[]
+  id                    String                    @id @default(cuid())
+  companyId             String
+  company               Company                   @relation(fields: [companyId], references: [id])
+  code                  String?
+  name                  String
+  description           String?
+  unit                  String                    @default("çift")
+  unitPrice             Float                     @default(0)
+  currency              String                    @default("USD")
+  stock                 Float                     @default(0)
+  notes                 String?
+  sizes                 String[]                  @default([])
+  laborCostPerPair      Float                     @default(0)
+  laborCurrency         String                    @default("USD")
+  ciftPerKoli           Float                     @default(0)
+  koliFiyati            Float                     @default(0)
+  koliCurrency          String                    @default("USD")
+  renk                  String?
+  colors                String[]                  @default([])
+  shore                 String?
+  portalVisible         Boolean                   @default(false)
+  categoryId            String?
+  category              ProductCategory?          @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  parts                 ProductPart[]
+  extraCosts            ProductExtraCost[]
+  invoiceItems          InvoiceItem[]
+  soleOrders            SoleOrder[]
+  portalCustomers       ProductPortalCustomer[]
   subcontractorOrders   SubcontractorOrder[]
   customerProductPrices CustomerProductPrice[]
+  sampleItems           SampleItem[]
   purchaseMaterials     PurchaseMaterial[]
+  supplierItemMaps      SupplierItemMap[]
   stockAdjustments      ProductStockAdjustment[]
-  createdAt             DateTime           @default(now())
-  updatedAt             DateTime           @updatedAt
+  buyerMaterialMaps     MaterialSupplierProduct[]
+  // Ürün fotoğrafı ayrı tabloda (listeler şişmesin); dolu ise fotoğraf var, değeri önbellek sürümü
+  imageUpdatedAt        DateTime?
+  image                 ProductImage?
+  createdAt             DateTime                  @default(now())
+  updatedAt             DateTime                  @updatedAt
+  kolis                 Koli[]
+
+  @@index([companyId])
+}
+
+// Ürün fotoğrafı (cihazda küçültülmüş JPEG/PNG/WebP; katalog PDF'inde ve ürün ekranında gösterilir)
+model ProductImage {
+  id        String   @id @default(cuid())
+  productId String   @unique
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  companyId String
+  mimeType  String
+  data      Bytes
+  size      Int
+  updatedAt DateTime @updatedAt
+
+  @@index([companyId])
 }
 
 model ProductPart {
@@ -267,6 +341,8 @@ model ProductPart {
   sortOrder     Int       @default(0)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
+
+  @@index([productId])
 }
 
 model ProductExtraCost {
@@ -279,6 +355,8 @@ model ProductExtraCost {
   sortOrder Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([productId])
 }
 
 model CustomerCategory {
@@ -294,28 +372,43 @@ model CustomerCategory {
 }
 
 model Customer {
-  id         String    @id @default(cuid())
-  companyId  String
-  company    Company   @relation(fields: [companyId], references: [id])
-  name       String
-  taxId      String?
-  taxOffice  String?
-  email      String?
-  phone      String?
-  address    String?
-  currency   String    @default("TRY")
-  notes      String?
-  status     Int       @default(0)
-  categoryId String?
-  category   CustomerCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  id                    String                 @id @default(cuid())
+  companyId             String
+  company               Company                @relation(fields: [companyId], references: [id])
+  name                  String
+  taxId                 String?
+  taxOffice             String?
+  email                 String?
+  phone                 String?
+  address               String?
+  /// e-Fatura alıcı adresi (UBL): il, ilçe, ülke
+  city                  String?
+  district              String?
+  country               String                 @default("Türkiye")
+  /// e-Fatura mükellef sorgusu önbelleği (null = sorgulanmadı)
+  einvoiceUser          Boolean?
+  einvoiceAlias         String?
+  einvoiceCheckedAt     DateTime?
+  currency              String                 @default("TRY")
+  notes                 String?
+  status                Int                    @default(0)
+  categoryId            String?
+  category              CustomerCategory?      @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
   invoices              Invoice[]
   payments              Payment[]
   cekler                Cek[]
   portalCustomer        PortalCustomer?
   soleOrders            SoleOrder[]
   customerProductPrices CustomerProductPrice[]
+  statementShareLinks   StatementShareLink[]
+  companyLinks          CompanyLink[]
+  kolis                 Koli[]
+  dispatches            Dispatch[]
+  samples               Sample[]
+
+  @@index([companyId])
 }
 
 model SupplierCategory {
@@ -331,54 +424,67 @@ model SupplierCategory {
 }
 
 model Supplier {
-  id         String     @id @default(cuid())
-  companyId  String
-  company    Company    @relation(fields: [companyId], references: [id])
-  name       String
-  taxId      String?
-  email      String?
-  phone      String?
-  address    String?
-  currency   String     @default("USD")
-  notes      String?
-  status     Int        @default(0)
-  categoryId String?
-  category   SupplierCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  createdAt  DateTime   @default(now())
-  updatedAt  DateTime   @updatedAt
-  purchases Purchase[]
-  payments  Payment[]
-  cekler    Cek[]
+  id                  String               @id @default(cuid())
+  companyId           String
+  company             Company              @relation(fields: [companyId], references: [id])
+  name                String
+  taxId               String?
+  email               String?
+  phone               String?
+  address             String?
+  currency            String               @default("USD")
+  notes               String?
+  status              Int                  @default(0)
+  categoryId          String?
+  category            SupplierCategory?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  purchases           Purchase[]
+  itemMaps            SupplierItemMap[]
+  payments            Payment[]
+  cekler              Cek[]
+  statementShareLinks StatementShareLink[]
+  companyLinks        CompanyLink[]
+
+  @@index([companyId])
 }
 
 model Invoice {
-  id             String        @id @default(cuid())
-  companyId      String
-  company        Company       @relation(fields: [companyId], references: [id])
-  customerId     String
-  customer       Customer      @relation(fields: [customerId], references: [id])
-  invoiceNo      String
-  date           DateTime
-  dueDate        DateTime?
-  currency       String        @default("USD")
-  subtotal       Float         @default(0)
-  vatRate        Float         @default(0)
-  vatAmount      Float         @default(0)
-  total          Float         @default(0)
-  paidAmount     Float         @default(0)
-  status         InvoiceStatus @default(PENDING)
-  isReturn       Boolean       @default(false)
-  stockDeducted  Boolean       @default(false)
-  notes          String?
-  createdById    String?
-  createdBy      User?         @relation(fields: [createdById], references: [id])
-  items          InvoiceItem[]
-  payments       Payment[]
-  soleOrder      SoleOrder?
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
+  id            String        @id @default(cuid())
+  companyId     String
+  company       Company       @relation(fields: [companyId], references: [id])
+  customerId    String
+  customer      Customer      @relation(fields: [customerId], references: [id])
+  invoiceNo     String
+  date          DateTime
+  dueDate       DateTime?
+  irsaliyeNo    String?
+  sevkTarihi    DateTime?
+  currency      String        @default("USD")
+  subtotal      Float         @default(0)
+  vatRate       Float         @default(0)
+  vatAmount     Float         @default(0)
+  total         Float         @default(0)
+  paidAmount    Float         @default(0)
+  status        InvoiceStatus @default(PENDING)
+  isReturn      Boolean       @default(false)
+  stockDeducted Boolean       @default(false)
+  notes         String?
+  createdById   String?
+  createdBy     User?         @relation(fields: [createdById], references: [id])
+  items         InvoiceItem[]
+  payments      Payment[]
+  soleOrder     SoleOrder?
+  dispatch      Dispatch?
+  sample        Sample?
+  edocument     EDocument?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
 
   @@unique([companyId, invoiceNo])
+  @@index([companyId, date])
+  @@index([companyId, status, date])
+  @@index([customerId])
 }
 
 model InvoiceItem {
@@ -389,11 +495,18 @@ model InvoiceItem {
   product          Product? @relation(fields: [productId], references: [id])
   description      String
   quantity         Float
+  // Satış anındaki birim (ürün kartından kopya; rapor geçmişi ürün değişse de bozulmasın)
+  unit             String?
   unitPrice        Float
   discount         Float    @default(0)
   total            Float
   notes            String?
-  partVariantsData Json?    // [{ partId, variantId }] - sale-time variant selections
+  partVariantsData Json? // [{ partId, variantId }] - sale-time variant selections
+  // Asorti (numara → çift); sevk fişinden ve siparişten gelen satışta
+  sizes            Json?
+
+  @@index([invoiceId])
+  @@index([productId])
 }
 
 model Purchase {
@@ -406,30 +519,42 @@ model Purchase {
   date              DateTime
   currency          String             @default("USD")
   total             Float              @default(0)
+  /// KDV oranı (%); total KDV dahildir. Eski alışlar 0 (KDV'siz)
+  vatRate           Float              @default(0)
   paidAmount        Float              @default(0)
   status            InvoiceStatus      @default(PENDING)
+  isReturn          Boolean            @default(false)
   notes             String?
   payments          Payment[]
   purchaseMaterials PurchaseMaterial[]
+  incomingDocument  IncomingDocument?
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
 
   @@unique([companyId, invoiceNo])
+  @@index([companyId, date])
+  @@index([companyId, status, date])
+  @@index([supplierId])
 }
 
 model PurchaseMaterial {
-  id            String         @id @default(cuid())
-  purchaseId    String
-  purchase      Purchase       @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
-  materialId    String?
-  material      Material?      @relation(fields: [materialId], references: [id])
-  productId     String?
-  product       Product?       @relation(fields: [productId], references: [id])
-  kgAmount      Float          @default(0)
-  pricePerKg    Float?
+  id              String         @id @default(cuid())
+  purchaseId      String
+  purchase        Purchase       @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  materialId      String?
+  material        Material?      @relation(fields: [materialId], references: [id])
+  productId       String?
+  product         Product?       @relation(fields: [productId], references: [id])
+  kgAmount        Float          @default(0)
+  // Alış anındaki birim: hammadde kg, ürün kendi birimi
+  unit            String?
+  pricePerKg      Float?
   subcontractorId String?
   subcontractor   Subcontractor? @relation(fields: [subcontractorId], references: [id])
-  createdAt     DateTime       @default(now())
+  createdAt       DateTime       @default(now())
+
+  @@index([purchaseId])
+  @@index([materialId])
 }
 
 model Payment {
@@ -456,20 +581,30 @@ model Payment {
   method           String      @default("Nakit")
   notes            String?
   createdAt        DateTime    @default(now())
+
+  @@index([companyId, date])
+  @@index([customerId])
+  @@index([supplierId])
+  @@index([invoiceId])
+  @@index([purchaseId])
+  @@index([accountId])
 }
 
 model Account {
-  id        String    @id @default(cuid())
-  companyId String
-  company   Company   @relation(fields: [companyId], references: [id])
-  name      String
-  type      String    @default("Kasa")
-  currency  String    @default("TRY")
-  balance   Float     @default(0)
-  color     String    @default("#3B82F6")
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  payments  Payment[]
+  id         String    @id @default(cuid())
+  companyId  String
+  company    Company   @relation(fields: [companyId], references: [id])
+  name       String
+  type       String    @default("Kasa")
+  currency   String    @default("TRY")
+  balance    Float     @default(0)
+  color      String    @default("#3B82F6")
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  payments   Payment[]
+  bankedCeks Cek[]     @relation("CekBankAccount")
+
+  @@index([companyId])
 }
 
 model SolePart {
@@ -484,6 +619,8 @@ model SolePart {
   netWeight     Float
   cost          Float
   createdAt     DateTime        @default(now())
+
+  @@index([calculationId])
 }
 
 enum CekDurum {
@@ -496,48 +633,108 @@ enum CekDurum {
 }
 
 model Cek {
-  id          String    @id @default(cuid())
-  companyId   String
-  company     Company   @relation(fields: [companyId], references: [id])
-  customerId  String?
-  customer    Customer? @relation(fields: [customerId], references: [id])
-  supplierId  String?
-  supplier    Supplier? @relation(fields: [supplierId], references: [id])
-  borclu      String
-  islem       String    @default("Müşteriden Alınan Çek Kaydı")
-  aciklama    String?
-  islemTarihi DateTime  @default(now())
-  vadesi      DateTime
-  tutar           Float
-  currency        String    @default("TRY")
-  customerAmount  Float?    // Müşteri para birimindeki karşılık (çapraz dövizde doldurulur)
-  customerCurrency String?  // Müşteri para birimi
-  seriNo      String?
-  bankasi     String?
-  durum       CekDurum  @default(PORTFOY)
-  paymentId   String?   // linked Payment.id when check is collected (ODENDI)
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  id               String    @id @default(cuid())
+  companyId        String
+  company          Company   @relation(fields: [companyId], references: [id])
+  customerId       String?
+  customer         Customer? @relation(fields: [customerId], references: [id])
+  supplierId       String?
+  supplier         Supplier? @relation(fields: [supplierId], references: [id])
+  borclu           String
+  /// Çekin asıl sahibi (keşideci); çeki getiren cariden farklı olabilir. Eski kayıtlarda boş
+  cekSahibi        String?
+  /// Faturalı tahsilat: makbuz kesilmesi gerekir
+  faturali         Boolean   @default(false)
+  makbuzKesildi    Boolean   @default(false)
+  makbuzAt         DateTime?
+  islem            String    @default("Müşteriden Alınan Çek Kaydı")
+  aciklama         String?
+  islemTarihi      DateTime  @default(now())
+  vadesi           DateTime
+  tutar            Float
+  currency         String    @default("TRY")
+  customerAmount   Float? // Müşteri para birimindeki karşılık (çapraz dövizde doldurulur)
+  customerCurrency String? // Müşteri para birimi
+  seriNo           String?
+  bankasi          String?
+  durum            CekDurum  @default(PORTFOY)
+  paymentId        String? // tahsil edilince kasa girişi, tedarikçiye verilince tedarikçi ödemesi
+  bankAccountId    String? // bankaya verildiyse hangi hesaba (tahsilde varsayılan)
+  bankAccount      Account?  @relation("CekBankAccount", fields: [bankAccountId], references: [id], onDelete: SetNull)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([companyId])
+  @@index([customerId])
+  @@index([supplierId])
+  @@index([bankAccountId])
+  @@index([companyId, faturali, makbuzKesildi])
 }
 
 // ─── B2B Customer Portal ───────────────────────────────────────────────────
 
 model PortalCustomer {
-  id               String             @id @default(cuid())
-  customerId       String?            @unique
-  customer         Customer?          @relation(fields: [customerId], references: [id])
-  portalType       PortalCustomerType @default(CUSTOMER)
-  email            String             @unique
-  password         String
-  name             String?
-  emailVerified    Boolean            @default(false)
-  emailVerifyToken String?            @unique
-  isActive         Boolean            @default(true)
-  createdAt        DateTime           @default(now())
-  updatedAt        DateTime           @updatedAt
-  orders           SoleOrder[]
+  id                String                  @id @default(cuid())
+  customerId        String?                 @unique
+  customer          Customer?               @relation(fields: [customerId], references: [id])
+  portalType        PortalCustomerType      @default(CUSTOMER)
+  /// Hesabın ait olduğu satıcı firma. Aynı e-posta farklı firmalarda ayrı portal hesabı olabilir (firma + e-posta tekil).
+  companyId         String?
+  email             String
+  password          String
+  name              String?
+  emailVerified     Boolean                 @default(false)
+  emailVerifyToken  String?                 @unique
+  isActive          Boolean                 @default(true)
+  /// Şifre değişince bu tarihten önce açılmış oturumlar (web ve mobil) geçersiz olur
+  passwordChangedAt DateTime?
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
+  orders            SoleOrder[]
   productVisibility ProductPortalCustomer[]
-  subcontractor    Subcontractor?     @relation("PortalCustomerSubcontractor")
+  subcontractor     Subcontractor?          @relation("PortalCustomerSubcontractor")
+  pushTokens        PushToken[]
+  notifications     Notification[]
+
+  @@unique([companyId, email])
+  @@index([email])
+}
+
+// Mobil anlık bildirim: cihazın Expo push token'ı. Bir cihaz aynı anda tek oturuma bağlıdır
+// (token benzersiz; başka hesapla giriş yapılınca kayıt o hesaba taşınır). Hesap silinince kayıtlar silinir.
+/// Bildirim kutusu: gönderilen her anlık bildirim alıcı başına saklanır (firma kullanıcısı ya da portal hesabı)
+model Notification {
+  id               String          @id @default(cuid())
+  userId           String?
+  user             User?           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Firma kullanıcısının bildirim anındaki firması; başka firmaya geçerse eski bildirimler görünmez
+  companyId        String?
+  portalCustomerId String?
+  portalCustomer   PortalCustomer? @relation(fields: [portalCustomerId], references: [id], onDelete: Cascade)
+  title            String
+  body             String
+  /// Mobil uygulamadaki ekran yolu (web adresi lib/notification-link ile çıkarılır)
+  url              String?
+  readAt           DateTime?
+  createdAt        DateTime        @default(now())
+
+  @@index([userId, createdAt])
+  @@index([portalCustomerId, createdAt])
+}
+
+model PushToken {
+  id               String          @id @default(cuid())
+  token            String          @unique
+  platform         String?
+  userId           String?
+  user             User?           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  portalCustomerId String?
+  portalCustomer   PortalCustomer? @relation(fields: [portalCustomerId], references: [id], onDelete: Cascade)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  @@index([userId])
+  @@index([portalCustomerId])
 }
 
 model ProductPortalCustomer {
@@ -558,6 +755,10 @@ model SoleOrder {
   customer              Customer             @relation(fields: [customerId], references: [id])
   portalCustomerId      String?
   portalCustomer        PortalCustomer?      @relation(fields: [portalCustomerId], references: [id])
+  // Bağlı SoleCost firmasının verdiği sipariş (firma ağı)
+  linkId                String?
+  link                  CompanyLink?         @relation(fields: [linkId], references: [id], onDelete: SetNull)
+  buyerUserId           String?
   orderNo               String
   productId             String?
   product               Product?             @relation(fields: [productId], references: [id])
@@ -565,9 +766,13 @@ model SoleOrder {
   color                 String?
   material              String?
   sizeDistribution      Json
-  totalQuantity         Int
+  totalQuantity         Float
+  // Sipariş birimi: boş = çift (beden asortisi); kg, metre, adet... miktarla sipariş
+  unit                  String?
   requestedDeliveryDate DateTime?
   confirmedDeliveryDate DateTime?
+  /// Satıcının siparişi onayladığı an ("Alındı" adımının alt durumu); onaydan önce durum ilerletilirse otomatik dolar
+  confirmedAt           DateTime?
   notes                 String?
   colorPartials         Json?
   orderItems            Json?
@@ -577,12 +782,18 @@ model SoleOrder {
   convertedAt           DateTime?
   status                OrderStatus          @default(ORDER_RECEIVED)
   statusHistory         OrderStatusHistory[]
-  shipment              OrderShipment?
+  shipments             OrderShipment[]
+  messages              OrderMessage[]
   subcontractorOrders   SubcontractorOrder[]
   createdAt             DateTime             @default(now())
   updatedAt             DateTime             @updatedAt
+  kolis                 Koli[]
+  samples               Sample[]
 
   @@unique([companyId, orderNo])
+  @@index([companyId, createdAt])
+  @@index([customerId])
+  @@index([linkId])
 }
 
 model OrderStatusHistory {
@@ -592,35 +803,49 @@ model OrderStatusHistory {
   status    OrderStatus
   note      String?
   createdAt DateTime    @default(now())
+
+  @@index([orderId])
 }
 
+// Sevkiyat: bir siparişin birden fazla (kısmi) sevkiyatı olabilir; son sevkiyat siparişi "Sevk Edildi" yapar
 model OrderShipment {
   id             String    @id @default(cuid())
-  orderId        String    @unique
+  orderId        String
   order          SoleOrder @relation(fields: [orderId], references: [id])
   shipmentDate   DateTime
   deliveryNoteNo String?
   trackingNo     String?
   carrier        String?
   notes          String?
+  // Sevk edilen gerçek miktarlar (sipariş miktarından az/çok olabilir):
+  // [{ index, productId, productCode, productName, unit, ordered, shipped }]
+  items          Json?
+  totalQuantity  Float?
+  // Sevk fişi (Dispatch) ile gönderildiyse fiş; hesaba işlendiyse satış (aynı sevkiyat iki kez işlenmez)
+  dispatchId     String?
+  dispatch       Dispatch? @relation(fields: [dispatchId], references: [id], onDelete: SetNull)
+  invoiceId      String?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
+
+  @@index([orderId, shipmentDate])
+  @@index([dispatchId])
 }
 
 // ─── Fason Modülleri ───────────────────────────────────────────────────────────
 
 model Subcontractor {
-  id              String   @id @default(cuid())
-  companyId       String
-  company         Company  @relation(fields: [companyId], references: [id])
-  name            String
-  contactPerson   String?
-  phone           String?
-  address         String?
-  email           String?
-  isActive        Boolean  @default(true)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  id            String   @id @default(cuid())
+  companyId     String
+  company       Company  @relation(fields: [companyId], references: [id])
+  name          String
+  contactPerson String?
+  phone         String?
+  address       String?
+  email         String?
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   materialStocks      SubcontractorStock[]
   purchaseMaterials   PurchaseMaterial[]
@@ -671,7 +896,7 @@ model StockAdjustment {
   subcontractorId String?
   subcontractor   Subcontractor? @relation(fields: [subcontractorId], references: [id])
   delta           Float
-  type            String         // 'artirma' | 'azaltma' | 'stok_guncelleme'
+  type            String // 'artirma' | 'azaltma' | 'stok_guncelleme'
   notes           String?
   createdAt       DateTime       @default(now())
 
@@ -715,17 +940,17 @@ model ProductionUpdate {
 }
 
 model SubcontractorScrap {
-  id          String             @id @default(cuid())
-  companyId   String
-  company     Company            @relation(fields: [companyId], references: [id])
-  orderId     String
-  order       SubcontractorOrder @relation(fields: [orderId], references: [id])
-  materialId  String
-  material    Material           @relation(fields: [materialId], references: [id])
-  quantity    Float
-  reason      String?
-  reportedBy  String?
-  createdAt   DateTime           @default(now())
+  id         String             @id @default(cuid())
+  companyId  String
+  company    Company            @relation(fields: [companyId], references: [id])
+  orderId    String
+  order      SubcontractorOrder @relation(fields: [orderId], references: [id])
+  materialId String
+  material   Material           @relation(fields: [materialId], references: [id])
+  quantity   Float
+  reason     String?
+  reportedBy String?
+  createdAt  DateTime           @default(now())
 
   @@index([orderId])
   @@index([companyId])
@@ -774,8 +999,8 @@ model AuditLog {
   userId    String?
   user      User?    @relation(fields: [userId], references: [id])
   userName  String?
-  action    String   // CREATE | UPDATE | DELETE | ERROR
-  entity    String   // Invoice | Payment | Cek | Customer | Supplier | Material | Stock
+  action    String // CREATE | UPDATE | DELETE | ERROR
+  entity    String // Invoice | Payment | Cek | Customer | Supplier | Material | Stock
   entityId  String?
   detail    String?
   meta      Json?
@@ -789,28 +1014,28 @@ model AuditLog {
 // ─── Personel Takip ──────────────────────────────────────────────────────────
 
 model Employee {
-  id              String            @id @default(cuid())
-  companyId       String
-  company         Company           @relation(fields: [companyId], references: [id])
-  name            String
-  department      String
-  role            String
-  salary          Float             @default(0)
-  currency        String            @default("TRY")
-  status          String            @default("active") // active | left
-  hireDate        DateTime
-  payday          Int               @default(1)
-  leaveBalance    Float             @default(14)
-  phone           String?
-  email           String?
-  notes           String?
-  createdAt       DateTime          @default(now())
-  updatedAt       DateTime          @updatedAt
-  ledger          PersonnelLedger[]
-  documents       PersonnelDocument[]
-  leaves          PersonnelLeave[]
-  overtimes       PersonnelOvertime[]
-  personnelNotes  PersonnelNote[]
+  id             String              @id @default(cuid())
+  companyId      String
+  company        Company             @relation(fields: [companyId], references: [id])
+  name           String
+  department     String
+  role           String
+  salary         Float               @default(0)
+  currency       String              @default("TRY")
+  status         String              @default("active") // active | left
+  hireDate       DateTime
+  payday         Int                 @default(1)
+  leaveBalance   Float               @default(14)
+  phone          String?
+  email          String?
+  notes          String?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  ledger         PersonnelLedger[]
+  documents      PersonnelDocument[]
+  leaves         PersonnelLeave[]
+  overtimes      PersonnelOvertime[]
+  personnelNotes PersonnelNote[]
 
   @@index([companyId])
 }
@@ -821,12 +1046,12 @@ model PersonnelLedger {
   employeeId  String
   employee    Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   date        DateTime
-  type        String   // Maaş | Avans | Hakediş | Prim | Kesinti | İzin | Mesai | Diğer
+  type        String // Maaş | Avans | Hakediş | Prim | Kesinti | İzin | Mesai | Diğer
   description String?
   debit       Float    @default(0)
   credit      Float    @default(0)
   account     String?
-  paymentId   String?  // linked Payment.id for kasa integration
+  paymentId   String? // linked Payment.id for kasa integration
   createdBy   String?
   createdAt   DateTime @default(now())
 
@@ -835,61 +1060,61 @@ model PersonnelLedger {
 }
 
 model PersonnelLeave {
-  id          String   @id @default(cuid())
-  companyId   String
-  employeeId  String
-  employee    Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  startDate   DateTime
-  endDate     DateTime
-  type        String   // Yıllık | Mazeret | Ücretsiz | Hastalık
-  days        Float
-  note        String?
-  createdBy   String?
-  createdAt   DateTime @default(now())
+  id         String   @id @default(cuid())
+  companyId  String
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  startDate  DateTime
+  endDate    DateTime
+  type       String // Yıllık | Mazeret | Ücretsiz | Hastalık
+  days       Float
+  note       String?
+  createdBy  String?
+  createdAt  DateTime @default(now())
 
   @@index([employeeId])
 }
 
 model PersonnelOvertime {
-  id          String   @id @default(cuid())
-  companyId   String
-  employeeId  String
-  employee    Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  date        DateTime
-  hours       Float
-  amount      Float    @default(0)
-  note        String?
-  createdBy   String?
-  createdAt   DateTime @default(now())
+  id         String   @id @default(cuid())
+  companyId  String
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  date       DateTime
+  hours      Float
+  amount     Float    @default(0)
+  note       String?
+  createdBy  String?
+  createdAt  DateTime @default(now())
 
   @@index([employeeId])
 }
 
 model PersonnelNote {
-  id          String   @id @default(cuid())
-  companyId   String
-  employeeId  String
-  employee    Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  content     String
-  createdBy   String?
-  createdAt   DateTime @default(now())
+  id         String   @id @default(cuid())
+  companyId  String
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  content    String
+  createdBy  String?
+  createdAt  DateTime @default(now())
 
   @@index([employeeId])
 }
 
 model PersonnelDocument {
-  id          String   @id @default(cuid())
-  companyId   String
-  company     Company  @relation(fields: [companyId], references: [id])
-  employeeId  String
-  employee    Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  name        String
-  docType     String
-  size        Int
-  mimeType    String
-  data        Bytes
-  createdBy   String?
-  createdAt   DateTime @default(now())
+  id         String   @id @default(cuid())
+  companyId  String
+  company    Company  @relation(fields: [companyId], references: [id])
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  name       String
+  docType    String
+  size       Int
+  mimeType   String
+  data       Bytes
+  createdBy  String?
+  createdAt  DateTime @default(now())
 
   @@index([employeeId])
   @@index([companyId])
@@ -945,24 +1170,24 @@ model MaterialCalculationItem {
 // ─── Destek Merkezi ────────────────────────────────────────────────────────────
 
 model SupportTicket {
-  id          String           @id @default(cuid())
+  id          String             @id @default(cuid())
   ticketNo    String
   companyId   String
-  company     Company          @relation(fields: [companyId], references: [id])
+  company     Company            @relation(fields: [companyId], references: [id])
   userId      String
-  user        User             @relation(fields: [userId], references: [id], name: "ticketCreator")
-  type        TicketType       @default(BUG)
+  user        User               @relation(fields: [userId], references: [id], name: "ticketCreator")
+  type        TicketType         @default(BUG)
   title       String
   description String
   module      String?
-  priority    TicketPriority   @default(ORTA)
-  status      TicketStatus     @default(YENI)
+  priority    TicketPriority     @default(ORTA)
+  status      TicketStatus       @default(YENI)
   pageUrl     String?
   browser     String?
   messages    TicketMessage[]
   attachments TicketAttachment[]
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
   resolvedAt  DateTime?
 
   @@unique([companyId, ticketNo])
@@ -993,23 +1218,76 @@ model TicketAttachment {
 }
 
 model BarcodeSettings {
-  id               String  @id @default(cuid())
-  companyId        String  @unique
-  company          Company @relation(fields: [companyId], references: [id])
-  labelWidth       Int     @default(100)
-  labelHeight      Int     @default(100)
-  labelPadding     Int     @default(3)
-  companyFontSize  Int     @default(7)
+  id                  String  @id @default(cuid())
+  companyId           String  @unique
+  company             Company @relation(fields: [companyId], references: [id])
+  labelWidth          Int     @default(100)
+  labelHeight         Int     @default(100)
+  labelPadding        Int     @default(3)
+  companyFontSize     Int     @default(7)
   productFontSize     Int     @default(9)
   productCodeFontSize Int     @default(7)
-  detailsFontSize  Int     @default(6)
-  barcodeFontSize  Int     @default(6)
-  dateFontSize     Int     @default(6)
-  barcodeHeight     Int     @default(35)
-  defaultQtyPerPack String  @default("1")
-  defaultQtyUnit    String  @default("adet")
+  detailsFontSize     Int     @default(6)
+  barcodeFontSize     Int     @default(6)
+  dateFontSize        Int     @default(6)
+  barcodeHeight       Int     @default(35)
+  defaultQtyPerPack   String  @default("1")
+  defaultQtyUnit      String  @default("adet")
 
   @@index([companyId])
+}
+
+// Koli etiketi: basılan her koli bir kayıttır; barkod (örn. K261124-0001) okutulunca içerik görünür.
+// sizes: numara → adet ({"37": 40}); ürün/müşteri adları basıldığı anki haliyle saklanır.
+model Koli {
+  id            String     @id @default(cuid())
+  companyId     String
+  company       Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  barcode       String
+  productId     String?
+  product       Product?   @relation(fields: [productId], references: [id], onDelete: SetNull)
+  productCode   String?
+  productName   String
+  color         String?
+  customerId    String?
+  customer      Customer?  @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  customerName  String?
+  orderId       String?
+  order         SoleOrder? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  orderNo       String?
+  unit          String     @default("çift")
+  sizes         Json
+  totalQuantity Int        @default(0)
+  boxIndex      Int        @default(1)
+  boxCount      Int        @default(1)
+  createdById   String?
+  createdAt     DateTime   @default(now())
+
+  @@unique([companyId, barcode])
+  @@index([companyId, createdAt])
+  @@index([orderId])
+}
+
+// Sipariş içi mesajlar ve müşterinin iptal/değişiklik talepleri (portal müşterisi ↔ firma)
+model OrderMessage {
+  id               String    @id @default(cuid())
+  orderId          String
+  order            SoleOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  companyId        String
+  kind             String    @default("MESSAGE") // MESSAGE | CANCEL_REQUEST | CHANGE_REQUEST
+  authorType       String // staff | customer
+  userId           String?
+  portalCustomerId String?
+  authorName       String
+  body             String
+  resolvedAt       DateTime?
+  resolution       String? // approved | rejected
+  readByStaffAt    DateTime?
+  readByCustomerAt DateTime?
+  createdAt        DateTime  @default(now())
+
+  @@index([orderId, createdAt])
+  @@index([companyId, createdAt])
 }
 
 model BarcodeSequence {
@@ -1029,10 +1307,399 @@ model ProductStockAdjustment {
   productId String
   product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
   delta     Float
-  type      String   // 'manuel_ekle' | 'manuel_cikar' | 'barkod_yazdir'
+  type      String // 'manuel_ekle' | 'manuel_cikar' | 'barkod_yazdir' | 'koli_etiketi'
   notes     String?
   createdAt DateTime @default(now())
 
   @@index([productId])
+  @@index([companyId])
+}
+
+// Başarısız giriş ve şifre sıfırlama denemeleri (sunucular arası ortak deneme sınırı için)
+model LoginAttempt {
+  id        String   @id @default(cuid())
+  key       String
+  createdAt DateTime @default(now())
+
+  @@index([key, createdAt])
+}
+
+// Firma bazında belge numarası sayaçları (fatura, alış, sipariş, destek talebi).
+// key örneği: "invoice:FTR-2026-". Eşzamanlı isteklerde numara çakışmasını önler.
+model DocumentCounter {
+  companyId String
+  key       String
+  value     Int
+
+  @@id([companyId, key])
+}
+
+// Hesap ekstresini giriş yapmadan görüntülemek için paylaşılan link.
+// Bir cari için aynı anda tek aktif link olur; yenilenince eskisi revokedAt ile geçersizleşir.
+model StatementShareLink {
+  id           String    @id @default(cuid())
+  companyId    String
+  company      Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  customerId   String?
+  customer     Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  supplierId   String?
+  supplier     Supplier? @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  token        String    @unique
+  createdById  String?
+  createdAt    DateTime  @default(now())
+  revokedAt    DateTime?
+  lastViewedAt DateTime?
+  viewCount    Int       @default(0)
+
+  @@index([companyId])
+  @@index([customerId])
+  @@index([supplierId])
+}
+
+enum CompanyLinkStatus {
+  PENDING
+  ACTIVE
+  REJECTED
+  REVOKED
+}
+
+// Firmalar arası bağlantı: alıcı firma (buyer) satıcı firmayı (seller) firma koduyla tedarikçi
+// olarak ekler; satıcı onaylayınca alıcı kendi panelinden satıcıya sipariş verebilir.
+model CompanyLink {
+  id               String                    @id @default(cuid())
+  buyerCompanyId   String
+  buyerCompany     Company                   @relation("LinkBuyer", fields: [buyerCompanyId], references: [id], onDelete: Cascade)
+  sellerCompanyId  String
+  sellerCompany    Company                   @relation("LinkSeller", fields: [sellerCompanyId], references: [id], onDelete: Cascade)
+  buyerSupplierId  String?
+  buyerSupplier    Supplier?                 @relation(fields: [buyerSupplierId], references: [id], onDelete: SetNull)
+  sellerCustomerId String?
+  sellerCustomer   Customer?                 @relation(fields: [sellerCustomerId], references: [id], onDelete: SetNull)
+  status           CompanyLinkStatus         @default(PENDING)
+  requestedById    String?
+  approvedById     String?
+  createdAt        DateTime                  @default(now())
+  respondedAt      DateTime?
+  orders           SoleOrder[]
+  materialMaps     MaterialSupplierProduct[]
+
+  @@unique([buyerCompanyId, sellerCompanyId])
+  @@index([sellerCompanyId, status])
+}
+
+// Firma ağı: alıcının hammaddesi ↔ bağlı satıcının kataloğundaki ürün (ör. tabancının "PU Sistem"i = hammaddecinin HM-PU60).
+// Sipariş verirken "Tabanlarım" görünümünde taban reçetesindeki hammaddenin tedarikçideki karşılığı gösterilir.
+model MaterialSupplierProduct {
+  id              String      @id @default(cuid())
+  companyId       String
+  materialId      String
+  material        Material    @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  linkId          String
+  link            CompanyLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  sellerProductId String
+  sellerProduct   Product     @relation(fields: [sellerProductId], references: [id], onDelete: Cascade)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  @@unique([materialId, linkId])
+  @@index([linkId])
+}
+
+/// Mükerrer kayıt koruması (lib/request-dedup.ts): aynı içerikli kayıt isteğinin özeti, kısa süre tutulur
+model RequestFingerprint {
+  companyId String
+  hash      String
+  createdAt DateTime @default(now())
+
+  @@id([companyId, hash])
+  @@index([createdAt])
+}
+
+/// Sevk fişi: müşteriye yapılan sevkiyat (siparişli ve/veya siparişsiz kalemler). "Cari hesaba işle" ile satış (Invoice) açılır.
+model Dispatch {
+  id           String          @id @default(cuid())
+  companyId    String
+  company      Company         @relation(fields: [companyId], references: [id])
+  customerId   String
+  customer     Customer        @relation(fields: [customerId], references: [id])
+  no           String
+  date         DateTime
+  carrier      String?
+  vehiclePlate String?
+  driverName   String?
+  driverTckn   String?
+  notes        String?
+  /// [{ productId?, code, name, unit, qty, unitPrice?, priceSource, orderId?, orderLineIndex? }]
+  lines        Json
+  vatRate      Float           @default(0)
+  currency     String          @default("TRY")
+  subtotal     Float           @default(0)
+  total        Float           @default(0)
+  /// DRAFT (hesaba işlenmedi) | POSTED (satış açıldı) | CANCELLED
+  status       String          @default("DRAFT")
+  invoiceId    String?         @unique
+  invoice      Invoice?        @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  printedAt    DateTime?
+  createdById  String?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  shipments    OrderShipment[]
+  edocument    EDocument?
+
+  @@unique([companyId, no])
+  @@index([companyId, date])
+  @@index([customerId])
+}
+
+/// Sevk fişi / irsaliye yazdırma ayarları (firma başına bir kayıt). Ölçüler mm.
+model PrintSettings {
+  id             String   @id @default(cuid())
+  companyId      String   @unique
+  company        Company  @relation(fields: [companyId], references: [id])
+  /// A4 | A5 | CF240x140 | CF240x280 | CUSTOM
+  paper          String   @default("A4")
+  widthMm        Float    @default(210)
+  heightMm       Float    @default(297)
+  marginTopMm    Float    @default(10)
+  marginRightMm  Float    @default(10)
+  marginBottomMm Float    @default(10)
+  marginLeftMm   Float    @default(10)
+  fontSizePt     Float    @default(10)
+  lineHeightMm   Float    @default(6)
+  maxLines       Int      @default(20)
+  /// full: boş kâğıda tam fiş | preprinted: matbu forma yalnızca değerler
+  mode           String   @default("full")
+  /// Matbu form alan konumları: { [alan]: { x, y } } (mm)
+  fieldPositions Json?
+  showPrices     Boolean  @default(false)
+  /// Fişte "Siparişte kalan" satırı (varsayılan kapalı)
+  showLeft       Boolean  @default(false)
+  copies         Int      @default(1)
+  postByDefault  Boolean  @default(true)
+  updatedAt      DateTime @updatedAt
+}
+
+// Günlük TCMB döviz satış kuru (1 birim döviz kaç TL). Raporlarda belge tarihindeki kur için.
+model ExchangeRate {
+  currency  String
+  date      DateTime @db.Date
+  rate      Float
+  source    String   @default("TCMB")
+  createdAt DateTime @default(now())
+
+  @@id([currency, date])
+}
+
+// Raporlarda kullanıcının kaydettiği filtre setleri (favori rapor)
+model SavedReport {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      String
+  name      String
+  params    Json
+  createdAt DateTime @default(now())
+
+  @@index([companyId, userId, kind])
+}
+
+// Numune takibi: müşteriye ya da adaya giden numuneler (taban üreticisinde çift/numara, hammaddecide kg).
+// Gönderilince isteğe bağlı ürün stoğundan düşülür; ücretliyse satış faturası açılır (stok o zaman faturadan düşer).
+model Sample {
+  id             String       @id @default(cuid())
+  companyId      String
+  company        Company      @relation(fields: [companyId], references: [id])
+  no             String
+  customerId     String?
+  customer       Customer?    @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  /// Kayıtlı olmayan aday alıcı
+  prospectName   String?
+  prospectPhone  String?
+  prospectCity   String?
+  /// REQUESTED | PREPARING | SENT | APPROVED | REJECTED | ORDERED | CANCELLED
+  status         String       @default("REQUESTED")
+  requestedAt    DateTime     @default(now())
+  sentAt         DateTime?
+  carrier        String?
+  trackingNo     String?
+  returnExpected Boolean      @default(false)
+  dueBackAt      DateTime?
+  returnedAt     DateTime?
+  deductStock    Boolean      @default(true)
+  /// Stoktan düşüldü mü (gönderimde true; iade/iptalde geri eklenince false)
+  stockDeducted  Boolean      @default(false)
+  charged        Boolean      @default(false)
+  invoiceId      String?      @unique
+  invoice        Invoice?     @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  orderId        String?
+  order          SoleOrder?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  feedback       String?
+  feedbackAt     DateTime?
+  notes          String?
+  createdById    String?
+  items          SampleItem[]
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([companyId, no])
+  @@index([companyId, status])
+  @@index([companyId, sentAt])
+  @@index([customerId])
+}
+
+model SampleItem {
+  id          String   @id @default(cuid())
+  sampleId    String
+  sample      Sample   @relation(fields: [sampleId], references: [id], onDelete: Cascade)
+  productId   String?
+  product     Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  description String
+  color       String?
+  /// Numara → çift (taban üreticisi)
+  sizes       Json?
+  /// Çift ya da kg
+  quantity    Float
+  unit        String   @default("çift")
+  unitPrice   Float?
+  /// Numune maliyeti (birim), rapor için
+  unitCost    Float?
+
+  @@index([sampleId])
+  @@index([productId])
+}
+
+/// E-Fatura / e-Arşiv / e-İrsaliye ayarları (firma başına bir kayıt). Entegratör bilgileri şifreli (lib/einvoice/secret.ts).
+model EInvoiceSettings {
+  id                   String    @id @default(cuid())
+  companyId            String    @unique
+  company              Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  /// n11faturam (Digital Planet altyapısı)
+  provider             String    @default("n11faturam")
+  serviceUrl           String?
+  testMode             Boolean   @default(false)
+  usernameEnc          String?
+  passwordEnc          String?
+  corporateCodeEnc     String?
+  /// GİB belge numarası önekleri (3 harf)
+  seriesFatura         String    @default("FTR")
+  seriesArsiv          String    @default("ARS")
+  seriesIrsaliye       String    @default("IRS")
+  invoiceFooterText    String?
+  notifyEmails         String[]  @default([])
+  invoiceEmailSubject  String?
+  invoiceEmailBody     String?
+  incomingEnabled      Boolean   @default(true)
+  showSaleNote         Boolean   @default(true)
+  showBankInfo         Boolean   @default(true)
+  showBalance          Boolean   @default(false)
+  showProductCode      Boolean   @default(true)
+  /// Satış formunda "e-belge olarak gönder" kutusu varsayılan işaretli
+  autoSend             Boolean   @default(false)
+  /// Gelen e-faturaların entegratörden son çekildiği an (sayfa açılışında saatte bir eşitlenir)
+  incomingSyncedAt     DateTime?
+  despatchEmailSubject String?
+  despatchEmailBody    String?
+  vehiclePlates        String[]  @default([])
+  /// [{ name, tckn }]
+  drivers              Json      @default("[]")
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+}
+
+/// Entegratöre gönderilen elektronik belge (fatura ya da sevk fişi başına en çok bir kayıt)
+model EDocument {
+  id            String    @id @default(cuid())
+  companyId     String
+  company       Company   @relation(fields: [companyId], references: [id])
+  /// EFATURA | EARSIV | EIRSALIYE
+  kind          String
+  /// TEMELFATURA | TICARIFATURA | EARSIVFATURA | TEMELIRSALIYE
+  profile       String
+  invoiceId     String?   @unique
+  invoice       Invoice?  @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  dispatchId    String?   @unique
+  dispatch      Dispatch? @relation(fields: [dispatchId], references: [id], onDelete: Restrict)
+  uuid          String    @unique
+  /// GİB biçimi: 3 harf önek + yıl + 9 hane sıra (ör. ARS2026000000001)
+  documentNo    String
+  /// QUEUED | SENT | ACCEPTED | REJECTED | ERROR | CANCELLED
+  status        String    @default("QUEUED")
+  /// İade faturasında iade edilen belgenin numarası ve tarihi
+  refDocumentNo String?
+  refDate       DateTime?
+  providerCode  String?
+  message       String?
+  attempts      Int       @default(0)
+  sentAt        DateTime?
+  createdById   String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([companyId, documentNo])
+  @@index([companyId, kind, createdAt])
+}
+
+/// Firmaya gelen e-belge (entegratörden çekilir). Alış evrağına bağlanır; e-İrsaliye de ileride aynı tabloya girer.
+model IncomingDocument {
+  id          String    @id @default(cuid())
+  companyId   String
+  company     Company   @relation(fields: [companyId], references: [id])
+  /// EFATURA | EIRSALIYE
+  kind        String    @default("EFATURA")
+  uuid        String
+  documentNo  String
+  issueDate   DateTime
+  senderTaxId String?
+  senderName  String?
+  currency    String    @default("TRY")
+  /// Ödenecek tutar (KDV dahil) ve KDV toplamı
+  payable     Float     @default(0)
+  taxTotal    Float     @default(0)
+  /// TEMELFATURA | TICARIFATURA …
+  profile     String?
+  /// SATIS | IADE …
+  typeCode    String?
+  /// NEW | LINKED | IGNORED
+  status      String    @default("NEW")
+  /// Ticari faturaya verilen yanıt: ACCEPTED | REJECTED
+  response    String?
+  purchaseId  String?   @unique
+  purchase    Purchase? @relation(fields: [purchaseId], references: [id], onDelete: SetNull)
+  /// Faturanın kalemleri (XML'den okunur): [{ i, name, code, qty, unitCode, unitPrice, net, vatRate }]
+  lines       Json?
+  /// Kalemlerin hammadde / ürün / stok dışı olarak eşleştirildiği zaman (boş: eşleştirilmedi)
+  matchedAt   DateTime?
+  fetchedAt   DateTime  @default(now())
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([companyId, uuid])
+  @@index([companyId, status, issueDate])
+}
+
+/// Gelen e-fatura kalem eşleştirmesinin hafızası: tedarikçinin bir kalemi (satıcı kodu ya da ad) hangi
+/// hammaddeye / ürüne gider ya da stoğa girmez. Aynı kalem tekrar geldiğinde seçim hazır gelir.
+model SupplierItemMap {
+  id         String    @id @default(cuid())
+  companyId  String
+  company    Company   @relation(fields: [companyId], references: [id])
+  supplierId String
+  supplier   Supplier  @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  /// Satıcı ürün kodu varsa "kod:…", yoksa "ad:…" (küçük harf, tek boşluk)
+  itemKey    String
+  materialId String?
+  material   Material? @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  productId  String?
+  product    Product?  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  /// Stoğa girmesin (hizmet, nakliye, masraf)
+  skip       Boolean   @default(false)
+  /// Fatura miktarı × factor = stok miktarı (birim farklıysa)
+  factor     Float     @default(1)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@unique([supplierId, itemKey])
   @@index([companyId])
 }

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { importTooLarge, IMPORT_TOO_LARGE_MESSAGE } from '@/lib/upload-limit';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
@@ -15,6 +16,7 @@ export async function POST(req: NextRequest) {
   const formData = await req.formData();
   const file = formData.get('file') as File | null;
   if (!file) return NextResponse.json({ error: 'Dosya bulunamadı' }, { status: 400 });
+  if (importTooLarge(file)) return NextResponse.json({ error: IMPORT_TOO_LARGE_MESSAGE }, { status: 413 });
 
   const buffer = Buffer.from(await file.arrayBuffer());
   const workbook = XLSX.read(buffer, { type: 'buffer', cellDates: true });
@@ -60,6 +62,9 @@ export async function POST(req: NextRequest) {
     }
 
     const seriNo = String(row['Çek No'] ?? '').trim() || null;
+    // Çek Sahibi sütunu yoksa (eski şablon) müşteri adı kullanılır
+    const cekSahibi = String(row['Çek Sahibi'] ?? '').trim().slice(0, 200) || borclu;
+    const faturali = /^(e|evet|x|1|true)$/i.test(String(row['Faturalı (E/H)'] ?? row['Faturalı'] ?? '').trim());
     const bankasi = String(row['Bankası'] ?? '').trim() || null;
     const currencyRaw = String(row['Para Birimi'] ?? 'TRY').trim().toUpperCase();
     const currency = VALID_CURRENCIES.includes(currencyRaw) ? currencyRaw : 'TRY';
@@ -69,6 +74,8 @@ export async function POST(req: NextRequest) {
         data: {
           companyId: user.companyId,
           borclu,
+          cekSahibi,
+          faturali,
           vadesi,
           tutar,
           currency,

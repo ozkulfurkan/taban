@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { supplierBalanceOf } from '@/lib/party-balance';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
+import { keepTimeOfDay, parseDateInput } from '@/lib/time';
+import { rejectForeignRefs } from '@/lib/tenant';
+import { logAction, getIp } from '@/lib/audit-logger';
+import { validatePurchaseLines, applyPurchaseLines, reversePurchaseLines, purchaseStatus, cleanVatRate, withVat } from '@/lib/purchase-lines';
 
 export async function GET(_: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
@@ -13,32 +18,90 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
     include: {
       supplier: { select: { id: true, name: true, phone: true, email: true, taxId: true } },
       payments: { orderBy: { date: 'desc' } },
+      incomingDocument: { select: { id: true, documentNo: true, uuid: true, issueDate: true, senderName: true, senderTaxId: true, payable: true, currency: true, profile: true, response: true, lines: true, matchedAt: true } },
+      purchaseMaterials: {
+        orderBy: { createdAt: 'asc' },
+        include: {
+          material: { select: { id: true, name: true, stock: true, unit: true } },
+          product: { select: { id: true, name: true, code: true, unit: true, stock: true } },
+        },
+      },
     },
   });
 
   if (!purchase) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  return NextResponse.json(purchase);
+  // Ödemeler alışa değil tedarikçinin carisine işlenir: ekranda güncel bakiye gösterilir
+  const supplierBalance = purchase.supplierId ? await supplierBalanceOf(user.companyId, purchase.supplierId) : null;
+  return NextResponse.json({ ...purchase, supplierBalance });
 }
 
+// Alış düzenleme. items gönderilirse kalemler tamamen değişir: eski kalemlerin
+// stok etkisi geri alınır, yenileri uygulanır, toplam ve ödeme durumu yeniden hesaplanır.
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
   if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const user = session.user as any;
 
-  const body = await req.json();
-  const { invoiceNo, date, currency, notes } = body;
+  const existing = await prisma.purchase.findFirst({ where: { id: params.id, companyId: user.companyId } });
+  if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
-  const updated = await prisma.purchase.updateMany({
-    where: { id: params.id, companyId: user.companyId },
-    data: {
-      ...(invoiceNo !== undefined && { invoiceNo }),
-      ...(date && { date: new Date(date) }),
-      ...(currency && { currency }),
-      ...(notes !== undefined && { notes }),
-    },
+  const body = await req.json();
+  const { invoiceNo, date, notes, items } = body;
+
+  let validated: Extract<ReturnType<typeof validatePurchaseLines>, { ok: true }> | null = null;
+  if (items !== undefined) {
+    const foreign = await rejectForeignRefs(user.companyId, {
+      product: Array.isArray(items) ? items.map((i: any) => i?.productId) : [],
+      material: Array.isArray(items) ? items.map((i: any) => i?.materialId) : [],
+      subcontractor: Array.isArray(items) ? items.map((i: any) => i?.subcontractorId) : [],
+    });
+    if (foreign) return foreign;
+    const v = validatePurchaseLines(items);
+    if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 });
+    validated = v;
+  }
+
+  let newDate: Date | undefined;
+  if (date) {
+    // Gün değişirse eski saat korunur
+    const d = keepTimeOfDay(String(date), existing.date);
+    if (!d) return NextResponse.json({ error: 'Alış tarihi geçersiz' }, { status: 400 });
+    newDate = d;
+  }
+  const newNo = typeof invoiceNo === 'string' && invoiceNo.trim() ? invoiceNo.trim() : undefined;
+  if (newNo && newNo !== existing.invoiceNo && await prisma.purchase.findFirst({ where: { companyId: user.companyId, invoiceNo: newNo }, select: { id: true } })) {
+    return NextResponse.json({ error: `${newNo} numaralı alış zaten var` }, { status: 409 });
+  }
+
+  // KDV: gönderilmezse belgenin mevcut oranı; kalemler KDV hariç, toplam KDV dahil
+  const vatRate = body?.vatRate !== undefined ? cleanVatRate(body.vatRate) : (existing as any).vatRate ?? 0;
+  const newTotal = validated ? withVat(validated.total, vatRate) : undefined;
+  await prisma.$transaction(async (tx) => {
+    if (validated) {
+      const dir = existing.isReturn ? -1 : 1;
+      await reversePurchaseLines(tx, user.companyId, existing.id, dir);
+      await applyPurchaseLines(tx, user.companyId, existing.id, validated.lines, dir);
+    }
+    await tx.purchase.update({
+      where: { id: existing.id },
+      data: {
+        ...(newNo !== undefined && { invoiceNo: newNo }),
+        ...(newDate && { date: newDate }),
+        ...(notes !== undefined && { notes: notes || null }),
+        ...(validated && { total: newTotal!, vatRate, status: purchaseStatus(existing.paidAmount, newTotal!) as any }),
+      },
+    });
   });
 
-  if (updated.count === 0) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (validated) {
+    await logAction({
+      companyId: user.companyId, userId: user.id, userName: user.name,
+      action: 'UPDATE', entity: 'Purchase', entityId: existing.id,
+      detail: `${existing.isReturn ? 'Alış iadesi' : 'Alış'} düzenlendi — ${newNo ?? existing.invoiceNo ?? existing.id}`,
+      meta: { oldTotal: existing.total, total: newTotal, vatRate, currency: existing.currency },
+      ip: getIp(req),
+    });
+  }
 
   const purchase = await prisma.purchase.findFirst({
     where: { id: params.id, companyId: user.companyId },
@@ -60,59 +123,19 @@ export async function DELETE(_: NextRequest, { params }: { params: { id: string 
     where: { id: params.id, companyId: user.companyId },
     include: {
       payments: true,
-      purchaseMaterials: true,
     },
   });
 
   if (!purchase) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
   await prisma.$transaction(async (tx) => {
-    // ── Stok geri al: alışta eklenen kg'ları düş ──
-    for (const pm of (purchase as any).purchaseMaterials) {
-      if (pm.subcontractorId) {
-        // Fasoncu stoğundan düş
-        const ss = await tx.subcontractorStock.findFirst({
-          where: { subcontractorId: pm.subcontractorId, materialId: pm.materialId },
-        });
-        if (ss) {
-          await tx.subcontractorStock.update({
-            where: { id: ss.id },
-            data: { quantity: { decrement: pm.kgAmount } },
-          });
-        }
-      } else if (pm.materialId) {
-        await tx.material.updateMany({
-          where: { id: pm.materialId, companyId: user.companyId },
-          data: { stock: { decrement: pm.kgAmount } },
-        });
-      }
-    }
+    // Stok geri al (ürün, ana depo ve fasoncu deposu) ve kalemleri sil
+    await reversePurchaseLines(tx, user.companyId, params.id, purchase.isReturn ? -1 : 1);
 
-    // Reverse account balances for all payments
-    for (const payment of purchase.payments) {
-      if (payment.accountId) {
-        const reversalAmount = (payment as any).originalAmount ?? payment.amount;
-        await tx.account.update({
-          where: { id: payment.accountId },
-          data: { balance: { increment: reversalAmount } }, // paid → reverse = add back
-        });
-      }
-      // Return Çek to PORTFOY if applicable
-      if (payment.method === 'Çek') {
-        const cekWhereClause: any = {
-          companyId: user.companyId,
-          tutar: payment.amount,
-          durum: 'TEDARIKCI_VERILDI',
-        };
-        if (payment.notes) cekWhereClause.seriNo = { contains: payment.notes };
-        await tx.cek.updateMany({
-          where: cekWhereClause,
-          data: { durum: 'PORTFOY', supplierId: null },
-        });
-      }
-    }
-    await tx.purchaseMaterial.deleteMany({ where: { purchaseId: params.id } });
-    await tx.payment.deleteMany({ where: { purchaseId: params.id } });
+    // Ödemeler alışa değil tedarikçinin carisine aittir: silinmez, caride kalır (eski kayıtlardaki bağ kaldırılır)
+    await tx.payment.updateMany({ where: { purchaseId: params.id }, data: { purchaseId: null } });
+    // Bağlı gelen e-fatura yeniden "bağlanmamış" olur
+    await tx.incomingDocument.updateMany({ where: { purchaseId: params.id, companyId: user.companyId }, data: { purchaseId: null, status: 'NEW', matchedAt: null } });
     await tx.purchase.delete({ where: { id: params.id } });
   });
 

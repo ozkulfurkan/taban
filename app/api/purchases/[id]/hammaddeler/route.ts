@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
+import { rejectForeignRefs } from '@/lib/tenant';
 
 export async function GET(_: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
@@ -16,7 +17,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
   const entries = await (prisma.purchaseMaterial as any).findMany({
     where: { purchaseId: params.id },
     include: {
-      material: { select: { id: true, name: true, currency: true, stock: true } },
+      material: { select: { id: true, name: true, currency: true, stock: true, unit: true } },
       product: { select: { id: true, name: true, code: true, unit: true, stock: true } },
       subcontractor: { select: { id: true, name: true } },
     },
@@ -37,6 +38,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   if (!purchase) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
   const { materialId, kgAmount, pricePerKg, subcontractorId } = await req.json();
+  const foreign = await rejectForeignRefs(user.companyId, { material: materialId, subcontractor: subcontractorId });
+  if (foreign) return foreign;
   const kg = parseFloat(kgAmount) || 0;
   if (!materialId || kg <= 0) return NextResponse.json({ error: 'materialId ve kgAmount gerekli' }, { status: 400 });
 
@@ -59,9 +62,9 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
     const entry = await prisma.$transaction(async (tx) => {
       const created = await tx.purchaseMaterial.create({
-        data: { purchaseId: params.id, materialId, kgAmount: kg, pricePerKg: pricePerKg ? parseFloat(pricePerKg) : null, subcontractorId },
+        data: { purchaseId: params.id, materialId, kgAmount: kg, unit: material.unit, pricePerKg: pricePerKg ? parseFloat(pricePerKg) : null, subcontractorId },
         include: {
-          material: { select: { id: true, name: true, currency: true, stock: true } },
+          material: { select: { id: true, name: true, currency: true, stock: true, unit: true } },
           subcontractor: { select: { id: true, name: true } },
         },
       });
@@ -83,9 +86,9 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
   const [entry] = await prisma.$transaction([
     prisma.purchaseMaterial.create({
-      data: { purchaseId: params.id, materialId, kgAmount: kg, pricePerKg: pricePerKg ? parseFloat(pricePerKg) : null },
+      data: { purchaseId: params.id, materialId, kgAmount: kg, unit: material.unit, pricePerKg: pricePerKg ? parseFloat(pricePerKg) : null },
       include: {
-        material: { select: { id: true, name: true, currency: true, stock: true } },
+        material: { select: { id: true, name: true, currency: true, stock: true, unit: true } },
         subcontractor: { select: { id: true, name: true } },
       },
     }),
@@ -109,9 +112,13 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   const { entryId, pricePerKg } = await req.json();
   if (!entryId) return NextResponse.json({ error: 'entryId gerekli' }, { status: 400 });
 
+  // Kalem bu alışa ait olmalı (başka firmanın alış kalemi güncellenemez)
+  const entry = await (prisma.purchaseMaterial as any).findFirst({ where: { id: entryId, purchaseId: params.id }, select: { id: true } });
+  if (!entry) return NextResponse.json({ error: 'Kalem bulunamadı' }, { status: 404 });
+
   await prisma.$transaction(async (tx) => {
     await (tx.purchaseMaterial as any).update({
-      where: { id: entryId },
+      where: { id: entry.id },
       data: { pricePerKg: pricePerKg != null ? parseFloat(pricePerKg) : null },
     });
     const all = await (tx.purchaseMaterial as any).findMany({ where: { purchaseId: params.id } });

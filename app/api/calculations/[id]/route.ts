@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { convertCurrency } from '@/lib/dispatch-prices';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getAuthSession, unauthorized, calcNetWeight, calcMaterialCost, calcLaborSalaryBased, calcSellingPrice } from '@/lib/helpers';
@@ -15,7 +16,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     });
 
     if (!calc) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-    if (session.user.role !== 'ADMIN' && calc.companyId !== session.user.companyId) {
+    if (calc.companyId !== session.user.companyId) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
@@ -34,7 +35,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 
     const existing = await prisma.soleCalculation.findUnique({ where: { id: params.id } });
     if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-    if (session.user.role !== 'ADMIN' && existing.companyId !== session.user.companyId) {
+    if (existing.companyId !== session.user.companyId) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
@@ -46,14 +47,18 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
     const usdToTry = company?.usdToTry ?? 1;
     const eurToTry = company?.eurToTry ?? 1;
 
+    const pmNum = Number(profitMargin ?? 0);
+    if (!(pmNum >= 0 && pmNum < 100)) return NextResponse.json({ error: 'Kâr marjı 0 ile 99 arasında olmalı' }, { status: 400 });
     let totalMaterialCost = 0;
     const partsData: any[] = [];
 
     for (const part of (parts ?? [])) {
-      const mat = await prisma.material.findUnique({ where: { id: part.materialId } });
+      const mat = await prisma.material.findFirst({ where: { id: part.materialId, companyId: existing.companyId } });
       if (!mat) continue;
       const netW = calcNetWeight(part.grossWeight ?? 0, part.wasteRate ?? 0);
-      const cost = calcMaterialCost(netW, mat.pricePerKg);
+      // Hammadde kendi para biriminde; hesaplamanın para birimine firmanın kuruyla çevrilir
+      const price = convertCurrency(mat.pricePerKg, mat.currency ?? 'USD', currency ?? 'USD', { usdToTry, eurToTry });
+      const cost = calcMaterialCost(netW, Number.isFinite(price) ? price : mat.pricePerKg);
       totalMaterialCost += cost;
       partsData.push({
         materialId: part.materialId,
@@ -120,7 +125,7 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
 
     const calc = await prisma.soleCalculation.findUnique({ where: { id: params.id } });
     if (!calc) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-    if (session.user.role !== 'ADMIN' && calc.companyId !== session.user.companyId) {
+    if (calc.companyId !== session.user.companyId) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 

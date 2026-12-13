@@ -3,12 +3,20 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
 import { logAction, getIp } from '@/lib/audit-logger';
+import { rejectForeignRefs } from '@/lib/tenant';
+import { parseDateInput } from '@/lib/time';
+import { sizesFromDispatch, validateInvoiceInput } from '@/lib/invoice-input';
+import { deleteSaleInvoice } from '@/lib/invoice-delete';
+import { LOCKED_MESSAGE, invoiceLocked } from '@/lib/einvoice/lock';
+import { hasFullAccess } from '@/lib/access';
+import { customerBalanceOf } from '@/lib/party-balance';
+import { withSaleUnits } from '@/lib/item-units';
 
 async function getInvoice(id: string, companyId: string) {
   return prisma.invoice.findFirst({
     where: { id, companyId },
     include: {
-      customer: { select: { id: true, name: true, taxId: true, email: true, phone: true } },
+      customer: { select: { id: true, name: true, taxId: true, email: true, phone: true, currency: true } },
       items: {
         include: {
           product: {
@@ -24,6 +32,7 @@ async function getInvoice(id: string, companyId: string) {
         },
       },
       payments: { orderBy: { date: 'desc' } },
+      edocument: true,
     },
   });
 }
@@ -36,7 +45,15 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
 
   const invoice = await getInvoice(params.id, user.companyId);
   if (!invoice) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  return NextResponse.json(invoice);
+  // Tahsilatlar faturaya değil cariye işlenir: ekranda müşterinin güncel bakiyesi gösterilir
+  const customerBalance = invoice.customerId ? await customerBalanceOf(user.companyId, invoice.customerId) : null;
+  // Asortisi kayıtlı olmayan eski kalemler: faturanın işlendiği sevk fişinden
+  let items = invoice.items;
+  if (items.some(i => !i.sizes)) {
+    const d = await prisma.dispatch.findFirst({ where: { invoiceId: invoice.id, companyId: user.companyId }, select: { lines: true } });
+    if (d && Array.isArray(d.lines)) items = sizesFromDispatch(items, d.lines as any[]) as typeof items;
+  }
+  return NextResponse.json({ ...invoice, items, customerBalance });
 }
 
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
@@ -52,37 +69,63 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
     },
   });
   if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (await invoiceLocked(existing.id)) return NextResponse.json({ error: LOCKED_MESSAGE, code: 'EINVOICE_LOCKED' }, { status: 409 });
 
   const body = await req.json();
   const { items, ...rest } = body;
 
+  const foreign = await rejectForeignRefs(user.companyId, {
+    customer: rest.customerId,
+    product: Array.isArray(items) ? items.map((i: any) => i?.productId) : [],
+  });
+  if (foreign) return foreign;
+
+  let input: Extract<ReturnType<typeof validateInvoiceInput>, { ok: true }> | null = null;
+  if (items) {
+    const v = validateInvoiceInput({ ...rest, items }, { defaultVatRate: existing.vatRate });
+    if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 });
+    input = v;
+  } else if (rest.date && !parseDateInput(rest.date)) {
+    return NextResponse.json({ error: 'Fatura tarihi geçersiz' }, { status: 400 });
+  }
+
+  const newInvoiceNo = typeof rest.invoiceNo === 'string' && rest.invoiceNo.trim() ? rest.invoiceNo.trim() : existing.invoiceNo;
+  if (newInvoiceNo !== existing.invoiceNo &&
+      await prisma.invoice.findFirst({ where: { companyId: user.companyId, invoiceNo: newInvoiceNo, NOT: { id: existing.id } }, select: { id: true } })) {
+    return NextResponse.json({ error: `${newInvoiceNo} numaralı fatura zaten var` }, { status: 409 });
+  }
+
   let updateData: any = {
     customerId: rest.customerId ?? existing.customerId,
-    invoiceNo: rest.invoiceNo ?? existing.invoiceNo,
+    invoiceNo: newInvoiceNo,
     date: rest.date ? (() => {
-      const incoming = new Date(rest.date);
+      const incoming = parseDateInput(rest.date)!;
       const orig = new Date(existing.date as Date);
-      // Preserve original time-of-day so sort order within the same day is stable
-      incoming.setUTCHours(orig.getUTCHours(), orig.getUTCMinutes(), orig.getUTCSeconds(), orig.getUTCMilliseconds());
+      // Aynı gün içindeki sıralama bozulmasın diye orijinal saat korunur
+      if (/^\d{4}-\d{2}-\d{2}$/.test(String(rest.date))) {
+        const istDay = new Date(incoming.getTime() + 3 * 60 * 60 * 1000);
+        const origIst = new Date(orig.getTime() + 3 * 60 * 60 * 1000);
+        istDay.setUTCHours(origIst.getUTCHours(), origIst.getUTCMinutes(), origIst.getUTCSeconds(), origIst.getUTCMilliseconds());
+        return new Date(istDay.getTime() - 3 * 60 * 60 * 1000);
+      }
       return incoming;
     })() : existing.date,
-    dueDate: rest.dueDate ? new Date(rest.dueDate) : existing.dueDate,
+    dueDate: rest.dueDate ? parseDateInput(rest.dueDate) : existing.dueDate,
+    irsaliyeNo: rest.irsaliyeNo !== undefined ? (String(rest.irsaliyeNo).trim() || null) : existing.irsaliyeNo,
+    sevkTarihi: rest.sevkTarihi !== undefined ? (rest.sevkTarihi ? parseDateInput(rest.sevkTarihi) : null) : existing.sevkTarihi,
     currency: rest.currency ?? existing.currency,
     notes: rest.notes !== undefined ? rest.notes : existing.notes,
     status: rest.status ?? existing.status,
   };
 
-  if (items) {
-    const subtotal = items.reduce((s: number, i: any) => {
-      const qty = parseFloat(i.quantity) || 0;
-      const price = parseFloat(i.unitPrice) || 0;
-      const disc = parseFloat(i.discount) || 0;
-      return s + qty * price * (1 - disc / 100);
-    }, 0);
-    const vatRate = parseFloat(rest.vatRate) ?? existing.vatRate;
-    const vatAmount = subtotal * vatRate / 100;
-    const total = subtotal + vatAmount;
+  if (input) {
+    // Tutarlar pozitif saklanır (iade faturasında da); ödeme durumu yeni toplama göre güncellenir
+    const { subtotal, vatRate, vatAmount, total } = input;
     updateData = { ...updateData, subtotal, vatRate, vatAmount, total };
+    if (!rest.status && !['CANCELLED', 'DRAFT'].includes(existing.status)) {
+      const paid = existing.paidAmount;
+      updateData.status = paid <= 0 ? 'PENDING' : paid < total - 0.005 ? 'PARTIAL' : 'PAID';
+    }
   }
 
   const invoice = await prisma.$transaction(async (tx) => {
@@ -105,31 +148,32 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
         }
       }
 
+      // Ürün stoğu: eski kalemlerin etkisini geri al, yenilerini uygula
+      // (satış stoğu düşürür, iade artırır)
+      const dir = existing.isReturn ? 1 : -1;
+      const stockDelta = new Map<string, number>();
+      for (const old of existing.items) {
+        if (old.productId) stockDelta.set(old.productId, (stockDelta.get(old.productId) ?? 0) - dir * old.quantity);
+      }
+      for (const line of input!.lines) {
+        if (line.productId) stockDelta.set(line.productId, (stockDelta.get(line.productId) ?? 0) + dir * line.quantity);
+      }
+      for (const [productId, delta] of Array.from(stockDelta.entries())) {
+        if (Math.abs(delta) < 1e-9) continue;
+        await tx.product.updateMany({
+          where: { id: productId, companyId: user.companyId },
+          data: { stock: { increment: delta } },
+        });
+      }
+
       await tx.invoiceItem.deleteMany({ where: { invoiceId: params.id } });
       await tx.invoiceItem.createMany({
-        data: items.map((i: any) => {
-          const qty = parseFloat(i.quantity) || 0;
-          const price = parseFloat(i.unitPrice) || 0;
-          const disc = parseFloat(i.discount) || 0;
-          return {
-            invoiceId: params.id,
-            productId: i.productId || null,
-            description: i.description,
-            quantity: qty,
-            unitPrice: price,
-            discount: disc,
-            total: qty * price * (1 - disc / 100),
-            notes: i.notes || null,
-            partVariantsData: Array.isArray(i.partVariantsData) && i.partVariantsData.length > 0
-              ? i.partVariantsData
-              : undefined,
-          };
-        }),
+        data: (await withSaleUnits(tx, user.companyId, input!.lines)).map(line => ({ ...line, invoiceId: params.id })),
       });
 
       // Yeni hammadde stoğunu düş (stok daha önce düşüldüyse, sadece SOLE_MANUFACTURER)
       if (existing.stockDeducted && !existing.isReturn && user.companyType !== 'MATERIAL_SUPPLIER') {
-        const newProductItems = items.filter((i: any) => i.productId);
+        const newProductItems = input!.lines.filter((i): i is typeof i & { productId: string } => !!i.productId);
         if (newProductItems.length > 0) {
           const seen = new Set<string>();
           const uniqueIds: string[] = [];
@@ -140,7 +184,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
           });
           const materialMap = new Map<string, number>();
           for (const item of newProductItems) {
-            const qty = parseFloat(item.quantity) || 0;
+            const qty = item.quantity;
             const product = products.find((p: any) => p.id === item.productId);
             if (!product) continue;
             const pvData: Array<{ partId: string; materialId: string }> =
@@ -198,6 +242,11 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
     },
   });
   if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  // e-Belgesi gönderilmiş satış: kullanıcı GİB portalında sildiğini onaylarsa (?gibDeleted=1) silinir
+  const locked = await invoiceLocked(existing.id);
+  const gibDeleted = locked && new URL(req.url).searchParams.get('gibDeleted') === '1';
+  if (locked && !gibDeleted) return NextResponse.json({ error: LOCKED_MESSAGE, code: 'EINVOICE_LOCKED' }, { status: 409 });
+  if (gibDeleted && !hasFullAccess(user)) return NextResponse.json({ error: 'e-Belgeli satışı yalnız firma yöneticisi silebilir' }, { status: 403 });
 
   await logAction({
     companyId: user.companyId,
@@ -206,46 +255,11 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
     action: 'DELETE',
     entity: existing.isReturn ? 'ReturnInvoice' : 'Invoice',
     entityId: params.id,
-    detail: `Fatura silindi — ${existing.invoiceNo}`,
+    detail: `Fatura silindi — ${existing.invoiceNo}${gibDeleted ? ' (e-belge GİB portalında silindi onayıyla)' : ''}`,
     meta: { total: existing.total, currency: existing.currency },
     ip: getIp(req),
   });
-  await prisma.$transaction(async (tx) => {
-    // ── Stok geri al ───────────────────────────────────────────────────────
-    // Normal satış faturası: stok düşüldüyse geri ekle
-    // İade faturası: stok eklenmişti, geri düş
-    const sign = existing.isReturn ? -1 : 1; // sign to reverse
-
-    for (const item of existing.items) {
-      if (!item.productId || !item.product) continue;
-
-      // Ürün stoğunu geri al
-      await tx.product.updateMany({
-        where: { id: item.productId, companyId: user.companyId },
-        data: { stock: { increment: sign * item.quantity } },
-      });
-
-      // Hammadde stoğunu geri al (sadece SOLE_MANUFACTURER)
-      if (user.companyType !== 'MATERIAL_SUPPLIER') {
-        const partVariants: Array<{ partId: string; materialId: string }> =
-          Array.isArray((item as any).partVariantsData) ? (item as any).partVariantsData : [];
-        for (const part of item.product.parts) {
-          const matId = partVariants.find(pv => pv.partId === part.id)?.materialId ?? part.materialId;
-          if (!matId) continue;
-          const grossGrams = part.gramsPerPiece * (1 + part.wasteRate / 100);
-          const kgUsed = (grossGrams * item.quantity) / 1000;
-          await tx.material.updateMany({
-            where: { id: matId, companyId: user.companyId },
-            data: { stock: { increment: sign * kgUsed } },
-          });
-        }
-      }
-    }
-
-    await tx.payment.deleteMany({ where: { invoiceId: params.id } });
-    await tx.invoiceItem.deleteMany({ where: { invoiceId: params.id } });
-    await tx.invoice.delete({ where: { id: params.id } });
-  });
+  await prisma.$transaction(tx => deleteSaleInvoice(tx, user, params.id, { gibDeleted }));
 
   return NextResponse.json({ ok: true });
 }

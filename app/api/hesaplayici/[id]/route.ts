@@ -43,8 +43,9 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
       laborPerKg: parseFloat(laborPerKg) || 0,
       laborCur: laborCur || 'TRY',
       items: {
-        create: (items || []).map((item: any, idx: number) => ({
-          name: item.name || '',
+        // Boş adlı satırlar kaydedilmez
+        create: (items || []).filter((item: any) => String(item?.name ?? '').trim()).map((item: any, idx: number) => ({
+          name: String(item.name).trim(),
           qty: parseFloat(item.qty) || 0,
           currency: item.currency || 'TRY',
           unitPriceExVat: parseFloat(item.unitPriceExVat) || 0,

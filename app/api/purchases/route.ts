@@ -1,9 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { duplicateGuarded } from '@/lib/request-dedup';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
-import { parseDateInputOrNow } from '@/lib/time';
+import { parseDateInput, parseDocDate } from '@/lib/time';
+import { parseAmount, round2 } from '@/lib/money';
 import { logAction, getIp } from '@/lib/audit-logger';
+import { rejectForeignRefs } from '@/lib/tenant';
+import { nextDocumentNumber, documentYear } from '@/lib/doc-number';
+import { validatePurchaseLines, applyPurchaseLines, cleanVatRate, withVat, type PurchaseLine } from '@/lib/purchase-lines';
 
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
@@ -15,9 +20,10 @@ export async function GET(req: NextRequest) {
     where: { companyId: user.companyId },
     include: {
       supplier: { select: { id: true, name: true } },
+      incomingDocument: { select: { id: true, documentNo: true } },
       purchaseMaterials: {
         include: {
-          material: { select: { id: true, name: true } },
+          material: { select: { id: true, name: true, unit: true } },
           product: { select: { id: true, name: true, code: true } },
           subcontractor: { select: { id: true, name: true } },
         },
@@ -28,7 +34,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json(purchases);
 }
 
-export async function POST(req: NextRequest) {
+async function create(req: NextRequest) {
   const session = await getServerSession(authOptions);
   if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const user = session.user as any;
@@ -36,6 +42,16 @@ export async function POST(req: NextRequest) {
 
   const body = await req.json();
   const { supplierId, invoiceNo, date, total, notes, items = [] } = body;
+  const isReturn = body.isReturn === true; // tedarikçiye mal iadesi
+  // KDV: kalemler KDV hariç girilir; belge toplamı (cari) KDV dahildir
+  const vatRate = cleanVatRate(body.vatRate);
+  const foreign = await rejectForeignRefs(user.companyId, {
+    supplier: supplierId,
+    product: (items as any[]).map(i => i?.productId),
+    material: (items as any[]).map(i => i?.materialId),
+    subcontractor: (items as any[]).map(i => i?.subcontractorId),
+  });
+  if (foreign) return foreign;
   let { currency } = body;
 
   if (!supplierId) return NextResponse.json({ error: 'supplierId required' }, { status: 400 });
@@ -55,105 +71,49 @@ export async function POST(req: NextRequest) {
     currency = supplier.currency;
   }
 
-  const parseNum = (v: any) => parseFloat(String(v ?? '').replace(',', '.')) || 0;
+  // Kalemli alış: toplam kalemlerden hesaplanır. Kalemsiz (eski kullanım) sadece toplam.
+  let lines: PurchaseLine[] = [];
+  let computedTotal: number;
+  if (Array.isArray(items) && items.length > 0) {
+    const v = validatePurchaseLines(items);
+    if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 });
+    lines = v.lines;
+    computedTotal = withVat(v.total, vatRate);
+  } else if (isReturn) {
+    return NextResponse.json({ error: 'İade için en az bir kalem girin' }, { status: 400 });
+  } else {
+    const n = parseAmount(total);
+    computedTotal = round2(Number.isFinite(n) ? n : 0);
+  }
+  if (!(computedTotal > 0)) return NextResponse.json({ error: 'Alış toplamı 0 olamaz' }, { status: 400 });
 
-  const computedTotal = items.length > 0
-    ? items.reduce((s: number, i: any) => s + parseNum(i.qty) * parseNum(i.unitPrice), 0)
-    : parseNum(total);
-
-  if (computedTotal <= 0) return NextResponse.json({ error: 'Invalid total' }, { status: 400 });
-
-  const now = new Date();
-  const year = now.getFullYear();
-  const alfPrefix = `ALF-${year}-`;
+  // Alış ALF-, alış iadesi ALI- ile numaralanır
+  const alfPrefix = `${isReturn ? 'ALI' : 'ALF'}-${documentYear(parseDateInput(date) ?? new Date())}-`;
+  const manualNo = typeof invoiceNo === 'string' && invoiceNo.trim() ? invoiceNo.trim() : null;
+  if (manualNo && await prisma.purchase.findFirst({ where: { companyId: user.companyId, invoiceNo: manualNo }, select: { id: true } })) {
+    return NextResponse.json({ error: `${manualNo} numaralı alış zaten var` }, { status: 409 });
+  }
 
   try {
   const purchase = await prisma.$transaction(async (tx) => {
-    let resolvedInvoiceNo = invoiceNo as string | undefined;
-    if (!resolvedInvoiceNo) {
-      const last = await tx.purchase.findFirst({
-        where: { companyId: user.companyId, invoiceNo: { startsWith: alfPrefix } },
-        orderBy: { invoiceNo: 'desc' },
-      });
-      const seq = last ? parseInt(last.invoiceNo!.split('-')[2]) + 1 : 1;
-      resolvedInvoiceNo = `${alfPrefix}${String(seq).padStart(4, '0')}`;
-    }
-    return tx.purchase.create({
+    const resolvedInvoiceNo = manualNo ?? await nextDocumentNumber('purchase', user.companyId, alfPrefix, { db: tx });
+    const created = await tx.purchase.create({
       data: {
         companyId: user.companyId,
         supplierId,
         invoiceNo: resolvedInvoiceNo,
-        date: parseDateInputOrNow(date),
+        date: parseDocDate(date) ?? new Date(),
         currency: currency || 'TRY',
         total: computedTotal,
+        vatRate,
         notes: notes || null,
+        isReturn,
       },
     });
+    // Kalemler ve stok değişimi aynı işlemde: biri başarısız olursa alış da oluşmaz
+    await applyPurchaseLines(tx, user.companyId, created.id, lines, isReturn ? -1 : 1);
+    return created;
   });
-
-  // Handle items: update product/material stock and create PurchaseMaterial records
-  const ops: Promise<any>[] = [];
-
-  for (const i of items) {
-    const qty = parseNum(i.qty);
-    const unitPrice = parseNum(i.unitPrice);
-
-    if (i.productId) {
-      ops.push(prisma.product.updateMany({
-        where: { id: i.productId, companyId: user.companyId },
-        data: { stock: { increment: qty } },
-      }));
-      ops.push((prisma.purchaseMaterial as any).create({
-        data: {
-          purchaseId: purchase.id,
-          productId: i.productId,
-          materialId: null,
-          kgAmount: qty,
-          pricePerKg: unitPrice || null,
-        },
-      }));
-    }
-
-    if (i.materialId) {
-      ops.push(prisma.purchaseMaterial.create({
-        data: {
-          purchaseId: purchase.id,
-          materialId: i.materialId,
-          subcontractorId: i.subcontractorId || null,
-          kgAmount: qty,
-          pricePerKg: unitPrice || null,
-        },
-      }));
-
-      if (i.subcontractorId) {
-        // Fasoncu deposuna yönlendir: SubcontractorStock upsert
-        ops.push(
-          prisma.subcontractorStock.findFirst({
-            where: { subcontractorId: i.subcontractorId, materialId: i.materialId },
-          }).then(existing => {
-            if (existing) {
-              return prisma.subcontractorStock.update({
-                where: { id: existing.id },
-                data: { quantity: { increment: qty } },
-              });
-            }
-            return prisma.subcontractorStock.create({
-              data: { subcontractorId: i.subcontractorId, materialId: i.materialId, quantity: qty },
-            });
-          })
-        );
-      } else {
-        ops.push(prisma.material.updateMany({
-          where: { id: i.materialId, companyId: user.companyId },
-          data: { stock: { increment: qty } },
-        }));
-      }
-    }
-  }
-
-  if (ops.length > 0) {
-    await Promise.all(ops);
-  }
 
   await logAction({
     companyId: user.companyId,
@@ -162,11 +122,22 @@ export async function POST(req: NextRequest) {
     action: 'CREATE',
     entity: 'Purchase',
     entityId: purchase.id,
-    detail: `Alış kaydedildi — ${invoiceNo ?? purchase.id} ${computedTotal} ${purchase.currency}`,
+    detail: `${isReturn ? 'Alış iadesi' : 'Alış'} kaydedildi — ${purchase.invoiceNo ?? purchase.id} ${computedTotal} ${purchase.currency}`,
     meta: { total: computedTotal, currency: purchase.currency },
     ip: getIp(req),
   });
-  return NextResponse.json(purchase, { status: 201 });
+  // İade stoğu eksiye düşürebilir (engellenmez) ama kullanıcı uyarılır
+  let stockWarnings: any[] = [];
+  if (isReturn) {
+    const pIds = lines.map(l => l.productId).filter(Boolean) as string[];
+    const mIds = lines.filter(l => l.materialId && !l.subcontractorId).map(l => l.materialId) as string[];
+    const [ps, ms] = await Promise.all([
+      pIds.length ? prisma.product.findMany({ where: { id: { in: pIds }, companyId: user.companyId, stock: { lt: 0 } }, select: { id: true, name: true, stock: true, unit: true } }) : [],
+      mIds.length ? prisma.material.findMany({ where: { id: { in: mIds }, companyId: user.companyId, stock: { lt: 0 } }, select: { id: true, name: true, stock: true, unit: true } }) : [],
+    ]);
+    stockWarnings = [...ps, ...ms];
+  }
+  return NextResponse.json({ ...purchase, stockWarnings }, { status: 201 });
   } catch (err: any) {
     await logAction({
       companyId: user.companyId,
@@ -181,3 +152,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Alış kaydedilemedi' }, { status: 500 });
   }
 }
+
+// Mükerrer kayıt koruması: aynı içerikli istek kısa süre içinde ikinci kez işlenmez (çift tıklama, iki sekme)
+export const POST = duplicateGuarded('purchases', create);

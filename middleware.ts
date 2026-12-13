@@ -1,10 +1,30 @@
 import { withAuth } from 'next-auth/middleware';
 import { NextResponse } from 'next/server';
+import { canSeePage, checkApiAccess, homePathFor } from '@/lib/access';
+import { decode } from 'next-auth/jwt';
+import { bearerToken, withBearerCookie } from '@/lib/mobile-auth';
 
 export default withAuth(
-  function middleware(req) {
-    const token = req.nextauth.token as any;
+  async function middleware(req) {
+    let token = req.nextauth.token as any;
     const { pathname } = req.nextUrl;
+
+    // API istekleri: rol, portal ayrımı ve hassas sayfa izinleri
+    if (pathname.startsWith('/api/')) {
+      // Mobil uygulama: Bearer token varsa yetki kararı da onunla verilir (çerezdeki eski
+      // bir oturum değil). Route'lar aynı token'ı withBearerCookie ile görür.
+      const bearer = bearerToken(req.headers.get('authorization'));
+      if (bearer) {
+        token = await decode({ token: bearer, secret: process.env.NEXTAUTH_SECRET! }).catch(() => null);
+      }
+      const decision = checkApiAccess(token, req.method, pathname, req.nextUrl.searchParams);
+      if (!decision.ok) {
+        return NextResponse.json({ error: decision.error }, { status: decision.status });
+      }
+      // Mobil uygulama: Bearer token route'lara oturum çerezi olarak iletilir (getServerSession çerez okur)
+      const headers = withBearerCookie(req.headers);
+      return headers ? NextResponse.next({ request: { headers } }) : NextResponse.next();
+    }
 
     // Portal users must not access main app routes
     if (token?.type === 'portal') {
@@ -38,9 +58,20 @@ export default withAuth(
         pathname.startsWith('/portal/dashboard') ||
         pathname.startsWith('/portal/orders') ||
         pathname.startsWith('/portal/catalog') ||
+        pathname.startsWith('/portal/hesap') ||
+        pathname.startsWith('/portal/bildirimler') ||
         pathname.startsWith('/portal/fason/');
       if (isPortalCustomerRoute) {
         return NextResponse.redirect(new URL('/dashboard', req.url));
+      }
+      // Ana Sayfa izni olmayan (ör. usta, nakliyeci) girişte izinli ilk sayfasına gider
+      if ((pathname === '/dashboard' || pathname === '/dashboard/') && !canSeePage(token, pathname)) {
+        const home = homePathFor(token);
+        if (home !== '/dashboard') return NextResponse.redirect(new URL(home, req.url));
+      }
+      // Sayfa izinleri (menüde gizlenen sayfaya adresle girilmesini engeller)
+      if (!canSeePage(token, pathname)) {
+        return NextResponse.redirect(new URL('/yetkisiz', req.url));
       }
     }
 
@@ -54,6 +85,8 @@ export default withAuth(
       authorized: ({ token, req }) => {
         const { pathname } = req.nextUrl;
         if (pathname === '/portal/fason/login') return true;
+        // API'lerde oturum kontrolünü route yapar (giriş, kayıt, cron gibi açık uç noktalar var)
+        if (pathname.startsWith('/api/')) return true;
         return !!token;
       },
     },
@@ -79,6 +112,8 @@ export const config = {
     '/portal/dashboard/:path*',
     '/portal/orders/:path*',
     '/portal/catalog/:path*',
+    '/portal/hesap/:path*',
+    '/portal/hesap',
     '/portal-admin/:path*',
     '/portal-admin',
     '/subcontractors/:path*',
@@ -89,6 +124,10 @@ export const config = {
     '/portal/fason',
     '/orders/:path*',
     '/orders',
+    '/sevkiyat/:path*',
+    '/sevkiyat',
+    '/verilen-siparisler/:path*',
+    '/verilen-siparisler',
     '/personnel/:path*',
     '/personnel',
     '/destek-merkezi/:path*',
@@ -97,5 +136,9 @@ export const config = {
     '/hesaplayici',
     '/logs/:path*',
     '/logs',
+    '/yetkisiz',
+    '/bildirimler',
+    '/portal/bildirimler',
+    '/api/:path*',
   ],
 };

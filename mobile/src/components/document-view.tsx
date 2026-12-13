@@ -1,0 +1,162 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { router, type Href } from 'expo-router';
+import { useState, type ReactNode } from 'react';
+import { StyleSheet, View } from 'react-native';
+
+import { api } from '@/core/api';
+import { useAuth, useCanDelete, useCanWrite } from '@/core/auth';
+import { confirm, notify } from '@/core/dialog';
+import { GIB_DELETE_CONFIRM } from '@/core/einvoice';
+import { shareDocumentPdf, type PdfDoc } from '@/core/document-pdf';
+import { formatDate, money } from '@/core/format';
+import { sizeSummary } from '@/core/portal';
+import { useTheme } from '@/hooks/use-theme';
+import { Badge, Button, Card, Screen, Section, T } from './ui';
+
+export type DocView = Omit<PdfDoc, 'lines'> & {
+  /** sizes: numara dağılımı (asorti), satış detayında kalem altında gösterilir */
+  lines: (PdfDoc['lines'][number] & { sizes?: Record<string, number> | null })[];
+  partyHref: Href;
+  status?: { label: string; tone: 'success' | 'warning' | 'neutral' | 'danger' };
+  paid?: number;
+  /** Carinin güncel bakiyesi (satışta ödeme durumu yerine, G-11) */
+  balance?: { label: string; amount: number; currency: string; note?: string };
+  /** Aynı cari için yeni belge (örn. satıştan iade) */
+  followUp?: { label: string; href: Href };
+  /**
+   * Düzenleme ekranı ve silme adresi (stok ve cari bakiyesi sunucuda geri alınır).
+   * locked: e-Belgesi gönderilmiş satış; düzenlenemez, yalnız yönetici "GİB portalında sildim" onayıyla siler (G-28b).
+   */
+  manage?: { editHref: Href; deletePath: string; locked?: boolean };
+  /** Cari kartının altına eklenen kart (örn. e-Belge) */
+  extra?: ReactNode;
+};
+
+/** Satış, iade ve alış belgelerinin ortak detay görünümü */
+export function DocumentView({ doc, refreshing, onRefresh }: { doc: DocView; refreshing?: boolean; onRefresh?: () => void }) {
+  const c = useTheme();
+  const { user } = useAuth();
+  const canWrite = useCanWrite();
+  const canDelete = useCanDelete();
+  const [busy, setBusy] = useState(false);
+  const companyName = user?.type === 'staff' ? user.companyName : null;
+
+  const [deleting, setDeleting] = useState(false);
+  const qc = useQueryClient();
+
+  const remove = async () => {
+    if (!doc.manage) return;
+    const locked = !!doc.manage.locked;
+    const ok = locked
+      ? await confirm(GIB_DELETE_CONFIRM.title, GIB_DELETE_CONFIRM.message, GIB_DELETE_CONFIRM.yes, true)
+      : await confirm(`${doc.title} silinsin mi?`, `${doc.number} · ${money(doc.total, doc.currency)}\nStok ve cari bakiyesi geri alınır. Bu işlem geri alınamaz.`, 'Sil', true);
+    if (!ok) return;
+    setDeleting(true);
+    try {
+      await api(doc.manage.deletePath, { method: 'DELETE', query: locked ? { gibDeleted: 1 } : undefined });
+      await qc.invalidateQueries();
+      router.back();
+      notify(`${doc.number} silindi`);
+    } catch (e: any) {
+      notify('Silinemedi', e?.message || '');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const pdf = async () => {
+    setBusy(true);
+    try { await shareDocumentPdf({ ...doc, companyName }); }
+    catch (e: any) { notify('PDF oluşturulamadı', e?.message || ''); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <Screen refreshing={refreshing} onRefresh={onRefresh}>
+      <Card style={{ backgroundColor: c.strong, borderColor: c.strong }}>
+        <View style={styles.between}>
+          <T variant="small" color={c.strongText} style={{ opacity: 0.8 }}>{doc.title}</T>
+          {doc.status ? <Badge label={doc.status.label} tone={doc.status.tone} /> : null}
+        </View>
+        <T variant="moneyLarge" color={c.strongText} testID="doc-view-total">{money(doc.total, doc.currency)}</T>
+        <T variant="small" color={c.strongText} style={{ opacity: 0.8 }}>
+          {formatDate(doc.date)}{doc.dueDate ? ` · Vade ${formatDate(doc.dueDate)}` : ''}
+          {doc.paid ? ` · Ödenen ${money(doc.paid, doc.currency)}` : ''}
+        </T>
+      </Card>
+
+      <Card onPress={() => router.push(doc.partyHref)}>
+        <T variant="label">{doc.partyLabel}</T>
+        <T style={{ fontWeight: '600' }} color={c.primary}>{doc.partyName}</T>
+        {doc.balance ? (
+          <View style={[styles.between, { marginTop: 6 }]} testID="doc-party-balance">
+            <T variant="small">{doc.balance.label}{doc.balance.note ? ` · ${doc.balance.note}` : ''}</T>
+            <T variant="money">{money(doc.balance.amount, doc.balance.currency)}</T>
+          </View>
+        ) : null}
+      </Card>
+
+      {doc.extra}
+
+      <Section title={`Kalemler (${doc.lines.length})`}>
+        <Card style={{ gap: 0, paddingVertical: 4 }}>
+          {doc.lines.map((l, i) => (
+            <View key={i} style={[styles.line, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }]}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <T style={{ fontWeight: '500' }}>{l.code ? `[${l.code}] ` : ''}{l.description}</T>
+                <T variant="small">
+                  {money(l.quantity, '').trim().replace(/,00$/, '')}{l.unit ? ` ${l.unit}` : ''}
+                  {l.unitPrice != null ? ` × ${money(l.unitPrice, '').trim()}` : ''}
+                  {l.discount ? ` · %${l.discount} isk.` : ''}
+                </T>
+                {l.sizes && sizeSummary(l.sizes) ? <T variant="small" testID={`doc-line-sizes-${i}`}>Numara: {sizeSummary(l.sizes)}</T> : null}
+              </View>
+              <T variant="money">{money(l.total, '').trim()}</T>
+            </View>
+          ))}
+        </Card>
+      </Section>
+
+      <Card>
+        {doc.vatRate ? (
+          <>
+            <Row label="Ara toplam" value={money(doc.subtotal, doc.currency)} />
+            <Row label={`KDV %${doc.vatRate}`} value={money(doc.vatAmount ?? 0, doc.currency)} />
+          </>
+        ) : null}
+        <Row label="Toplam" value={money(doc.total, doc.currency)} strong />
+      </Card>
+      {doc.notes ? <T variant="small">Not: {doc.notes}</T> : null}
+
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Button title="PDF paylaş" icon="pdf" variant="secondary" onPress={pdf} loading={busy} style={{ flex: 1 }} />
+        {canWrite && doc.followUp ? (
+          <Button title={doc.followUp.label} icon="plus" variant="secondary" onPress={() => router.push(doc.followUp!.href)} style={{ flex: 1 }} />
+        ) : null}
+      </View>
+      {canWrite && doc.manage && !doc.manage.locked ? (
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Button title="Düzenle" icon="edit" variant="secondary" onPress={() => router.push(doc.manage!.editHref)} style={{ flex: 1 }} testID="doc-edit" />
+          <Button title="Sil" icon="trash" variant="danger" onPress={remove} loading={deleting} style={{ flex: 1 }} testID="doc-delete" />
+        </View>
+      ) : null}
+      {canDelete && doc.manage?.locked ? (
+        <Button title="Sil (GİB portalında silindiyse)" icon="trash" variant="danger" onPress={remove} loading={deleting} testID="doc-delete-gib" />
+      ) : null}
+    </Screen>
+  );
+}
+
+function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+  return (
+    <View style={styles.between}>
+      <T variant={strong ? 'body' : 'small'} style={strong ? { fontWeight: '700' } : undefined}>{label}</T>
+      <T variant="money" style={strong ? { fontSize: 18 } : undefined}>{value}</T>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  between: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  line: { flexDirection: 'row', gap: 12, alignItems: 'center', paddingVertical: 10 },
+});

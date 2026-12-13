@@ -1,8 +1,13 @@
+import { contactError } from '@/lib/contact-validate';
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
+import { purchaseBalanceEffect, round2 } from '@/lib/money';
 import { logAction, getIp } from '@/lib/audit-logger';
+import { rejectForeignRefs } from '@/lib/tenant';
+import { partyInputError } from '@/lib/party-input';
+import { findSameName } from '@/lib/search-db';
 
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
@@ -25,7 +30,7 @@ export async function GET(req: NextRequest) {
     const [purchases, payments] = await Promise.all([
       prisma.purchase.findMany({
         where: { supplierId: s.id },
-        select: { total: true },
+        select: { total: true, isReturn: true },
       }),
       prisma.payment.findMany({
         where: { supplierId: s.id, type: 'PAID' },
@@ -33,7 +38,7 @@ export async function GET(req: NextRequest) {
       }),
     ]);
 
-    const totalPurchased = purchases.reduce((s, p) => s + p.total, 0);
+    const totalPurchased = round2(purchases.reduce((s, p) => s + purchaseBalanceEffect(p), 0));
 
     let balanceDelta = 0;
     let totalPaid = 0;
@@ -65,12 +70,30 @@ export async function POST(req: NextRequest) {
   if (!user.companyId) return NextResponse.json({ error: 'No company' }, { status: 400 });
 
   const body = await req.json();
+  const contactErr = contactError(body);
+  if (contactErr) return NextResponse.json({ error: contactErr }, { status: 400 });
+  const inputError = partyInputError(body);
+  if (inputError) return NextResponse.json({ error: inputError }, { status: 400 });
+  body.name = body.name.trim();
+  // Aynı adlı kayıt varsa önce kullanıcıya sor (engellemez; onaylanırsa allowDuplicate ile gelir)
+  if (!body.allowDuplicate) {
+    const existing = await findSameName('Supplier', user.companyId, body.name);
+    if (existing) {
+      return NextResponse.json({
+        error: `"${existing.name}" adında bir tedarikçi zaten var.`,
+        code: 'DUPLICATE_NAME',
+        existing,
+      }, { status: 409 });
+    }
+  }
+  const foreign = await rejectForeignRefs(user.companyId, { supplierCategory: body?.categoryId });
+  if (foreign) return foreign;
   try {
     const supplier = await (prisma as any).supplier.create({
       data: {
         companyId: user.companyId,
         name: body.name,
-        taxId: body.taxId || null,
+        taxId: typeof body.taxId === 'string' && body.taxId.trim() ? body.taxId.replace(/\s/g, '') : null,
         email: body.email || null,
         phone: body.phone || null,
         address: body.address || null,

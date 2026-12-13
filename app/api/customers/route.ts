@@ -1,8 +1,13 @@
+import { contactError } from '@/lib/contact-validate';
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
 import { logAction, getIp } from '@/lib/audit-logger';
+import { rejectForeignRefs } from '@/lib/tenant';
+import { customerBalance } from '@/lib/money';
+import { partyInputError } from '@/lib/party-input';
+import { idsMatching, findSameName } from '@/lib/search-db';
 
 const LIMIT = 50;
 
@@ -18,7 +23,8 @@ export async function GET(req: NextRequest) {
   if (searchParams.get('minimal') === 'true') {
     const all = await (prisma as any).customer.findMany({
       where: { companyId: user.companyId, status: { not: 1 } },
-      select: { id: true, name: true },
+      // Telefon: yeni sipariş formunda aynı adlı müşterileri ayırmak için
+      select: { id: true, name: true, phone: true },
       orderBy: { name: 'asc' },
     });
     return NextResponse.json(all);
@@ -29,10 +35,11 @@ export async function GET(req: NextRequest) {
 
   const where: any = { companyId: user.companyId, status: { not: 1 } };
   if (search) {
+    // Ad ve e-postada Türkçe karakterden bağımsız arama ("isik" → "IŞIK")
+    const ids = await idsMatching('Customer', user.companyId, search);
     where.OR = [
-      { name: { contains: search, mode: 'insensitive' } },
+      { id: { in: ids } },
       { phone: { contains: search } },
-      { email: { contains: search, mode: 'insensitive' } },
     ];
   }
   const categoryId = searchParams.get('categoryId');
@@ -96,27 +103,8 @@ export async function GET(req: NextRequest) {
     const payments = paymentMap.get(c.id) ?? [];
     const cekler = cekMap.get(c.id) ?? [];
 
-    const totalNormal = invoices.filter(i => !i.isReturn).reduce((s, i) => s + i.total, 0);
-    const totalReturn = invoices.filter(i => i.isReturn).reduce((s, i) => s + i.total, 0);
-
-    let balanceDelta = 0;
-    let totalPaid = 0;
-    for (const p of payments) {
-      if (p.method === 'Borç Fişi' || (p.method === 'Bakiye Düzeltme' && (p.notes as any)?.startsWith('+'))) {
-        balanceDelta += p.amount;
-      } else {
-        balanceDelta -= p.amount;
-        totalPaid += p.amount;
-      }
-    }
-    for (const cek of cekler) {
-      const amt = (cek as any).customerAmount ?? cek.tutar;
-      balanceDelta -= amt;
-      totalPaid += amt;
-    }
-    const balance = totalNormal - totalReturn + balanceDelta;
-
-    return { ...c, totalInvoiced: totalNormal, totalPaid, balance };
+    const { totalInvoiced, totalPaid, balance } = customerBalance(invoices, payments as any, cekler as any);
+    return { ...c, totalInvoiced, totalPaid, balance };
   });
 
   return NextResponse.json({
@@ -134,16 +122,36 @@ export async function POST(req: NextRequest) {
   if (!user.companyId) return NextResponse.json({ error: 'No company' }, { status: 400 });
 
   const body = await req.json();
+  const contactErr = contactError(body);
+  if (contactErr) return NextResponse.json({ error: contactErr }, { status: 400 });
+  const inputError = partyInputError(body);
+  if (inputError) return NextResponse.json({ error: inputError }, { status: 400 });
+  body.name = body.name.trim();
+  // Aynı adlı kayıt varsa önce kullanıcıya sor (engellemez; onaylanırsa allowDuplicate ile gelir)
+  if (!body.allowDuplicate) {
+    const existing = await findSameName('Customer', user.companyId, body.name);
+    if (existing) {
+      return NextResponse.json({
+        error: `"${existing.name}" adında bir müşteri zaten var.`,
+        code: 'DUPLICATE_NAME',
+        existing,
+      }, { status: 409 });
+    }
+  }
+  const foreign = await rejectForeignRefs(user.companyId, { customerCategory: body?.categoryId });
+  if (foreign) return foreign;
   try {
     const customer = await (prisma as any).customer.create({
       data: {
         companyId: user.companyId,
         name: body.name,
-        taxId: body.taxId || null,
+        taxId: typeof body.taxId === 'string' && body.taxId.trim() ? body.taxId.replace(/\s/g, '') : null,
         taxOffice: body.taxOffice || null,
         email: body.email || null,
         phone: body.phone || null,
         address: body.address || null,
+        ...(body.city !== undefined ? { city: typeof body.city === 'string' && body.city.trim() ? body.city.trim().slice(0, 60) : null } : {}),
+        ...(body.district !== undefined ? { district: typeof body.district === 'string' && body.district.trim() ? body.district.trim().slice(0, 60) : null } : {}),
         currency: body.currency || 'TRY',
         notes: body.notes || null,
         categoryId: body.categoryId || null,

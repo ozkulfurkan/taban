@@ -1,0 +1,93 @@
+# Production veritabanının (Neon) gece yedeği: her gece 03:00 (Türkiye) pg_dump → gpg ile şifrele → Google Drive / OneDrive (rclone).
+# Kurulum ve geri yükleme: docs/YEDEKLEME.md
+#
+# Gerekli GitHub Secrets:
+#   PROD_DATABASE_URL  Neon production'ın direct (pooler'sız) bağlantı adresi; tercihen yalnız okuma yetkili rol
+#   BACKUP_PASSPHRASE  Yedek şifreleme parolası (kaybolursa yedekler açılamaz; şifre yöneticisinde saklayın)
+#   RCLONE_CONFIG      rclone.conf içeriği; uzak bağlantının adı "gdrive" (değilse BACKUP_REMOTE değişkeniyle verin)
+# İsteğe bağlı Actions değişkeni (Variables): BACKUP_REMOTE (varsayılan gdrive), BACKUP_DIR (varsayılan SoleCost-Yedek)
+name: Veritabanı yedeği
+
+on:
+  schedule:
+    - cron: '0 0 * * *' # UTC 00:00 = TSİ 03:00
+  workflow_dispatch:
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      REMOTE: ${{ vars.BACKUP_REMOTE || 'gdrive' }}
+      DIR: ${{ vars.BACKUP_DIR || 'SoleCost-Yedek' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Secret'ları denetle
+        env:
+          PROD_DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          RCLONE_CONFIG: ${{ secrets.RCLONE_CONFIG }}
+        run: |
+          missing=""
+          [ -n "$PROD_DATABASE_URL" ] || missing="$missing PROD_DATABASE_URL"
+          [ -n "$BACKUP_PASSPHRASE" ] || missing="$missing BACKUP_PASSPHRASE"
+          [ -n "$RCLONE_CONFIG" ] || missing="$missing RCLONE_CONFIG"
+          if [ -n "$missing" ]; then echo "::error::Eksik secret:$missing (docs/YEDEKLEME.md)"; exit 1; fi
+
+      - name: PostgreSQL 17 istemcisi ve rclone
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common rclone
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+
+      - name: Yedek al (pg_dump)
+        env:
+          PROD_DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+        run: |
+          pg_dump --version
+          STAMP=$(TZ=Europe/Istanbul date +%Y-%m-%d_%H%M)
+          echo "STAMP=$STAMP" >> "$GITHUB_ENV"
+          pg_dump --format=custom --compress=9 --no-owner --no-privileges --schema=public \
+            --file="solecost-$STAMP.dump" "$PROD_DATABASE_URL"
+          scripts/db-backup-check.sh "solecost-$STAMP.dump"
+
+      - name: Şifrele (AES-256)
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3 --symmetric --cipher-algo AES256 \
+            --output "solecost-$STAMP.dump.gpg" "solecost-$STAMP.dump" 3<<<"$BACKUP_PASSPHRASE"
+          rm -f "solecost-$STAMP.dump"
+          ls -l "solecost-$STAMP.dump.gpg"
+
+      - name: Drive'a yükle ve eski yedekleri temizle
+        env:
+          RCLONE_CONFIG_DATA: ${{ secrets.RCLONE_CONFIG }}
+        run: |
+          mkdir -p ~/.config/rclone
+          printf '%s\n' "$RCLONE_CONFIG_DATA" > ~/.config/rclone/rclone.conf
+          chmod 600 ~/.config/rclone/rclone.conf
+          F="solecost-$STAMP.dump.gpg"
+          rclone copy "$F" "$REMOTE:$DIR/gunluk/"
+          # Yüklenen dosyanın boyutu yereldekiyle aynı mı
+          local_size=$(stat -c %s "$F")
+          remote_size=$(rclone size --json "$REMOTE:$DIR/gunluk/$F" | sed -n 's/.*"bytes":\([0-9]*\).*/\1/p')
+          [ "$local_size" = "$remote_size" ] || { echo "::error::Yükleme doğrulanamadı ($local_size / $remote_size)"; exit 1; }
+          # Ayın 1'i: aylık kopya
+          if [ "$(TZ=Europe/Istanbul date +%d)" = "01" ]; then rclone copy "$F" "$REMOTE:$DIR/aylik/"; fi
+          # Saklama: günlük 30 gün, aylık 12 ay (yalnız bugünkü yükleme doğrulandıktan sonra)
+          rclone mkdir "$REMOTE:$DIR/aylik"
+          rclone delete "$REMOTE:$DIR/gunluk/" --min-age 30d
+          rclone delete "$REMOTE:$DIR/aylik/" --min-age 370d
+          echo "Drive'daki günlük yedekler:"; rclone lsl "$REMOTE:$DIR/gunluk/" | sort -k2,3 | tail -5
+          rm -f ~/.config/rclone/rclone.conf

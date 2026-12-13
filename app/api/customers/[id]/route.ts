@@ -1,8 +1,11 @@
+import { contactError } from '@/lib/contact-validate';
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
 import { logAction, getIp } from '@/lib/audit-logger';
+import { customerBalance } from '@/lib/money';
+import { partyInputError } from '@/lib/party-input';
 
 export async function GET(_: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
@@ -20,7 +23,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
             createdBy: { select: { name: true } },
           },
         },
-        payments: { orderBy: [{ date: 'desc' }, { createdAt: 'desc' }], select: { amount: true, method: true, notes: true, id: true, date: true, currency: true } },
+        payments: { orderBy: [{ date: 'desc' }, { createdAt: 'desc' }], select: { amount: true, method: true, notes: true, id: true, date: true, currency: true, accountId: true, originalAmount: true, originalCurrency: true, exchangeRate: true, invoiceId: true, purchaseId: true } },
       },
     }),
     prisma.cek.findMany({
@@ -33,39 +36,22 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
   const salesInvoices = customer.invoices.filter((inv: any) => !inv.isReturn);
   const returnInvoices = customer.invoices.filter((inv: any) => inv.isReturn);
 
-  const totalNormalInvoiced = salesInvoices.reduce((s: number, i: any) => s + i.total, 0);
-  const totalReturnInvoiced = returnInvoices.reduce((s: number, i: any) => s + i.total, 0);
-
-  let balanceDelta = 0;
-  let totalPaid = 0;
-  for (const p of customer.payments) {
-    if (p.method === 'Borç Fişi' || (p.method === 'Bakiye Düzeltme' && p.notes?.startsWith('+'))) {
-      balanceDelta += p.amount;
-    } else {
-      balanceDelta -= p.amount;
-      totalPaid += p.amount;
-    }
-  }
-
-  // Çekler bakiyeye dahil: customerAmount (çapraz döviz) veya tutar (aynı döviz)
-  let totalCek = 0;
-  for (const c of cekler) {
-    const amt = (c as any).customerAmount ?? c.tutar;
-    totalCek += amt;
-    balanceDelta -= amt;
-    totalPaid += amt;
-  }
-
-  const balance = totalNormalInvoiced + totalReturnInvoiced + balanceDelta;
+  const { totalInvoiced, totalPaid, totalCek, balance } = customerBalance(customer.invoices as any, customer.payments as any, cekler as any);
 
   return NextResponse.json({
     ...customer,
     invoices: salesInvoices,
     returns: returnInvoices,
-    totalInvoiced: totalNormalInvoiced,
+    totalInvoiced,
     totalPaid,
     totalCek,
     balance,
+    // Mobil cari ekranı Ödemeler sekmesinde müşteriden alınan çekleri de listeler
+    cekler: cekler.map(c => ({
+      id: c.id, islemTarihi: c.islemTarihi, vadesi: c.vadesi, tutar: c.tutar, currency: c.currency,
+      customerAmount: c.customerAmount, customerCurrency: c.customerCurrency,
+      seriNo: c.seriNo, bankasi: c.bankasi, borclu: c.borclu, durum: c.durum, aciklama: c.aciklama,
+    })),
   });
 }
 
@@ -75,17 +61,23 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
   const user = session.user as any;
 
   const body = await req.json();
+  const inputError = partyInputError(body, { requireName: false });
+  if (inputError) return NextResponse.json({ error: inputError }, { status: 400 });
   try {
     // currency değiştirilmesine izin verme — oluşturulurken belirlenir, sonradan değişmez
+    const contactErr = contactError(body);
+    if (contactErr) return NextResponse.json({ error: contactErr }, { status: 400 });
     const customer = await prisma.customer.updateMany({
       where: { id: params.id, companyId: user.companyId },
       data: {
         name: body.name,
-        taxId: body.taxId || null,
+        taxId: typeof body.taxId === 'string' && body.taxId.trim() ? body.taxId.replace(/\s/g, '') : null,
         taxOffice: body.taxOffice || null,
         email: body.email || null,
         phone: body.phone || null,
         address: body.address || null,
+        ...(body.city !== undefined ? { city: typeof body.city === 'string' && body.city.trim() ? body.city.trim().slice(0, 60) : null } : {}),
+        ...(body.district !== undefined ? { district: typeof body.district === 'string' && body.district.trim() ? body.district.trim().slice(0, 60) : null } : {}),
         notes: body.notes || null,
       },
     });

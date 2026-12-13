@@ -2,14 +2,20 @@ export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { sendDailySummaries } from '@/lib/daily-summary';
+import { backfillRates, parseTcmbXml, saveRates } from '@/lib/exchange-rates';
 
 export async function GET(req: NextRequest) {
   // Vercel Cron Jobs sends Authorization: Bearer <CRON_SECRET>
   const authHeader = req.headers.get('authorization');
   const cronSecret = process.env.CRON_SECRET;
-  if (cronSecret && authHeader !== `Bearer ${cronSecret}`) {
+  // Secret tanımlı değilse uç kapalıdır (aksi halde herkes tüm firmaların kurlarını ezebilirdi)
+  if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+
+  // Günlük özet e-postası (TR 10:00): kur sonucundan bağımsız gönderilir
+  const summary = await sendDailySummaries().catch(e => { console.error('daily-summary', e); return { error: String(e) }; });
 
   try {
     const res = await fetch('https://www.tcmb.gov.tr/kurlar/today.xml', {
@@ -39,6 +45,12 @@ export async function GET(req: NextRequest) {
       data: { usdToTry: usd, eurToTry: eur },
     });
 
+    // Günlük kur geçmişi (raporlarda belge tarihindeki kur); son 10 günde eksik gün varsa arşivden tamamlanır
+    const day = parseTcmbXml(xml);
+    if (day) await saveRates(day).catch(e => console.error('rates-save', e));
+    const tenDaysAgo = new Date(Date.now() - 10 * 86_400_000).toISOString().slice(0, 10);
+    await backfillRates(tenDaysAgo, new Date().toISOString().slice(0, 10), 15).catch(e => console.error('rates-backfill', e));
+
     const dateMatch = xml.match(/Date="([^"]+)"/);
 
     return NextResponse.json({
@@ -47,9 +59,10 @@ export async function GET(req: NextRequest) {
       eur,
       tcmbDate: dateMatch?.[1] ?? null,
       updatedAt: new Date().toISOString(),
+      summary,
     });
   } catch (e: any) {
     console.error('Cron update-rates error:', e);
-    return NextResponse.json({ error: e.message }, { status: 502 });
+    return NextResponse.json({ error: e.message, summary }, { status: 502 });
   }
 }
