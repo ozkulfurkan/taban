@@ -49,7 +49,7 @@ export async function GET(req: NextRequest) {
   for (const s of suppliers) if (s.taxId && !byTax.has(s.taxId)) byTax.set(s.taxId, { id: s.id, name: s.name, currency: s.currency });
 
   return NextResponse.json({
-    docs: docs.map(d => ({ ...d, supplier: d.status === 'NEW' && d.senderTaxId ? byTax.get(d.senderTaxId) ?? null : null })),
+    docs: docs.map(({ lines: _l, ...d }) => ({ ...d, supplier: d.status === 'NEW' && d.senderTaxId ? byTax.get(d.senderTaxId) ?? null : null })),
     counts: Object.fromEntries(counts.map(c => [c.status, c._count])),
     configured,
     canManage: hasFullAccess(user),

@@ -50,7 +50,18 @@ export class MockProvider implements EInvoiceProvider {
     return this.pdf('EFATURA', uuid, uuid);
   }
   async incomingXml(uuid: string): Promise<Buffer> {
-    return Buffer.from(`<?xml version="1.0" encoding="UTF-8"?><Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"><UUID>${uuid}</UUID></Invoice>`);
+    // Uydurma kalemler (toplamlar sahte listedeki tutarlarla tutarlı: KDV hariç 1000 TRY ve 500 USD)
+    const cur = uuid === MOCK_INCOMING_UUIDS[1] ? 'USD' : 'TRY';
+    const line = (id: number, name: string, code: string | null, qty: number, unit: string, price: number, vat: number) =>
+      `<cac:InvoiceLine><cbc:ID>${id}</cbc:ID><cbc:InvoicedQuantity unitCode="${unit}">${qty}</cbc:InvoicedQuantity>`
+      + `<cbc:LineExtensionAmount currencyID="${cur}">${(qty * price).toFixed(2)}</cbc:LineExtensionAmount>`
+      + `<cac:TaxTotal><cbc:TaxAmount currencyID="${cur}">${(qty * price * vat / 100).toFixed(2)}</cbc:TaxAmount><cac:TaxSubtotal><cbc:Percent>${vat}</cbc:Percent></cac:TaxSubtotal></cac:TaxTotal>`
+      + `<cac:Item><cbc:Name>${name}</cbc:Name>${code ? `<cac:SellersItemIdentification><cbc:ID>${code}</cbc:ID></cac:SellersItemIdentification>` : ''}</cac:Item>`
+      + `<cac:Price><cbc:PriceAmount currencyID="${cur}">${price}</cbc:PriceAmount></cac:Price></cac:InvoiceLine>`;
+    const lines = uuid === MOCK_INCOMING_UUIDS[1]
+      ? line(1, 'Kauçuk Hammadde SBR', 'KC-1502', 0.5, 'TNE', 900, 18) + line(2, 'Kalıp ayırıcı sprey', null, 10, 'C62', 5, 18)
+      : line(1, 'PU Granül Siyah', 'PU-SYH-25', 400, 'KGM', 2, 20) + line(2, 'Nakliye bedeli', null, 1, 'C62', 200, 20);
+    return Buffer.from(`<?xml version="1.0" encoding="UTF-8"?><Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cbc:UUID>${uuid}</cbc:UUID>${lines}</Invoice>`);
   }
   async respond() {}
 }

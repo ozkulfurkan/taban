@@ -10,6 +10,7 @@ import { parseAmount } from '@/lib/money';
 import BackLink from '@/app/components/back-link';
 import { Loader2, Printer, Pencil, X, Building2, Factory, AlertTriangle } from '@/app/components/icons';
 import { purchaseLineUnit } from '@/lib/material-units';
+import { EInvoiceLinesCard } from './einvoice-lines';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtDate = formatDate;
@@ -221,7 +222,9 @@ export default function PurchaseDetailPage() {
 
             {/* Items table */}
             {purchaseMaterials.length === 0 ? (
-              <div className="text-center py-12 text-ink-400 text-sm italic">Bu alışta kalem yok. Eklemek için Düzenle düğmesini kullanın.</div>
+              <div className="text-center py-12 text-ink-400 text-sm italic">{purchase.incomingDocument
+                ? 'Stoğa işlenmiş kalem yok. Aşağıdaki e-Fatura kalemlerini hammaddeyle eşleştirebilirsiniz.'
+                : 'Bu alışta kalem yok. Eklemek için Düzenle düğmesini kullanın.'}</div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
@@ -307,6 +310,10 @@ export default function PurchaseDetailPage() {
             </div>
           </div>
         </div>
+
+        {purchase.incomingDocument && (
+          <EInvoiceLinesCard purchase={purchase} purchaseMaterials={purchaseMaterials} onSaved={() => { load(); loadPurchaseMaterials(); }} />
+        )}
       </div>
 
       {confirmModal && (

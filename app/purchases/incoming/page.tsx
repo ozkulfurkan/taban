@@ -15,7 +15,7 @@ const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2,
 type Doc = {
   id: string; uuid: string; documentNo: string; issueDate: string; senderTaxId: string | null; senderName: string | null;
   currency: string; payable: number; taxTotal: number; profile: string | null; typeCode: string | null;
-  status: 'NEW' | 'LINKED' | 'IGNORED'; response: string | null;
+  status: 'NEW' | 'LINKED' | 'IGNORED'; response: string | null; matchedAt: string | null;
   purchase: { id: string; invoiceNo: string | null; total: number; currency: string; supplier: { id: string; name: string } | null } | null;
   /** Bekleyende gönderen VKN ile kayıtlı tedarikçi */
   supplier: { id: string; name: string; currency: string } | null;
@@ -127,9 +127,16 @@ export default function IncomingInvoicesPage() {
   );
 
   const linked = (d: Doc) => d.purchase && (
-    <Link href={`/purchases/${d.purchase.id}`} className="text-xs text-brand-700 font-medium underline" data-testid="incoming-purchase-link">
-      Alış {d.purchase.invoiceNo ?? ''}{d.purchase.supplier ? ` · ${d.purchase.supplier.name}` : ''}
-    </Link>
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <Link href={`/purchases/${d.purchase.id}`} className="text-xs text-brand-700 font-medium underline" data-testid="incoming-purchase-link">
+        Alış {d.purchase.invoiceNo ?? ''}{d.purchase.supplier ? ` · ${d.purchase.supplier.name}` : ''}
+      </Link>
+      {!d.matchedAt && (
+        <Link href={`/purchases/${d.purchase.id}`} className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-xs font-medium" data-testid="incoming-unmatched">
+          Kalemler eşleşmedi
+        </Link>
+      )}
+    </span>
   );
 
   return (
