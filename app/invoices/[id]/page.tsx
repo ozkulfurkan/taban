@@ -8,9 +8,10 @@ import { formatDate, toDateInputValue } from '@/lib/time';
 
 import { postPayment } from '@/lib/post-payment';
 import { parseAmount } from '@/lib/money';
-import { Loader2, Printer, Pencil, X, CreditCard, User, Package, CheckCircle, ChevronDown, ChevronRight, Layers, AlertTriangle, Trash2 } from '@/app/components/icons';
+import { Loader2, Pencil, X, CreditCard, User, Package, CheckCircle, ChevronDown, ChevronRight, Layers, AlertTriangle, Trash2 } from '@/app/components/icons';
 import DecimalInput from '@/app/components/decimal-input';
 import BackLink from '@/app/components/back-link';
+import PrintMenu from '@/app/components/print-menu';
 import EInvoiceCard, { LOCKING_STATUSES, GIB_DELETE_CONFIRM } from '@/app/invoices/einvoice-card';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -168,12 +169,10 @@ export default function InvoiceDetailPage() {
 
         {/* Action buttons */}
         <div className="flex flex-wrap gap-2">
-          <button onClick={() => {
-            const { default: jsPDF } = require('jspdf'); void handlePdf(invoice);
-          }}
-            className="flex items-center gap-2 px-3 py-1.5 bg-ink-100 hover:bg-ink-200 text-ink-700 rounded-lg text-sm font-medium">
-            <Printer className="w-4 h-4" /> Yazdır
-          </button>
+          <PrintMenu onPrint={() => { void handlePdf(invoice); }}
+            eHref={invoice.edocument && !['QUEUED', 'ERROR'].includes(invoice.edocument.status) ? `/api/einvoice/${invoice.edocument.id}/pdf` : null}
+            eLabel={invoice.edocument?.kind === 'EARSIV' ? 'e-Arşiv yazdır' : 'e-Fatura yazdır'}
+            className="flex items-center gap-2 px-3 py-1.5 bg-ink-100 hover:bg-ink-200 text-ink-700 rounded-lg text-sm font-medium" />
           {invoiceLocked ? (<>
             {!invoice.isReturn && (
               <Link href={`/invoices/return?customerId=${invoice.customerId}&refNo=${encodeURIComponent(invoice.edocument.documentNo)}&refDate=${toDateInputValue(new Date(invoice.date))}`}
