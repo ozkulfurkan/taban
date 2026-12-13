@@ -18,7 +18,8 @@ export default function Network() {
   const c = useTheme();
   const qc = useQueryClient();
   const manager = useIsManager();
-  const code = useApi<{ code: string }>('/api/network/code');
+  // G-15: firma kodu yalnız yöneticide (sunucu da yalnız ona döner)
+  const code = useApi<{ code: string }>(manager ? '/api/network/code' : null);
   const links = useLinks();
   const [matching, setMatching] = useState<SellerLink | null>(null);
   const [busy, setBusy] = useState<string | null>(null);

@@ -72,7 +72,9 @@ export default function Home() {
   // Gelen e-faturalar: ayarı yapılmış firmada kutucuk ve kaydedilmemiş sayısı (n11faturam'a gitmez)
   const incoming = useApi<IncomingList>(restricted ? null : '/api/einvoice/incoming', { status: 'NEW' }, { retry: false });
   const incomingOn = !!incoming.data?.configured;
-  const tiles = TILES.filter(t => (t.testID !== 'home-incoming' || incomingOn) && (!t.module || !moduleOff(t.module)) && (!t.write || canWrite) && (restricted
+  // G-15: Firma Ağı kutucuğu yalnız firma sahibi / yöneticide
+  const manager = useIsManager();
+  const tiles = TILES.filter(t => (t.testID !== 'home-incoming' || incomingOn) && (t.testID !== 'home-network' || manager) && (!t.module || !moduleOff(t.module)) && (!t.write || canWrite) && (restricted
     ? (t.page ? has(t.page) : t.testID === 'home-settings')
     : (!t.page || owner || has(t.page))));
   const tones: Record<Tone, { fg: string; bg: string }> = {
@@ -84,7 +86,6 @@ export default function Home() {
   };
   const negative = d ? d.negativeStock.materials.length + d.negativeStock.products.length : 0;
   // Onay bekleyen firma ağı istekleri (yalnızca onaylayabilecek kullanıcıya rozet)
-  const manager = useIsManager();
   const links = useLinks(null, manager);
   const unread = useUnreadCount();
   const badges = { network: links.data?.asSeller.filter(l => l.status === 'PENDING').length ?? 0, incoming: pendingCount(incoming.data) };

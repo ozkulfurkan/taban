@@ -32,4 +32,9 @@ export const PAGES: { key: string; label: string }[] = [
   { key: 'settings', label: 'Ayarlar' },
 ];
 
+/** Sayfa değil seçenek (G-13): salt okunur sipariş kullanıcısında (usta) müşteri adını gizler; web ile aynı anahtar */
+export const HIDE_CUSTOMER = 'orders-hide-customer';
+/** Seçenek yalnız "Siparişleri görüntüle (salt okunur)" seçili ve "Siparişler" (düzenleme) seçili değilken anlamlı */
+export const canHideCustomer = (pages: string[]) => pages.includes('orders-view') && !pages.includes('orders');
+
 export const fullAccess = (role: string) => role === 'ADMIN' || role === 'COMPANY_OWNER';

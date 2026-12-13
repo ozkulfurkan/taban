@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
+import { useIsManager } from '@/core/network';
 
 import { Button, ErrorState, Field, Loading, Screen, Segmented, T } from '@/components/ui';
 import { api, ApiError } from '@/core/api';
@@ -29,6 +30,8 @@ export default function PartyForm() {
 }
 
 function Form({ kind, base, label, party }: { kind: Kind; base: string; label: string; party: Party | null }) {
+  // G-15: kayıt sırasında firma koduyla bağlama yalnız firma sahibi / yöneticide
+  const manager = useIsManager();
   const c = useTheme();
   const qc = useQueryClient();
   const [f, setF] = useState({
@@ -100,7 +103,7 @@ function Form({ kind, base, label, party }: { kind: Kind; base: string; label: s
         <Field label="Vergi no" value={f.taxId} onChangeText={set('taxId')} keyboardType="number-pad" />
         {kind === 'customer' ? <Field label="Vergi dairesi" value={f.taxOffice} onChangeText={set('taxOffice')} /> : null}
         <Field label="Notlar" value={f.notes} onChangeText={set('notes')} multiline style={{ minHeight: 60, paddingTop: 12 }} />
-        {kind === 'supplier' && !party ? (
+        {kind === 'supplier' && !party && manager ? (
           <Field label="SoleCost firma kodu (isteğe bağlı)" value={f.code} onChangeText={set('code')} autoCapitalize="characters" placeholder="SC-XXXXXX" testID="party-code" />
         ) : null}
         {error ? <T color={c.danger} testID="party-error">{error}</T> : null}
