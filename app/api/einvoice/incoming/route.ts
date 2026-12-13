@@ -18,26 +18,32 @@ export async function GET(req: NextRequest) {
   const sp = new URL(req.url).searchParams;
   const configured = process.env.EINVOICE_MOCK === '1' ? !!settings : !!credentials(settings);
 
+  // Tür: varsayılan faturalar (mobil ve eski ekranlar yalnız faturayı bekler); ?kind=EIRSALIYE irsaliyeler
+  const kind = sp.get('kind') === 'EIRSALIYE' ? 'EIRSALIYE' : 'EFATURA';
   let syncError: string | null = null;
   if (sp.get('sync') === 'auto' && configured && settings) {
     const last = settings.incomingSyncedAt?.getTime() ?? 0;
     if (Date.now() - last > SYNC_EVERY_MS) {
-      try { await syncIncoming(user.companyId, settings); }
+      try {
+        const sr = await syncIncoming(user.companyId, settings);
+        if (kind === 'EIRSALIYE' && sr.despatchError) syncError = sr.despatchError;
+      }
       catch (e) { syncError = e instanceof EInvoiceError ? e.message : 'Gelen faturalar alınamadı'; if (!(e instanceof EInvoiceError)) console.error('incoming sync', e); }
     }
   }
 
   const status = sp.get('status');
-  const where: any = { companyId: user.companyId };
+  const where: any = { companyId: user.companyId, kind };
   if (status && STATUSES.includes(status)) where.status = status;
-  const [docs, counts, fresh] = await Promise.all([
+  const [docs, counts, newByKind, fresh] = await Promise.all([
     prisma.incomingDocument.findMany({
       where,
       orderBy: { issueDate: 'desc' },
       take: 200,
       include: { purchase: { select: { id: true, invoiceNo: true, total: true, currency: true, supplier: { select: { id: true, name: true } } } } },
     }),
-    prisma.incomingDocument.groupBy({ by: ['status'], where: { companyId: user.companyId }, _count: true }),
+    prisma.incomingDocument.groupBy({ by: ['status'], where: { companyId: user.companyId, kind }, _count: true }),
+    prisma.incomingDocument.groupBy({ by: ['kind'], where: { companyId: user.companyId, status: 'NEW' }, _count: true }),
     prisma.eInvoiceSettings.findUnique({ where: { companyId: user.companyId }, select: { incomingSyncedAt: true } }),
   ]);
   // Bekleyen faturalarda gönderen VKN ile kayıtlı tedarikçi (yoksa ekranda "Tedarikçi oluştur" çıkar)
@@ -51,6 +57,8 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({
     docs: docs.map(({ lines: _l, ...d }) => ({ ...d, supplier: d.status === 'NEW' && d.senderTaxId ? byTax.get(d.senderTaxId) ?? null : null })),
     counts: Object.fromEntries(counts.map(c => [c.status, c._count])),
+    /** Bekleyen sayısı türe göre (sekme rozetleri) */
+    newByKind: Object.fromEntries(newByKind.map(c => [c.kind, c._count])),
     configured,
     canManage: hasFullAccess(user),
     syncedAt: fresh?.incomingSyncedAt ?? null,

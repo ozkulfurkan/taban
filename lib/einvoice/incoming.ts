@@ -22,11 +22,12 @@ export class IncomingError extends Error {
   constructor(message: string, public status: number, public code?: string) { super(message); }
 }
 
-/** Entegratörden son `days` günün gelen faturalarını çeker; var olanın durumu ve bağı korunur */
-export async function syncIncoming(companyId: string, settings: any, days = DEFAULT_SYNC_DAYS) {
-  const end = new Date();
-  const start = new Date(end.getTime() - days * 86400000);
-  const list = await getProvider(settings).incoming(start, end);
+type Row = {
+  uuid: string; documentNo: string; issueDate: Date | null; senderTaxId: string | null; senderName: string | null;
+  currency: string; payable: number; taxTotal: number; profile: string | null; typeCode: string | null;
+};
+
+async function upsertIncoming(companyId: string, kind: 'EFATURA' | 'EIRSALIYE', list: Row[]) {
   let created = 0;
   for (const it of list) {
     const data = {
@@ -46,15 +47,39 @@ export async function syncIncoming(companyId: string, settings: any, days = DEFA
       await prisma.incomingDocument.update({ where: { id: existing.id }, data });
     } else {
       try {
-        await prisma.incomingDocument.create({ data: { companyId, kind: 'EFATURA', uuid: it.uuid, ...data } });
+        await prisma.incomingDocument.create({ data: { companyId, kind, uuid: it.uuid, ...data } });
         created++;
       } catch (e: any) {
         if (e?.code !== 'P2002') throw e; // aynı anda iki eşitleme
       }
     }
   }
+  return created;
+}
+
+/**
+ * Entegratörden son `days` günün gelen faturalarını ve irsaliyelerini çeker; var olanın durumu ve bağı korunur.
+ * İrsaliye servisi ayrıdır: hata verirse (ör. firma e-İrsaliye kullanıcısı değil) faturalar yine kaydedilir,
+ * hata `despatchError` ile döner.
+ */
+export async function syncIncoming(companyId: string, settings: any, days = DEFAULT_SYNC_DAYS) {
+  const end = new Date();
+  const start = new Date(end.getTime() - days * 86400000);
+  const provider = getProvider(settings);
+  const list = await provider.incoming(start, end);
+  const created = await upsertIncoming(companyId, 'EFATURA', list);
+  let despatches = 0, despatchesCreated = 0, despatchError: string | null = null;
+  try {
+    // İrsaliye listesi en çok 90 günlük aralık kabul eder
+    const dl = await provider.incomingDespatches(new Date(end.getTime() - Math.min(days, 90) * 86400000), end);
+    despatches = dl.length;
+    despatchesCreated = await upsertIncoming(companyId, 'EIRSALIYE', dl.map(d => ({ ...d, payable: d.total, taxTotal: 0 })));
+  } catch (e) {
+    if (!(e instanceof EInvoiceError)) throw e;
+    despatchError = e.message;
+  }
   await prisma.eInvoiceSettings.update({ where: { companyId }, data: { incomingSyncedAt: new Date() } });
-  return { fetched: list.length, created };
+  return { fetched: list.length, created, despatches, despatchesCreated, despatchError };
 }
 
 type Tx = Prisma.TransactionClient;
@@ -75,6 +100,7 @@ export async function linkToPurchase(companyId: string, docId: string, input: Li
   return prisma.$transaction(async (tx: Tx) => {
     const doc = await tx.incomingDocument.findFirst({ where: { id: docId, companyId } });
     if (!doc) throw new IncomingError('Gelen fatura bulunamadı', 404);
+    if (doc.kind !== 'EFATURA') throw new IncomingError('İrsaliye alış olarak kaydedilmez; alışı tedarikçinin faturasından kaydedin', 400);
     if (doc.purchaseId) throw new IncomingError('Bu fatura zaten alış olarak kayıtlı', 409);
     if (doc.response === 'REJECTED') throw new IncomingError('Reddedilen fatura alışa kaydedilemez', 409);
     if (!(doc.payable > 0)) throw new IncomingError('Fatura tutarı 0; alış oluşturulamaz', 422);
@@ -124,15 +150,18 @@ export async function linkToPurchase(companyId: string, docId: string, input: Li
   });
 }
 
-/** Ticari faturaya kabul/red: entegratöre iletilir, yanıt kaydedilir */
+/** Ticari faturaya ya da irsaliyeye kabul/red: entegratöre iletilir, yanıt kaydedilir */
 export async function respondIncoming(companyId: string, docId: string, accept: boolean, note: string | undefined, settings: any) {
   const doc = await prisma.incomingDocument.findFirst({ where: { id: docId, companyId } });
-  if (!doc) throw new IncomingError('Gelen fatura bulunamadı', 404);
-  if (doc.profile !== 'TICARIFATURA') throw new IncomingError('Kabul/red yalnız ticari faturada yapılır', 400);
-  if (doc.response) throw new IncomingError('Bu faturaya zaten yanıt verildi', 409);
+  if (!doc) throw new IncomingError('Gelen belge bulunamadı', 404);
+  const despatch = doc.kind === 'EIRSALIYE';
+  if (!despatch && doc.profile !== 'TICARIFATURA') throw new IncomingError('Kabul/red yalnız ticari faturada yapılır', 400);
+  if (doc.response) throw new IncomingError(`Bu ${despatch ? 'irsaliyeye' : 'faturaya'} zaten yanıt verildi`, 409);
   if (!accept && !(note || '').trim()) throw new IncomingError('Red gerekçesi girin', 400);
   try {
-    await getProvider(settings).respond(doc.uuid, accept, note?.trim());
+    const p = getProvider(settings);
+    if (despatch) await p.respondDespatch(doc.uuid, accept, note?.trim());
+    else await p.respond(doc.uuid, accept, note?.trim());
   } catch (e) {
     if (e instanceof EInvoiceError) throw new IncomingError(`Entegratör: ${e.message}`, 502);
     throw e;

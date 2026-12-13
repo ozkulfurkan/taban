@@ -5,7 +5,7 @@ import { incomingErrorResponse, loadIncoming } from '@/lib/einvoice/incoming-rou
 import { respondIncoming } from '@/lib/einvoice/incoming';
 import { logAction, getIp } from '@/lib/audit-logger';
 
-// Ticari faturaya kabul / red. Gövde: { accept: boolean, note?: string }
+// Ticari faturaya ya da gelen irsaliyeye kabul / red. Gövde: { accept: boolean, note?: string }
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const r = await loadIncoming(params.id, { manage: true });
   if ('res' in r) return r.res;
@@ -16,7 +16,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     await logAction({
       companyId: r.user.companyId, userId: r.user.id, userName: r.user.name,
       action: 'UPDATE', entity: 'IncomingDocument', entityId: r.doc.id,
-      detail: `Gelen e-Fatura ${r.doc.documentNo} ${body.accept ? 'kabul edildi' : 'reddedildi'}`, ip: getIp(req),
+      detail: `Gelen ${r.doc.kind === 'EIRSALIYE' ? 'e-İrsaliye' : 'e-Fatura'} ${r.doc.documentNo} ${body.accept ? 'kabul edildi' : 'reddedildi'}`, ip: getIp(req),
     });
     return NextResponse.json(doc);
   } catch (e) {

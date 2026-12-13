@@ -26,9 +26,9 @@ test('eşitleme: iki belge gelir, tekrar eşitleme kopya oluşturmaz; otomatik e
 
   const s1 = await A.owner.post('/api/einvoice/incoming/sync', { data: {} });
   expect(s1.status(), await s1.text()).toBe(200);
-  expect(await s1.json()).toEqual({ fetched: 2, created: 2 });
-  expect(await (await A.owner.post('/api/einvoice/incoming/sync', { data: {} })).json()).toEqual({ fetched: 2, created: 0 });
-  expect(await prisma.incomingDocument.count({ where: { companyId: A.companyId } })).toBe(2);
+  expect(await s1.json()).toEqual({ fetched: 2, created: 2, despatches: 2, despatchesCreated: 2, despatchError: null });
+  expect(await (await A.owner.post('/api/einvoice/incoming/sync', { data: {} })).json()).toMatchObject({ fetched: 2, created: 0, despatchesCreated: 0 });
+  expect(await prisma.incomingDocument.count({ where: { companyId: A.companyId, kind: 'EFATURA' } })).toBe(2);
 
   const all = await list();
   expect(all.docs.map((d: any) => d.documentNo).sort()).toEqual(['DNM2026000000101', 'ORN2026000000007']);
