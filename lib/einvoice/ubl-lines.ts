@@ -1,5 +1,6 @@
 // Gelen e-fatura (UBL-TR) XML'inden kalemleri okur. Saf modül: XML kütüphanesi yok, ad alanı öneki
-// (cbc:, cac:) olsun olmasın çalışır. Yalnız fatura satırları (InvoiceLine) okunur.
+// (cbc:, cac:) olsun olmasın çalışır. Fatura satırları (InvoiceLine), irsaliye satırları (DespatchLine) ve
+// faturanın bağlı irsaliye numaraları (DespatchDocumentReference) okunur.
 
 export type IncomingLine = {
   /** 1'den başlayan sıra (eşleştirmede anahtar) */
@@ -69,5 +70,41 @@ export function parseInvoiceLines(xml: string): IncomingLine[] {
       vatRate: percent ? num(percent.value) : null,
     });
   });
+  return out;
+}
+
+/** İrsaliye satırları (DespatchLine): fiyat yoktur, miktar teslim edilen miktardır (DeliveredQuantity) */
+export function parseDespatchLines(xml: string): IncomingLine[] {
+  const blocks = xml.match(new RegExp(`<${P}DespatchLine(?:\\s[^>]*)?>[\\s\\S]*?</${P}DespatchLine>`, 'g')) ?? [];
+  return blocks.map((b, k) => {
+    const item = inner(b, 'Item') ?? '';
+    const head = b.replace(new RegExp(`<${P}Item(?:\\s[^>]*)?>[\\s\\S]*?</${P}Item>`), '');
+    const q = first(head, 'DeliveredQuantity');
+    const unitCode = q?.attrs.match(/unitCode\s*=\s*"([^"]*)"/)?.[1]?.trim().toUpperCase() || null;
+    const name = first(item, 'Name')?.value || first(item, 'Description')?.value || `Kalem ${k + 1}`;
+    const code = first(inner(item, 'SellersItemIdentification') ?? '', 'ID')?.value || null;
+    const price = num(first(inner(b, 'Price') ?? '', 'PriceAmount')?.value);
+    const qty = r(num(q?.value), 4);
+    return {
+      i: k + 1,
+      name: name.replace(/\s+/g, ' ').slice(0, 300),
+      code: code ? code.slice(0, 100) : null,
+      qty,
+      unitCode,
+      unitPrice: r(price, 6),
+      net: r(price * qty),
+      vatRate: null,
+    };
+  });
+}
+
+/** Faturanın bağlı irsaliye numaraları (DespatchDocumentReference/ID), tekrarsız */
+export function parseDespatchRefs(xml: string): string[] {
+  const blocks = xml.match(new RegExp(`<${P}DespatchDocumentReference(?:\\s[^>]*)?>[\\s\\S]*?</${P}DespatchDocumentReference>`, 'g')) ?? [];
+  const out: string[] = [];
+  for (const b of blocks) {
+    const id = first(b, 'ID')?.value?.trim().toUpperCase();
+    if (id && !out.includes(id)) out.push(id);
+  }
   return out;
 }

@@ -56,8 +56,40 @@ async function changeSubcontractorStock(tx: Tx, subcontractorId: string, materia
   }
 }
 
+/** Alışın stoğu bağlı e-irsaliyelerin mal kabulüyle girdiyse kalemler stoğu değiştirmez */
+async function stockViaDespatch(tx: Tx, purchaseId: string) {
+  const p = await tx.purchase.findUnique({ where: { id: purchaseId }, select: { stockViaDespatch: true } });
+  return !!p?.stockViaDespatch;
+}
+
+async function changeLineStock(tx: Tx, companyId: string, l: { productId: string | null; materialId: string | null; subcontractorId: string | null }, delta: number) {
+  if (l.productId) {
+    await tx.product.updateMany({ where: { id: l.productId, companyId }, data: { stock: { increment: delta } } });
+  } else if (l.materialId && l.subcontractorId) {
+    await changeSubcontractorStock(tx, l.subcontractorId, l.materialId, delta);
+  } else if (l.materialId) {
+    await tx.material.updateMany({ where: { id: l.materialId, companyId }, data: { stock: { increment: delta } } });
+  }
+}
+
+/**
+ * Alışın stoğunun irsaliyeden gelip gelmediğini değiştirir. Mevcut kalemlerin stok etkisi buna göre
+ * kaldırılır (on) ya da geri eklenir (off); kalemler silinmez.
+ */
+export async function setStockViaDespatch(tx: Tx, companyId: string, purchaseId: string, on: boolean) {
+  const p = await tx.purchase.findFirst({ where: { id: purchaseId, companyId }, select: { stockViaDespatch: true, isReturn: true } });
+  if (!p || p.stockViaDespatch === on) return false;
+  const dir = p.isReturn ? -1 : 1;
+  const existing = await tx.purchaseMaterial.findMany({ where: { purchaseId } });
+  for (const pm of existing) await changeLineStock(tx, companyId, pm, (on ? -dir : dir) * pm.kgAmount);
+  await tx.purchase.update({ where: { id: purchaseId }, data: { stockViaDespatch: on } });
+  return true;
+}
+
 // Kalemleri kaydeder ve stoğu değiştirir: alışta artar (dir=1), alış iadesinde azalır (dir=-1).
+// Stoğu irsaliyeyle girmiş alışta (stockViaDespatch) yalnız kalemler kaydedilir.
 export async function applyPurchaseLines(tx: Tx, companyId: string, purchaseId: string, lines: PurchaseLine[], dir: 1 | -1 = 1) {
+  const noStock = await stockViaDespatch(tx, purchaseId);
   // Alış anındaki birim (raporlar): ürün ve hammadde kendi birimi
   const units = await productUnits(tx, companyId, lines.map(l => l.productId));
   const matUnits = await materialUnits(tx, companyId, lines.map(l => l.materialId));
@@ -73,29 +105,15 @@ export async function applyPurchaseLines(tx: Tx, companyId: string, purchaseId: 
         pricePerKg: l.unitPrice || null,
       },
     });
-    const delta = dir * l.qty;
-    if (l.productId) {
-      await tx.product.updateMany({ where: { id: l.productId, companyId }, data: { stock: { increment: delta } } });
-    } else if (l.materialId && l.subcontractorId) {
-      await changeSubcontractorStock(tx, l.subcontractorId, l.materialId, delta);
-    } else if (l.materialId) {
-      await tx.material.updateMany({ where: { id: l.materialId, companyId }, data: { stock: { increment: delta } } });
-    }
+    if (!noStock) await changeLineStock(tx, companyId, l, dir * l.qty);
   }
 }
 
 // Alışın (ya da iadenin, dir=-1) mevcut kalemlerinin stok etkisini geri alır ve kalemleri siler.
 export async function reversePurchaseLines(tx: Tx, companyId: string, purchaseId: string, dir: 1 | -1 = 1) {
   const existing = await tx.purchaseMaterial.findMany({ where: { purchaseId } });
-  for (const pm of existing) {
-    const delta = -dir * pm.kgAmount;
-    if (pm.productId) {
-      await tx.product.updateMany({ where: { id: pm.productId, companyId }, data: { stock: { increment: delta } } });
-    } else if (pm.materialId && pm.subcontractorId) {
-      await changeSubcontractorStock(tx, pm.subcontractorId, pm.materialId, delta);
-    } else if (pm.materialId) {
-      await tx.material.updateMany({ where: { id: pm.materialId, companyId }, data: { stock: { increment: delta } } });
-    }
+  if (!(await stockViaDespatch(tx, purchaseId))) {
+    for (const pm of existing) await changeLineStock(tx, companyId, pm, -dir * pm.kgAmount);
   }
   await tx.purchaseMaterial.deleteMany({ where: { purchaseId } });
   return existing.length;

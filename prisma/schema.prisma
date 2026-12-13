@@ -540,6 +540,8 @@ model Purchase {
   paidAmount        Float              @default(0)
   status            InvoiceStatus      @default(PENDING)
   isReturn          Boolean            @default(false)
+  /// Kalemlerin stoğu bağlı gelen e-irsaliyelerin mal kabulüyle girdi: alış kalemleri stoğu değiştirmez
+  stockViaDespatch  Boolean            @default(false)
   notes             String?
   payments          Payment[]
   purchaseMaterials PurchaseMaterial[]
@@ -1661,40 +1663,48 @@ model EDocument {
 
 /// Firmaya gelen e-belge (entegratörden çekilir). Alış evrağına bağlanır; e-İrsaliye de ileride aynı tabloya girer.
 model IncomingDocument {
-  id          String    @id @default(cuid())
-  companyId   String
-  company     Company   @relation(fields: [companyId], references: [id])
+  id             String             @id @default(cuid())
+  companyId      String
+  company        Company            @relation(fields: [companyId], references: [id])
   /// EFATURA | EIRSALIYE
-  kind        String    @default("EFATURA")
-  uuid        String
-  documentNo  String
-  issueDate   DateTime
-  senderTaxId String?
-  senderName  String?
-  currency    String    @default("TRY")
+  kind           String             @default("EFATURA")
+  uuid           String
+  documentNo     String
+  issueDate      DateTime
+  senderTaxId    String?
+  senderName     String?
+  currency       String             @default("TRY")
   /// Ödenecek tutar (KDV dahil) ve KDV toplamı
-  payable     Float     @default(0)
-  taxTotal    Float     @default(0)
+  payable        Float              @default(0)
+  taxTotal       Float              @default(0)
   /// TEMELFATURA | TICARIFATURA …
-  profile     String?
+  profile        String?
   /// SATIS | IADE …
-  typeCode    String?
+  typeCode       String?
   /// NEW | LINKED | IGNORED
-  status      String    @default("NEW")
+  status         String             @default("NEW")
   /// Ticari faturaya verilen yanıt: ACCEPTED | REJECTED
-  response    String?
-  purchaseId  String?   @unique
-  purchase    Purchase? @relation(fields: [purchaseId], references: [id], onDelete: SetNull)
+  response       String?
+  purchaseId     String?            @unique
+  purchase       Purchase?          @relation(fields: [purchaseId], references: [id], onDelete: SetNull)
   /// Faturanın kalemleri (XML'den okunur): [{ i, name, code, qty, unitCode, unitPrice, net, vatRate }]
-  lines       Json?
+  lines          Json?
   /// Kalemlerin hammadde / ürün / stok dışı olarak eşleştirildiği zaman (boş: eşleştirilmedi)
-  matchedAt   DateTime?
-  fetchedAt   DateTime  @default(now())
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  matchedAt      DateTime?
+  /// İrsaliye: bağlandığı gelen e-fatura (bir faturaya birden çok irsaliye bağlanabilir)
+  invoiceDocId   String?
+  invoiceDoc     IncomingDocument?  @relation("DespatchInvoice", fields: [invoiceDocId], references: [id], onDelete: SetNull)
+  despatches     IncomingDocument[] @relation("DespatchInvoice")
+  /// İrsaliye: mal kabul yapılıp kalemlerin stoğa girdiği an (boş: stoğa girmedi)
+  stockAppliedAt DateTime?
+  fetchedAt      DateTime           @default(now())
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
 
   @@unique([companyId, uuid])
   @@index([companyId, status, issueDate])
+  @@index([invoiceDocId])
+  @@index([companyId, kind, senderTaxId])
 }
 
 /// Gelen e-fatura kalem eşleştirmesinin hafızası: tedarikçinin bir kalemi (satıcı kodu ya da ad) hangi

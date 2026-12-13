@@ -11,6 +11,9 @@ import BackLink from '@/app/components/back-link';
 import { Loader2, Pencil, X, Building2, Factory, AlertTriangle } from '@/app/components/icons';
 import { purchaseLineUnit } from '@/lib/material-units';
 import { EInvoiceLinesCard } from './einvoice-lines';
+import { DespatchLinkModal } from '../incoming/despatch-link';
+import { useSession } from 'next-auth/react';
+import { hasFullAccess } from '@/lib/access';
 import PrintMenu from '@/app/components/print-menu';
 import { addJsPdfFooter } from '@/lib/pdf-footer';
 
@@ -28,6 +31,9 @@ export default function PurchaseDetailPage() {
   const [deleting, setDeleting] = useState(false);
   const [confirmModal, setConfirmModal] = useState<{ message: string; onConfirm: () => void } | null>(null);
   const [showPayForm, setShowPayForm] = useState(false);
+  const [despatchModal, setDespatchModal] = useState(false);
+  const { data: session } = useSession() || {};
+  const canManage = hasFullAccess(session?.user as any);
   const [payLoading, setPayLoading] = useState(false);
 
   const [payForm, setPayForm] = useState({
@@ -124,6 +130,7 @@ export default function PurchaseDetailPage() {
         <div className="flex flex-wrap gap-2 items-center">
           <PrintMenu onPrint={() => { void handlePdf(purchase); }}
             eHref={purchase.incomingDocument ? `/api/einvoice/incoming/${purchase.incomingDocument.id}/pdf` : null}
+            extra={(purchase.incomingDocument?.despatches ?? []).map((d: any) => ({ label: `e-İrsaliye yazdır (${d.documentNo})`, href: `/api/einvoice/incoming/${d.id}/pdf`, testId: 'print-edespatch' }))}
             className="flex items-center gap-2 px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-sm font-medium" />
           <Link href={`/purchases/${purchase.id}/edit`}
             className="flex items-center gap-2 px-3 py-1.5 bg-ink-700 hover:bg-ink-800 text-white rounded-lg text-sm font-medium">
@@ -152,7 +159,29 @@ export default function PurchaseDetailPage() {
             )}
             <a href={`/api/einvoice/incoming/${purchase.incomingDocument.id}/pdf`} target="_blank" rel="noopener noreferrer"
               className="ml-auto text-sky-800 font-semibold underline">PDF</a>
+            {/* Faturaya bağlı gelen e-irsaliyeler */}
+            <div className="basis-full flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 border-t border-sky-200/70" data-testid="purchase-despatches">
+              <span className="text-sky-900 font-medium">e-İrsaliye:</span>
+              {(purchase.incomingDocument.despatches ?? []).length === 0
+                ? <span className="text-ink-500">bağlı irsaliye yok</span>
+                : purchase.incomingDocument.despatches.map((d: any) => (
+                    <Link key={d.id} href={`/purchases/incoming/${d.id}`} className="font-mono text-ink-700 underline" data-testid="purchase-despatch">
+                      {d.documentNo}{d.stockAppliedAt ? '' : ' (stoğa alınmadı)'}
+                    </Link>
+                  ))}
+              {purchase.stockViaDespatch && <span className="text-xs text-sky-800">Stok irsaliyeyle girdi</span>}
+              {canManage && (
+                <button onClick={() => setDespatchModal(true)} data-testid="purchase-despatch-edit"
+                  className="ml-auto text-sky-800 font-semibold underline">
+                  {(purchase.incomingDocument.despatches ?? []).length ? 'İrsaliyeleri düzenle' : 'İrsaliye bağla'}
+                </button>
+              )}
+            </div>
           </div>
+        )}
+        {despatchModal && purchase.incomingDocument && (
+          <DespatchLinkModal doc={purchase.incomingDocument} mode="edit"
+            onClose={() => setDespatchModal(false)} onDone={() => { setDespatchModal(false); load(); loadPurchaseMaterials(); }} />
         )}
 
         {/* Main two-column layout */}

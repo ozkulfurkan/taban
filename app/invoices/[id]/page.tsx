@@ -174,6 +174,7 @@ export default function InvoiceDetailPage() {
           <PrintMenu onPrint={() => { void handlePdf(invoice); }}
             eHref={invoice.edocument && !['QUEUED', 'ERROR'].includes(invoice.edocument.status) ? `/api/einvoice/${invoice.edocument.id}/pdf` : null}
             eLabel={invoice.edocument?.kind === 'EARSIV' ? 'e-Arşiv yazdır' : 'e-Fatura yazdır'}
+            extra={despatchPdf(invoice)}
             className="flex items-center gap-2 px-3 py-1.5 bg-ink-100 hover:bg-ink-200 text-ink-700 rounded-lg text-sm font-medium" />
           {invoiceLocked ? (<>
             {!invoice.isReturn && (
@@ -610,6 +611,13 @@ export default function InvoiceDetailPage() {
       )}
     </AppShell>
   );
+}
+
+/** Faturanın sevk fişinden gönderilmiş e-irsaliye (Yazdır menüsünde "e-İrsaliye yazdır") */
+function despatchPdf(invoice: any) {
+  const e = invoice.dispatch?.edocument;
+  if (!e || e.kind !== 'EIRSALIYE' || ['QUEUED', 'ERROR', 'PORTAL_DELETED'].includes(e.status)) return [];
+  return [{ label: `e-İrsaliye yazdır${e.documentNo ? ` (${e.documentNo})` : ''}`, href: `/api/einvoice/${e.id}/pdf`, testId: 'print-edespatch' }];
 }
 
 async function handlePdf(invoice: any) {

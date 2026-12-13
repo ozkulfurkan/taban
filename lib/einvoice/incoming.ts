@@ -5,6 +5,7 @@ import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { round2 } from '@/lib/money';
 import { EInvoiceError, getProvider } from './provider';
+import { setInvoiceDespatches } from './despatch-receive';
 
 export const SYNC_EVERY_MS = 60 * 60 * 1000;
 export const DEFAULT_SYNC_DAYS = 30;
@@ -83,7 +84,8 @@ export async function syncIncoming(companyId: string, settings: any, days = DEFA
 }
 
 type Tx = Prisma.TransactionClient;
-type LinkInput = { createSupplier?: boolean };
+/** despatchIds: faturaya bağlanacak gelen irsaliyeler (aynı tedarikçinin); verilmezse bağlar değişmez */
+type LinkInput = { createSupplier?: boolean; despatchIds?: string[] };
 
 /** Gönderen VKN'ye göre kayıtlı tedarikçi (yoksa null) */
 export async function findSupplierByTaxId(tx: Tx | typeof prisma, companyId: string, taxId: string | null) {
@@ -124,6 +126,7 @@ export async function linkToPurchase(companyId: string, docId: string, input: Li
       select: { id: true, supplierId: true, incomingDocument: { select: { id: true } } },
     });
     let purchaseId: string;
+    let createdNew = false;
     if (same) {
       if (same.supplierId !== supplier.id || same.incomingDocument) {
         throw new IncomingError(`${doc.documentNo} numaralı alış zaten kayıtlı`, 409);
@@ -144,9 +147,17 @@ export async function linkToPurchase(companyId: string, docId: string, input: Li
         },
       });
       purchaseId = p.id;
+      createdNew = true;
     }
     await tx.incomingDocument.update({ where: { id: doc.id }, data: { purchaseId, status: 'LINKED' } });
-    return { purchaseId, supplierId: supplier.id, supplierCreated };
+    let despatches: string[] = [];
+    if (Array.isArray(input.despatchIds)) {
+      despatches = await setInvoiceDespatches(tx, { ...doc, purchaseId }, input.despatchIds);
+      if (createdNew && despatches.length) {
+        await tx.purchase.update({ where: { id: purchaseId }, data: { notes: `Gelen e-Fatura ${doc.documentNo}${doc.senderName ? ` — ${doc.senderName}` : ''}\nİrsaliye: ${despatches.join(', ')}` } });
+      }
+    }
+    return { purchaseId, supplierId: supplier.id, supplierCreated, despatches };
   });
 }
 

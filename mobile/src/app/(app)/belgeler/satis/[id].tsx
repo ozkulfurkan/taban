@@ -16,6 +16,8 @@ type Invoice = {
   customerBalance?: number | null;
   /** Gönderilmiş e-Fatura / e-Arşiv (G-28a) */
   edocument?: EDoc | null;
+  /** Satışın sevk fişi ve gönderilmiş e-irsaliyesi (G-34: e-İrsaliye PDF) */
+  dispatch?: { id: string; no: string; edocument: EDoc | null } | null;
   items: {
     description: string; quantity: number; unitPrice: number; discount: number; total: number;
     /** Numara dağılımı (asorti, G-26) */
@@ -35,6 +37,7 @@ export default function InvoiceDetail() {
   if (q.error || !q.data) return <><Stack.Screen options={{ title: 'Satış' }} /><ErrorState message={(q.error as Error)?.message || 'Belge bulunamadı'} onRetry={() => { void q.refetch(); }} /></>;
   const inv = q.data;
   const edoc = inv.edocument ?? null;
+  const despatch = inv.dispatch?.edocument?.kind === 'EIRSALIYE' ? inv.dispatch.edocument : null;
   return (
     <>
       <Stack.Screen options={{ title: inv.invoiceNo }} />
@@ -67,7 +70,7 @@ export default function InvoiceDetail() {
             note: balanceNote(inv.customerBalance),
           } : undefined,
           manage: { editHref: `/belgeler/duzenle?type=satis&id=${inv.id}`, deletePath: `/api/invoices/${inv.id}`, locked: isLocked(edoc) },
-          extra: edoc ? <EDocCard doc={edoc} /> : undefined,
+          extra: edoc || despatch ? <>{edoc ? <EDocCard doc={edoc} /> : null}{despatch ? <EDocCard doc={despatch} showLock={false} /> : null}</> : undefined,
           followUp: inv.isReturn ? undefined : {
             label: 'İade al',
             href: inCariler ? `/cariler/customer/${inv.customer.id}/yeni?doc=return` : `/belgeler/yeni?kind=return&partyId=${inv.customer.id}`,

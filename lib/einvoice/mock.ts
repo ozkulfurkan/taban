@@ -65,7 +65,9 @@ export class MockProvider implements EInvoiceProvider {
     const lines = uuid === MOCK_INCOMING_UUIDS[1]
       ? line(1, 'Kauçuk Hammadde SBR', 'KC-1502', 0.5, 'TNE', 900, 18) + line(2, 'Kalıp ayırıcı sprey', null, 10, 'C62', 5, 18)
       : line(1, 'PU Granül Siyah', 'PU-SYH-25', 400, 'KGM', 2, 20) + line(2, 'Nakliye bedeli', null, 1, 'C62', 200, 20);
-    return Buffer.from(`<?xml version="1.0" encoding="UTF-8"?><Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cbc:UUID>${uuid}</cbc:UUID>${lines}</Invoice>`);
+    // İlk sahte fatura ilk sahte irsaliyeye atıf yapar (irsaliye–fatura bağlama önerisi)
+    const ref = uuid === MOCK_INCOMING_UUIDS[0] ? '<cac:DespatchDocumentReference><cbc:ID>DNI2026000000031</cbc:ID><cbc:IssueDate>2026-01-01</cbc:IssueDate></cac:DespatchDocumentReference>' : '';
+    return Buffer.from(`<?xml version="1.0" encoding="UTF-8"?><Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cbc:UUID>${uuid}</cbc:UUID>${ref}${lines}</Invoice>`);
   }
   async respond() {}
 
@@ -90,7 +92,15 @@ export class MockProvider implements EInvoiceProvider {
     return this.pdf('EIRSALIYE', uuid, uuid);
   }
   async incomingDespatchXml(uuid: string): Promise<Buffer> {
-    return Buffer.from(`<?xml version="1.0" encoding="UTF-8"?><DespatchAdvice xmlns="urn:oasis:names:specification:ubl:schema:xsd:DespatchAdvice-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cbc:UUID>${uuid}</cbc:UUID></DespatchAdvice>`);
+    // Uydurma kalemler: ilk irsaliye ilk sahte faturanın malı (400 kg granül), ikincisi ikinci faturanınki
+    const line = (id: number, name: string, code: string | null, qty: number, unit: string) =>
+      `<cac:DespatchLine><cbc:ID>${id}</cbc:ID><cbc:DeliveredQuantity unitCode="${unit}">${qty}</cbc:DeliveredQuantity>`
+      + `<cac:OrderLineReference><cbc:LineID>${id}</cbc:LineID></cac:OrderLineReference>`
+      + `<cac:Item><cbc:Name>${name}</cbc:Name>${code ? `<cac:SellersItemIdentification><cbc:ID>${code}</cbc:ID></cac:SellersItemIdentification>` : ''}</cac:Item></cac:DespatchLine>`;
+    const lines = uuid === MOCK_DESPATCH_UUIDS[1]
+      ? line(1, 'Kauçuk Hammadde SBR', 'KC-1502', 0.5, 'TNE') + line(2, 'Kalıp ayırıcı sprey', null, 10, 'C62')
+      : line(1, 'PU Granül Siyah', 'PU-SYH-25', 400, 'KGM');
+    return Buffer.from(`<?xml version="1.0" encoding="UTF-8"?><DespatchAdvice xmlns="urn:oasis:names:specification:ubl:schema:xsd:DespatchAdvice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cbc:UUID>${uuid}</cbc:UUID>${lines}</DespatchAdvice>`);
   }
   async respondDespatch() {}
 }
