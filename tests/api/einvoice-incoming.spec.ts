@@ -75,6 +75,70 @@ test('VKN kayıtlı değil: önce SUPPLIER_MISSING; "Tedarikçi oluştur" fatura
   await A.owner.delete(`/api/purchases/${(await again.json()).purchaseId}`);
 });
 
+test('kalemler: alışa kaydederken saklanır; eşleştirme stok ekler, toplamı değiştirmez; hafıza; silince geri alınır; iade ters yönde', async () => {
+  const doc = await byNo('DNM2026000000101');
+  const ln = await A.owner.post(`/api/einvoice/incoming/${doc.id}/link`, { data: {} });
+  expect(ln.status(), await ln.text()).toBe(200);
+  const { purchaseId, lines } = await ln.json();
+  expect(lines).toBe(2);
+  const url = `/api/purchases/${purchaseId}/einvoice-lines`;
+
+  const v = await (await A.owner.get(url)).json();
+  expect(v).toMatchObject({ documentNo: 'DNM2026000000101', currency: 'TRY', isReturn: false, matchedAt: null });
+  expect(v.lines[0]).toMatchObject({ i: 1, name: 'PU Granül Siyah', code: 'PU-SYH-25', qty: 400, unit: 'kg', unitPrice: 2, suggestion: { action: 'new' } });
+  expect(v.lines[1]).toMatchObject({ i: 2, name: 'Nakliye bedeli', suggestion: { action: 'skip', source: 'service' } });
+  expect((await (await A.owner.get(`/api/purchases/${purchaseId}`)).json()).incomingDocument.lines).toHaveLength(2);
+
+  // Her kalem için seçim zorunlu
+  expect((await A.owner.post(url, { data: { lines: [{ i: 1, action: 'skip' }] } })).status()).toBe(400);
+  const name = `PU Granül ${RUN}`;
+  const ok = await A.owner.post(url, { data: { lines: [{ i: 1, action: 'new', newName: name }, { i: 2, action: 'skip' }], updatePrices: true } });
+  expect(ok.status(), await ok.text()).toBe(200);
+  expect(await ok.json()).toEqual({ stockLines: 1, skipped: 1, createdMaterials: [name] });
+  const m = await prisma.material.findFirstOrThrow({ where: { companyId: A.companyId, name } });
+  expect(m).toMatchObject({ stock: 400, unit: 'kg', pricePerKg: 2, currency: 'TRY' });
+  const p = await prisma.purchase.findUniqueOrThrow({ where: { id: purchaseId }, include: { purchaseMaterials: true } });
+  expect(p.total).toBe(1200);
+  expect(p.purchaseMaterials.map(x => [x.materialId, x.kgAmount])).toEqual([[m.id, 400]]);
+
+  // Tekrar eşleştirme stoğu ikiye katlamaz; fiyat güncellenir
+  await prisma.material.update({ where: { id: m.id }, data: { pricePerKg: 1.5 } });
+  const re = await A.owner.post(url, { data: { lines: [{ i: 1, action: 'material', materialId: m.id }, { i: 2, action: 'skip' }], updatePrices: true } });
+  expect(re.status(), await re.text()).toBe(200);
+  expect(await prisma.material.findUniqueOrThrow({ where: { id: m.id } })).toMatchObject({ stock: 400, pricePerKg: 2 });
+  expect(await prisma.purchaseMaterial.count({ where: { purchaseId } })).toBe(1);
+  const saved = await (await A.owner.get(url)).json();
+  expect(saved.matchedAt).toBeTruthy();
+  expect(saved.lines[0].suggestion).toMatchObject({ source: 'saved', action: 'material', materialId: m.id });
+
+  // Yetki ve firma ayrımı
+  const editor = await loggedIn(await createUser(A.companyId, `inc-lines-${RUN}`, 'EDITOR', ['purchases']));
+  expect((await editor.get(url)).status()).toBe(200);
+  expect((await editor.post(url, { data: { lines: [] } })).status()).toBe(403);
+  expect((await B.owner.get(url)).status()).toBe(404);
+  expect((await B.owner.post(url, { data: { lines: [{ i: 1, action: 'skip' }, { i: 2, action: 'skip' }] } })).status()).toBe(404);
+
+  // Alış silinince stok geri alınır, fatura kalemleriyle bekleyene döner
+  expect((await A.owner.delete(`/api/purchases/${purchaseId}`)).status()).toBe(200);
+  expect((await prisma.material.findUniqueOrThrow({ where: { id: m.id } })).stock).toBe(0);
+  const back = await byNo('DNM2026000000101');
+  expect(back).toMatchObject({ status: 'NEW', purchaseId: null, matchedAt: null });
+  expect(back.lines).toHaveLength(2);
+
+  // Yeniden kayıtta seçimler tedarikçi hafızasından gelir; iade faturasında stok düşer
+  const again = await (await A.owner.post(`/api/einvoice/incoming/${doc.id}/link`, { data: {} })).json();
+  const url2 = `/api/purchases/${again.purchaseId}/einvoice-lines`;
+  const mem = await (await A.owner.get(url2)).json();
+  expect(mem.lines[0].suggestion).toMatchObject({ source: 'memory', action: 'material', materialId: m.id, factor: 1 });
+  expect(mem.lines[1].suggestion).toMatchObject({ source: 'memory', action: 'skip' });
+  await prisma.purchase.update({ where: { id: again.purchaseId }, data: { isReturn: true } });
+  const ret = await A.owner.post(url2, { data: { lines: [{ i: 1, action: 'material', materialId: m.id }, { i: 2, action: 'skip' }], updatePrices: true } });
+  expect(ret.status(), await ret.text()).toBe(200);
+  expect(await prisma.material.findUniqueOrThrow({ where: { id: m.id } })).toMatchObject({ stock: -400, pricePerKg: 2 });
+  expect((await A.owner.delete(`/api/purchases/${again.purchaseId}`)).status()).toBe(200);
+  expect((await prisma.material.findUniqueOrThrow({ where: { id: m.id } })).stock).toBe(0);
+});
+
 test('USD fatura: yeni tedarikçi USD açılır; kayıtlı tedarikçi farklı dövizdeyse 422; elle girilmiş aynı numaralı alışa bağlanır', async () => {
   const doc = await byNo('ORN2026000000007');
   const sup = await prisma.supplier.create({ data: { companyId: A.companyId, name: `Örnek Kimya ${RUN}`, taxId: '3333333341', currency: 'TRY' } });
@@ -124,7 +188,7 @@ test('PDF/XML; yetki: düzenleyici görür ama işleyemez; başka firma 404; al�
   const pdf = await A.owner.get(`/api/einvoice/incoming/${doc.id}/pdf`);
   expect(pdf.status()).toBe(200);
   expect(pdf.headers()['content-type']).toContain('application/pdf');
-  expect((await (await A.owner.get(`/api/einvoice/incoming/${doc.id}/xml`)).text())).toContain('<UUID>');
+  expect((await (await A.owner.get(`/api/einvoice/incoming/${doc.id}/xml`)).text())).toContain('UUID>0f3c2a10');
 
   const editor = await loggedIn(await createUser(A.companyId, `inc-editor-${RUN}`, 'EDITOR', ['purchases']));
   const ev = await (await editor.get('/api/einvoice/incoming')).json();

@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import { incomingErrorResponse, loadIncoming } from '@/lib/einvoice/incoming-route';
 import { linkToPurchase } from '@/lib/einvoice/incoming';
+import { ensureLines } from '@/lib/einvoice/match';
 import { logAction, getIp } from '@/lib/audit-logger';
 
 // Gelen faturayı alış olarak kaydeder. Gövde: { createSupplier?: true } (VKN kayıtlı değilse tedarikçi de açılır)
@@ -18,7 +19,10 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       detail: `Gelen e-Fatura ${r.doc.documentNo} alış olarak kaydedildi${out.supplierCreated ? ' (tedarikçi oluşturuldu)' : ''}`,
       meta: out, ip: getIp(req),
     });
-    return NextResponse.json(out);
+    // Faturanın kalemleri alış detayında görünsün ve eşleştirilebilsin; XML alınamazsa ilk açılışta tekrar denenir
+    let lines = 0;
+    try { lines = (await ensureLines(r.doc, r.settings)).length; } catch (e) { console.error('incoming lines', e); }
+    return NextResponse.json({ ...out, lines });
   } catch (e) {
     return incomingErrorResponse(e, 'Alış olarak kaydedilemedi');
   }

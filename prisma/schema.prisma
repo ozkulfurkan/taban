@@ -132,6 +132,7 @@ model Company {
   einvoiceSettings        EInvoiceSettings?
   edocuments              EDocument[]
   incomingDocuments       IncomingDocument[]
+  supplierItemMaps        SupplierItemMap[]
   dispatches              Dispatch[]
   samples                 Sample[]
   productStockAdjustments ProductStockAdjustment[]
@@ -197,6 +198,7 @@ model Material {
   subcontractorScraps SubcontractorScrap[]
   stockAdjustments    StockAdjustment[]
   supplierProducts    MaterialSupplierProduct[]
+  supplierItemMaps    SupplierItemMap[]
   createdAt           DateTime                  @default(now())
   updatedAt           DateTime                  @updatedAt
 
@@ -300,6 +302,7 @@ model Product {
   customerProductPrices CustomerProductPrice[]
   sampleItems           SampleItem[]
   purchaseMaterials     PurchaseMaterial[]
+  supplierItemMaps      SupplierItemMap[]
   stockAdjustments      ProductStockAdjustment[]
   buyerMaterialMaps     MaterialSupplierProduct[]
   // Ürün fotoğrafı ayrı tabloda (listeler şişmesin); dolu ise fotoğraf var, değeri önbellek sürümü
@@ -437,6 +440,7 @@ model Supplier {
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
   purchases           Purchase[]
+  itemMaps            SupplierItemMap[]
   payments            Payment[]
   cekler              Cek[]
   statementShareLinks StatementShareLink[]
@@ -1568,40 +1572,40 @@ model SampleItem {
 
 /// E-Fatura / e-Arşiv / e-İrsaliye ayarları (firma başına bir kayıt). Entegratör bilgileri şifreli (lib/einvoice/secret.ts).
 model EInvoiceSettings {
-  id                   String   @id @default(cuid())
-  companyId            String   @unique
-  company              Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  id                   String    @id @default(cuid())
+  companyId            String    @unique
+  company              Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
   /// n11faturam (Digital Planet altyapısı)
-  provider             String   @default("n11faturam")
+  provider             String    @default("n11faturam")
   serviceUrl           String?
-  testMode             Boolean  @default(false)
+  testMode             Boolean   @default(false)
   usernameEnc          String?
   passwordEnc          String?
   corporateCodeEnc     String?
   /// GİB belge numarası önekleri (3 harf)
-  seriesFatura         String   @default("FTR")
-  seriesArsiv          String   @default("ARS")
-  seriesIrsaliye       String   @default("IRS")
+  seriesFatura         String    @default("FTR")
+  seriesArsiv          String    @default("ARS")
+  seriesIrsaliye       String    @default("IRS")
   invoiceFooterText    String?
-  notifyEmails         String[] @default([])
+  notifyEmails         String[]  @default([])
   invoiceEmailSubject  String?
   invoiceEmailBody     String?
-  incomingEnabled      Boolean  @default(true)
-  showSaleNote         Boolean  @default(true)
-  showBankInfo         Boolean  @default(true)
-  showBalance          Boolean  @default(false)
-  showProductCode      Boolean  @default(true)
+  incomingEnabled      Boolean   @default(true)
+  showSaleNote         Boolean   @default(true)
+  showBankInfo         Boolean   @default(true)
+  showBalance          Boolean   @default(false)
+  showProductCode      Boolean   @default(true)
   /// Satış formunda "e-belge olarak gönder" kutusu varsayılan işaretli
-  autoSend             Boolean  @default(false)
+  autoSend             Boolean   @default(false)
   /// Gelen e-faturaların entegratörden son çekildiği an (sayfa açılışında saatte bir eşitlenir)
   incomingSyncedAt     DateTime?
   despatchEmailSubject String?
   despatchEmailBody    String?
-  vehiclePlates        String[] @default([])
+  vehiclePlates        String[]  @default([])
   /// [{ name, tckn }]
-  drivers              Json     @default("[]")
-  createdAt            DateTime @default(now())
-  updatedAt            DateTime @updatedAt
+  drivers              Json      @default("[]")
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
 }
 
 /// Entegratöre gönderilen elektronik belge (fatura ya da sevk fişi başına en çok bir kayıt)
@@ -1663,10 +1667,39 @@ model IncomingDocument {
   response    String?
   purchaseId  String?   @unique
   purchase    Purchase? @relation(fields: [purchaseId], references: [id], onDelete: SetNull)
+  /// Faturanın kalemleri (XML'den okunur): [{ i, name, code, qty, unitCode, unitPrice, net, vatRate }]
+  lines       Json?
+  /// Kalemlerin hammadde / ürün / stok dışı olarak eşleştirildiği zaman (boş: eşleştirilmedi)
+  matchedAt   DateTime?
   fetchedAt   DateTime  @default(now())
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
   @@unique([companyId, uuid])
   @@index([companyId, status, issueDate])
+}
+
+/// Gelen e-fatura kalem eşleştirmesinin hafızası: tedarikçinin bir kalemi (satıcı kodu ya da ad) hangi
+/// hammaddeye / ürüne gider ya da stoğa girmez. Aynı kalem tekrar geldiğinde seçim hazır gelir.
+model SupplierItemMap {
+  id         String    @id @default(cuid())
+  companyId  String
+  company    Company   @relation(fields: [companyId], references: [id])
+  supplierId String
+  supplier   Supplier  @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  /// Satıcı ürün kodu varsa "kod:…", yoksa "ad:…" (küçük harf, tek boşluk)
+  itemKey    String
+  materialId String?
+  material   Material? @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  productId  String?
+  product    Product?  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  /// Stoğa girmesin (hizmet, nakliye, masraf)
+  skip       Boolean   @default(false)
+  /// Fatura miktarı × factor = stok miktarı (birim farklıysa)
+  factor     Float     @default(1)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@unique([supplierId, itemKey])
+  @@index([companyId])
 }
