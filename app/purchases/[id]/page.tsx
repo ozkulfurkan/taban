@@ -8,9 +8,10 @@ import { formatDate, toDateInputValue } from '@/lib/time';
 import { postPayment } from '@/lib/post-payment';
 import { parseAmount } from '@/lib/money';
 import BackLink from '@/app/components/back-link';
-import { Loader2, Printer, Pencil, X, Building2, Factory, AlertTriangle } from '@/app/components/icons';
+import { Loader2, Pencil, X, Building2, Factory, AlertTriangle } from '@/app/components/icons';
 import { purchaseLineUnit } from '@/lib/material-units';
 import { EInvoiceLinesCard } from './einvoice-lines';
+import PrintMenu from '@/app/components/print-menu';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtDate = formatDate;
@@ -120,10 +121,9 @@ export default function PurchaseDetailPage() {
 
         {/* Action bar */}
         <div className="flex flex-wrap gap-2 items-center">
-          <button onClick={() => handlePdf(purchase)}
-            className="flex items-center gap-2 px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-sm font-medium">
-            <Printer className="w-4 h-4" /> Yazdır
-          </button>
+          <PrintMenu onPrint={() => { void handlePdf(purchase); }}
+            eHref={purchase.incomingDocument ? `/api/einvoice/incoming/${purchase.incomingDocument.id}/pdf` : null}
+            className="flex items-center gap-2 px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-sm font-medium" />
           <Link href={`/purchases/${purchase.id}/edit`}
             className="flex items-center gap-2 px-3 py-1.5 bg-ink-700 hover:bg-ink-800 text-white rounded-lg text-sm font-medium">
             <Pencil className="w-4 h-4" /> Düzenle
