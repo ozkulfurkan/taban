@@ -7,6 +7,12 @@ import { round2 } from '@shared/money';
 export type Cek = {
   id: string;
   borclu: string;
+  /** Çekin asıl sahibi (keşideci); borçlu çeki getiren cari olabilir */
+  cekSahibi?: string | null;
+  /** Faturalı çek: makbuz kesilmesi takip edilir */
+  faturali?: boolean;
+  makbuzKesildi?: boolean;
+  makbuzAt?: string | null;
   bankasi?: string | null;
   seriNo?: string | null;
   tutar: number;

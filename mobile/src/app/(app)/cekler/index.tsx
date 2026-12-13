@@ -1,15 +1,16 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Stack, router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CekActionModal } from '@/components/cek-actions';
 import { Icon } from '@/components/icon';
 import { Sheet } from '@/components/sheet';
-import { Badge, Button, Card, Empty, ErrorState, Loading, T } from '@/components/ui';
+import { Badge, Button, Card, Empty, ErrorState, Field, Loading, T } from '@/components/ui';
 import { api } from '@/core/api';
 import { useCanWrite } from '@/core/auth';
+import { notify } from '@/core/dialog';
 import { availableActions, DURUM_LABEL, type BulkAction, type Cek } from '@/core/cek';
 import { formatDate, money } from '@/core/format';
 import { useApi } from '@/core/query';
@@ -25,6 +26,8 @@ const TABS: { key: string; label: string }[] = [
   { key: 'ODENDI', label: 'Ödendi' },
   { key: '', label: 'Tümü' },
 ];
+/** "Makbuz" sekmesi: faturalı, makbuzu kesilmemiş çekler (web'deki "Makbuz kesilecek çekler") */
+const MAKBUZ = 'MAKBUZ';
 
 export default function Cekler() {
   const c = useTheme();
@@ -37,11 +40,21 @@ export default function Cekler() {
   const [detail, setDetail] = useState<Cek | null>(null);
   const rates = useApi<{ usd: number; eur: number }>('/api/exchange-rates');
   const insets = useSafeAreaInsets();
+  // Arama: borçlu, çek sahibi, seri no, banka, açıklama (sunucuda)
+  const [search, setSearch] = useState('');
+  const [term, setTerm] = useState('');
+  useEffect(() => { const t = setTimeout(() => setTerm(search.trim()), 350); return () => clearTimeout(t); }, [search]);
+  const makbuz = durum === MAKBUZ;
+  const pending = useApi<Page & { total: number }>('/api/cek', { makbuz: 'bekleyen', page: 1 });
+  const pendingCount = pending.data?.total ?? 0;
+  const [marking, setMarking] = useState<string | null>(null);
 
   const q = useInfiniteQuery({
-    queryKey: ['cekler', durum, vade],
+    queryKey: ['cekler', durum, vade, term],
     initialPageParam: 1,
-    queryFn: ({ pageParam, signal }) => api<Page>('/api/cek', { query: { page: pageParam, durum, vade }, signal }),
+    queryFn: ({ pageParam, signal }) => api<Page>('/api/cek', {
+      query: makbuz ? { page: pageParam, makbuz: 'bekleyen', vade, q: term } : { page: pageParam, durum, vade, q: term }, signal,
+    }),
     getNextPageParam: last => (last.page < last.pages ? last.page + 1 : undefined),
   });
   const rows = useMemo(() => q.data?.pages.flatMap(p => p.cekler) ?? [], [q.data]);
@@ -59,6 +72,21 @@ export default function Cekler() {
   const clearSel = () => { setSelected({}); setSelecting(false); };
   const changeTab = (k: string) => { setDurum(k); clearSel(); };
 
+  /** Makbuz kesildi / geri al (G-29) */
+  const markReceipt = async (cek: Cek, done: boolean) => {
+    setMarking(cek.id);
+    try {
+      await api(`/api/cek/${cek.id}`, { method: 'PATCH', body: { makbuzKesildi: done } });
+      await Promise.all([q.refetch(), pending.refetch()]);
+      setDetail(null);
+      notify(done ? 'Makbuz kesildi olarak işaretlendi' : 'Makbuz bekleyenlere geri alındı');
+    } catch (e: any) {
+      notify('Kaydedilemedi', e?.message || '');
+    } finally {
+      setMarking(null);
+    }
+  };
+
   const list = (
     <FlatList
       keyboardShouldPersistTaps="handled"
@@ -72,7 +100,15 @@ export default function Cekler() {
         <View style={{ gap: 12, paddingVertical: 12 }}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}>
             {TABS.map(t => <Chip key={t.key} label={t.label} on={durum === t.key} onPress={() => changeTab(t.key)} />)}
+            <Chip label={pendingCount ? `Makbuz (${pendingCount})` : 'Makbuz'} on={makbuz} tone="warning" onPress={() => changeTab(MAKBUZ)} testID="cek-tab-makbuz" />
           </ScrollView>
+          <View style={{ paddingHorizontal: 16 }}>
+            <Field label="Ara" placeholder="Borçlu, çek sahibi, seri no, banka" value={search} onChangeText={setSearch}
+              autoCorrect={false} returnKeyType="search" clearButtonMode="while-editing" testID="cek-search" />
+          </View>
+          {makbuz ? (
+            <T variant="small" style={{ paddingHorizontal: 16 }}>Faturalı çekler: makbuzu kesince &quot;Kesildi&quot;ye dokunun, listeden kalkar.</T>
+          ) : null}
           <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 16 }}>
             <Chip label="Vadesi geçmiş" on={vade === 'overdue'} tone="danger" onPress={() => setVade(v => (v === 'overdue' ? '' : 'overdue'))} />
             <Chip label="Bu hafta" on={vade === 'week'} tone="warning" onPress={() => setVade(v => (v === 'week' ? '' : 'week'))} />
@@ -102,6 +138,8 @@ export default function Cekler() {
           checked={!!selected[item.id]}
           onPress={() => (selecting ? toggle(item) : setDetail(item))}
           onLongPress={canWrite ? () => { setSelecting(true); toggle(item); } : undefined}
+          onReceipt={makbuz && canWrite && !selecting ? () => { void markReceipt(item, true); } : undefined}
+          receiptBusy={marking === item.id}
         />
       )}
       onEndReachedThreshold={0.4}
@@ -174,12 +212,19 @@ export default function Cekler() {
           ...(availableActions([detail]).bank ? [{ label: 'Bankaya ver', icon: 'wallet' as const, onPress: () => setAction({ kind: 'bank', cekler: [detail] }) }] : []),
           ...(availableActions([detail]).supplier ? [{ label: 'Tedarikçiye ver', icon: 'arrowUp' as const, onPress: () => setAction({ kind: 'supplier', cekler: [detail] }) }] : []),
           ...(availableActions([detail]).collect ? [{ label: 'Tahsil et', icon: 'arrowDown' as const, onPress: () => setAction({ kind: 'collect', cekler: [detail] }) }] : []),
+          ...(detail.faturali ? [detail.makbuzKesildi
+            ? { label: 'Makbuz kesilmedi (geri al)', icon: 'undo' as const, onPress: () => { void markReceipt(detail, false); } }
+            : { label: 'Makbuz kesildi', icon: 'check' as const, onPress: () => { void markReceipt(detail, true); } }] : []),
           ...(detail.customer ? [{ label: `Müşteri: ${detail.customer.name}`, icon: 'people' as const, onPress: () => router.push(`/cariler/customer/${detail.customer!.id}`) }] : []),
           ...(detail.supplier ? [{ label: `Tedarikçi: ${detail.supplier.name}`, icon: 'people' as const, onPress: () => router.push(`/cariler/supplier/${detail.supplier!.id}`) }] : []),
         ] : []}
       >
         {detail ? (
           <View style={{ gap: 4 }}>
+            {detail.cekSahibi ? <T variant="small" testID="cek-detail-owner">Çek sahibi: {detail.cekSahibi}</T> : null}
+            {detail.faturali ? (
+              <T variant="small" testID="cek-detail-receipt">Faturalı · {detail.makbuzKesildi ? `makbuz kesildi${detail.makbuzAt ? ` (${formatDate(detail.makbuzAt)})` : ''}` : 'makbuz bekliyor'}</T>
+            ) : null}
             <T variant="small">Durum: {DURUM_LABEL[detail.durum] ?? detail.durum}{detail.bankAccount ? ` · ${detail.bankAccount.name}` : ''}</T>
             <T variant="small">Vade: {formatDate(detail.vadesi)}{detail.islemTarihi ? ` · İşlem: ${formatDate(detail.islemTarihi)}` : ''}</T>
             {detail.bankasi || detail.seriNo ? <T variant="small">{[detail.bankasi, detail.seriNo ? `Seri ${detail.seriNo}` : ''].filter(Boolean).join(' · ')}</T> : null}
@@ -192,8 +237,10 @@ export default function Cekler() {
   );
 }
 
-function CekRow({ cek, selecting, checked, onPress, onLongPress }: {
+function CekRow({ cek, selecting, checked, onPress, onLongPress, onReceipt, receiptBusy }: {
   cek: Cek; selecting: boolean; checked: boolean; onPress: () => void; onLongPress?: () => void;
+  /** Makbuz sekmesinde "Kesildi" */
+  onReceipt?: () => void; receiptBusy?: boolean;
 }) {
   const c = useTheme();
   const tone = vadeTone(cek);
@@ -220,6 +267,9 @@ function CekRow({ cek, selecting, checked, onPress, onLongPress }: {
       ) : null}
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <T style={{ fontWeight: '600' }} numberOfLines={1}>{cek.customer?.name || cek.borclu}</T>
+        {cek.cekSahibi && cek.cekSahibi !== (cek.customer?.name || cek.borclu) ? (
+          <T variant="small" numberOfLines={1} testID={`cek-owner-${cek.id}`}>Çek sahibi: {cek.cekSahibi}</T>
+        ) : null}
         <T variant="small" numberOfLines={1}>{[cek.bankasi, cek.seriNo].filter(Boolean).join(' · ') || cek.borclu}</T>
         <T variant="small" color={vadeColor} testID={`cek-vade-${cek.id}`}>
           Vade {formatDate(cek.vadesi)}
@@ -228,17 +278,24 @@ function CekRow({ cek, selecting, checked, onPress, onLongPress }: {
       </View>
       <View style={{ alignItems: 'flex-end', gap: 4 }}>
         <T variant="money" color={tone === 'overdue' ? c.danger : undefined}>{money(cek.tutar, cek.currency)}</T>
-        <Badge label={DURUM_LABEL[cek.durum] ?? cek.durum} tone={cek.durum === 'ODENDI' ? 'success' : cek.durum === 'BANKAYA_VERILDI' ? 'primary' : 'neutral'} />
+        {onReceipt ? (
+          <Pressable onPress={onReceipt} disabled={receiptBusy} hitSlop={8} accessibilityRole="button" testID={`cek-receipt-${cek.id}`}
+            style={[styles.receipt, { borderColor: c.success, opacity: receiptBusy ? 0.5 : 1 }]}>
+            <T variant="small" color={c.success} style={{ fontWeight: '700' }}>{receiptBusy ? '…' : 'Kesildi'}</T>
+          </Pressable>
+        ) : (
+          <Badge label={DURUM_LABEL[cek.durum] ?? cek.durum} tone={cek.durum === 'ODENDI' ? 'success' : cek.durum === 'BANKAYA_VERILDI' ? 'primary' : 'neutral'} />
+        )}
       </View>
     </Pressable>
   );
 }
 
-function Chip({ label, on, onPress, tone }: { label: string; on: boolean; onPress: () => void; tone?: 'danger' | 'warning' }) {
+function Chip({ label, on, onPress, tone, testID }: { label: string; on: boolean; onPress: () => void; tone?: 'danger' | 'warning'; testID?: string }) {
   const c = useTheme();
   const accent = tone === 'danger' ? c.danger : tone === 'warning' ? c.warning : c.primary;
   return (
-    <Pressable onPress={onPress} accessibilityRole="tab" accessibilityState={{ selected: on }}
+    <Pressable onPress={onPress} accessibilityRole="tab" accessibilityState={{ selected: on }} testID={testID}
       style={[styles.chip, { borderColor: on ? accent : c.border, backgroundColor: on ? c.card : c.card }]}>
       <T color={on ? accent : c.textSecondary} style={{ fontWeight: on ? '700' : '500' }}>{label}</T>
     </Pressable>
@@ -249,6 +306,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
   check: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   chip: { borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 },
+  receipt: { borderWidth: 1.5, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 },
   bar: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 16, gap: 10, borderTopWidth: StyleSheet.hairlineWidth },
   between: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
 });

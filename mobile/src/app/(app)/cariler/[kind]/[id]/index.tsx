@@ -242,7 +242,7 @@ export default function PartyDetail() {
                   right={money(pm.amount, pm.currency)}
                   rightSub={pm.note}
                   testID={pm.kind === 'cek' ? `party-cek-${pm.id.slice(4)}` : `party-payment-${pm.id}`}
-                  onPress={pm.kind === 'cek' ? () => router.push('/cekler') : undefined}
+                  onPress={pm.kind === 'cek' ? () => router.push('/cekler') : canWrite ? () => router.push(`/cariler/${k}/${id}/hareket?paymentId=${pm.id}`) : undefined}
                 />
               ))
             ) : (() => {

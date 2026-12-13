@@ -5,9 +5,10 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { DateField } from '@/components/date-field';
 import { Button, Card, ErrorState, Field, Loading, Screen, T } from '@/components/ui';
+import { useCanDelete } from '@/core/auth';
 import { api } from '@/core/api';
-import { notify } from '@/core/dialog';
-import { amountToInput, formatAmountInput, parseAmountInput } from '@/core/amount';
+import { confirm, notify } from '@/core/dialog';
+import { amountToInput, crossAmounts, formatAmountInput, parseAmountInput } from '@/core/amount';
 import { fmt, isoDay, money } from '@/core/format';
 import { useApi } from '@/core/query';
 import type { PartyKind } from '@/core/statement';
@@ -16,59 +17,131 @@ import { crossRate } from '@shared/fx';
 import { round2 } from '@shared/money';
 
 type Account = { id: string; name: string; type: string; currency: string; balance: number };
-type Party = { id: string; name: string; currency: string; balance: number };
+type Payment = {
+  id: string; amount: number; currency?: string | null; method?: string | null; notes?: string | null; date: string;
+  accountId?: string | null; originalAmount?: number | null; originalCurrency?: string | null; exchangeRate?: number | null;
+};
+type Party = { id: string; name: string; currency: string; balance: number; payments?: Payment[] };
 
 // Tahsilat (müşteri) / ödeme (tedarikçi). Hesap dövizi carinin dövizinden farklıysa
 // kur girilir ve cariye carinin dövizinde kaydedilir (web ile aynı kural ve not biçimi).
+// Cariye kaydedilecek tutar elle de girilebilir; kur ondan hesaplanır (G-18).
+// ?paymentId=… ile mevcut kayıt düzenlenir / silinir (G-10); çek ve transferde yalnız tarih ve açıklama.
 export default function Hareket() {
-  const c = useTheme();
-  const qc = useQueryClient();
-  const { kind, id } = useLocalSearchParams<{ kind: PartyKind; id: string }>();
+  const { kind, id, paymentId } = useLocalSearchParams<{ kind: PartyKind; id: string; paymentId?: string }>();
   const k: PartyKind = kind === 'supplier' ? 'supplier' : 'customer';
   const party = useApi<Party>(`/api/${k === 'customer' ? 'customers' : 'suppliers'}/${id}`);
   const accounts = useApi<Account[]>('/api/accounts');
-  const rates = useApi<{ usd: number; eur: number }>('/api/exchange-rates');
+  const title = paymentId ? 'Kaydı düzenle' : k === 'customer' ? 'Tahsilat' : 'Ödeme';
+  if (party.isLoading || accounts.isLoading) return <><Stack.Screen options={{ title }} /><Loading /></>;
+  if (party.error || accounts.error) return <><Stack.Screen options={{ title }} /><ErrorState message={((party.error || accounts.error) as Error).message} /></>;
+  const editing = paymentId ? party.data!.payments?.find(p => p.id === paymentId) ?? null : null;
+  if (paymentId && !editing) return <><Stack.Screen options={{ title }} /><ErrorState message="Kayıt bulunamadı" /></>;
+  return <HareketForm k={k} id={id} party={party.data!} accounts={accounts.data ?? []} editing={editing} />;
+}
 
-  const [pickedAccountId, setAccountId] = useState<string | null>(null);
+function HareketForm({ k, id, party, accounts, editing }: { k: PartyKind; id: string; party: Party; accounts: Account[]; editing: Payment | null }) {
+  const c = useTheme();
+  const qc = useQueryClient();
+  const canDelete = useCanDelete();
+  const rates = useApi<{ usd: number; eur: number }>('/api/exchange-rates');
+  // Çek ve hesaplar arası transfer: yalnız tarih ve açıklama (sunucu kuralı)
+  const limited = !!editing && (editing.method === 'Çek' || editing.method === 'Transfer');
+  // Kasasız kayıt (alacak / borç fişi): hesap seçilmez
+  const noAccount = !!editing && !editing.accountId;
+
+  const [pickedAccountId, setAccountId] = useState<string | null>(editing?.accountId ?? null);
   const [accountsOpen, setAccountsOpen] = useState(false);
-  const [amount, setAmount] = useState('');
+  const [amount, setAmount] = useState(editing ? amountToInput(editing.originalAmount ?? editing.amount) : '');
   // Elle girilen kur, hangi hesap için girildiğiyle birlikte tutulur (hesap değişince öneriye döner)
-  const [rateEdit, setRateEdit] = useState<{ accountId: string; value: string } | null>(null);
-  const [date, setDate] = useState(isoDay());
-  const [notes, setNotes] = useState('');
+  const [rateEdit, setRateEdit] = useState<{ accountId: string; value: string } | null>(
+    editing?.exchangeRate && editing.accountId ? { accountId: editing.accountId, value: amountToInput(editing.exchangeRate, 4) } : null);
+  // Elle girilen cari tutarı (G-18); kur ondan hesaplanır
+  const [recordedEdit, setRecordedEdit] = useState<{ accountId: string; value: string } | null>(null);
+  const [date, setDate] = useState(editing ? isoDay(new Date(editing.date)) : isoDay());
+  const [notes, setNotes] = useState(editing?.notes ?? '');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
-  const cur = party.data?.currency || 'TRY';
+  const cur = party.currency || 'TRY';
   // Varsayılan hesap: carinin dövizindeki ilk hesap
-  const accountId = pickedAccountId ?? (accounts.data?.find(a => a.currency === cur) ?? accounts.data?.[0])?.id ?? null;
-  const account = accounts.data?.find(a => a.id === accountId) ?? null;
+  const accountId = noAccount ? null : pickedAccountId ?? (accounts.find(a => a.currency === cur) ?? accounts[0])?.id ?? null;
+  const account = accounts.find(a => a.id === accountId) ?? null;
   const cross = !!account && account.currency !== cur;
   // Farklı dövizde TCMB kuruyla öneri (1 cari dövizi = X hesap dövizi), düzenlenebilir
   const suggested = cross && rates.data ? crossRate(cur, account!.currency, rates.data) : null;
-  const rate = !cross ? '' : rateEdit && rateEdit.accountId === account!.id
+  const rateInput = !cross ? '' : rateEdit && rateEdit.accountId === account!.id
     ? rateEdit.value
     : suggested ? amountToInput(suggested, 4) : '';
-  const setRate = (v: string) => { if (account) setRateEdit({ accountId: account.id, value: v }); };
 
   const amt = parseAmountInput(amount);
-  const r = parseAmountInput(rate);
-  const recorded = useMemo(() => (cross ? (r > 0 ? round2(amt / r) : 0) : round2(amt)), [cross, amt, r]);
+  const recEditOn = cross && !!recordedEdit && recordedEdit.accountId === account!.id;
+  const x = useMemo(() => crossAmounts(amt, parseAmountInput(rateInput), recEditOn ? recordedEdit!.value : null), [amt, rateInput, recEditOn, recordedEdit]);
+  const recorded = cross ? x.recorded : round2(amt);
+  const r = cross ? x.rate : 0;
+  const rateShown = recEditOn ? (r > 0 ? amountToInput(r, 4) : '') : rateInput;
+  const recordedShown = recEditOn ? recordedEdit!.value : x.recorded > 0 ? amountToInput(x.recorded) : '';
+  const setRate = (v: string) => { if (account) { setRateEdit({ accountId: account.id, value: v }); setRecordedEdit(null); } };
+  const setRecorded = (v: string) => { if (account) setRecordedEdit({ accountId: account.id, value: v }); };
+  // Kasa tutarı değişince cari tutarı yeniden kurdan hesaplanır (web ile aynı): elle cari tutarı kura çevrilir
+  const changeAmount = (v: string) => {
+    if (recEditOn && account) { setRateEdit({ accountId: account.id, value: rateShown }); setRecordedEdit(null); }
+    setAmount(formatAmountInput(v));
+  };
 
-  if (party.isLoading || accounts.isLoading) return <><Stack.Screen options={{ title: k === 'customer' ? 'Tahsilat' : 'Ödeme' }} /><Loading /></>;
-  if (party.error || accounts.error) return <><Stack.Screen options={{ title: k === 'customer' ? 'Tahsilat' : 'Ödeme' }} /><ErrorState message={((party.error || accounts.error) as Error).message} /></>;
+  const title = editing ? 'Kaydı düzenle' : k === 'customer' ? 'Tahsilat' : 'Ödeme';
 
-  const title = k === 'customer' ? 'Tahsilat' : 'Ödeme';
+  const remove = async () => {
+    if (!editing) return;
+    if (!(await confirm('Kayıt silinsin mi?', `${money(editing.amount, editing.currency || cur)} · ${party.name}\nKasa ve cari bakiyesi geri alınır.${editing.method === 'Çek' ? ' Çek portföye döner.' : ''}`, 'Sil', true))) return;
+    setDeleting(true);
+    try {
+      await api(`/api/payments/${editing.id}`, { method: 'DELETE' });
+      await qc.invalidateQueries();
+      router.back();
+      notify('Kayıt silindi');
+    } catch (e: any) {
+      notify('Silinemedi', e?.message || '');
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const save = async () => {
     setError('');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return setError('Tarih seçin.');
+    if (editing) {
+      if (!limited && !noAccount && !account) return setError('Kasa / banka hesabı seçin.');
+      if (!limited && !(amt > 0)) return setError('Tutar girin.');
+      if (!limited && cross && !(recorded > 0 && r > 0)) return setError('Kur ya da cariye kaydedilecek tutarı girin.');
+      setSaving(true);
+      try {
+        const body: Record<string, unknown> = { date, notes: notes.trim() || null };
+        if (!limited) {
+          body.amount = recorded;
+          if (!noAccount) body.accountId = account!.id;
+          body.originalAmount = cross ? round2(amt) : null;
+          body.originalCurrency = cross ? account!.currency : null;
+          body.exchangeRate = cross ? r : null;
+        }
+        await api(`/api/payments/${editing.id}`, { method: 'PUT', body });
+        await qc.invalidateQueries();
+        router.back();
+        notify('Kayıt güncellendi');
+      } catch (e: any) {
+        setError(e?.message || 'Kaydedilemedi');
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
     if (!account) return setError('Kasa / banka hesabı seçin.');
     if (!(amt > 0)) return setError('Tutar girin.');
-    if (cross && !(r > 0)) return setError('Kur girin.');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return setError('Tarih seçin.');
+    if (cross && !(recorded > 0 && r > 0)) return setError('Kur ya da cariye kaydedilecek tutarı girin.');
     setSaving(true);
     try {
-      const rateNote = cross ? `${fmt(amt)} ${account.currency} | Kur: 1 ${cur} = ${rate} ${account.currency}` : '';
+      const rateNote = cross ? `${fmt(amt)} ${account.currency} | Kur: 1 ${cur} = ${amountToInput(r, 4)} ${account.currency}` : '';
       await api('/api/payments', {
         method: 'POST',
         body: {
@@ -78,14 +151,14 @@ export default function Hareket() {
           currency: cur,
           originalAmount: cross ? round2(amt) : null,
           originalCurrency: cross ? account.currency : null,
-          exchangeRate: cross ? Math.round(r * 10000) / 10000 : null,
+          exchangeRate: cross ? r : null,
           date,
           notes: [notes.trim(), rateNote].filter(Boolean).join(' | ') || null,
         },
       });
       await qc.invalidateQueries();
       router.back();
-      notify(`${title} kaydedildi`, `${money(recorded, cur)} — ${party.data!.name}`);
+      notify(`${title} kaydedildi`, `${money(recorded, cur)} — ${party.name}`);
     } catch (e: any) {
       setError(e?.message || 'Kaydedilemedi');
     } finally {
@@ -99,12 +172,18 @@ export default function Hareket() {
           sayfadan modala dönüyor ve dokunuşlarda yeniden çiziliyordu */}
       <Stack.Screen options={{ title }} />
       <Screen>
-        <T variant="heading">{party.data!.name}</T>
-        <T variant="small">Güncel bakiye: {money(party.data!.balance, cur)}</T>
+        <T variant="heading">{party.name}</T>
+        <T variant="small">Güncel bakiye: {money(party.balance, cur)}</T>
+        {editing ? <T variant="small">{editing.method || 'Ödeme'} · kayıtlı {money(editing.amount, editing.currency || cur)}</T> : null}
+        {limited ? (
+          <T variant="small" color={c.warning} testID="payment-limited">
+            {editing!.method === 'Transfer' ? 'Hesaplar arası transferde' : 'Çek ile yapılan kayıtta'} yalnız tarih ve açıklama değiştirilebilir. Tutarı değiştirmek için kaydı silip yeniden girin.
+          </T>
+        ) : null}
 
-        <View style={{ gap: 8 }}>
+        {limited || noAccount ? null : <View style={{ gap: 8 }}>
           <T variant="label">{k === 'customer' ? 'Paranın girdiği hesap' : 'Paranın çıktığı hesap'}</T>
-          {(accounts.data ?? []).length === 0 ? (
+          {accounts.length === 0 ? (
             <T variant="small">Kasa / banka hesabı yok. Web uygulamasından ekleyebilirsiniz.</T>
           ) : (
             // Açılır liste: seçili hesap gösterilir, dokununca kasa ve banka hesapları açılır
@@ -122,7 +201,7 @@ export default function Hareket() {
                 </View>
                 <T color={c.primary} style={{ fontSize: 16 }}>{accountsOpen ? '▲' : '▼'}</T>
               </Pressable>
-              {accountsOpen ? [...accounts.data!].sort((a, b) => Number(b.currency === cur) - Number(a.currency === cur)).map(a => {
+              {accountsOpen ? [...accounts].sort((a, b) => Number(b.currency === cur) - Number(a.currency === cur)).map(a => {
                 const on = a.id === accountId;
                 return (
                   <Pressable
@@ -143,16 +222,20 @@ export default function Hareket() {
               }) : null}
             </View>
           )}
-        </View>
+        </View>}
 
-        <Field label={`Tutar${account ? ` (${account.currency})` : ''}`} value={amount} onChangeText={v => setAmount(formatAmountInput(v))}
-          keyboardType="decimal-pad" placeholder="0,00" testID="payment-amount" />
+        {limited ? null : (
+          <Field label={`Tutar${account ? ` (${account.currency})` : noAccount ? ` (${cur})` : ''}`} value={amount} onChangeText={changeAmount}
+            keyboardType="decimal-pad" placeholder="0,00" testID="payment-amount" />
+        )}
 
-        {cross ? (
+        {cross && !limited ? (
           <Card>
-            <Field label={`Kur: 1 ${cur} = ? ${account!.currency}`} value={rate} onChangeText={v => setRate(formatAmountInput(v, 4))} keyboardType="decimal-pad" testID="payment-rate" />
+            <Field label={`Kur: 1 ${cur} = ? ${account!.currency}`} value={rateShown} onChangeText={v => setRate(formatAmountInput(v, 4))} keyboardType="decimal-pad" testID="payment-rate" />
+            <Field label={`Cariye kaydedilecek (${cur})`} value={recordedShown} onChangeText={v => setRecorded(formatAmountInput(v))}
+              keyboardType="decimal-pad" placeholder="0,00" testID="payment-recorded" />
             <T variant="small">
-              Cariye kaydedilecek: <T variant="small" style={{ fontWeight: '700' }}>{money(recorded, cur)}</T>
+              Kuru ya da cariye kaydedilecek tutarı değiştirebilirsiniz; biri diğerini hesaplar.
               {rates.data ? '' : ' (TCMB kuru alınamadı, kuru elle girin)'}
             </T>
           </Card>
@@ -162,7 +245,8 @@ export default function Hareket() {
         <Field label="Açıklama" value={notes} onChangeText={setNotes} placeholder="İsteğe bağlı" multiline style={{ minHeight: 70, paddingTop: 12 }} />
 
         {error ? <T color={c.danger} testID="payment-error">{error}</T> : null}
-        <Button title={`${k === 'customer' ? 'Tahsilatı' : 'Ödemeyi'} kaydet${recorded > 0 ? ` · ${fmt(recorded)} ${cur}` : ''}`} onPress={save} loading={saving} testID="payment-save" />
+        <Button title={editing ? 'Değişiklikleri kaydet' : `${k === 'customer' ? 'Tahsilatı' : 'Ödemeyi'} kaydet${recorded > 0 ? ` · ${fmt(recorded)} ${cur}` : ''}`} onPress={save} loading={saving} testID="payment-save" />
+        {editing && canDelete ? <Button title="Kaydı sil" icon="trash" variant="ghost" onPress={() => { void remove(); }} loading={deleting} testID="payment-delete" /> : null}
       </Screen>
     </>
   );
