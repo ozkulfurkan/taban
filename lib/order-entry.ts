@@ -1,5 +1,5 @@
 // G-27 PR-2: yeni sipariş formunun hesapları (ekrandan bağımsız, birim testli).
-import { cleanQuantity, isPairUnit, orderUnit } from '@/lib/order-units';
+import { cleanQuantity, isPairUnit, orderUnit } from './order-units';
 
 export const DEFAULT_SIZES = ['36', '37', '38', '39', '40', '41', '42', '43', '44', '45', '46'];
 

@@ -45,7 +45,7 @@ export default function GelenSiparis() {
   const canDelete = useCanDelete();
   const { user } = useAuth();
   const companyName = user?.type === 'staff' ? user.companyName : null;
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, yeni } = useLocalSearchParams<{ id: string; yeni?: string }>();
   const q = useApi<Incoming>(`/api/orders/${id}`);
   const [statusOpen, setStatusOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -121,6 +121,20 @@ export default function GelenSiparis() {
       <Screen refreshing={q.isRefetching} onRefresh={() => { void q.refetch(); }}>
         <OrderDetailBody order={o} subtitle={`${o.customer?.name ?? '—'} · ${source}`} timeline={timelineStages(tl)}
           badge={shortClosed ? <Badge label="Eksik kapandı" tone="warning" testID="short-closed" /> : null}>
+          {/* G-27 A-8: yeni kaydedilen siparişte kısa yollar */}
+          {yeni === '1' && !closed ? (
+            <Card style={{ gap: 8 }} testID="order-new-shortcuts">
+              <T style={{ fontWeight: '600' }}>Sipariş kaydedildi</T>
+              <View style={styles.actions}>
+                <Button title="Üretim çıktısı al" icon="doc" variant="secondary" style={styles.action} testID="order-new-print"
+                  onPress={() => { void printOrders([o], { title: `Sipariş ${o.orderNo}`, companyName }).catch((e: any) => notify('Yazdırılamadı', e?.message ?? '')); }} />
+                {o.customer?.id ? (
+                  <Button title="Yeni sipariş" icon="plus" variant="secondary" style={styles.action} testID="order-new-another"
+                    onPress={() => router.replace({ pathname: '/siparis/yeni', params: { customerId: o.customer!.id } })} />
+                ) : null}
+              </View>
+            </Card>
+          ) : null}
           {canWrite && step?.kind === 'status' ? (
             <Button title={`Sıradaki adım: ${step.label}`} icon="check" onPress={() => { void setStatus(step.to); }} loading={busy} testID="order-next" />
           ) : null}

@@ -55,7 +55,10 @@ export default function NewIncomingOrder() {
       orderUrl="/api/orders"
       extraBody={{ customerId }}
       ordersKey="/api/orders"
-      detailHref={id => `/siparis/gelen/${id}`}
+      // A-8: kayıttan sonra detayda "Üretim çıktısı al / Yeni sipariş" kısa yolları
+      detailHref={id => `/siparis/gelen/${id}?yeni=1`}
+      lastOrderUrl={`/api/orders?customerId=${encodeURIComponent(customerId)}&limit=1`}
+      draftKey={`firma-${customerId}`}
       sentTitle="Sipariş kaydedildi"
       onCreated={params.sample
         ? orderId => api(`/api/samples/${params.sample}/status`, { method: 'POST', body: { action: 'order', orderId } })

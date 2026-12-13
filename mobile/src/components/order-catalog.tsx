@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Stack, router, useNavigation, usePreventRemove } from 'expo-router';
-import { useDeferredValue, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { KeyboardScroll, KeyboardSheet } from '@/components/keyboard-modal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -17,6 +17,8 @@ import { afterDialog, confirm, notify } from '@/core/dialog';
 import { formatDate } from '@/core/format';
 import { DEFAULT_SHORE_LEVEL, DEFAULT_SHORE_VALUE, SHORE_LEVELS, SHORE_NOTE, cartItem, formatQty, isPairUnit, orderBody, orderUnit, sizeSummary, sizesOf, unitDecimals, variantText, type CatalogProduct, type OrderItem } from '@/core/portal';
 import { formatAmountInput } from '@/core/amount';
+import { clearDraft, loadDraft, saveDraft } from '@/core/order-draft';
+import { bump, cartFromOrder, cartKey, fillRange, lastOrderText, type CartRow } from '@/core/order-quick';
 import { useApi } from '@/core/query';
 import { useTheme } from '@/hooks/use-theme';
 import { matchesText } from '@shared/search';
@@ -42,10 +44,16 @@ export type CatalogProps = {
   mapUrl?: string;
   /** Sipariş kaydedilince (ör. numuneyi siparişe bağlamak için); hata siparişi geri almaz */
   onCreated?: (orderId: string) => Promise<unknown>;
+  /** G-27 A-3: müşterinin son siparişi (firma: /api/orders?customerId=…&limit=1); "Aynısını getir" */
+  lastOrderUrl?: string;
+  /** G-27 A-7: yarım sepet bu anahtarla saklanır (ör. müşteri başına); yoksa çıkarken sepet boşaltma onayı */
+  draftKey?: string;
 };
 
+type LastOrder = { id: string; customerId?: string | null; createdAt: string; totalQuantity: number; unit?: string | null; productId?: string | null; color?: string | null; sizeDistribution?: Record<string, unknown> | null; orderItems?: unknown };
+
 // Katalog ve sepet: portal müşterisi ve bağlı SoleCost tedarikçisine sipariş veren firma ortak kullanır
-export function OrderCatalog({ catalogUrl, orderUrl, title = 'Katalog', ordersKey, detailHref, extraBody, sentTitle = 'Siparişiniz alındı', solesUrl, mapUrl, onCreated }: CatalogProps) {
+export function OrderCatalog({ catalogUrl, orderUrl, title = 'Katalog', ordersKey, detailHref, extraBody, sentTitle = 'Siparişiniz alındı', solesUrl, mapUrl, onCreated, lastOrderUrl, draftKey }: CatalogProps) {
   const c = useTheme();
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
@@ -56,8 +64,30 @@ export function OrderCatalog({ catalogUrl, orderUrl, title = 'Katalog', ordersKe
   const [search, setSearch] = useState('');
   const term = useDeferredValue(search.trim());
   const [active, setActive] = useState<CatalogProduct | null>(null);
-  const [cart, setCart] = useState<(OrderItem & { key: string })[]>([]);
+  const [cart, setCart] = useState<CartRow[]>([]);
   const [checkout, setCheckout] = useState(false);
+  // Sepetin termini ve notu (taslakla birlikte saklanır)
+  const [date, setDate] = useState('');
+  const [notes, setNotes] = useState('');
+  // A-7: açılışta yarım kalan taslak varsa sorulur
+  const [draft, setDraft] = useState(() => (draftKey ? loadDraft(draftKey) : null));
+  const sent = useRef(false);
+  useEffect(() => {
+    if (draftKey && !sent.current && !draft) saveDraft(draftKey, { items: cart, date, notes });
+  }, [draftKey, cart, date, notes, draft]);
+  // A-3: müşterinin son siparişi
+  const last = useApi<LastOrder[]>(lastOrderUrl ?? null, undefined, { retry: false });
+  // Müşteri adı gizli kullanıcıda sunucu müşteri süzgecini uygulamaz: yalnız aynı müşterinin siparişi gösterilir
+  const lastOrder = Array.isArray(last.data) && last.data[0] && (!extraBody?.customerId || last.data[0].customerId === extraBody.customerId) ? last.data[0] : undefined;
+  const copyLast = () => {
+    if (!lastOrder) return;
+    const r = cartFromOrder(lastOrder, products);
+    if (!r.items.length) return notify('Getirilemedi', 'Son siparişteki ürünler katalogda yok.', 'error');
+    if (cartUnitOf(cart) && cartUnitOf(cart) !== r.items[0].unit) return notify('Getirilemedi', `Sepette ${cartUnitOf(cart)} birimli ürün var; önce sepeti gönderin ya da boşaltın.`, 'error');
+    setCart(cs => [...cs, ...r.items]);
+    setCheckout(true);
+    if (r.skipped) notify('Bazı kalemler gelmedi', `${r.skipped} kalemin ürünü katalogda yok ya da birimi farklı.`);
+  };
   const [mode, setMode] = useState<'products' | 'soles'>('products');
   // Liste başlığı: web'de arama alanı; firma ağında "Ürünler | Tabanlarım" seçici
   const listHeader = (
@@ -68,6 +98,25 @@ export function OrderCatalog({ catalogUrl, orderUrl, title = 'Katalog', ordersKe
       {solesUrl && mapUrl ? (
         <Segmented value={mode} onChange={setMode} options={[{ value: 'products', label: 'Ürünler' }, { value: 'soles', label: 'Tabanlarım' }]} />
       ) : null}
+      {draft ? (
+        <View style={[styles.note, { borderColor: c.warning, backgroundColor: c.card }]} testID="order-draft">
+          <T style={{ fontWeight: '600' }}>Yarım kalan sipariş var</T>
+          <T variant="small">{draft.items.length} kalem · {formatQty(draft.items.reduce((a, i) => a + i.totalQuantity, 0), draft.items[0]?.unit)} · {formatDate(new Date(draft.at).toISOString())}</T>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Button title="Devam et" icon="check" style={{ flex: 1 }} testID="order-draft-resume"
+              onPress={() => { setCart(draft.items); setDate(draft.date); setNotes(draft.notes); setDraft(null); setCheckout(true); }} />
+            <Button title="Sil" icon="trash" variant="secondary" style={{ flex: 1 }} testID="order-draft-discard"
+              onPress={() => { if (draftKey) clearDraft(draftKey); setDraft(null); }} />
+          </View>
+        </View>
+      ) : null}
+      {lastOrder && !draft ? (
+        <View style={[styles.note, { borderColor: c.border, backgroundColor: c.card }]} testID="order-last">
+          <T variant="small">Son siparişi ({formatDate(lastOrder.createdAt)})</T>
+          <T style={{ fontWeight: '600' }} numberOfLines={2}>{lastOrderText(lastOrder, products)}</T>
+          <Button title="Aynısını getir" icon="plus" variant="secondary" onPress={copyLast} testID="order-copy-last" />
+        </View>
+      ) : null}
     </View>
   );
 
@@ -76,16 +125,19 @@ export function OrderCatalog({ catalogUrl, orderUrl, title = 'Katalog', ordersKe
     [products, term],
   );
   const total = cart.reduce((s, i) => s + i.totalQuantity, 0);
-  const cartUnit = cart[0]?.unit;
+  const cartUnit = cartUnitOf(cart);
 
-  // Gönderilmemiş sepetle geri çıkılırsa onay iste
+  // Gönderilmemiş sepetle geri çıkılırsa onay iste (taslak saklanıyorsa yalnız bilgi verilir)
   const navigation = useNavigation();
-  const sent = useRef(false);
   // "Çık" onaylanınca koruma kalkar; geri dönüş pencere kapandıktan sonra yapılır
   // (iOS kapanmakta olan pencerenin altındaki ekranı geri almayı sessizce yok sayar)
   const [leaving, setLeaving] = useState(false);
   usePreventRemove(cart.length > 0 && !leaving, ({ data }) => {
     if (sent.current) return navigation.dispatch(data.action);
+    if (draftKey) {
+      notify('Taslak saklandı', 'Bu müşteriye yeni siparişte kaldığınız yerden devam edersiniz.');
+      return navigation.dispatch(data.action);
+    }
     void confirm('Sepet boşaltılsın mı?', 'Gönderilmemiş sepetteki ürünler silinecek.', 'Çık', true)
       .then(ok => {
         if (!ok) return;
@@ -165,7 +217,7 @@ export function OrderCatalog({ catalogUrl, orderUrl, title = 'Katalog', ordersKe
           product={active}
           onClose={() => setActive(null)}
           cartUnit={cartUnit}
-          onAdd={item => { setCart(cs => [...cs, { ...item, key: `${Date.now()}-${cs.length}` }]); setActive(null); }}
+          onAdd={item => { setCart(cs => [...cs, { ...item, key: cartKey() }]); setActive(null); }}
         />
       ) : null}
 
@@ -174,14 +226,18 @@ export function OrderCatalog({ catalogUrl, orderUrl, title = 'Katalog', ordersKe
           orderUrl={orderUrl}
           extraBody={extraBody}
           items={cart}
+          date={date} onDate={setDate} notes={notes} onNotes={setNotes}
           onRemove={key => setCart(cs => { const next = cs.filter(i => i.key !== key); if (!next.length) setCheckout(false); return next; })}
           onClose={() => setCheckout(false)}
           onSent={async order => {
             sent.current = true;
+            if (draftKey) clearDraft(draftKey);
             setCheckout(false);
             setCart([]);
             if (onCreated) await onCreated(order.id).catch(() => undefined);
             await qc.invalidateQueries({ queryKey: [ordersKey] });
+            // Son sipariş kutusu bir sonraki yeni siparişte bu siparişi göstersin
+            if (lastOrderUrl) await qc.invalidateQueries({ queryKey: [lastOrderUrl] });
             router.replace(detailHref(order.id) as any);
             notify(sentTitle, `${order.orderNo} · ${formatQty(total, cartUnit)}`);
           }}
@@ -214,7 +270,23 @@ function AddToCart({ product, cartUnit, onAdd, onClose }: { product: CatalogProd
   const [raw, setRaw] = useState<Record<string, string>>({});
   const [qty, setQty] = useState('');
   const [error, setError] = useState('');
+  // D-2: "38 ile 41 arası her numaradan 20"
+  const [from, setFrom] = useState(sizes[0] ?? '');
+  const [to, setTo] = useState(sizes.at(-1) ?? '');
+  const [each, setEach] = useState('');
   const sum = sizes.reduce((s, sz) => s + (parseInt(raw[sz] || '0', 10) || 0), 0);
+  const fill = () => {
+    const n = parseInt(each, 10);
+    if (!(n > 0)) return setError('Her numaraya kaç çift yazılacağını girin.');
+    if (!sizes.includes(from.trim()) || !sizes.includes(to.trim())) return setError(`Numara ${sizes[0]}–${sizes.at(-1)} arasında olmalı.`);
+    setRaw(r => fillRange(sizes, r, from.trim(), to.trim(), n));
+    setError('');
+  };
+  const rangeInput = (value: string, onChange: (v: string) => void, label: string, testID: string) => (
+    <TextInput value={value} onChangeText={v => { onChange(v.replace(/\D/g, '').slice(0, 6)); setError(''); }} keyboardType="number-pad"
+      accessibilityLabel={label} testID={testID} placeholderTextColor={c.textMuted}
+      style={[styles.rangeInput, { color: c.text, borderColor: c.border, backgroundColor: c.background }]} />
+  );
 
   const add = () => {
     // Sepette tek birim: farklı birimli ürünler ayrı siparişte gönderilir
@@ -238,22 +310,43 @@ function AddToCart({ product, cartUnit, onAdd, onClose }: { product: CatalogProd
           <T variant="small">{SHORE_NOTE}</T>
         </View>
       )}
-      {pair ? <View style={{ gap: 6 }}>
+      {pair ? <View style={{ gap: 8 }}>
         <T variant="label">Beden adetleri (çift)</T>
+        {/* D-2: aralığı tek seferde doldur */}
+        <View style={styles.range} testID="size-range">
+          {rangeInput(from, setFrom, 'Başlangıç numarası', 'size-range-from')}
+          <T variant="small">ile</T>
+          {rangeInput(to, setTo, 'Bitiş numarası', 'size-range-to')}
+          <T variant="small">arası her numaradan</T>
+          {rangeInput(each, setEach, 'Her numaraya çift', 'size-range-each')}
+          <Button title="Doldur" variant="secondary" onPress={fill} testID="size-range-fill" />
+          {sum ? <Button title="Temizle" variant="ghost" onPress={() => setRaw({})} testID="size-clear" /> : null}
+        </View>
         <View style={styles.sizes}>
           {sizes.map(sz => (
-            <View key={sz} style={[styles.size, { borderColor: raw[sz] ? c.primary : c.border, backgroundColor: c.background }]}>
-              <T variant="small" style={{ textAlign: 'center' }}>{sz}</T>
-              <TextInput
-                value={raw[sz] ?? ''}
-                onChangeText={v => { setRaw(r => ({ ...r, [sz]: v.replace(/\D/g, '').slice(0, 6) })); setError(''); }}
-                keyboardType="number-pad"
-                placeholder="0"
-                placeholderTextColor={c.textMuted}
-                accessibilityLabel={`${sz} beden adet`}
-                testID={`size-${sz}`}
-                style={[styles.sizeInput, { color: c.text }]}
-              />
+            <View key={sz} style={[styles.size, { borderColor: raw[sz] ? c.primary : c.border, backgroundColor: c.background }]} testID={`size-card-${sz}`}>
+              <T variant="small" style={{ textAlign: 'center', fontWeight: '600' }}>{sz}</T>
+              {/* D-1: büyük − / + düğmeleri; kutuya elle de yazılır */}
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 4 }}>
+                <Pressable onPress={() => { setRaw(r => bump(r, sz, -1)); setError(''); }} hitSlop={4} accessibilityRole="button" accessibilityLabel={`${sz} numara azalt`}
+                  testID={`size-minus-${sz}`} style={[styles.stepBtn, { borderColor: c.border }]}>
+                  <T style={{ fontSize: 18, fontWeight: '700' }}>−</T>
+                </Pressable>
+                <TextInput
+                  value={raw[sz] ?? ''}
+                  onChangeText={v => { setRaw(r => ({ ...r, [sz]: v.replace(/\D/g, '').slice(0, 6) })); setError(''); }}
+                  keyboardType="number-pad"
+                  placeholder="0"
+                  placeholderTextColor={c.textMuted}
+                  accessibilityLabel={`${sz} beden adet`}
+                  testID={`size-${sz}`}
+                  style={[styles.sizeInput, { color: c.text, flex: 1, width: undefined }]}
+                />
+                <Pressable onPress={() => { setRaw(r => bump(r, sz, 1)); setError(''); }} hitSlop={4} accessibilityRole="button" accessibilityLabel={`${sz} numara artır`}
+                  testID={`size-plus-${sz}`} style={[styles.stepBtn, { borderColor: c.border }]}>
+                  <T style={{ fontSize: 18, fontWeight: '700' }}>+</T>
+                </Pressable>
+              </View>
             </View>
           ))}
         </View>
@@ -273,15 +366,14 @@ function AddToCart({ product, cartUnit, onAdd, onClose }: { product: CatalogProd
   );
 }
 
-function Checkout({ orderUrl, extraBody, items, onRemove, onClose, onSent }: {
+function Checkout({ orderUrl, extraBody, items, date, onDate: setDate, notes, onNotes: setNotes, onRemove, onClose, onSent }: {
   orderUrl: string;
   extraBody?: Record<string, unknown>;
-  items: (OrderItem & { key: string })[]; onRemove: (key: string) => void; onClose: () => void;
+  items: CartRow[]; onRemove: (key: string) => void; onClose: () => void;
+  date: string; onDate: (v: string) => void; notes: string; onNotes: (v: string) => void;
   onSent: (o: { id: string; orderNo: string }) => void;
 }) {
   const c = useTheme();
-  const [date, setDate] = useState('');
-  const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const total = items.reduce((s, i) => s + i.totalQuantity, 0);
@@ -324,11 +416,18 @@ function Checkout({ orderUrl, extraBody, items, onRemove, onClose, onSent }: {
   );
 }
 
+/** Sepetin birimi (ilk kalemin) */
+const cartUnitOf = (cart: CartRow[]) => cart[0]?.unit;
+
 const styles = StyleSheet.create({
   cartBar: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth },
   sizes: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  size: { width: 64, borderWidth: 1.5, borderRadius: 10, paddingTop: 6, alignItems: 'center' },
+  size: { width: 106, borderWidth: 1.5, borderRadius: 10, paddingTop: 6, paddingBottom: 6, gap: 2 },
   sizeInput: { width: '100%', textAlign: 'center', fontSize: 17, fontWeight: '600', paddingVertical: 6 },
   box: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 12 },
+  note: { borderWidth: 1, borderRadius: 12, padding: 12, gap: 6 },
+  stepBtn: { width: 30, height: 36, borderRadius: 8, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  range: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
+  rangeInput: { width: 52, borderWidth: 1, borderRadius: 8, paddingVertical: 6, textAlign: 'center', fontSize: 16 },
   cartRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 10 },
 });
