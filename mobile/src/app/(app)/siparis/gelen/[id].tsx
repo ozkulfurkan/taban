@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, View } from 'react-native';
 import { KeyboardScroll, KeyboardSheet } from '@/components/keyboard-modal';
 
 import { OrderDetailBody } from '@/components/order-detail';
@@ -9,13 +9,13 @@ import { Sheet } from '@/components/sheet';
 import { DateField } from '@/components/date-field';
 import { Button, Card, ErrorState, Field, Loading, Screen, T } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
-import { formatAmountInput } from '@/core/amount';
+import { formatAmountInput, parseAmountInput } from '@/core/amount';
 import { api } from '@/core/api';
 import { useAuth, useCanDelete, useOrderAccess } from '@/core/auth';
 import { printOrders, shareOrdersPdf } from '@/core/order-pdf';
 import { confirm, notify } from '@/core/dialog';
-import { isoDay } from '@/core/format';
-import { formatDiff, formatQty, orderSteps, statusLabel, unitDecimals, type PortalOrder } from '@/core/portal';
+import { formatDate, isoDay } from '@/core/format';
+import { formatDiff, formatQty, orderSteps, statusLabel, unitDecimals, type OrderShipment, type PortalOrder } from '@/core/portal';
 import { useApi } from '@/core/query';
 import { useTheme } from '@/hooks/use-theme';
 import { shipLines } from '@shared/shipment';
@@ -30,6 +30,8 @@ type Incoming = PortalOrder & {
   customer?: { id: string; name: string } | null;
   portalCustomer?: { email: string } | null;
   link?: { buyerCompany?: { name: string } | null } | null;
+  /** Sipariş tümüyle satışa çevrildiyse sevkiyatlar ayrıca cariye işlenmez */
+  invoiceId?: string | null;
 };
 
 // Gelen sipariş (satıcı): durum güncelleme, sevkiyat (sevk edilen gerçek miktar), iptal
@@ -105,7 +107,7 @@ export default function GelenSiparis() {
           {canWrite && !closed ? (
             <View style={styles.actions}>
               {needsConfirm ? null : <Button title="Durum" icon="edit" onPress={() => setStatusOpen(true)} loading={busy} style={styles.action} testID="order-status" />}
-              <Button title={o.shipment ? 'Sevkiyatı düzenle' : 'Sevk et'} icon="truck" variant="secondary" onPress={() => setShipOpen(true)} style={styles.action} testID="order-ship" />
+              <Button title={o.shipment && !o.shipment.dispatchId ? 'Sevkiyatı düzenle' : 'Sevk et'} icon="truck" variant="secondary" onPress={() => setShipOpen(true)} style={styles.action} testID="order-ship" />
               {canDelete && o.status !== 'SHIPPED' ? <Button title="İptal" icon="trash" variant="ghost" onPress={cancel} style={styles.action} testID="order-cancel" /> : null}
             </View>
           ) : null}
@@ -120,6 +122,7 @@ export default function GelenSiparis() {
               onPress={() => { void printOrders([o], { title: `Sipariş ${o.orderNo}`, companyName }).catch((e: any) => notify('Yazdırılamadı', e?.message ?? '')); }} />
           </View>
         </OrderDetailBody>
+        {canWrite && (o.shipments ?? []).length ? <ShipmentsCari order={o} onDone={refresh} /> : null}
         {o.status !== 'SHIPPED' && !closed ? <MaterialNeedsCard order={o} /> : null}
       </Screen>
 
@@ -177,10 +180,15 @@ function MaterialNeedsCard({ order: o }: { order: Incoming }) {
 function ShipModal({ order: o, onClose, onSaved }: { order: Incoming; onClose: () => void; onSaved: () => Promise<void> }) {
   const c = useTheme();
   const lines = shipLines(o as any);
-  const prev = Array.isArray(o.shipment?.items) ? o.shipment!.items! : [];
-  const [date, setDate] = useState(o.shipment?.shipmentDate ? isoDay(new Date(o.shipment.shipmentDate)) : isoDay());
-  const [irsaliye, setIrsaliye] = useState(o.shipment?.deliveryNoteNo ?? '');
-  const [carrier, setCarrier] = useState(o.shipment?.carrier ?? '');
+  // Sevk fişi olmayan son sevkiyat düzenlenir (eski davranış); yoksa ya da fişi varsa yeni sevkiyat açılır (G-23)
+  const edit = o.shipment && !o.shipment.dispatchId ? o.shipment : null;
+  const hasPrior = (o.shipments ?? []).length > 0;
+  const prev = Array.isArray(edit?.items) ? edit!.items! : [];
+  const [date, setDate] = useState(edit?.shipmentDate ? isoDay(new Date(edit.shipmentDate)) : isoDay());
+  const [irsaliye, setIrsaliye] = useState(edit?.deliveryNoteNo ?? '');
+  const [carrier, setCarrier] = useState(edit?.carrier ?? '');
+  // Yeni sevkiyat sevk fişi açar; açıksa ayrı satış olarak cariye de işlenir (web varsayılanı açık)
+  const [post, setPost] = useState(true);
   const [qty, setQty] = useState<Record<number, string>>(
     Object.fromEntries(prev.map(i => [i.index, formatAmountInput(String(i.shipped).replace('.', ','), unitDecimals(i.unit))])),
   );
@@ -193,18 +201,23 @@ function ShipModal({ order: o, onClose, onSaved }: { order: Incoming; onClose: (
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return setError('Sevk tarihini seçin.');
     setSaving(true);
     try {
-      await api(`/api/orders/${o.id}`, {
+      const r = await api<{ status: string; dispatch?: { dispatchId?: string; posted?: boolean; reason?: string } }>(`/api/orders/${o.id}`, {
         method: 'PUT',
         body: {
           shipment: {
             shipmentDate: date, deliveryNoteNo: irsaliye, carrier,
             items: lines.map(l => ({ index: l.index, shipped: qty[l.index] ? parse(qty[l.index]) : undefined })),
+            ...(edit ? {} : { mode: 'new', post: !o.invoiceId && post }),
           },
         },
       });
       await onSaved();
       onClose();
-      notify('Sevkiyat kaydedildi', 'Sipariş "Sevk Edildi" oldu, müşteriye bildirim gitti.');
+      const d = r?.dispatch;
+      const cari = edit ? '' : d?.posted ? ' Cariye ayrı satış olarak işlendi.' : d?.reason ? ` Cariye işlenmedi: ${d.reason}` : '';
+      // Cariye işlenemediyse (fiyat eksik vb.) kısa bildirim yerine pencere: neden okunmalı
+      notify('Sevkiyat kaydedildi', `${r?.status === 'SHIPPED' ? 'Sipariş "Sevk Edildi" oldu' : 'Kısmi sevk kaydedildi'}, müşteriye bildirim gitti.${cari}`,
+        !edit && !d?.posted && d?.reason ? 'info' : undefined);
     } catch (e: any) { setError(e?.message || 'Kaydedilemedi'); } finally { setSaving(false); }
   };
 
@@ -215,11 +228,11 @@ function ShipModal({ order: o, onClose, onSaved }: { order: Incoming; onClose: (
             <DateField label="Sevk tarihi" value={date} onChange={setDate} testID="ship-date" />
             <Field label="İrsaliye no" value={irsaliye} onChangeText={setIrsaliye} testID="ship-waybill" />
             <Field label="Taşıyıcı" value={carrier} onChangeText={setCarrier} />
-            <T variant="label">Sevk edilen miktar (boş = sipariş miktarı)</T>
+            <T variant="label">Sevk edilen miktar (boş = {hasPrior && !edit ? 'kalan miktar' : 'sipariş miktarı'})</T>
             {lines.map(l => {
               const raw = qty[l.index];
               const shipped = raw ? parse(raw) : l.ordered;
-              const diff = Number.isFinite(shipped) ? formatDiff(l.ordered, shipped, l.unit) : '';
+              const diff = hasPrior && !edit ? '' : Number.isFinite(shipped) ? formatDiff(l.ordered, shipped, l.unit) : '';
               return (
                 <View key={l.index} style={{ gap: 4 }}>
                   <T style={{ fontWeight: '600' }} numberOfLines={1}>{[l.productCode, l.productName].filter(Boolean).join(' · ') || 'Ürün'}</T>
@@ -234,11 +247,20 @@ function ShipModal({ order: o, onClose, onSaved }: { order: Incoming; onClose: (
                         testID={`ship-qty-${l.index}`}
                       />
                     </View>
-                    <T variant="small" style={{ width: 90, textAlign: 'right' }} color={diff ? (shipped < l.ordered ? c.warning : c.primary) : undefined}>{diff || 'tam'}</T>
+                    <T variant="small" style={{ width: 90, textAlign: 'right' }} color={diff ? (shipped < l.ordered ? c.warning : c.primary) : undefined}>{diff || (hasPrior && !edit ? '' : 'tam')}</T>
                   </View>
                 </View>
               );
             })}
+            {!edit && !o.invoiceId ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <T style={{ fontWeight: '600' }}>Cari hesaba işle</T>
+                  <T variant="small">Sevkiyat ayrı bir satış olarak cariye işlenir. Fiyatı eksikse sipariş ekranında girersiniz.</T>
+                </View>
+                <Switch value={post} onValueChange={setPost} trackColor={{ true: c.primary }} testID="ship-post" />
+              </View>
+            ) : null}
             {error ? <T color={c.danger} testID="ship-error">{error}</T> : null}
           </KeyboardScroll>
           <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -246,6 +268,68 @@ function ShipModal({ order: o, onClose, onSaved }: { order: Incoming; onClose: (
             <Button title="Kaydet" onPress={save} loading={saving} style={{ flex: 2 }} testID="ship-save" />
           </View>
     </KeyboardSheet>
+  );
+}
+
+// G-23: her sevkiyatın cari durumu. İşlendi → satış no; fiyat bekliyor → eksik fiyat burada girilir; işlenmedi → "Cariye işle"
+function ShipmentsCari({ order: o, onDone }: { order: Incoming; onDone: () => Promise<void> }) {
+  const shipments = o.shipments ?? [];
+  return (
+    <Card style={{ gap: 10 }} testID="order-shipments-cari">
+      <T variant="label">Sevkiyatlar ve cari</T>
+      {shipments.map((sh, n) => <ShipmentCariRow key={sh.id} order={o} sh={sh} n={n + 1} onDone={onDone} />)}
+    </Card>
+  );
+}
+
+function ShipmentCariRow({ order: o, sh, n, onDone }: { order: Incoming; sh: OrderShipment; n: number; onDone: () => Promise<void> }) {
+  const c = useTheme();
+  const [prices, setPrices] = useState<Record<number, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const d = sh.dispatch;
+  const invoiceId = d?.invoiceId ?? sh.invoiceId ?? null;
+  const needPrice = (d?.missing ?? []).filter(m => m.unitPrice == null);
+  const head = `${n}. sevkiyat · ${formatDate(sh.shipmentDate)}${sh.totalQuantity != null ? ` · ${formatQty(sh.totalQuantity, o.unit)}` : ''}${d ? ` · Fiş ${d.no}` : ''}`;
+
+  const post = async () => {
+    setBusy(true); setMsg('');
+    try {
+      const body = { prices: Object.fromEntries(Object.entries(prices).filter(([, v]) => v !== '').map(([k, v]) => [k, parseAmountInput(v)])) };
+      const r = await api<{ posted: boolean; reason?: string; invoice?: { invoiceNo: string } | null }>(`/api/orders/${o.id}/shipments/${sh.id}/post`, { method: 'POST', body });
+      await onDone();
+      if (r.posted) notify('Cariye işlendi', r.invoice?.invoiceNo ? `Satış ${r.invoice.invoiceNo}` : '', 'success');
+      else setMsg(r.reason || 'Cariye işlenemedi');
+    } catch (e: any) { setMsg(e?.message || 'Cariye işlenemedi'); } finally { setBusy(false); }
+  };
+
+  return (
+    <View style={{ gap: 6, borderTopWidth: n > 1 ? StyleSheet.hairlineWidth : 0, borderTopColor: c.border, paddingTop: n > 1 ? 10 : 0 }} testID={`shipment-cari-${sh.id}`}>
+      <T variant="small" style={{ fontWeight: '600' }}>{head}</T>
+      {invoiceId ? (
+        <Pressable onPress={() => router.push(`/belgeler/satis/${invoiceId}`)} accessibilityRole="link" testID="shipment-cari-posted">
+          <T variant="small" color={c.success} style={{ fontWeight: '600' }}>✓ Cariye işlendi{d?.invoiceNo ? ` · ${d.invoiceNo}` : ''}</T>
+        </Pressable>
+      ) : o.invoiceId ? (
+        <T variant="small">Sipariş satışa çevrildi; sevkiyat ayrıca cariye işlenmez.</T>
+      ) : (
+        <View style={{ gap: 6 }} testID="shipment-cari-pending">
+          <T variant="small" color={c.warning} style={{ fontWeight: '600' }}>Cariye işlenmedi{needPrice.length ? ' · fiyat bekliyor' : ''}</T>
+          {needPrice.map(m => (
+            <View key={m.i} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <T variant="small" style={{ flex: 1 }} numberOfLines={2}>{m.name} · {formatQty(m.qty, m.unit)}</T>
+              <View style={{ width: 120 }}>
+                <Field label="Birim fiyat" value={prices[m.i] ?? ''} onChangeText={v => setPrices(p => ({ ...p, [m.i]: formatAmountInput(v) }))}
+                  keyboardType="decimal-pad" placeholder="0,00" testID={`shipment-cari-price-${m.i}`} />
+              </View>
+            </View>
+          ))}
+          <Button title="Cariye işle" icon="doc" variant="secondary" onPress={() => { void post(); }} loading={busy}
+            disabled={needPrice.some(m => !(parseAmountInput(prices[m.i] ?? '') > 0))} testID="shipment-cari-post" />
+          {msg ? <T variant="small" color={c.danger} testID="shipment-cari-msg">{msg}</T> : null}
+        </View>
+      )}
+    </View>
   );
 }
 

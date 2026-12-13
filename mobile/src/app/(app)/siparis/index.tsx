@@ -9,7 +9,7 @@ import { useAuth, useCanDelete, useModuleOff, useOrderAccess } from '@/core/auth
 import { confirm, notify } from '@/core/dialog';
 import { formatDate } from '@/core/format';
 import { printOrders, printProducts, shareOrdersPdf, shareProductsPdf } from '@/core/order-pdf';
-import { formatQty, sizeSummary, stageLabel, statusTone, type PortalOrder } from '@/core/portal';
+import { DUE_LABEL, dueState, formatQty, sizeSummary, stageLabel, statusTone, type PortalOrder } from '@/core/portal';
 import { summarizeByProduct, type ProductSummary } from '@shared/order-summary';
 import { useApi } from '@/core/query';
 import { useTheme } from '@/hooks/use-theme';
@@ -79,15 +79,23 @@ function Chips<K extends string>({ tabs, value, onChange }: { tabs: readonly { k
   );
 }
 
-function OrderRowView({ o, title, sub, onPress, testID }: { o: PortalOrder; title: string; sub: string; onPress: () => void; testID: string }) {
+function OrderRowView({ o, title, sub, onPress, testID, showDue }: { o: PortalOrder; title: string; sub: string; onPress: () => void; testID: string; showDue?: boolean }) {
   const c = useTheme();
   const remaining = remainingText(o);
+  // G-27 F-2: termin (onaylanan, yoksa istenen) geçti → kırmızı; bugün / 2 gün içinde → turuncu; kapanan siparişte yok
+  const due = showDue && o.status !== 'SHIPPED' && o.status !== 'CANCELLED' ? dueState(o.confirmedDeliveryDate ?? o.requestedDeliveryDate) : null;
   return (
     <Pressable onPress={onPress} accessibilityRole="button" testID={testID}
-      style={({ pressed }) => [styles.row, { backgroundColor: c.card, borderBottomColor: c.border }, pressed && { opacity: 0.6 }]}>
+      style={({ pressed }) => [styles.row, { backgroundColor: c.card, borderBottomColor: c.border },
+        due ? { borderLeftWidth: 4, borderLeftColor: due === 'overdue' ? c.danger : c.warning } : null, pressed && { opacity: 0.6 }]}>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <T style={{ fontWeight: '600' }} numberOfLines={1}>{title}</T>
         <T variant="small" numberOfLines={1}>{sub}</T>
+        {due ? (
+          <T variant="small" color={due === 'overdue' ? c.danger : c.warning} style={{ fontWeight: '600' }} testID={`${testID}-due`}>
+            Termin {formatDate((o.confirmedDeliveryDate ?? o.requestedDeliveryDate)!)} · {DUE_LABEL[due]}
+          </T>
+        ) : null}
       </View>
       <View style={{ alignItems: 'flex-end', gap: 4 }}>
         <T variant="money">{formatQty(o.totalQuantity, o.unit)}</T>
@@ -196,6 +204,7 @@ function IncomingList({ header }: { header: React.ReactNode }) {
           {edit ? (
             <Button title="Yeni sipariş" icon="plus" onPress={() => router.push('/siparis/yeni')} testID="order-new" />
           ) : null}
+          <DueToday />
           <Chips tabs={IN_TABS} value={tab} onChange={setTab} />
           {canDelete && tab === 'CANCELLED' && rows.length ? (
             <Button title="İptal edilenleri temizle" icon="trash" variant="ghost" loading={busy === 'purge'} disabled={!!busy}
@@ -226,6 +235,7 @@ function IncomingList({ header }: { header: React.ReactNode }) {
           <OrderRowView
             o={o}
             testID={`in-order-${o.id}`}
+            showDue
             title={`${o.orderNo} · ${o.customer?.name ?? '—'}`}
             sub={[formatDate(o.createdAt), source].filter(Boolean).join(' · ')}
             onPress={() => router.push(`/siparis/gelen/${o.id}`)}
@@ -234,6 +244,30 @@ function IncomingList({ header }: { header: React.ReactNode }) {
       }}
       refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { void q.refetch(); }} />}
     />
+  );
+}
+
+type PendingOrder = { id: string; orderNo: string; customerName: string; totalQuantity: number; unit?: string | null; isOverdue: boolean; isDueToday: boolean };
+
+/** G-27 F-2: termini bugün olan ya da geçen açık siparişler (sekmeden bağımsız), web "Bugün sevk edilecekler" */
+function DueToday() {
+  const c = useTheme();
+  const q = useApi<{ orders: PendingOrder[] }>('/api/dashboard/pending-orders', undefined, { retry: false });
+  const due = (q.data?.orders ?? []).filter(o => o.isOverdue || o.isDueToday);
+  if (!due.length) return null;
+  return (
+    <View style={[styles.due, { borderColor: c.warning, backgroundColor: c.card }]} testID="orders-due-today">
+      <T style={{ fontWeight: '700' }} color={c.warning}>Bugün sevk edilecekler ({due.length})</T>
+      {due.slice(0, 8).map(o => (
+        <Pressable key={o.id} onPress={() => router.push(`/siparis/gelen/${o.id}`)} accessibilityRole="link" testID={`due-today-${o.id}`}
+          style={({ pressed }) => [styles.dueRow, { borderTopColor: c.border }, pressed && { opacity: 0.6 }]}>
+          <T style={{ flex: 1, fontWeight: '600' }} numberOfLines={1}>{o.orderNo}{o.customerName && o.customerName !== '—' ? ` · ${o.customerName}` : ''}</T>
+          <T variant="small">{formatQty(o.totalQuantity, o.unit)}</T>
+          <T variant="small" style={{ fontWeight: '700', width: 54, textAlign: 'right' }} color={o.isOverdue ? c.danger : c.warning}>{o.isOverdue ? 'Gecikti' : 'Bugün'}</T>
+        </Pressable>
+      ))}
+      {due.length > 8 ? <T variant="small">+{due.length - 8} sipariş daha</T> : null}
+    </View>
   );
 }
 
@@ -282,4 +316,6 @@ const styles = StyleSheet.create({
   chip: { borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
   subRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 6, borderTopWidth: StyleSheet.hairlineWidth },
+  due: { borderWidth: 1.5, borderRadius: 12, padding: 12, gap: 6 },
+  dueRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 6, borderTopWidth: StyleSheet.hairlineWidth },
 });
