@@ -5,12 +5,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { Printer, ChevronDown, FileDown } from '@/app/components/icons';
 
-export default function PrintMenu({ onPrint, eLabel, eHref, className }: {
+export default function PrintMenu({ onPrint, eLabel, eHref, className, testId, align = 'left' }: {
   onPrint: () => void;
   /** Örn. "e-Fatura yazdır"; eHref yoksa düz Yazdır düğmesi */
   eLabel?: string;
   eHref?: string | null;
   className: string;
+  /** Düz Yazdır düğmesinin test kimliği */
+  testId?: string;
+  /** Menünün açılacağı kenar (düğme sayfanın sağındaysa 'right') */
+  align?: 'left' | 'right';
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -24,7 +28,7 @@ export default function PrintMenu({ onPrint, eLabel, eHref, className }: {
   }, [open]);
 
   if (!eHref) {
-    return <button onClick={onPrint} className={className}><Printer className="w-4 h-4" /> Yazdır</button>;
+    return <button type="button" onClick={onPrint} className={className} data-testid={testId}><Printer className="w-4 h-4" /> Yazdır</button>;
   }
   const item = 'flex w-full items-center gap-2 px-3 py-2 text-sm text-ink-700 hover:bg-ink-50 text-left';
   return (
@@ -33,7 +37,7 @@ export default function PrintMenu({ onPrint, eLabel, eHref, className }: {
         <Printer className="w-4 h-4" /> Yazdır <ChevronDown className="w-3.5 h-3.5" />
       </button>
       {open && (
-        <div role="menu" className="absolute left-0 top-full mt-1 z-30 min-w-[200px] bg-white border border-ink-200 rounded-lg shadow-lg py-1">
+        <div role="menu" className={`absolute ${align === 'right' ? 'right-0' : 'left-0'} top-full mt-1 z-30 min-w-[200px] bg-white border border-ink-200 rounded-lg shadow-lg py-1`}>
           <button role="menuitem" className={item} onClick={() => { setOpen(false); onPrint(); }} data-testid="print-own">
             <Printer className="w-4 h-4 text-ink-500" /> Yazdır
           </button>
