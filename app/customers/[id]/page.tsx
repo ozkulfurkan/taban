@@ -18,6 +18,7 @@ import DecimalInput from '@/app/components/decimal-input';
 import BackLink from '@/app/components/back-link';
 import { CustomerNetworkCard } from '@/app/components/network';
 import { totalsByCurrency } from '@/lib/cek';
+import { addJsPdfFooter } from '@/lib/pdf-footer';
 
 function nowIstanbulISO(): string {
   const now = new Date();
@@ -896,6 +897,7 @@ export default function CustomerDetailPage() {
     doc.text('NET BAKIYE:', W-M-60, y);
     doc.text(balance.toLocaleString('tr-TR',{minimumFractionDigits:2}), W-M, y, {align:'right'});
 
+    addJsPdfFooter(doc);
     doc.save(`${tr(customer.name)}_Hesap_Ekstresi.pdf`);
   };
 

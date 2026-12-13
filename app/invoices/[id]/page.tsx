@@ -13,6 +13,7 @@ import DecimalInput from '@/app/components/decimal-input';
 import BackLink from '@/app/components/back-link';
 import PrintMenu from '@/app/components/print-menu';
 import EInvoiceCard, { LOCKING_STATUSES, GIB_DELETE_CONFIRM } from '@/app/invoices/einvoice-card';
+import { addJsPdfFooter } from '@/lib/pdf-footer';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtDate = formatDate;
@@ -626,5 +627,6 @@ async function handlePdf(invoice: any) {
   });
   y += 4; doc.setFont('helvetica','bold');
   doc.text(`Net Toplam: ${fmt2(invoice.subtotal)}   KDV (%${invoice.vatRate}): ${fmt2(invoice.vatAmount)}   TOPLAM: ${fmt2(invoice.total)} ${invoice.currency}`, M, y);
+  addJsPdfFooter(doc);
   doc.save(`${tr(invoice.invoiceNo)}.pdf`);
 }

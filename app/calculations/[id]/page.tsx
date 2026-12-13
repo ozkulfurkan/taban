@@ -8,6 +8,7 @@ import { FileDown, Loader2, Package, Wrench, Paintbrush, TrendingUp, Copy, FileT
 import { motion } from 'framer-motion';
 import Link from 'next/link';
 import BackLink from '@/app/components/back-link';
+import { addJsPdfFooter } from '@/lib/pdf-footer';
 
 function tr(text: string): string {
   return String(text ?? '')
@@ -82,6 +83,7 @@ export default function CalculationDetailPage() {
         doc.text(tr(`Satis Fiyati (KDV Dahil): ${formatCurrency(c.sellingPriceWithVat ?? 0)}`), 14, y);
       }
 
+      addJsPdfFooter(doc);
       doc.save(`SoleCost_${c.name ?? 'calc'}.pdf`);
     } catch (e) {
       console.error('PDF export error:', e);

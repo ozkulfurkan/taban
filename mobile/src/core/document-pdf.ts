@@ -3,6 +3,7 @@ import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
 
 import { fmt, formatDate } from './format';
+import { footerHtml } from '@shared/pdf-footer';
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]!));
 
@@ -53,6 +54,7 @@ export async function shareDocumentPdf(d: PdfDoc) {
       <div class="g"><span>Toplam</span><span>${fmt(d.total)} ${esc(d.currency)}</span></div>
     </div>
     ${d.notes ? `<p class="muted">Not: ${esc(d.notes)}</p>` : ''}
+    ${footerHtml()}
   </body></html>`;
 
   if (Platform.OS === 'web') { await Print.printAsync({ html }); return; }

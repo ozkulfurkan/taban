@@ -2,6 +2,7 @@
 // (@shared/delivery-note-html → expo-print) aynı çıktıyı üretir.
 import { formatQty } from './order-units';
 import { sizesText } from './shipment';
+import { SOLECOST_FOOTER_TEXT } from './pdf-footer';
 
 export type DeliveryNoteLine = { productCode?: string | null; productName?: string | null; unit?: string | null; ordered?: number | null; shipped: number; sentSizes?: Record<string, number> | null };
 export type DeliveryNoteInput = {
@@ -71,6 +72,6 @@ footer { margin-top: 24px; font-size: 8pt; color: #9A9086; text-align: center; }
 <tfoot><tr><td></td><td>Toplam</td><td></td><td class="r">${unit ? esc(formatQty(total, unit)) : esc(total.toLocaleString('tr-TR'))}</td></tr></tfoot></table>
 ${d.shipment.notes ? `<p class="note"><b>Not:</b> ${esc(d.shipment.notes)}</p>` : ''}
 <div class="sign"><div>Teslim eden</div><div>Teslim alan</div></div>
-<footer>Bu belge SoleCost ile hazırlanmıştır; resmî e-irsaliye yerine geçmez.</footer>
+<footer>${SOLECOST_FOOTER_TEXT} · Bu belge resmî e-irsaliye yerine geçmez.</footer>
 </body></html>`;
 }

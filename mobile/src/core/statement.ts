@@ -6,6 +6,7 @@ import { buildCustomerRows, buildSupplierRows, type StatementResult } from '@sha
 import { api } from './api';
 import { fmt, formatDate } from './format';
 import { useApi } from './query';
+import { footerHtml } from '@shared/pdf-footer';
 
 export type PartyKind = 'customer' | 'supplier';
 const plural = (k: PartyKind) => (k === 'customer' ? 'customers' : 'suppliers');
@@ -49,6 +50,7 @@ export async function shareStatementPdf(p: {
     <table><thead><tr><th>Tarih</th><th>Hareket</th><th>Belge / Açıklama</th><th class="n">Borç</th><th class="n">Alacak</th><th class="n">Bakiye</th></tr></thead>
     <tbody>${body}</tbody>
     <tfoot><tr><td colspan="3">Toplam</td><td class="n">${fmt(totalBorc)}</td><td class="n">${fmt(totalAlacak)}</td><td class="n">${fmt(lastBalance)} ${esc(p.currency)}</td></tr></tfoot></table>
+    ${footerHtml()}
   </body></html>`;
 
   if (Platform.OS === 'web') { await Print.printAsync({ html }); return; }
