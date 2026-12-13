@@ -1,9 +1,13 @@
 // n11faturam bağdaştırıcısı: Digital Planet IntegrationService (SOAP 1.1, ad alanı http://tempuri.org/).
 // Kimlik: GetFormsAuthenticationTicket(CorporateCode, LoginName, Password) → ticket; sonraki çağrılar ticket ile.
-import type { DocKind, EInvoiceProvider, IncomingInvoice, SendResult, StatusResult, UserCheck } from './provider';
+import type { DocKind, EInvoiceProvider, IncomingDespatch, IncomingInvoice, SendResult, StatusResult, UserCheck } from './provider';
 import { EInvoiceError } from './provider';
+import { DESPATCH_URL_LIVE } from './settings';
 
-type Cred = { username: string; password: string; corporateCode: string; serviceUrl: string };
+/** İrsaliye yanıtı (kabul/red) şablon kodu: Digital Planet verir; verilmediyse boş gönderilir */
+const RECEIPT_TEMPLATE = process.env.EDESPATCH_TEMPLATE_CODE || '';
+
+type Cred = { username: string; password: string; corporateCode: string; serviceUrl: string; despatchUrl?: string };
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -26,16 +30,28 @@ const TICKET_TTL = 20 * 60 * 1000;
 export class DigitalPlanetProvider implements EInvoiceProvider {
   constructor(private cred: Cred) {}
 
-  private async call(action: string, params: Record<string, string>): Promise<string> {
+  private get despatchUrl() { return this.cred.despatchUrl || DESPATCH_URL_LIVE; }
+
+  private async call(action: string, params: Record<string, string>, url = this.cred.serviceUrl): Promise<string> {
     let res: Response;
     try {
-      res = await fetch(this.cred.serviceUrl, {
+      const body = soapEnvelope(action, params);
+      const post = (u: string) => fetch(u, {
         method: 'POST',
         headers: { 'Content-Type': 'text/xml; charset=utf-8', SOAPAction: `"http://tempuri.org/${action}"` },
-        body: soapEnvelope(action, params),
+        body,
+        redirect: 'manual',
         signal: AbortSignal.timeout(30000),
       });
+      // n11faturam adresleri Digital Planet sunucusuna 302 ile yönlendirebilir (yolu düşürerek). fetch'in kendi
+      // yönlendirmesi POST'u GET'e çevirir; aynı isteği yeni adrese yolu koruyarak tekrar gönderiyoruz.
+      res = await post(url);
+      for (let i = 0; i < 2 && res.status >= 300 && res.status < 400 && res.headers.get('location'); i++) {
+        url = redirectTarget(url, res.headers.get('location')!);
+        res = await post(url);
+      }
     } catch (e: any) {
+      if (e instanceof EInvoiceError) throw e;
       throw new EInvoiceError(`Entegratöre bağlanılamadı (${e?.name === 'TimeoutError' ? 'zaman aşımı' : 'ağ hatası'})`, 'NETWORK');
     }
     const text = await res.text();
@@ -45,13 +61,13 @@ export class DigitalPlanetProvider implements EInvoiceProvider {
     return text;
   }
 
-  private async ticket(fresh = false): Promise<string> {
-    const k = `${this.cred.serviceUrl}|${this.cred.corporateCode}|${this.cred.username}`;
+  private async ticket(fresh = false, url = this.cred.serviceUrl): Promise<string> {
+    const k = `${url}|${this.cred.corporateCode}|${this.cred.username}`;
     const c = tickets.get(k);
     if (!fresh && c && Date.now() - c.at < TICKET_TTL) return c.ticket;
     const xml = await this.call('GetFormsAuthenticationTicket', {
       CorporateCode: this.cred.corporateCode, LoginName: this.cred.username, Password: this.cred.password,
-    });
+    }, url);
     const t = xmlValue(xml, 'GetFormsAuthenticationTicketResult');
     if (!t) throw new EInvoiceError('Giriş başarısız: kullanıcı adı, şifre veya firma kodu hatalı', 'AUTH');
     tickets.set(k, { ticket: t, at: Date.now() });
@@ -80,6 +96,10 @@ export class DigitalPlanetProvider implements EInvoiceProvider {
 
   // Durum: e-Fatura CheckInvoiceState(UUID), e-Arşiv CheckEArchiveInvoiceState(belge no)
   async status(kind: DocKind, uuid: string, documentNo: string): Promise<StatusResult> {
+    if (kind === 'EIRSALIYE') {
+      const Ticket = await this.ticket(false, this.despatchUrl);
+      return parseDespatchState(await this.call('CheckDespatchState', { Ticket, UUID: uuid, Direction: 'Outgoing' }, this.despatchUrl));
+    }
     const Ticket = await this.ticket();
     if (kind === 'EARSIV') {
       return parseArchiveState(await this.call('CheckEArchiveInvoiceState', { Ticket, InvoiceNumber: documentNo, InvoiceNumberType: 'INVOICEID' }));
@@ -91,6 +111,7 @@ export class DigitalPlanetProvider implements EInvoiceProvider {
   }
 
   async pdf(kind: DocKind, uuid: string, documentNo: string): Promise<Buffer> {
+    if (kind === 'EIRSALIYE') return this.getDespatch(uuid, 'PDF', 'Outgoing');
     const Ticket = await this.ticket();
     const res = kind === 'EARSIV'
       ? await this.call('GetEArchiveInvoice', { Ticket, Value: documentNo, ValueType: 'INVOICEID', FileType: 'PDF' })
@@ -100,6 +121,7 @@ export class DigitalPlanetProvider implements EInvoiceProvider {
 
   // GİB'deki resmi UBL XML: e-Fatura GetInvoiceXML(UUID), e-Arşiv GetEArchiveInvoice(FileType XML)
   async xml(kind: DocKind, uuid: string, documentNo: string): Promise<Buffer> {
+    if (kind === 'EIRSALIYE') return this.getDespatch(uuid, 'UBL', 'Outgoing');
     const Ticket = await this.ticket();
     const res = kind === 'EARSIV'
       ? await this.call('GetEArchiveInvoice', { Ticket, Value: documentNo, ValueType: 'INVOICEID', FileType: 'XML' })
@@ -137,6 +159,121 @@ export class DigitalPlanetProvider implements EInvoiceProvider {
     if (accept) await this.call('AcceptInvoice', { Ticket, UUID: uuid });
     else await this.call('RejectInvoice', { Ticket, UUID: uuid, Description: note || 'Reddedildi' });
   }
+
+  // ── e-İrsaliye (ayrı servis adresi) ──
+
+  async despatchCheckUser(taxId: string): Promise<UserCheck> {
+    const Ticket = await this.ticket(false, this.despatchUrl);
+    return parseCustomerCheck(await this.call('CheckCustomerTaxId', { Ticket, TaxIdOrPersonalId: taxId }, this.despatchUrl), 'EDespatchCustomerResult');
+  }
+
+  // SendDespatchData: alıcı e-irsaliye mükellefi değilse servis belgeyi sanal kullanıcıya kendisi yönlendirir.
+  // Parametre adı belgede "despatchRawData" (küçük d); sıra örnek istekle aynı.
+  async sendDespatch(xml: string, alias: string | null): Promise<SendResult> {
+    const Ticket = await this.ticket(false, this.despatchUrl);
+    const res = await this.call('SendDespatchData', {
+      Ticket, FileType: 'UBL', despatchRawData: Buffer.from(xml, 'utf8').toString('base64'),
+      CorporateCode: this.cred.corporateCode, MapCode: '', ReceiverPostboxName: alias || '',
+    }, this.despatchUrl);
+    return { code: xmlValue(res, 'StatusCode'), message: xmlValue(res, 'StatusDescription') || xmlValue(res, 'ServiceResultDescription'), documentNo: xmlValue(res, 'DespatchId') };
+  }
+
+  private async getDespatch(uuid: string, fileType: 'PDF' | 'UBL', direction: 'Outgoing' | 'Incoming'): Promise<Buffer> {
+    const Ticket = await this.ticket(false, this.despatchUrl);
+    const res = await this.call('GetDespatch', { Ticket, Value: uuid, ValueType: 'UUID', direction, FileType: fileType }, this.despatchUrl);
+    return returnValue(res, fileType === 'PDF' ? 'PDF' : 'XML');
+  }
+
+  // Gelen irsaliyeler: en çok 90 günlük aralık
+  async incomingDespatches(start: Date, end: Date): Promise<IncomingDespatch[]> {
+    const Ticket = await this.ticket(false, this.despatchUrl);
+    const fmt = (d: Date) => d.toISOString().slice(0, 19);
+    return parseIncomingDespatches(await this.call('GetAvailableDespatchesByDate', {
+      Ticket, CorporateCode: this.cred.corporateCode, StartDate: fmt(start), EndDate: fmt(end),
+    }, this.despatchUrl));
+  }
+
+  async incomingDespatchPdf(uuid: string): Promise<Buffer> {
+    return this.getDespatch(uuid, 'PDF', 'Incoming');
+  }
+
+  async incomingDespatchXml(uuid: string): Promise<Buffer> {
+    return this.getDespatch(uuid, 'UBL', 'Incoming');
+  }
+
+  async respondDespatch(uuid: string, accept: boolean, note?: string) {
+    const Ticket = await this.ticket(false, this.despatchUrl);
+    await this.call(accept ? 'AcceptDespatch' : 'RejectDespatch', {
+      Ticket, UUID: uuid, TemplateCode: RECEIPT_TEMPLATE, Description: note || (accept ? 'İrsaliye kabul edildi' : 'İrsaliye reddedildi'),
+    }, this.despatchUrl);
+  }
+}
+
+/**
+ * Yönlendirme adresi: yalnız https. Hedef yol vermediyse servis dosyası (…/IntegrationService.asmx) hedef sunucunun
+ * köküne eklenir: www.n11faturam.com/<servis>/IntegrationService.asmx → <servis>.digitalplanet.com.tr/IntegrationService.asmx
+ */
+export function redirectTarget(from: string, location: string): string {
+  const to = new URL(location, from);
+  if (to.protocol !== 'https:') throw new EInvoiceError('Entegratör güvenli olmayan bir adrese yönlendirdi', 'REDIRECT');
+  if (to.pathname === '/' || to.pathname === '') {
+    const orig = new URL(from);
+    to.pathname = '/' + (orig.pathname.split('/').filter(Boolean).pop() ?? '');
+    if (!to.search) to.search = orig.search;
+  }
+  return to.toString();
+}
+
+/** GetAvailableDespatchesByDate yanıtı: yalnız gelen (Direction Incoming ya da boş) irsaliyeler */
+export function parseIncomingDespatches(xml: string): IncomingDespatch[] {
+  const blocks = xml.match(/<(?:\w+:)?DespatchInfoResult>[\s\S]*?<\/(?:\w+:)?DespatchInfoResult>/g) ?? [];
+  const out: IncomingDespatch[] = [];
+  for (const b of blocks) {
+    const x = b.replace(/<(?:\w+:)?ReturnValue>[\s\S]*?<\/(?:\w+:)?ReturnValue>/, '');
+    const uuid = xmlValue(x, 'UUID');
+    const documentNo = xmlValue(x, 'DespatchId');
+    if (!uuid || !documentNo) continue;
+    if (/^outgoing$/i.test(xmlValue(x, 'Direction') || '')) continue;
+    const issue = xmlValue(x, 'Issuedate');
+    const d = issue ? new Date(issue.length <= 10 ? `${issue}T00:00:00Z` : /[zZ]|[+-]\d\d:\d\d$/.test(issue) ? issue : `${issue}Z`) : null;
+    out.push({
+      uuid: uuid.toLowerCase(),
+      documentNo,
+      issueDate: d && !isNaN(d.getTime()) ? d : null,
+      senderTaxId: xmlValue(x, 'Sendertaxid'),
+      senderName: xmlValue(x, 'Partyname'),
+      currency: (xmlValue(x, 'DocumentCurreny') || xmlValue(x, 'DocumentCurrency') || 'TRY').toUpperCase().replace('TL', 'TRY'),
+      total: num(xmlValue(x, 'TotalAmount')),
+      profile: xmlValue(x, 'Profileid'),
+      typeCode: xmlValue(x, 'Despatchadvicetypecode'),
+    });
+  }
+  return out;
+}
+
+// Ek-1 durum kodlarından hata olanlar (belge GİB'e ulaşmadı ya da reddedildi; düzeltilip aynı UUID ile yeniden gönderilir)
+const DESPATCH_ERROR_CODES = new Set([12, 14, 16, 18, 20, 22, 26, 28, 30, 31, 34, 38, 40, 44, 99,
+  1110, 1111, 1120, 1130, 1131, 1132, 1133, 1140, 1141, 1142, 1143, 1150, 1160, 1161, 1162, 1170, 1171, 1172, 1175, 1176,
+  1180, 1181, 1190, 1195, 1210, 1215, 1230, 2000, 2001, 2002, 2003, 2004, 2005, 2006]);
+
+/** İrsaliye durum kodu + açıklama → bizim durumumuz. Açıklamada GİB kodu da geçebilir ("… 1300- BAŞARIYLA TAMAMLANDI"). */
+export function mapDespatchStatus(code: string | null, desc: string): string | null {
+  const codes = [code, ...Array.from(desc.matchAll(/(\d{2,4})\s*-\s*[A-Za-zÇĞİÖŞÜçğıöşü]/g), (m) => m[1])].filter((c): c is string => !!c && /^\d+$/.test(c.trim())).map((c) => Number(c)).filter((n) => Number.isFinite(n));
+  const d = desc.toLocaleLowerCase('tr-TR');
+  if (!codes.length && !d) return null;
+  if (codes.includes(42) || /reddedil/.test(d)) return 'REJECTED';
+  if (codes.includes(9101) || /kabul edil/.test(d)) return 'ACCEPTED';
+  // Son (en sağdaki) GİB kodu belirleyicidir: önce hata alıp sonra başarıyla tamamlanan belge hata sayılmaz
+  if (codes.includes(1300) || codes.includes(1200)) return 'SENT';
+  if (codes.some((c) => DESPATCH_ERROR_CODES.has(c))) return 'ERROR';
+  return 'SENT';
+}
+
+/** CheckDespatchState yanıtı */
+export function parseDespatchState(xml: string): StatusResult {
+  const code = xmlValue(xml, 'StatusCode');
+  const message = xmlValue(xml, 'StatusDescription') || '';
+  return { status: mapDespatchStatus(code, message), code, message: message || `Durum kodu: ${code ?? '-'}` };
 }
 
 const num = (v: string | null) => {
@@ -186,8 +323,8 @@ export function checkServiceResult(text: string) {
 }
 
 /** CheckCustomerTaxId: EInvoiceCustomerResult listesi. Posta kutusu (PK) etiketi tercih edilir. */
-export function parseCustomerCheck(xml: string): UserCheck {
-  const blocks = xml.match(/<(?:\w+:)?EInvoiceCustomerResult>[\s\S]*?<\/(?:\w+:)?EInvoiceCustomerResult>/g) ?? [];
+export function parseCustomerCheck(xml: string, block = 'EInvoiceCustomerResult'): UserCheck {
+  const blocks = xml.match(new RegExp(`<(?:\\w+:)?${block}>[\\s\\S]*?<\\/(?:\\w+:)?${block}>`, 'g')) ?? [];
   const rows = blocks.map((b) => ({ alias: xmlValue(b, 'Alias'), exist: (xmlValue(b, 'IsExist') || '').toLowerCase() === 'true', name: xmlValue(b, 'Name') }))
     .filter((r) => r.alias || r.exist);
   if (!rows.length) {

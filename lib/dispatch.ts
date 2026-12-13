@@ -16,7 +16,9 @@ import { cleanQuantity } from '@/lib/order-units';
 import { dispatchTotals } from '@/lib/dispatch-print-html';
 import { deleteSaleInvoice } from '@/lib/invoice-delete';
 import { isTckn } from '@/lib/einvoice/validators';
-import { LOCKED_MESSAGE, invoiceLocked } from '@/lib/einvoice/lock';
+import { LOCKED_MESSAGE, PORTAL_DELETED, invoiceLocked } from '@/lib/einvoice/lock';
+import { DESPATCH_LOCKED_MESSAGE, despatchLocked } from '@/lib/einvoice/despatch-send';
+import { hasFullAccess } from '@/lib/access';
 
 export type DispatchLine = {
   productId?: string | null; code?: string | null; name: string; unit?: string | null; qty: number;
@@ -28,7 +30,7 @@ export type DispatchLine = {
   color?: string | null;
 };
 type User = { id?: string; companyId: string; role?: string; allowedPages?: string[]; name?: string | null };
-type Fail = { ok: false; error: string; status: number };
+type Fail = { ok: false; error: string; status: number; code?: string };
 
 const str = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
 
@@ -244,9 +246,14 @@ async function revertDispatch(user: User & { companyType?: string | null }, d: {
 }
 
 /** Fişin silinip düzenlenebilmesi için kontroller (yetki). Tahsilatlar cariye ait; fiş silinse de caride kalır. */
-async function editable(user: User, id: string): Promise<{ ok: true; d: any } | Fail> {
-  const d = await prisma.dispatch.findFirst({ where: { id, companyId: user.companyId }, include: { invoice: { select: { id: true, invoiceNo: true } } } });
+async function editable(user: User, id: string, opts: { gibDeleted?: boolean } = {}): Promise<{ ok: true; d: any } | Fail> {
+  const d = await prisma.dispatch.findFirst({ where: { id, companyId: user.companyId }, include: { invoice: { select: { id: true, invoiceNo: true } }, edocument: { select: { id: true, status: true } } } });
   if (!d) return { ok: false, error: 'Sevk fişi bulunamadı', status: 404 };
+  // e-İrsaliyesi gönderilmiş fiş değiştirilemez; silme yalnız "GİB portalında sildim" onayıyla (yönetici)
+  if (despatchLocked(d.edocument)) {
+    if (!opts.gibDeleted) return { ok: false, error: DESPATCH_LOCKED_MESSAGE, status: 409, code: 'EDESPATCH_LOCKED' };
+    if (!hasFullAccess(user as any)) return { ok: false, error: 'e-İrsaliyeli fişi yalnız firma yöneticisi silebilir', status: 403 };
+  }
   if (d.status === 'POSTING') return { ok: false, error: 'Fiş şu an hesaba işleniyor; biraz sonra tekrar deneyin', status: 409 };
   if (d.invoice && !canPrice(user)) return { ok: false, error: 'Hesaba işlenmiş fişi yalnızca yöneticiniz değiştirebilir', status: 403 };
   if (await invoiceLocked(d.invoiceId)) return { ok: false, error: LOCKED_MESSAGE, status: 409 };
@@ -363,11 +370,21 @@ export async function updateDispatch(user: User & { companyType?: string | null 
 }
 
 /** Sevk fişini siler: bağlı satış ve sipariş sevkiyatları geri alınır */
-export async function deleteDispatch(user: User & { companyType?: string | null }, id: string): Promise<{ ok: true; no: string } | Fail> {
-  const chk = await editable(user, id);
+export async function deleteDispatch(user: User & { companyType?: string | null }, id: string, opts: { gibDeleted?: boolean } = {}): Promise<{ ok: true; no: string } | Fail> {
+  const chk = await editable(user, id, opts);
   if (!chk.ok) return chk;
   await revertDispatch(user, chk.d, 'silindi');
-  await prisma.dispatch.delete({ where: { id } });
+  await prisma.$transaction(async tx => {
+    // e-İrsaliye kaydı geçmişte kalır (numara yeniden kullanılmaz); fişle bağı kopar
+    if (chk.d.edocument) {
+      const locked = despatchLocked(chk.d.edocument);
+      await tx.eDocument.update({
+        where: { id: chk.d.edocument.id },
+        data: { dispatchId: null, ...(locked ? { status: PORTAL_DELETED, message: `GİB portalında silindi; sevk fişi ${chk.d.no} silindi` } : {}) },
+      });
+    }
+    await tx.dispatch.delete({ where: { id } });
+  });
   return { ok: true, no: chk.d.no };
 }
 
@@ -410,8 +427,10 @@ async function finish(user: User, id: string, post: boolean) {
 /** Taslak fişi cari hesaba işler (satış açar). prices: yetkili kullanıcının eksik fiyatları tamamlaması için { satırNo: fiyat } */
 export async function postDispatch(user: User, id: string, prices?: Record<string, unknown>): Promise<{ ok: true; invoice: any; negativeStock: any[] } | Fail> {
   if (!canPrice(user)) return { ok: false, error: 'Fiyat yetkiniz olmadığı için fiş hesaba işlenemedi; yöneticiniz işleyebilir', status: 403 };
-  const d = await prisma.dispatch.findFirst({ where: { id, companyId: user.companyId } });
+  const d = await prisma.dispatch.findFirst({ where: { id, companyId: user.companyId }, include: { edocument: { select: { status: true, documentNo: true, sentAt: true } } } });
   if (!d) return { ok: false, error: 'Sevk fişi bulunamadı', status: 404 };
+  // e-İrsaliyesi gönderilmiş fişte satışın irsaliye numarası e-İrsaliye numarasıdır (e-Fatura belgeye bu numarayla bağlanır)
+  const eDespatch = despatchLocked(d.edocument) ? d.edocument : null;
   // Satışı cari hesaptan silinmiş eski kayıtlar POSTED kalmış olabilir: bağlı satış yoksa yeniden işlenebilir
   if (d.invoiceId) return { ok: false, error: 'Fiş zaten hesaba işlendi', status: 409 };
   if (d.status === 'CANCELLED') return { ok: false, error: 'İptal edilmiş fiş işlenemez', status: 400 };
@@ -440,7 +459,7 @@ export async function postDispatch(user: User, id: string, prices?: Record<strin
   try {
     const r = await createSaleInvoice(user.companyId, user.id ?? null, {
       customerId: d.customerId, date: d.date.toISOString(), vatRate: d.vatRate, currency: d.currency,
-      irsaliyeNo: d.no, sevkTarihi: d.date.toISOString(), notes: `Sevk fişi ${d.no}${d.notes ? ` · ${d.notes}` : ''}`,
+      irsaliyeNo: eDespatch?.documentNo ?? d.no, sevkTarihi: (eDespatch?.sentAt && eDespatch.sentAt > d.date ? eDespatch.sentAt : d.date).toISOString(), notes: `Sevk fişi ${d.no}${d.notes ? ` · ${d.notes}` : ''}`,
       items: billable.map(({ l }) => ({ description: [l.code, l.name, l.color].filter(Boolean).join(' · '), productId: l.productId ?? null, quantity: l.qty, unitPrice: l.unitPrice, ...(l.sizes ? { sizes: l.sizes } : {}) })),
     });
     if (!r.ok) { await prisma.dispatch.update({ where: { id }, data: { status: 'DRAFT' } }); return r; }
@@ -463,6 +482,7 @@ export async function dispatchPrintData(user: User, id: string) {
       company: { select: { name: true, address: true, phone: true, taxId: true } },
       invoice: { select: { id: true, invoiceNo: true } },
       shipments: { select: { orderId: true, order: { select: { orderNo: true } } } },
+      edocument: { select: { id: true, kind: true, documentNo: true, status: true, message: true, providerCode: true, sentAt: true, updatedAt: true } },
     },
   });
   if (!d) return null;

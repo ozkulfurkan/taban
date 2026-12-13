@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 process.env.EINVOICE_SECRET_KEY = 'unit-test-key';
 import { decryptSecret, encryptSecret } from '../../lib/einvoice/secret';
 import { isPlate, isTckn, normalizePlate } from '../../lib/einvoice/validators';
-import { credentials, parseInput, toView, DEFAULT_WS_USER, N11FATURAM_URL } from '../../lib/einvoice/settings';
+import { credentials, parseInput, toView, DEFAULT_WS_USER, N11FATURAM_URL, DESPATCH_URL_LIVE } from '../../lib/einvoice/settings';
 import { soapEnvelope, xmlValue } from '../../lib/einvoice/digitalplanet';
 
 test('şifreleme: gidiş-dönüş, her seferinde farklı şifreli metin, bozuk/yabancı değer null', () => {
@@ -68,7 +68,7 @@ test('ekrana dönen ayar: şifre çözülür; kayıt yoksa varsayılanlar; bilgi
   assert.equal(v.integrator.password, 'abc');
   assert.equal(v.integrator.configured, true);
   assert.equal(v.company.taxOffice, 'Deneme VD');
-  assert.deepEqual(credentials(p.settings), { username: DEFAULT_WS_USER, password: 'abc', corporateCode: 'ABCDE12345', serviceUrl: N11FATURAM_URL });
+  assert.deepEqual(credentials(p.settings), { username: DEFAULT_WS_USER, password: 'abc', corporateCode: 'ABCDE12345', serviceUrl: N11FATURAM_URL, despatchUrl: DESPATCH_URL_LIVE });
 
   const empty = toView(null, null);
   assert.equal(empty.integrator.username, DEFAULT_WS_USER);
