@@ -86,6 +86,7 @@ jobs:
           # Ayın 1'i: aylık kopya
           if [ "$(TZ=Europe/Istanbul date +%d)" = "01" ]; then rclone copy "$F" "$REMOTE:$DIR/aylik/"; fi
           # Saklama: günlük 30 gün, aylık 12 ay (yalnız bugünkü yükleme doğrulandıktan sonra)
+          rclone mkdir "$REMOTE:$DIR/aylik"
           rclone delete "$REMOTE:$DIR/gunluk/" --min-age 30d
           rclone delete "$REMOTE:$DIR/aylik/" --min-age 370d
           echo "Drive'daki günlük yedekler:"; rclone lsl "$REMOTE:$DIR/gunluk/" | sort -k2,3 | tail -5

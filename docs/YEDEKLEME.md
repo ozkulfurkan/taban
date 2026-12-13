@@ -24,6 +24,18 @@ Kendi bilgisayarında:
 3. Dene: `rclone mkdir gdrive:SoleCost-Yedek` ve `rclone lsd gdrive:`
 4. `rclone config file` komutunun gösterdiği dosyayı aç. **Tüm içeriğini** GitHub → Settings → Secrets and variables → Actions → New repository secret → `RCLONE_CONFIG` olarak yapıştır.
 
+**"rate_limit_exceeded" (403) hatası alırsan:** rclone'un herkesle paylaştığı Google bağlantısı o an dolu demektir. Kendi bağlantını oluştur:
+1. https://console.cloud.google.com → yeni proje → **Google Drive API**'yi etkinleştir.
+2. Google Auth Platform → **Branding**:
+   - Uygulama adı ve e-posta.
+   - Ana sayfa `https://www.solecost.com`, gizlilik `https://www.solecost.com/gizlilik`, yetkili alan adı `solecost.com`.
+   - **Logo yükleme.** Logo, Google'ın incelemesini başlatır.
+3. **Audience** → **Publish app** → "In production". Test durumunda Google bağlantıyı 7 günde keser.
+4. **Clients** → Create client → **Desktop app** → indirilen JSON'daki `client_id` ve `client_secret` değerlerini `rclone config`'te ilgili sorulara gir.
+5. Tarayıcıdaki "Google bu uygulamayı doğrulamadı" uyarısında **Gelişmiş → rclone'a git** (uygulama senin).
+
+Bağlantı koparsa: `rclone config reconnect gdrive:` → `rclone.conf` içeriğiyle `RCLONE_CONFIG` secret'ını güncelle.
+
 OneDrive için aynı adımlar geçerli, tür **onedrive**. Uzak bağlantının adı gdrive değilse, Actions → Variables altında `BACKUP_REMOTE` değişkeni o adla eklenir.
 
 ### 2. Yalnız okuma yetkili veritabanı rolü (`PROD_DATABASE_URL`)
