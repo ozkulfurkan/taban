@@ -1,6 +1,7 @@
 // Rapor dışa aktarma (Excel, PDF). Değerler sunucunun hesapladığı rapordan gelir; burada yalnız dosyaya yazılır.
 // Dosyada uygulanan filtreler ve kullanılan kur bilgisi de yer alır.
 import { fmtMoney, fmtQty } from './registry';
+import { addJsPdfFooter } from '@/lib/pdf-footer';
 
 export type ExportInput = {
   title: string;
@@ -78,5 +79,6 @@ export async function exportPdf(p: ExportInput) {
     doc.setDrawColor(230, 230, 230); doc.line(M, y + 1.8, W - M, y + 1.8);
     y += 5.5;
   }
+  addJsPdfFooter(doc);
   doc.save(`${fileName(p.title)}.pdf`);
 }

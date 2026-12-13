@@ -4,6 +4,7 @@
 // alan konumları ayarlardan). Kâğıt boyu: A4, A5, sürekli form 240×140 / 240×280 ya da özel.
 import { formatQty } from './order-units';
 import { sizesText } from './shipment';
+import { SOLECOST_FOOTER_TEXT } from './pdf-footer';
 
 export type PaperKind = 'A4' | 'A5' | 'CF240x140' | 'CF240x280' | 'CUSTOM';
 export const PAPERS: Record<Exclude<PaperKind, 'CUSTOM'>, { label: string; w: number; h: number }> = {
@@ -209,7 +210,8 @@ function fullPage(d: DispatchPrintInput, c: PrintConfig, rows: DispatchPrintLine
         <tr><td><b>Genel toplam</b></td><td class="r" style="padding-left:6mm"><b>${money(totals.total)} ${cur}</b></td></tr></table>` : ''}
       ${d.notes ? `<div style="margin-top:1.5mm">Not: ${esc(d.notes)}</div>` : ''}
       <table style="width:100%;margin-top:8mm"><tr><td style="width:50%">Teslim eden: ..................</td><td>Teslim alan: ..................</td></tr></table>
-      <div style="margin-top:3mm;font-size:0.8em">Bu belge resmî e-irsaliye yerine geçmez.</div></div>`
+      <div style="margin-top:3mm;font-size:0.8em">Bu belge resmî e-irsaliye yerine geçmez.</div>
+      <div class="sc-footer" style="margin-top:1mm;font-size:0.7em;color:#777">${SOLECOST_FOOTER_TEXT}</div></div>`
     : `<div style="margin-top:2mm" class="r">Devamı sonraki sayfada →</div>`}
 </div>`;
 }

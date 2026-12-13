@@ -1,4 +1,5 @@
 // Ürün kataloğu PDF'i (HTML → web'de yazdır / PDF olarak kaydet, mobilde expo-print). Saf modül: web ve mobil (@shared/catalog-html).
+import { SOLECOST_FOOTER_TEXT } from './pdf-footer';
 
 export type CatalogProduct = {
   id: string; code: string | null; name: string; description: string | null; unit: string | null;
@@ -8,7 +9,7 @@ export type CatalogProduct = {
 export type CatalogCompany = { name: string; logoUrl: string | null; phone: string | null; address: string | null; taxId?: string | null };
 export type CatalogOptions = { title: string; customerName?: string; showPrices: boolean; date: Date };
 
-export const FOOTER_TEXT = 'SoleCost tarafından üretilmiştir';
+export const FOOTER_TEXT = SOLECOST_FOOTER_TEXT;
 
 const BRAND = '#6B1A2C';
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]!));
@@ -84,6 +85,6 @@ export function catalogHtml(company: CatalogCompany, products: CatalogProduct[],
   <div class="title">${esc(o.title || 'Ürün Kataloğu')}</div>
   <div class="sub">${o.customerName ? `Sayın ${esc(o.customerName)} · ` : ''}${date} · ${products.length} ürün${o.showPrices ? '' : ' · Fiyat için bizimle iletişime geçin'}</div>
   ${rows(products).map(r => `<div class="row">${r.map((p, i) => card(p, o.showPrices, i === 1)).join('')}</div>`).join('')}
-  <div class="foot">Bu katalog <b>SoleCost</b> tarafından üretilmiştir</div>
+  <div class="foot">${SOLECOST_FOOTER_TEXT}</div>
 </body></html>`;
 }

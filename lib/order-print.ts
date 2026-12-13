@@ -5,6 +5,7 @@ import { formatQty, isPairUnit, orderUnit } from './order-units';
 import { statusLabel } from './order-status';
 import { formatDate } from './time';
 import { variantText } from './shore';
+import { footerHtml } from './pdf-footer';
 
 export type PrintLine = {
   productId?: string | null; productCode?: string | null; productName?: string | null; color?: string | null;
@@ -102,6 +103,7 @@ export function printDocument(o: { title: string; companyName?: string | null; n
       <div style="text-align:right"><div>${esc(o.headline)}</div><div class="muted">${formatDate(o.now ?? new Date())}</div></div>
     </div>
     ${o.body}
+    ${footerHtml()}
   </body></html>`;
 }
 

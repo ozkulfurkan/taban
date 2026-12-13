@@ -16,7 +16,7 @@ test('ürünler, görsel ve altta SoleCost notu', () => {
   assert.match(html, /<img src="data:image\/jpeg;base64,AAAA"/);
   assert.match(html, /125,50 TRY/);
   assert.match(html, /2 ürün/);
-  assert.match(html, /<b>SoleCost<\/b> tarafından üretilmiştir<\/div>\s*<\/body>/);
+  assert.match(html, /Bu belge SoleCost ile hazırlandı · solecost.com<\/div>\s*<\/body>/);
 });
 
 test('fiyat gizlenebilir', () => {

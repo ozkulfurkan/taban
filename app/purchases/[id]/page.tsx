@@ -12,6 +12,7 @@ import { Loader2, Pencil, X, Building2, Factory, AlertTriangle } from '@/app/com
 import { purchaseLineUnit } from '@/lib/material-units';
 import { EInvoiceLinesCard } from './einvoice-lines';
 import PrintMenu from '@/app/components/print-menu';
+import { addJsPdfFooter } from '@/lib/pdf-footer';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtDate = formatDate;
@@ -358,5 +359,6 @@ async function handlePdf(purchase: any) {
   y = 34;
   doc.setTextColor(30, 30, 30); doc.setFontSize(10); doc.setFont('helvetica', 'normal');
   doc.text(`Toplam: ${fmt2(purchase.total)} ${purchase.currency}`, M, y); y += 8;
+  addJsPdfFooter(doc);
   doc.save(`${tr(purchase.invoiceNo || 'alis-faturasi')}.pdf`);
 }

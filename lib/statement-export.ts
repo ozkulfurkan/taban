@@ -1,5 +1,6 @@
 import { formatDate } from '@/lib/time';
 import type { StatementRow, StatementResult } from '@/lib/statement-rows';
+import { addJsPdfFooter } from '@/lib/pdf-footer';
 
 // Hesap ekstresi dışa aktarımı (CSV ve PDF). İç ekstre sayfaları ve paylaşılan ekstre ortak kullanır.
 
@@ -106,5 +107,6 @@ export async function exportStatementPdf(p: StatementExportInput) {
   if (y > 200) { doc.addPage(); y = 15; }
   doc.setFont('helvetica', 'bold');
   doc.text(`Toplam Borc: ${fmt(p.totalBorc)} ${cur}  |  Toplam Alacak: ${fmt(p.totalAlacak)} ${cur}  |  Bakiye: ${fmt(p.lastBalance)} ${cur}`, M, y);
+  addJsPdfFooter(doc);
   doc.save(`${ascii(p.partyName || 'ekstre')}_hesap_ekstresi.pdf`);
 }

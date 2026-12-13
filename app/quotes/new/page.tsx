@@ -8,6 +8,7 @@ import { Plus, Trash2, Loader2, FileText, Banknote, CreditCard, Calendar, X } fr
 import { matchesText } from '@/lib/search';
 import DecimalInput from '@/app/components/decimal-input';
 import BackLink from '@/app/components/back-link';
+import { addJsPdfFooter } from '@/lib/pdf-footer';
 
 function tr(text: string): string {
   return String(text ?? '')
@@ -319,6 +320,7 @@ function QuoteForm() {
       const filename = docType === 'teklif'
         ? `Teklif_${customer.firmName || 'musteri'}_${quoteNo}.pdf`
         : `SiparisOnayi_${customer.firmName || 'musteri'}_${quoteNo}.pdf`;
+      addJsPdfFooter(doc);
       doc.save(filename);
     } catch (e) {
       console.error(e);

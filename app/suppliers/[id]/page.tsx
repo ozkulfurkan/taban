@@ -21,6 +21,7 @@ import { SupplierNetworkCard } from '@/app/components/network';
 import { convertAmount, type Rates } from '@/lib/fx';
 import { totalsByCurrency } from '@/lib/cek';
 import { purchaseLineUnit } from '@/lib/material-units';
+import { addJsPdfFooter } from '@/lib/pdf-footer';
 
 function nowIstanbulISO(): string {
   const now = new Date();
@@ -1005,6 +1006,7 @@ export default function SupplierDetailPage() {
     doc.text('NET BAKIYE:', W - M - 60, y);
     doc.text(balance.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), W - M, y, { align: 'right' });
 
+    addJsPdfFooter(doc);
     doc.save(`${tr(supplier.name)}_Hesap_Ekstresi.pdf`);
   };
 
