@@ -5,10 +5,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   DEFAULT_TAX, EINVOICE_TYPES, SCENARIO_LABELS, TYPE_LABELS, WITHHOLDING_CODES,
-  exemptionCodesFor, isZeroVatType, legalNote, type EInvoiceTax, type EInvoiceType,
+  exemptionCodesFor, forcesZeroVat, vatNotCollected, legalNote, type EInvoiceTax, type EInvoiceType,
 } from '@/lib/einvoice/codes';
 
-export type TaxAdjust = { zeroVat: boolean; withholdingRate: number | null };
+export type TaxAdjust = { zeroVat: boolean; withholdingRate: number | null; vatNotCollected?: boolean };
 
 /** Türün durumu; `initial` düzenlemede mevcut fatura */
 export function useEInvoiceTax(initial?: Partial<EInvoiceTax> | null) {
@@ -20,7 +20,8 @@ export function useEInvoiceTax(initial?: Partial<EInvoiceTax> | null) {
     }).catch(() => {});
   }, []);
   const adjust: TaxAdjust = {
-    zeroVat: isZeroVatType(tax.einvoiceType),
+    zeroVat: forcesZeroVat(tax.einvoiceType),
+    vatNotCollected: vatNotCollected(tax.einvoiceType),
     withholdingRate: tax.einvoiceType === 'TEVKIFAT' ? tax.withholdingRate : null,
   };
   return { tax, setTax, firmNotes, adjust, payload: () => ({ ...tax }) };
@@ -74,8 +75,9 @@ export default function EInvoiceTypeFields({ tax, setTax, firmNotes }: {
           </select>
         </label>
       )}
-      {isZeroVatType(type) && (
-        <p className="text-xs text-ink-500">Bu tipte KDV %0 uygulanır.{type === 'IHRACKAYITLI' ? ' Her kalemin ürün kartında GTİP (gümrük tarife no) olmalı.' : ''}</p>
+      {type === 'ISTISNA' && <p className="text-xs text-ink-500">Bu tipte KDV %0 uygulanır.</p>}
+      {type === 'IHRACKAYITLI' && (
+        <p className="text-xs text-ink-500">KDV hesaplanıp faturada gösterilir ama tahsil edilmez: ödenecek tutar ve cari bakiye KDV hariç tutardır.{tax.exemptionCode === '702' ? ' 702 kodunda her kalemin ürün kartında GTİP olmalı.' : ''}</p>
       )}
 
       {type === 'TEVKIFAT' && (

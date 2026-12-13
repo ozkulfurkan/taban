@@ -12,7 +12,7 @@ export type EInvoiceType = (typeof EINVOICE_TYPES)[number];
 
 export const SCENARIO_LABELS: Record<EInvoiceScenario, string> = { TEMEL: 'Temel fatura', TICARI: 'Ticari fatura' };
 export const TYPE_LABELS: Record<EInvoiceType, string> = {
-  SATIS: 'Satış', ISTISNA: 'İstisna (%0 KDV)', IHRACKAYITLI: 'İhraç kayıtlı', TEVKIFAT: 'Tevkifatlı',
+  SATIS: 'Satış', ISTISNA: 'İstisna (%0 KDV)', IHRACKAYITLI: 'İhraç kayıtlı (KDV tahsil edilmez)', TEVKIFAT: 'Tevkifatlı',
 };
 
 export type TaxCode = { code: string; name: string; note: string };
@@ -100,7 +100,15 @@ export function exemptionCodesFor(type: EInvoiceType): TaxCode[] {
   return type === 'ISTISNA' ? EXEMPTION_CODES : type === 'IHRACKAYITLI' ? EXPORT_REGISTERED_CODES : [];
 }
 
-export const isZeroVatType = (type: string | null | undefined) => type === 'ISTISNA' || type === 'IHRACKAYITLI';
+/** İstisna kodu alan tipler (istisna ve ihraç kayıtlı) */
+export const hasExemptionCode = (type: string | null | undefined) => type === 'ISTISNA' || type === 'IHRACKAYITLI';
+/** İstisna: KDV %0 */
+export const forcesZeroVat = (type: string | null | undefined) => type === 'ISTISNA';
+/**
+ * İhraç kayıtlı: KDV hesaplanır ve faturada gösterilir ama tahsil edilmez
+ * (Vergiler dahil toplam = matrah + KDV; ödenecek = matrah; cariye matrah işlenir).
+ */
+export const vatNotCollected = (type: string | null | undefined) => type === 'IHRACKAYITLI';
 
 /** Tevkif edilen KDV: KDV × oran/10, kuruşa yuvarlanır */
 export function withholdingAmount(vat: number, rate: number | null | undefined): number {
@@ -133,7 +141,7 @@ export function parseEInvoiceTax(body: any, fallback: Partial<EInvoiceTax> = {},
   if (!(EINVOICE_TYPES as readonly string[]).includes(type)) return { ok: false, error: 'Fatura tipi geçersiz' };
   const str = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
   const tax: EInvoiceTax = { ...DEFAULT_TAX, einvoiceScenario: scenario, einvoiceType: type };
-  if (isZeroVatType(type)) {
+  if (hasExemptionCode(type)) {
     const code = str(pick('exemptionCode'), 10);
     if (code && !exemptionCodesFor(type).some(c => c.code === code)) return { ok: false, error: `${code} bu fatura tipi için geçerli bir istisna kodu değil` };
     tax.exemptionCode = code;
@@ -161,7 +169,7 @@ export function parseEInvoiceTax(body: any, fallback: Partial<EInvoiceTax> = {},
 export function legalNote(tax: Pick<EInvoiceTax, 'einvoiceType' | 'exemptionCode' | 'withholdingCode' | 'withholdingRate' | 'exemptionNote'>,
   firmNotes?: Record<string, unknown> | null): string | null {
   if (tax.exemptionNote) return tax.exemptionNote;
-  const code = isZeroVatType(tax.einvoiceType) ? tax.exemptionCode : tax.einvoiceType === 'TEVKIFAT' ? tax.withholdingCode : null;
+  const code = hasExemptionCode(tax.einvoiceType) ? tax.exemptionCode : tax.einvoiceType === 'TEVKIFAT' ? tax.withholdingCode : null;
   if (!code) return null;
   const firm = firmNotes?.[code];
   if (typeof firm === 'string' && firm.trim()) return firm.trim();

@@ -13,7 +13,7 @@ import { buildInvoiceXml, type DocInput } from './invoice-doc';
 import { nextDocNo } from './numbering';
 import { EInvoiceError, getProvider, type DocKind } from './provider';
 import { credentials } from './settings';
-import { codeName, isZeroVatType, legalNote, type EInvoiceType } from './codes';
+import { codeName, forcesZeroVat, hasExemptionCode, legalNote, type EInvoiceType } from './codes';
 
 export type Missing = { key: string; label: string; href: string };
 type User = { id: string; companyId: string; name?: string | null };
@@ -55,14 +55,15 @@ export function missingFields(inv: Loaded, ref?: { documentNo?: string | null; d
   if (!inv.items.length) m.push({ key: 'invoice.items', label: 'Faturada en az bir kalem', href: `/invoices/${inv.id}` });
   const iHref = `/invoices/${inv.id}/edit`;
   const type = (inv.isReturn ? 'SATIS' : inv.einvoiceType) as EInvoiceType;
-  if (isZeroVatType(type)) {
-    if (!inv.exemptionCode) m.push({ key: 'invoice.exemptionCode', label: type === 'IHRACKAYITLI' ? 'İhraç kayıtlı satış kodu (701-703)' : 'KDV istisna kodu', href: iHref });
+  if (hasExemptionCode(type) && !inv.exemptionCode) m.push({ key: 'invoice.exemptionCode', label: type === 'IHRACKAYITLI' ? 'İhraç kayıtlı satış kodu (701-703)' : 'KDV istisna kodu', href: iHref });
+  if (forcesZeroVat(type)) {
     if (inv.vatRate > 0) m.push({ key: 'invoice.vatRate', label: 'İstisnalı faturada KDV %0 olmalı (satışı kaydederek yeniden hesaplayın)', href: iHref });
   } else if (!(inv.vatRate > 0)) {
     m.push({ key: 'invoice.vatRate', label: '%0 KDV için fatura tipini "İstisna" ya da "İhraç kayıtlı" seçip kodu girin', href: iHref });
   }
   if (type === 'TEVKIFAT' && (!inv.withholdingCode || !inv.withholdingRate)) m.push({ key: 'invoice.withholding', label: 'Tevkifat kodu ve oranı', href: iHref });
-  if (type === 'IHRACKAYITLI') {
+  // GTİP yalnız DİİB / geçici kabul (702) satışında zorunlu; 701 örnek faturalarda kalemde GTİP yok
+  if (type === 'IHRACKAYITLI' && inv.exemptionCode === '702') {
     const noGtip = inv.items.filter(it => !it.gtip);
     if (noGtip.length) m.push({ key: 'items.gtip', label: `GTİP (gümrük tarife no) eksik kalemler: ${noGtip.map(it => it.description).slice(0, 5).join(', ')}. Ürün kartına GTİP girip satışı yeniden kaydedin`, href: noGtip[0].productId ? `/products/${noGtip[0].productId}` : iHref });
   }
@@ -106,7 +107,8 @@ export async function docInput(inv: Loaded, settings: any, doc: { kind: DocKind;
   // Yasal açıklama (istisna / ihraç kayıtlı / tevkifat) notların başına
   const type = (inv.isReturn ? 'SATIS' : inv.einvoiceType) as EInvoiceType;
   const legal = legalNote({ ...inv, einvoiceType: type }, settings?.exemptionNotes as any);
-  if (legal) notes.unshift(legal);
+  // İstisna / ihraç kayıtlıda metin "Vergi İstisna Muafiyet Sebebi" olarak basılır (TaxExemptionReason); nota ayrıca yazılmaz
+  if (legal && type === 'TEVKIFAT') notes.unshift(legal);
   const showCode = settings?.showProductCode ?? true;
   return {
     documentNo: doc.documentNo,
@@ -120,7 +122,7 @@ export async function docInput(inv: Loaded, settings: any, doc: { kind: DocKind;
     alias: doc.alias,
     scenario: inv.einvoiceScenario === 'TICARI' ? 'TICARI' : 'TEMEL',
     type,
-    exemption: isZeroVatType(type) && inv.exemptionCode
+    exemption: hasExemptionCode(type) && inv.exemptionCode
       ? { code: inv.exemptionCode, reason: legal || codeName(type, inv.exemptionCode) || inv.exemptionCode } : null,
     withholding: type === 'TEVKIFAT' && inv.withholdingCode && inv.withholdingRate ? { code: inv.withholdingCode, rate: inv.withholdingRate } : null,
     dueDate: inv.dueDate,

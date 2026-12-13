@@ -60,6 +60,7 @@ export default function InvoiceDetail() {
           total: Math.abs(inv.total),
           withholding: inv.withholdingAmount ? { amount: inv.withholdingAmount, rate: inv.withholdingRate ?? 0 } : null,
           typeLabel: typeLabel(inv),
+          vatNotCollected: !inv.isReturn && inv.einvoiceType === 'IHRACKAYITLI',
           notes: inv.notes,
           balance: typeof inv.customerBalance === 'number' ? {
             label: 'Güncel bakiye', amount: Math.abs(inv.customerBalance), currency: inv.customer.currency || inv.currency,
@@ -77,7 +78,7 @@ export default function InvoiceDetail() {
   );
 }
 
-const TYPE_NAMES: Record<string, string> = { ISTISNA: 'İstisna', IHRACKAYITLI: 'İhraç kayıtlı', TEVKIFAT: 'Tevkifatlı' };
+const TYPE_NAMES: Record<string, string> = { ISTISNA: 'İstisna', IHRACKAYITLI: 'İhraç kayıtlı (KDV tahsil edilmez)', TEVKIFAT: 'Tevkifatlı' };
 /** e-Fatura türü (G-33); temel satışta gösterilmez */
 function typeLabel(inv: Invoice): string | null {
   if (inv.isReturn) return null;

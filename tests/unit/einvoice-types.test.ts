@@ -66,17 +66,28 @@ test('istisna 301: KDV %0, muafiyet kodu ve yasal metin kalemde ve toplamda', ()
   assert.doesNotMatch(xml, /<Withholding>true/);
 });
 
-test('ihraç kayıtlı 701: kullanıcının verdiği yasal metin, GTİP kalemde', () => {
+test('ihraç kayıtlı 701: KDV hesaplanır ve yazılır, tahsil edilmez (örnek fatura: 2.000 kg × 142,75, %20)', () => {
   const note = legalNote({ einvoiceType: 'IHRACKAYITLI', exemptionCode: '701', withholdingCode: null, withholdingRate: null, exemptionNote: null });
   assert.equal(note, '3065 sayılı KDV Kanununun (11/1-c) maddesi hükümlerine göre, ihraç edilmek şartıyla teslim edildiğinden, KDV tahsil edilmemiştir.');
-  const xml = buildInvoiceXml({
-    ...base, type: 'IHRACKAYITLI', exemption: { code: '701', reason: note! }, notes: [note!],
-    lines: base.lines.map(l => ({ ...l, gtip: '640299930000' })),
-  });
+  const d: DocInput = {
+    ...base, scenario: 'TICARI', type: 'IHRACKAYITLI', exemption: { code: '701', reason: note! },
+    lines: [{ name: 'Termo granür', quantity: 2000, unit: 'kg', unitPrice: 142.75 }],
+  };
+  const xml = buildInvoiceXml(d);
+  assert.deepEqual(tag(xml, 'Scenario'), ['TICARIFATURA']);
   assert.deepEqual(tag(xml, 'InvoiceTypeCode'), ['IHRACKAYITLI']);
-  assert.deepEqual(tag(xml, 'CommodityClassification'), ['640299930000', '640299930000']);
+  assert.deepEqual(tag(xml, 'Percent'), ['20', '20']);
+  assert.deepEqual(tag(xml, 'TaxExemptionReasonCode'), ['701', '701']);
   assert.equal(tag(xml, 'TaxExemptionReason')[0], note);
-  assert.deepEqual(tag(xml, 'Note').slice(-1), [note]);
+  const totals = xml.slice(xml.indexOf('<InvoiceTotals>'));
+  const amount = (t: string) => totals.match(new RegExp(`<${t}><Currency>TRY</Currency><Amount>([^<]+)`))?.[1];
+  assert.equal(amount('TaxExclusiveAmount'), '285500.00');
+  assert.equal(amount('TaxInclusiveAmount'), '342600.00'); // Vergiler dahil
+  assert.equal(amount('PayableAmount'), '285500.00');      // Ödenecek = matrah
+  assert.match(xml, /<Taxes><Withholding>false<\/Withholding><TaxAmount><Currency>TRY<\/Currency><Amount>57100.00<\/Amount>/);
+  // Metin muafiyet sebebi olarak gider, nota tekrar yazılmaz (docInput); GTİP verilirse kalemde
+  const withGtip = buildInvoiceXml({ ...d, lines: d.lines.map(l => ({ ...l, gtip: '390110100000' })) });
+  assert.deepEqual(tag(withGtip, 'CommodityClassification'), ['390110100000']);
 });
 
 test('yasal metin önceliği: faturadaki → firmanın → kodun varsayılanı', () => {
@@ -88,7 +99,7 @@ test('yasal metin önceliği: faturadaki → firmanın → kodun varsayılanı',
   assert.ok(EXPORT_REGISTERED_CODES.every(c => c.note.length > 20));
 });
 
-test('girdi doğrulama: istisnada KDV %0 zorlanır, tevkifatta toplam düşer', () => {
+test('girdi doğrulama: istisnada KDV %0, ihraç kayıtlıda KDV tahsil edilmez, tevkifatta toplam düşer', () => {
   const ex = validateInvoiceInput({ items, vatRate: 20, einvoiceType: 'ISTISNA', exemptionCode: '301' });
   assert.ok(ex.ok);
   if (ex.ok) { assert.equal(ex.vatRate, 0); assert.equal(ex.total, 1250); assert.equal(ex.tax.exemptionCode, '301'); }
@@ -107,6 +118,12 @@ test('girdi doğrulama: istisnada KDV %0 zorlanır, tevkifatta toplam düşer', 
   assert.equal(validateInvoiceInput({ items, vatRate: 0, einvoiceType: 'TEVKIFAT', withholdingCode: '609' }).ok, false);
   assert.equal(validateInvoiceInput({ items, vatRate: 20, einvoiceType: 'TEVKIFAT', withholdingCode: '609', withholdingRate: 9 }).ok, false);
   assert.equal(validateInvoiceInput({ items, einvoiceType: 'ISTISNA', exemptionCode: '701' }).ok, false);
+
+  // İhraç kayıtlı: KDV saklanır, cariye matrah işlenir
+  const ik = validateInvoiceInput({ items, vatRate: 20, einvoiceType: 'IHRACKAYITLI', exemptionCode: '701' });
+  assert.ok(ik.ok);
+  if (ik.ok) { assert.equal(ik.vatRate, 20); assert.equal(ik.vatAmount, 250); assert.equal(ik.total, 1250); }
+  assert.equal(validateInvoiceInput({ items, vatRate: 0, einvoiceType: 'IHRACKAYITLI', exemptionCode: '701' }).ok, false);
   assert.equal(validateInvoiceInput({ items, einvoiceType: 'OZEL' }).ok, false);
 });
 

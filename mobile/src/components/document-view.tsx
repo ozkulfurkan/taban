@@ -18,6 +18,8 @@ export type DocView = Omit<PdfDoc, 'lines'> & {
   withholding?: { amount: number; rate: number } | null;
   /** e-Fatura türü etiketi (ör. "Ticari fatura · İhraç kayıtlı · 701") */
   typeLabel?: string | null;
+  /** İhraç kayıtlı: KDV gösterilir, tahsil edilmez (toplam = KDV hariç) */
+  vatNotCollected?: boolean;
   /** sizes: numara dağılımı (asorti), satış detayında kalem altında gösterilir */
   lines: (PdfDoc['lines'][number] & { sizes?: Record<string, number> | null })[];
   partyHref: Href;
@@ -131,7 +133,8 @@ export function DocumentView({ doc, refreshing, onRefresh }: { doc: DocView; ref
         {doc.withholding && doc.withholding.amount > 0 ? (
           <Row label={`Tevkifat ${doc.withholding.rate}/10`} value={`−${money(doc.withholding.amount, doc.currency)}`} />
         ) : null}
-        <Row label={doc.withholding && doc.withholding.amount > 0 ? 'Ödenecek' : 'Toplam'} value={money(doc.total, doc.currency)} strong />
+        {doc.vatNotCollected ? <Row label="Vergiler dahil" value={money(doc.subtotal + (doc.vatAmount ?? 0), doc.currency)} /> : null}
+        <Row label={(doc.withholding && doc.withholding.amount > 0) || doc.vatNotCollected ? 'Ödenecek' : 'Toplam'} value={money(doc.total, doc.currency)} strong />
       </Card>
       {doc.typeLabel ? <T variant="small">Fatura türü: {doc.typeLabel}</T> : null}
       {doc.notes ? <T variant="small">Not: {doc.notes}</T> : null}

@@ -1,7 +1,7 @@
 import { parseAmount, parseAmountOr, invoiceTotals } from '@/lib/money';
 import { parseDateInput } from '@/lib/time';
 import { cleanSizes } from '@/lib/shipment';
-import { parseEInvoiceTax, isZeroVatType, withholdingAmount, normalizeGtip, type EInvoiceTax } from '@/lib/einvoice/codes';
+import { parseEInvoiceTax, forcesZeroVat, vatNotCollected, withholdingAmount, normalizeGtip, type EInvoiceTax } from '@/lib/einvoice/codes';
 
 // Fatura oluşturma/düzenleme girdisinin sunucu tarafı doğrulaması.
 // Ekrandaki formlar da bu kurallara uyar; API'ye doğrudan gelen hatalı veri
@@ -51,8 +51,9 @@ export function validateInvoiceInput(body: any, opts: { defaultVatRate?: number;
   const taxRes = parseEInvoiceTax(body, opts.taxFallback, opts.isReturn ?? !!body?.isReturn);
   if (!taxRes.ok) return taxRes;
   const tax = taxRes.tax;
-  const vatRate = isZeroVatType(tax.einvoiceType) ? 0 : parseAmountOr(body?.vatRate, opts.defaultVatRate ?? 0);
+  const vatRate = forcesZeroVat(tax.einvoiceType) ? 0 : parseAmountOr(body?.vatRate, opts.defaultVatRate ?? 0);
   if (tax.einvoiceType === 'TEVKIFAT' && !(vatRate > 0)) return { ok: false, error: 'Tevkifatlı faturada KDV oranı 0\'dan büyük olmalı' };
+  if (tax.einvoiceType === 'IHRACKAYITLI' && !(vatRate > 0)) return { ok: false, error: 'İhraç kayıtlı faturada KDV oranı seçilmeli (KDV hesaplanır, tahsil edilmez)' };
   if (!Number.isFinite(vatRate) || vatRate < 0 || vatRate > 100) {
     return { ok: false, error: 'KDV oranı 0 ile 100 arasında olmalı' };
   }
@@ -95,7 +96,8 @@ export function validateInvoiceInput(body: any, opts: { defaultVatRate?: number;
     vatRate,
     subtotal: totals.subtotal,
     vatAmount: totals.vatAmount,
-    total: Math.round((totals.total - withheld) * 100) / 100,
+    // İhraç kayıtlı: KDV gösterilir, cariye yalnız matrah işlenir
+    total: vatNotCollected(tax.einvoiceType) ? totals.subtotal : Math.round((totals.total - withheld) * 100) / 100,
     tax: { ...tax, withholdingAmount: withheld },
   };
 }

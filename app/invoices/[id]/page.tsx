@@ -467,6 +467,15 @@ export default function InvoiceDetailPage() {
                             <span>KDV (%{vr})</span>
                             <span>{fmt(kdv)} {invoice.currency}</span>
                           </div>
+                          {(invoice.withholdingAmount > 0 || (!invoice.isReturn && invoice.einvoiceType === 'IHRACKAYITLI')) && (
+                            <div className="flex justify-between text-ink-600">
+                              <span>Vergiler Dahil</span>
+                              <span>{fmt(invoice.subtotal + invoice.vatAmount)} {invoice.currency}</span>
+                            </div>
+                          )}
+                          {!invoice.isReturn && invoice.einvoiceType === 'IHRACKAYITLI' && (
+                            <p className="text-xs text-ink-500 text-right" data-testid="invoice-vat-not-collected">KDV tahsil edilmez (ihraç kayıtlı)</p>
+                          )}
                           {invoice.withholdingAmount > 0 && (
                             <div className="flex justify-between text-ink-600" data-testid="invoice-withholding">
                               <span>Tevkifat ({invoice.withholdingRate}/10)</span>
@@ -474,7 +483,7 @@ export default function InvoiceDetailPage() {
                             </div>
                           )}
                           <div className="flex justify-between font-bold text-ink-800 text-base pt-2 border-t">
-                            <span>TOPLAM</span>
+                            <span>{invoice.withholdingAmount > 0 || (!invoice.isReturn && invoice.einvoiceType === 'IHRACKAYITLI') ? 'ÖDENECEK' : 'TOPLAM'}</span>
                             <span>{fmt(invoice.total)} {invoice.currency}</span>
                           </div>
                         </>
@@ -639,7 +648,9 @@ async function handlePdf(invoice: any) {
     doc.setDrawColor(230,230,230); doc.line(M, y+2, W-M, y+2); y += 6;
   });
   y += 4; doc.setFont('helvetica','bold');
-  const wh = invoice.withholdingAmount > 0 ? `   Tevkifat (${invoice.withholdingRate}/10): -${fmt2(invoice.withholdingAmount)}` : '';
+  const ihrac = !invoice.isReturn && invoice.einvoiceType === 'IHRACKAYITLI';
+  const wh = invoice.withholdingAmount > 0 ? `   Tevkifat (${invoice.withholdingRate}/10): -${fmt2(invoice.withholdingAmount)}`
+    : ihrac ? `   Vergiler dahil: ${fmt2(invoice.subtotal + invoice.vatAmount)} (KDV tahsil edilmez)` : '';
   doc.text(`Net Toplam: ${fmt2(invoice.subtotal)}   KDV (%${invoice.vatRate}): ${fmt2(invoice.vatAmount)}${tr(wh)}   ${wh ? tr('ÖDENECEK') : 'TOPLAM'}: ${fmt2(invoice.total)} ${invoice.currency}`, M, y);
   const legal = invoice.isReturn ? null : legalNote(invoice);
   if (legal) { doc.setFont('helvetica', 'normal'); y += 6; doc.text(doc.splitTextToSize(tr(legal), W - 2 * M), M, y); }

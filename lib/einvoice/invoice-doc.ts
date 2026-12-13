@@ -2,7 +2,7 @@
 // Alan sırası Digital Planet örneğiyle aynıdır (sportakal/digitalplanet SDK static/xmls/invoice.xml).
 // Tutarlar lib/money.ts kuralıyla: her kalem ayrı yuvarlanır, KDV ara toplam üzerinden bir kez hesaplanır.
 import { lineTotal, round2 } from '@/lib/money';
-import { codeName, isZeroVatType, withholdingAmount, type EInvoiceScenario, type EInvoiceType } from './codes';
+import { codeName, forcesZeroVat, hasExemptionCode, vatNotCollected, withholdingAmount, type EInvoiceScenario, type EInvoiceType } from './codes';
 
 export type DocParty = {
   taxId: string;
@@ -141,7 +141,7 @@ function vatCategory(ex?: DocInput['exemption']) {
  * Faturanın e-belge tutarları (XML ile aynı hesap; testte faturadaki tutarlarla karşılaştırılır).
  * Tevkifatta ödenecek = KDV dahil toplam − tevkif edilen KDV.
  */
-export function computeTotals(lines: DocLine[], vatRate: number, withholdingRate?: number | null) {
+export function computeTotals(lines: DocLine[], vatRate: number, withholdingRate?: number | null, notCollected = false) {
   const rows = lines.map((l) => {
     const gross = round2(l.quantity * l.unitPrice);
     const net = lineTotal({ quantity: l.quantity, unitPrice: l.unitPrice, discount: l.discount || 0 });
@@ -159,17 +159,18 @@ export function computeTotals(lines: DocLine[], vatRate: number, withholdingRate
   const allowance = round2(rows.reduce((s, r) => s + r.allowance, 0));
   const withheld = withholdingAmount(vat, withholdingRate);
   const total = round2(subtotal + vat);
-  return { rows, lineVats, grossSum, allowance, subtotal, vat, total, withheld, payable: round2(total - withheld) };
+  // İhraç kayıtlı: KDV hesaplanır ama tahsil edilmez → ödenecek = matrah
+  return { rows, lineVats, grossSum, allowance, subtotal, vat, total, withheld, payable: notCollected ? subtotal : round2(total - withheld) };
 }
 
 export function buildInvoiceXml(d: DocInput): string {
   const cur = d.currency || 'TRY';
   const type: EInvoiceType = d.type ?? 'SATIS';
-  // İstisna / ihraç kayıtlı: KDV %0 (fatura KDV'si zaten 0 kaydedilir; burada da zorlanır)
-  const vatRate = isZeroVatType(type) ? 0 : d.vatRate;
-  const ex = isZeroVatType(type) ? d.exemption ?? null : null;
+  // İstisna: KDV %0. İhraç kayıtlı: KDV oranı ve tutarı yazılır, muafiyet kodu (701…) eklenir, ödenecek = matrah
+  const vatRate = forcesZeroVat(type) ? 0 : d.vatRate;
+  const ex = hasExemptionCode(type) ? d.exemption ?? null : null;
   const wh = type === 'TEVKIFAT' ? d.withholding ?? null : null;
-  const t = computeTotals(d.lines, vatRate, wh?.rate);
+  const t = computeTotals(d.lines, vatRate, wh?.rate, vatNotCollected(type));
 
   const lines = d.lines.map((l, i) => {
     const r = t.rows[i];
