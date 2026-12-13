@@ -28,6 +28,13 @@ export const GIB_DELETE_CONFIRM = {
   yes: 'Evet, sildim',
 };
 
+/** e-İrsaliyesi gönderilmiş sevk fişini silme onayı (web app/sevkiyat/edespatch-card.tsx ile aynı) */
+export const GIB_DESPATCH_DELETE_CONFIRM = {
+  title: 'İrsaliyeyi GİB portalında sildiniz mi?',
+  message: 'Bu sevk fişinin e-İrsaliyesi gönderildi.\n\nİrsaliyeyi GİB / entegratör portalında sildiniz mi? Evet derseniz fiş silinir; e-İrsaliye kaydı "Portalda silindi" olarak geçmişte kalır.',
+  yes: 'Evet, sildim',
+};
+
 // ── Gelen e-faturalar ─────────────────────────────────────────────
 
 export type IncomingDoc = {
