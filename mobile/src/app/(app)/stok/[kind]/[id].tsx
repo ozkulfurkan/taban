@@ -1,10 +1,13 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Switch, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, View } from 'react-native';
 
 import { ProductImageField, ProductThumb } from '@/components/product-image';
 import { StockAdjustModal } from '@/components/stock-adjust';
-import { Button, Card, ErrorState, ListRow, Loading, Screen, Section, T } from '@/components/ui';
+import { Button, Card, ErrorState, Field, ListRow, Loading, Screen, Section, T } from '@/components/ui';
+import { api } from '@/core/api';
+import { isPairUnit } from '@/core/portal';
+import { splitColors } from '@shared/product-colors';
 import { useCanWrite } from '@/core/auth';
 import { notify } from '@/core/dialog';
 import { uploadProductImage } from '@/core/product-image';
@@ -19,7 +22,7 @@ type Entry = {
   qty?: number; kgAmount?: number; notes?: string | null; product?: string | null;
 };
 type Ekstre = {
-  product?: { id: string; name: string; stock: number; unit: string; imageUpdatedAt?: string | null; portalVisible?: boolean };
+  product?: { id: string; name: string; stock: number; unit: string; imageUpdatedAt?: string | null; portalVisible?: boolean; colors?: string[] };
   material?: { id: string; name: string; stock: number; category?: string | null };
   entries: Entry[];
 };
@@ -85,6 +88,9 @@ export default function StockDetail() {
               trackColor={{ true: c.primary }} testID="product-portal-visible" />
           </Card>
         ) : null}
+        {kind === 'product' && canWrite && isPairUnit(unit) ? (
+          <ColorsCard productId={id} colors={q.data!.product!.colors ?? []} onSaved={async () => { await q.refetch(); }} />
+        ) : null}
         <Card style={{ backgroundColor: c.strong, borderColor: c.strong }}>
           <T variant="small" color={c.strongText} style={{ opacity: 0.8 }}>{kind === 'product' ? 'Ürün stoku' : 'Hammadde stoku (ana depo)'}</T>
           <T variant="moneyLarge" color={head.stock < 0 ? c.strongNegative : c.strongText} fit testID="stock-current">{formatQty(head.stock)} {unit}</T>
@@ -126,6 +132,50 @@ export default function StockDetail() {
       </Screen>
       {adjust ? <StockAdjustModal key={adjust} kind={kind} item={item} initialMode={adjust} onClose={() => setAdjust(null)} /> : null}
     </>
+  );
+}
+
+// G-27 A-1: ürünün hazır renkleri; yeni siparişte düğme olarak çıkar
+function ColorsCard({ productId, colors, onSaved }: { productId: string; colors: string[]; onSaved: () => Promise<void> }) {
+  const c = useTheme();
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const save = async (next: string[]) => {
+    setBusy(true);
+    try {
+      await api(`/api/products/${productId}/colors`, { method: 'PUT', body: { colors: next } });
+      await onSaved();
+      setText('');
+    } catch (e: any) { notify('Renkler kaydedilemedi', e?.message || '', 'error'); } finally { setBusy(false); }
+  };
+  const add = () => {
+    const extra = splitColors(text);
+    if (!extra.length) return;
+    void save([...colors, ...extra]);
+  };
+  return (
+    <Card style={{ gap: 8 }} testID="product-colors">
+      <T style={{ fontWeight: '600' }}>Renkler</T>
+      <T variant="small">Yeni siparişte bu renkler tek dokunuşla seçilir.</T>
+      {colors.length ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+          {colors.map(col => (
+            <Pressable key={col} onPress={() => { void save(colors.filter(x => x !== col)); }} disabled={busy} accessibilityRole="button"
+              accessibilityLabel={`${col} rengini kaldır`} testID={`product-color-${col}`}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: c.border, borderRadius: 16, paddingHorizontal: 10, paddingVertical: 6 }}>
+              <T>{col}</T>
+              <T color={c.textMuted}>×</T>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
+        <View style={{ flex: 1 }}>
+          <Field label="Renk ekle" value={text} onChangeText={setText} placeholder="Siyah, Beyaz" onSubmitEditing={add} returnKeyType="done" testID="product-color-input" />
+        </View>
+        <Button title="Ekle" variant="secondary" onPress={add} loading={busy} disabled={!text.trim()} testID="product-color-add" />
+      </View>
+    </Card>
   );
 }
 
