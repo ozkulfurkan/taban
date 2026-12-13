@@ -11,6 +11,7 @@ import { formatDate } from '@/core/format';
 import { printOrders, printProducts, shareOrdersPdf, shareProductsPdf } from '@/core/order-pdf';
 import { DUE_LABEL, dueState, formatQty, sizeSummary, stageLabel, statusTone, type PortalOrder } from '@/core/portal';
 import { summarizeByProduct, type ProductSummary } from '@shared/order-summary';
+import { isShortClosed } from '@shared/order-timeline';
 import { useApi } from '@/core/query';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -101,6 +102,8 @@ function OrderRowView({ o, title, sub, onPress, testID, showDue }: { o: PortalOr
         <T variant="money">{formatQty(o.totalQuantity, o.unit)}</T>
         {remaining ? <T variant="small" color={remaining.partial ? c.warning : undefined} testID={`${testID}-remaining`}>{remaining.text}</T> : null}
         <Badge label={stageLabel(o)} tone={statusTone(o.status, o.confirmedAt)} />
+        {/* B-7: kalanı kapatılmış (eksik gönderilmiş) sipariş */}
+        {isShortClosed(o.status, o.remainingQty) ? <Badge label="Eksik kapandı" tone="warning" testID={`${testID}-short`} /> : null}
       </View>
     </Pressable>
   );

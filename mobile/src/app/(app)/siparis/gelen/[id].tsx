@@ -8,7 +8,7 @@ import { OrderDetailBody } from '@/components/order-detail';
 import { Sheet } from '@/components/sheet';
 import { DateField } from '@/components/date-field';
 import { EDocCard } from '@/components/edoc-card';
-import { Button, Card, ErrorState, Field, Loading, Screen, T } from '@/components/ui';
+import { Badge, Button, Card, ErrorState, Field, Loading, Screen, T } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { formatAmountInput, parseAmountInput } from '@/core/amount';
 import { api } from '@/core/api';
@@ -20,6 +20,7 @@ import { formatDiff, formatQty, orderSteps, statusLabel, unitDecimals, type Orde
 import { useApi } from '@/core/query';
 import { useTheme } from '@/hooks/use-theme';
 import { shipLines } from '@shared/shipment';
+import { isShortClosed, nextStep, timelineInput, timelineStages } from '@shared/order-timeline';
 import { materialNeeds, orderJobs, type NeedPart } from '@shared/material-needs';
 
 type Incoming = PortalOrder & {
@@ -30,6 +31,7 @@ type Incoming = PortalOrder & {
   partVariantsData?: { partId: string; materialId: string }[] | null;
   customer?: { id: string; name: string } | null;
   portalCustomer?: { email: string } | null;
+  portalCustomerId?: string | null;
   link?: { buyerCompany?: { name: string } | null } | null;
   /** Sipariş tümüyle satışa çevrildiyse sevkiyatlar ayrıca cariye işlenmez */
   invoiceId?: string | null;
@@ -58,6 +60,11 @@ export default function GelenSiparis() {
   // Kaynak: bağlı SoleCost firması, portal ya da firma içi kayıt (müşteri adı zaten başta)
   const source = o.link ? 'SoleCost bağlantısı' : o.portalCustomer ? `Portal · ${o.portalCustomer.email}` : 'Firma içi kayıt';
   const closed = o.status === 'CANCELLED';
+  // G-27 F-1: durum çizgisi ve sıradaki adım (web ile aynı hesap)
+  const tl = timelineInput(o as any);
+  const step = nextStep(tl);
+  const shortClosed = isShortClosed(o.status, tl.remaining);
+  const hasShipments = (o.shipments ?? []).length > 0;
 
   const refresh = async () => { await qc.invalidateQueries(); };
   const setStatus = async (status: string) => {
@@ -79,7 +86,18 @@ export default function GelenSiparis() {
       notify('Sipariş onaylandı', 'Sipariş verene bildirim gönderildi.', 'success');
     } catch (e: any) { notify('Onaylanamadı', e?.message ?? '', 'error'); } finally { setBusy(false); }
   };
-  const needsConfirm = o.status === 'ORDER_RECEIVED' && !o.confirmedAt;
+  // E-2: onay yalnız karşı taraftan gelen siparişte (firma ağı / portal); firma içi kayıtta sorulmaz
+  const needsConfirm = tl.external && o.status === 'ORDER_RECEIVED' && !o.confirmedAt;
+  // B-7: kalan gönderilmeyecekse sipariş eksik olarak kapanır
+  const closeRemaining = async () => {
+    if (!(await confirm('Kalan kapatılsın mı?', `Kalan ${formatQty(tl.remaining, o.unit)} sevk edilmeyecek; sipariş "Sevk Edildi" olarak kapanır ve müşteriye bildirim gider.`, 'Kalanı kapat', true))) return;
+    setBusy(true);
+    try {
+      await api(`/api/orders/${o.id}/close-remaining`, { method: 'POST', body: {} });
+      await refresh();
+      notify('Sipariş kapandı', 'Eksik kapandı olarak işaretlendi.', 'success');
+    } catch (e: any) { notify('Kapatılamadı', e?.message ?? '', 'error'); } finally { setBusy(false); }
+  };
   const cancel = async () => {
     if (!(await confirm('Sipariş iptal edilsin mi?', `${o.orderNo} iptal edilir; müşteriye bildirim gider.`, 'İptal et', true))) return;
     setBusy(true);
@@ -101,7 +119,11 @@ export default function GelenSiparis() {
     <>
       <Stack.Screen options={{ title: o.orderNo }} />
       <Screen refreshing={q.isRefetching} onRefresh={() => { void q.refetch(); }}>
-        <OrderDetailBody order={o} subtitle={`${o.customer?.name ?? '—'} · ${source}`}>
+        <OrderDetailBody order={o} subtitle={`${o.customer?.name ?? '—'} · ${source}`} timeline={timelineStages(tl)}
+          badge={shortClosed ? <Badge label="Eksik kapandı" tone="warning" testID="short-closed" /> : null}>
+          {canWrite && step?.kind === 'status' ? (
+            <Button title={`Sıradaki adım: ${step.label}`} icon="check" onPress={() => { void setStatus(step.to); }} loading={busy} testID="order-next" />
+          ) : null}
           {canWrite && needsConfirm ? (
             <Button title="Siparişi onayla" icon="check" onPress={() => setConfirmOpen(true)} loading={busy} testID="order-confirm" />
           ) : null}
@@ -112,11 +134,14 @@ export default function GelenSiparis() {
               {o.shipment && !o.shipment.dispatchId
                 ? <Button title="Sevkiyatı düzenle" icon="truck" variant="secondary" onPress={() => setShipOpen(true)} style={styles.action} testID="order-ship-edit" />
                 : null}
-              {o.status !== 'SHIPPED'
+              {o.status !== 'SHIPPED' && (tl.remaining > 0 || !hasShipments)
                 ? <Button title="Sevk et" icon="truck" variant="secondary" onPress={() => router.push({ pathname: '/sevkiyat/yeni', params: { orderId: o.id } })} style={styles.action} testID="order-ship" />
                 : null}
               {canDelete && o.status !== 'SHIPPED' ? <Button title="İptal" icon="trash" variant="ghost" onPress={cancel} style={styles.action} testID="order-cancel" /> : null}
             </View>
+          ) : null}
+          {canWrite && hasShipments && tl.remaining > 0 && o.status !== 'SHIPPED' && !closed ? (
+            <Button title="Kalanı kapat (gönderilmeyecek)" variant="ghost" onPress={() => { void closeRemaining(); }} loading={busy} testID="close-remaining" />
           ) : null}
           {canDelete && closed ? (
             <Button title="Kalıcı sil" icon="trash" variant="ghost" onPress={purge} loading={busy} testID="order-purge" />
@@ -129,7 +154,7 @@ export default function GelenSiparis() {
               onPress={() => { void printOrders([o], { title: `Sipariş ${o.orderNo}`, companyName }).catch((e: any) => notify('Yazdırılamadı', e?.message ?? '')); }} />
           </View>
         </OrderDetailBody>
-        {canWrite && (o.shipments ?? []).length ? <ShipmentsCari order={o} onDone={refresh} /> : null}
+        {canWrite && hasShipments ? <ShipmentsCari order={o} onDone={refresh} canDelete={canDelete} /> : null}
         {o.status !== 'SHIPPED' && !closed ? <MaterialNeedsCard order={o} /> : null}
       </Screen>
 
@@ -279,17 +304,17 @@ function ShipModal({ order: o, onClose, onSaved }: { order: Incoming; onClose: (
 }
 
 // G-23: her sevkiyatın cari durumu. İşlendi → satış no; fiyat bekliyor → eksik fiyat burada girilir; işlenmedi → "Cariye işle"
-function ShipmentsCari({ order: o, onDone }: { order: Incoming; onDone: () => Promise<void> }) {
+function ShipmentsCari({ order: o, onDone, canDelete }: { order: Incoming; onDone: () => Promise<void>; canDelete: boolean }) {
   const shipments = o.shipments ?? [];
   return (
     <Card style={{ gap: 10 }} testID="order-shipments-cari">
       <T variant="label">Sevkiyatlar ve cari</T>
-      {shipments.map((sh, n) => <ShipmentCariRow key={sh.id} order={o} sh={sh} n={n + 1} onDone={onDone} />)}
+      {shipments.map((sh, n) => <ShipmentCariRow key={sh.id} order={o} sh={sh} n={n + 1} onDone={onDone} canDelete={canDelete} />)}
     </Card>
   );
 }
 
-function ShipmentCariRow({ order: o, sh, n, onDone }: { order: Incoming; sh: OrderShipment; n: number; onDone: () => Promise<void> }) {
+function ShipmentCariRow({ order: o, sh, n, onDone, canDelete }: { order: Incoming; sh: OrderShipment; n: number; onDone: () => Promise<void>; canDelete: boolean }) {
   const c = useTheme();
   const [prices, setPrices] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState(false);
@@ -310,9 +335,32 @@ function ShipmentCariRow({ order: o, sh, n, onDone }: { order: Incoming; sh: Ord
     } catch (e: any) { setMsg(e?.message || 'Cariye işlenemedi'); } finally { setBusy(false); }
   };
 
+  // G-27 B-5: yanlış girilen sevkiyat silinir (fişi ve cariye işlendiyse satışıyla); kalan yeniden açılır
+  const remove = async () => {
+    // e-İrsaliyesi olan fiş GİB onayıyla fiş ekranından silinir
+    if (d?.edocument && sh.dispatchId) { router.push(`/sevkiyat/${sh.dispatchId}`); return; }
+    const others = sh.dispatchId ? (o.shipments ?? []).filter(x => x.dispatchId === sh.dispatchId && x.id !== sh.id).length : 0;
+    const msg = [
+      invoiceId && invoiceId !== o.invoiceId ? 'Cariye işlenen satışı da silinir, stok geri gelir.' : '',
+      sh.dispatchId ? `Bağlı sevk fişi${d ? ` ${d.no}` : ''} de silinir${others ? ' (fişteki diğer sevkiyatlarla birlikte)' : ''}.` : '',
+      'Gönderilen miktar siparişte yeniden "kalan" olur.',
+    ].filter(Boolean).join(' ');
+    if (!(await confirm('Sevkiyat silinsin mi?', msg, 'Sil', true))) return;
+    setBusy(true); setMsg('');
+    try {
+      const r = await api<{ dispatchNo?: string | null }>(`/api/orders/${o.id}/shipments/${sh.id}`, { method: 'DELETE' });
+      await onDone();
+      notify('Sevkiyat silindi', r?.dispatchNo ? `${r.dispatchNo} numaralı sevk fişi de silindi.` : '', 'success');
+    } catch (e: any) { setMsg(e?.message || 'Sevkiyat silinemedi'); } finally { setBusy(false); }
+  };
+
   return (
     <View style={{ gap: 6, borderTopWidth: n > 1 ? StyleSheet.hairlineWidth : 0, borderTopColor: c.border, paddingTop: n > 1 ? 10 : 0 }} testID={`shipment-cari-${sh.id}`}>
-      <T variant="small" style={{ fontWeight: '600' }}>{head}</T>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <T variant="small" style={{ fontWeight: '600', flex: 1 }}>{head}</T>
+        {canDelete ? <Button title="Sil" icon="trash" variant="ghost" onPress={() => { void remove(); }} loading={busy} testID={`shipment-delete-${sh.id}`} /> : null}
+      </View>
+      {canDelete && msg && invoiceId ? <T variant="small" color={c.danger} testID="shipment-delete-msg">{msg}</T> : null}
       {d?.edocument ? <EDocCard doc={d.edocument} /> : null}
       {invoiceId ? (
         <Pressable onPress={() => router.push(`/belgeler/satis/${invoiceId}`)} accessibilityRole="link" testID="shipment-cari-posted">

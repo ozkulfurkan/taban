@@ -168,7 +168,7 @@ export function ListRow({ title, subtitle, right, rightSub, onPress, rightColor,
   );
 }
 
-export function Badge({ label, tone = 'neutral' }: { label: string; tone?: 'neutral' | 'danger' | 'warning' | 'success' | 'primary' }) {
+export function Badge({ label, tone = 'neutral', testID }: { label: string; tone?: 'neutral' | 'danger' | 'warning' | 'success' | 'primary'; testID?: string }) {
   const c = useTheme();
   const map = {
     neutral: [c.border, c.textSecondary], danger: [c.dangerSoft, c.danger], warning: [c.warningSoft, c.warning],
@@ -176,7 +176,7 @@ export function Badge({ label, tone = 'neutral' }: { label: string; tone?: 'neut
   } as const;
   const [bg, fg] = map[tone];
   return (
-    <View style={[styles.badge, { backgroundColor: bg }]}>
+    <View style={[styles.badge, { backgroundColor: bg }]} testID={testID}>
       <Text style={{ color: fg, fontSize: 12, fontWeight: '600' }}>{label}</Text>
     </View>
   );
