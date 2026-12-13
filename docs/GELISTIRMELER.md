@@ -43,6 +43,8 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 
 ### Birleşti, mobil derleme bekliyor
 
+> **13.12.2026:** bu tablodaki işlerin hepsi sürüm **1.0.3** derlemesine girdi. iOS: EAS b85f4c91, TestFlight'a otomatik gönderim. Android: EAS aa19e23f, AAB üretildi; Google Play'e ilk yükleme elle yapılacak. Mağazada onaylanınca satırlar "Tamamlandı"ya taşınır.
+
 | No | Başlık | Mobil kapsamı | Büyüklük | Durum |
 | --- | --- | --- | --- | --- |
 | M-H1 | Mobil ekran hataları (5 madde): sipariş geri çıkışı, müşteri arama kutusu, alt pencere karartması, Link Gönder paylaşımı, Ödemeler'de çekler | PR #112 birleşti; 8 Aralık Expo derlemesine girecek | S | Birleşti; iOS 1.0.2 derlemesi 12 Aralık başlatıldı (EAS c421445a, TestFlight'a otomatik gönderim; 1.0.1 yapı 22 Apple'dan sürüm nedeniyle döndü) |
