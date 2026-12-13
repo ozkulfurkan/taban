@@ -1,4 +1,5 @@
 import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { useIsManager } from '@/core/network';
 import { useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 
@@ -30,6 +31,8 @@ type ListKey = 'docs' | 'returns' | 'payments';
 export default function PartyDetail() {
   const c = useTheme();
   const canWrite = useCanWrite();
+  // G-15: firma koduyla bağlantı isteği yalnız firma sahibi / yöneticide
+  const manager = useIsManager();
   const { kind, id } = useLocalSearchParams<{ kind: PartyKind; id: string }>();
   const k: PartyKind = kind === 'supplier' ? 'supplier' : 'customer';
   const party = useApi<Party>(`/api/${k === 'customer' ? 'customers' : 'suppliers'}/${id}`);
@@ -190,7 +193,7 @@ export default function PartyDetail() {
               <Icon name="link" color={c.warning} />
               <T style={{ flex: 1 }}>{lastLink.sellerCompany.name} bağlantı isteğinizi henüz onaylamadı.</T>
             </Card>
-          ) : canWrite ? (
+          ) : manager ? (
             <Card onPress={() => router.push(`/cariler/supplier/${id}/bagla`)} testID="party-link-code"
               style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <Icon name="link" color={c.primary} />

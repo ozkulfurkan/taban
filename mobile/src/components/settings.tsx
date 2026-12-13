@@ -171,7 +171,8 @@ export function SettingsBody() {
         </Card>
       </Section>
 
-      {user?.type === 'staff' ? <NetworkRow /> : null}
+      {/* G-15: firma kodu ve firma ağı yalnız firma sahibi / yöneticide */}
+      {user?.type === 'staff' && manager ? <NetworkRow /> : null}
 
       <Section title="Görünüm">
         <Segmented

@@ -7,7 +7,7 @@ import { Button, Card, Field, Loading, Screen, Section, Segmented, T } from '@/c
 import { api } from '@/core/api';
 import { confirm, notify } from '@/core/dialog';
 import { useApi } from '@/core/query';
-import { ASSIGNABLE, PAGES, ROLE_HINT, ROLE_LABEL, fullAccess, type CompanyUser } from '@/core/users';
+import { ASSIGNABLE, HIDE_CUSTOMER, PAGES, ROLE_HINT, ROLE_LABEL, canHideCustomer, fullAccess, type CompanyUser } from '@/core/users';
 import { useTheme } from '@/hooks/use-theme';
 
 type Role = (typeof ASSIGNABLE)[number];
@@ -29,6 +29,8 @@ function Form({ existing }: { existing?: CompanyUser }) {
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<Role>((existing?.role as Role) ?? 'EDITOR');
   const [pages, setPages] = useState<string[]>(existing?.allowedPages ?? PAGES.map(p => p.key));
+  // Seçenek (müşteri adını gizle) sayfa sayısına katılmaz
+  const pageCount = pages.filter(k => k !== HIDE_CUSTOMER).length;
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const toggle = (k: string) => setPages(p => (p.includes(k) ? p.filter(x => x !== k) : [...p, k]));
@@ -91,8 +93,8 @@ function Form({ existing }: { existing?: CompanyUser }) {
         </Section>
 
         {fullAccess(role) ? null : (
-          <Section title={`Sayfa izinleri (${pages.length}/${PAGES.length})`}
-            action={<Pressable onPress={() => setPages(pages.length === PAGES.length ? [] : PAGES.map(p => p.key))}><T color={c.primary}>{pages.length === PAGES.length ? 'Tümünü kaldır' : 'Tümünü seç'}</T></Pressable>}>
+          <Section title={`Sayfa izinleri (${pageCount}/${PAGES.length})`}
+            action={<Pressable onPress={() => setPages(pageCount === PAGES.length ? [] : PAGES.map(p => p.key))}><T color={c.primary}>{pageCount === PAGES.length ? 'Tümünü kaldır' : 'Tümünü seç'}</T></Pressable>}>
             <Card style={{ gap: 4 }}>
               {PAGES.map(p => (
                 <View key={p.key} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 6 }}>
@@ -100,6 +102,16 @@ function Form({ existing }: { existing?: CompanyUser }) {
                   <Switch value={pages.includes(p.key)} onValueChange={() => toggle(p.key)} trackColor={{ true: c.primary }} testID={`page-${p.key}`} />
                 </View>
               ))}
+              {/* G-13: usta (salt okunur sipariş) için müşteri adını gizleme seçeneği */}
+              {canHideCustomer(pages) ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 10, backgroundColor: c.background }} testID="hide-customer-option">
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <T>Siparişlerde müşteri adını gizle</T>
+                    <T variant="small">Siparişler, koli etiketleri ve PDF&apos;lerde müşteri adı görünmez; yazışmalar ve irsaliye kapalı olur.</T>
+                  </View>
+                  <Switch value={pages.includes(HIDE_CUSTOMER)} onValueChange={() => toggle(HIDE_CUSTOMER)} trackColor={{ true: c.primary }} testID="hide-customer" />
+                </View>
+              ) : null}
             </Card>
           </Section>
         )}
