@@ -34,12 +34,12 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-1 | Dil seçimi (Türkçe / İngilizce) | Çeviri altyapısı, Ayarlar → Dil | L | Bekliyor |
 | G-7 | Koli etiketi, 2. aşama | Siparişten koli etiketi, barkod okutma | M | Bekliyor |
 | G-8 | Müşteri portalı geliştirmeleri | İptal/talep, mesajlaşma, fiyat, irsaliye PDF, kısmi sevk | L | Bekliyor (web tamam) |
-| G-9 | Sevk fişi | Fiş oluşturma, düzenleme/silme, PDF/yazdırma; fişte toplam satırı ve "Siparişte kalan" (yalnız `showLeft` açıksa) | M | Bekliyor (web tamam) |
+| G-9 | Sevk fişi | Fiş oluşturma, düzenleme/silme, PDF/yazdırma; fişte toplam satırı ve "Siparişte kalan" (yalnız `showLeft` açıksa) | M | Birleşti ([#139](https://github.com/ozkulfurkan/taban/pull/139)), sonraki Expo derlemesi |
 | G-16 | Raporlar: Satış ve Alış | Raporlar → Satış ve Alış ekranı, PDF paylaşma | M | Bekliyor (plan hazır) |
-| G-21 | Numara bazında kısmi sevkiyat ve kalan sipariş | Sevkiyat penceresinde numara girişi; portalda gönderilen ve kalan | M | Bekliyor |
-| G-27 (PR-1) | Sevkiyatta numara girişi ve özet | Mobil sevkiyatta numara numara giriş (boş = gönderilmez, Kalanın hepsi), kaydetmeden önce özet, cariye işlenmeyecek uyarısı | M | Bekliyor (web [#104](https://github.com/ozkulfurkan/taban/pull/104)) |
+| G-21 | Numara bazında kısmi sevkiyat ve kalan sipariş | Sevkiyat penceresinde numara girişi; portalda gönderilen ve kalan | M | Birleşti ([#139](https://github.com/ozkulfurkan/taban/pull/139), [#140](https://github.com/ozkulfurkan/taban/pull/140)), sonraki Expo derlemesi |
+| G-27 (PR-1) | Sevkiyatta numara girişi ve özet | Mobil sevkiyatta numara numara giriş (boş = gönderilmez, Kalanın hepsi), kaydetmeden önce özet, cariye işlenmeyecek uyarısı | M | Birleşti ([#139](https://github.com/ozkulfurkan/taban/pull/139)), sonraki Expo derlemesi |
 | G-27 (PR-2) | Hızlı sipariş girişi | Mobil yeni siparişte ürün renkleri düğme olarak, son siparişi kopyala, birden çok kalem, numara kartı (+/-) ve aralık doldurma, yarım formu saklama, ürün kartında Renkler düzenleme | M | Bekliyor (web [#105](https://github.com/ozkulfurkan/taban/pull/105)) |
-| G-27 (PR-3) | Sipariş durum çizgisi ve sevkiyat silme | Mobil sipariş ekranında durum çizgisi + sıradaki adım düğmesi, sevkiyat silme (DELETE /api/orders/:id/shipments/:sid), "Eksik kapandı" etiketi, firma içi siparişte onay kartı gizli | M | Bekliyor (web [#106](https://github.com/ozkulfurkan/taban/pull/106)) |
+| G-27 (PR-3) | Sipariş durum çizgisi ve sevkiyat silme | Mobil sipariş ekranında durum çizgisi + sıradaki adım düğmesi, sevkiyat silme (DELETE /api/orders/:id/shipments/:sid), "Eksik kapandı" etiketi, firma içi siparişte onay kartı gizli | M | Birleşti ([#140](https://github.com/ozkulfurkan/taban/pull/140)), sonraki Expo derlemesi |
 
 ### Birleşti, mobil derleme bekliyor
 

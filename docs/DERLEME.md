@@ -9,11 +9,15 @@ mobil uygulamayı etkileyen **10 iş** (hata düzeltmesi ya da yeni geliştirme)
 - Her derlemeden sonra sayaç sıfırlanır ve aşağıya not edilir.
 - **Sürüm numarası:** App Store'da yayınlanan sürüme yeni derleme gönderilemez. Her mağaza derlemesinden önce `mobile/app.json` içindeki `version` artırılır (1.0.1, 1.0.2…). Derleme numarasını EAS kendisi artırır.
 
-## Derleme bekleyen mobil işler: 1 / 10
+## Derleme bekleyen mobil işler: 5 / 10
 
 | İş | Açıklama | PR |
 | --- | --- | --- |
 | G-28c | Sevkiyatın e-İrsaliye durumu ve PDF'i (gelen sipariş detayı) | [#138](https://github.com/ozkulfurkan/taban/pull/138) |
+| G-9 | Sevk fişi: liste, form, detay, yazdır / PDF, cariye işle, düzenle / sil | [#139](https://github.com/ozkulfurkan/taban/pull/139) |
+| G-27 (PR-1) | Sevkiyatta numara girişi, Kalanın hepsi, kaydetmeden önce özet | [#139](https://github.com/ozkulfurkan/taban/pull/139) |
+| G-21 | Sipariş / Sevk edilen / Kalan numara tablosu (gelen, verilen, portal) | [#140](https://github.com/ozkulfurkan/taban/pull/140) |
+| G-27 (PR-3) | Durum çizgisi, sıradaki adım, sevkiyat silme, Kalanı kapat, Eksik kapandı | [#140](https://github.com/ozkulfurkan/taban/pull/140) |
 
 Not: İlk Android derlemesi (Google Play dahili test, [#42](https://github.com/ozkulfurkan/taban/pull/42)) sayaçtan bağımsız yapılır; o derleme yukarıdaki işleri de Android'e getirir.
 
