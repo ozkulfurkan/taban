@@ -100,15 +100,17 @@ Yedek standart PostgreSQL biçimindedir. PostgreSQL 15+ çalıştıran her yere 
 
 Kayıp: son gece yedeğinden sonraki veri (en fazla ~24 saat).
 
-## Dev ve staging'i production'la eşitleme
-1. Neon Console → Branches: dev ve staging'in **parent**'ı production olmalı.
+## Dev'i production'la eşitleme
+Deneme ortamı `dev`'dir; `staging` kullanılmıyor. Akış: `CLAUDE.md` → Geliştirme akışı.
+
+1. Neon Console → Branches: dev'in **parent**'ı production olmalı.
 2. Branch → **Reset from parent**. Şema ve veri production'ın kopyası olur; o branch'teki eski veri silinir.
    - Parent production değilse: eski branch'i sil → production'dan aynı adla yeni branch aç → Vercel'deki Preview / Development `DATABASE_URL` ve `DIRECT_URL` değerlerini yeni adresle güncelle.
 3. Sıfırlamadan sonra:
-   - Dev/staging artık **gerçek müşteri verisi** içerir. Bağlantı adresleri production kadar gizli tutulur.
-   - Staging'den **gerçek e-belge gönderilmemeli**. Staging uygulamasında E-Fatura Ayarları'nda ortam **test** yapılır ya da entegratör bilgileri silinir.
+   - Dev artık **gerçek müşteri verisi** içerir. Bağlantı adresleri production kadar gizli tutulur.
+   - Dev'den **gerçek e-belge gönderilmemeli**. Dev uygulamasında E-Fatura Ayarları'nda ortam **test** yapılır ya da entegratör bilgileri silinir.
 
 ## Migration kuralı
-- Yeni migration SQL'i önce **staging**'de, sonra **production**'da (Neon SQL Editor) çalıştırılır.
+- Yeni migration SQL'i önce **dev**'de, sürümde **production**'da (Neon SQL Editor) çalıştırılır.
 - Production'da çalıştırmadan önce Neon'da production'dan anlık bir branch aç (ör. `once-<migration-adi>`). Sorun çıkarsa geri dönüş tek tıktır.
 - `DROP`, `DELETE` ya da `WHERE`siz `UPDATE` içeren migration'lar PR açıklamasında ayrıca belirtilir.
