@@ -5,7 +5,7 @@
 // Faturayı kaydederken o tedarikçinin bağlanmamış irsaliyesi varsa irsaliye seçme penceresi açılır.
 // Gönderen VKN kayıtlı değilse "Tedarikçi oluştur" faturanın dövizinde tedarikçi açıp alışı oraya kaydeder.
 // Ticari faturaya kabul/red yanıtı verilebilir.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import AppShell from '@/app/components/app-shell';
 import BackLink from '@/app/components/back-link';
@@ -59,16 +59,20 @@ export default function IncomingInvoicesPage() {
   const router = useRouter();
   const openDespatch = (d: Doc) => router.push(`/purchases/incoming/${d.id}`);
 
+  // Sekme hızlı değişince (ör. ?tur=irsaliye) geç gelen eski yanıt yenisinin üstüne yazmasın
+  const seq = useRef(0);
   const load = useCallback(async (auto = false) => {
+    const my = ++seq.current;
     setLoading(true);
     try {
       const qs = new URLSearchParams({ status: tab, kind });
       if (auto) qs.set('sync', 'auto');
       const d = await (await fetch(`/api/einvoice/incoming?${qs}`)).json();
+      if (my !== seq.current) return;
       if (d?.error) { setErr(d.error); return; }
       setData(d);
       if (d.syncError) setErr(`n11faturam: ${d.syncError}`);
-    } finally { setLoading(false); }
+    } finally { if (my === seq.current) setLoading(false); }
   }, [tab, kind]);
   const [first, setFirst] = useState(true);
   useEffect(() => { load(first); setFirst(false); }, [load]); // eslint-disable-line react-hooks/exhaustive-deps

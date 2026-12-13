@@ -129,7 +129,7 @@ export default function IncomingDespatchPage() {
           <div className="space-y-3" data-testid="despatch-lines-edit">
             <h2 className="section-title">Kalemler — stoğa giriş</h2>
             <LineMatchList view={view} choices={choices} setChoices={setChoices} priceless />
-            <StickySaveBar summaryLabel="Stoğa giriş" summaryValue={`${stockCount} kalem stoğa, ${view.lines.length - stockCount} stok dışı`}
+            <StickySaveBar summaryLabel="Stoğa girecek" summaryValue={`${stockCount} / ${view.lines.length} kalem`}
               onSave={save} saving={busy === 'save'} disabled={!!busy || !view.lines.length}
               saveLabel={view.supplier ? 'Kaydet' : 'Tedarikçi oluştur ve kaydet'}>
               <Link href={LIST} data-testid="despatch-cancel"

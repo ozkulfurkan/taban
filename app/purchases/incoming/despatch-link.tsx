@@ -92,14 +92,15 @@ export function DespatchLinkModal({ doc, mode, createSupplier, onClose, onDone }
                   ? `Bu tedarikçinin faturaya bağlanmamış ${list.filter(d => !d.linked).length} irsaliyesi var. Bu faturanın irsaliyelerini seçin.`
                   : 'Faturaya bağlı irsaliyeleri seçin; seçimi kaldırılan irsaliyenin bağı kalkar.'}
               </p>
-              <div className="relative" ref={ref}>
+              {/* Liste pencerenin içinde açılır (kaydırılabilir gövdede kırpılmasın) */}
+              <div ref={ref}>
                 <button type="button" onClick={() => setOpen(o => !o)} aria-haspopup="listbox" aria-expanded={open} data-testid="despatch-select"
                   className="w-full flex items-center justify-between gap-2 px-3 py-2 border border-ink-200 rounded-lg bg-white text-left hover:bg-ink-50">
                   <span className={`truncate ${chosen.length ? 'font-mono text-ink-800' : 'text-ink-400'}`}>{label}</span>
                   <ChevronDown className="w-4 h-4 text-ink-500 flex-shrink-0" />
                 </button>
                 {open && (
-                  <ul role="listbox" aria-multiselectable="true" className="absolute left-0 right-0 top-full mt-1 z-10 max-h-64 overflow-y-auto bg-white border border-ink-200 rounded-lg shadow-lg py-1">
+                  <ul role="listbox" aria-multiselectable="true" className="mt-1 max-h-64 overflow-y-auto bg-white border border-ink-200 rounded-lg shadow-sm py-1">
                     {list.map(d => (
                       <li key={d.id} role="option" aria-selected={selected.includes(d.id)}>
                         <label className="flex items-start gap-2 px-3 py-2 hover:bg-ink-50 cursor-pointer" data-testid="despatch-option">
