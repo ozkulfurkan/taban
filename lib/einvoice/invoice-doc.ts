@@ -2,6 +2,7 @@
 // Alan sırası Digital Planet örneğiyle aynıdır (sportakal/digitalplanet SDK static/xmls/invoice.xml).
 // Tutarlar lib/money.ts kuralıyla: her kalem ayrı yuvarlanır, KDV ara toplam üzerinden bir kez hesaplanır.
 import { lineTotal, round2 } from '@/lib/money';
+import { codeName, forcesZeroVat, hasExemptionCode, vatNotCollected, withholdingAmount, type EInvoiceScenario, type EInvoiceType } from './codes';
 
 export type DocParty = {
   taxId: string;
@@ -24,6 +25,8 @@ export type DocLine = {
   unitPrice: number;
   discount?: number | null;
   note?: string | null;
+  /** GTİP (ihraç kayıtlı) */
+  gtip?: string | null;
 };
 
 export type DocInput = {
@@ -48,6 +51,13 @@ export type DocInput = {
   despatch?: { no: string; date: Date } | null;
   /** Vade */
   dueDate?: Date | null;
+  /** e-Fatura türü (G-33). Yoksa TEMEL / SATIS. */
+  scenario?: EInvoiceScenario;
+  type?: EInvoiceType;
+  /** İstisna / ihraç kayıtlı kodu ve yasal açıklaması (KDV %0) */
+  exemption?: { code: string; reason: string } | null;
+  /** Tevkifat kodu ve oranı (pay/10) */
+  withholding?: { code: string; rate: number } | null;
 };
 
 // Birim → UN/ECE Rec 20 kodu (GİB birim kod listesi)
@@ -118,10 +128,20 @@ function party(p: DocParty) {
   };
 }
 
-const kdvCategory = { TaxScheme: { Name: 'KDV', TaxTypeCode: '0015' } };
+const kdvScheme = { Name: 'KDV', TaxTypeCode: '0015' };
+const kdvCategory = { TaxScheme: kdvScheme };
 
-/** Faturanın e-belge tutarları (XML ile aynı hesap; testte faturadaki tutarlarla karşılaştırılır) */
-export function computeTotals(lines: DocLine[], vatRate: number) {
+/** KDV vergi kategorisi; istisnada muafiyet sebebi ve kodu (KDV %0 faturada sebep zorunlu) */
+function vatCategory(ex?: DocInput['exemption']) {
+  if (!ex) return kdvCategory;
+  return { TaxExemptionReason: ex.reason, TaxExemptionReasonCode: ex.code, TaxScheme: kdvScheme };
+}
+
+/**
+ * Faturanın e-belge tutarları (XML ile aynı hesap; testte faturadaki tutarlarla karşılaştırılır).
+ * Tevkifatta ödenecek = KDV dahil toplam − tevkif edilen KDV.
+ */
+export function computeTotals(lines: DocLine[], vatRate: number, withholdingRate?: number | null, notCollected = false) {
   const rows = lines.map((l) => {
     const gross = round2(l.quantity * l.unitPrice);
     const net = lineTotal({ quantity: l.quantity, unitPrice: l.unitPrice, discount: l.discount || 0 });
@@ -137,12 +157,20 @@ export function computeTotals(lines: DocLine[], vatRate: number) {
   }
   const grossSum = round2(rows.reduce((s, r) => s + r.gross, 0));
   const allowance = round2(rows.reduce((s, r) => s + r.allowance, 0));
-  return { rows, lineVats, grossSum, allowance, subtotal, vat, total: round2(subtotal + vat) };
+  const withheld = withholdingAmount(vat, withholdingRate);
+  const total = round2(subtotal + vat);
+  // İhraç kayıtlı: KDV hesaplanır ama tahsil edilmez → ödenecek = matrah
+  return { rows, lineVats, grossSum, allowance, subtotal, vat, total, withheld, payable: notCollected ? subtotal : round2(total - withheld) };
 }
 
 export function buildInvoiceXml(d: DocInput): string {
   const cur = d.currency || 'TRY';
-  const t = computeTotals(d.lines, d.vatRate);
+  const type: EInvoiceType = d.type ?? 'SATIS';
+  // İstisna: KDV %0. İhraç kayıtlı: KDV oranı ve tutarı yazılır, muafiyet kodu (701…) eklenir, ödenecek = matrah
+  const vatRate = forcesZeroVat(type) ? 0 : d.vatRate;
+  const ex = hasExemptionCode(type) ? d.exemption ?? null : null;
+  const wh = type === 'TEVKIFAT' ? d.withholding ?? null : null;
+  const t = computeTotals(d.lines, vatRate, wh?.rate, vatNotCollected(type));
 
   const lines = d.lines.map((l, i) => {
     const r = t.rows[i];
@@ -166,11 +194,15 @@ export function buildInvoiceXml(d: DocInput): string {
             TaxableAmount: amt(cur, r.net),
             TaxAmount: amt(cur, t.lineVats[i]),
             CalculationSequenceNumeric: '1',
-            Percent: String(d.vatRate),
-            TaxCategory: kdvCategory,
+            Percent: String(vatRate),
+            TaxCategory: vatCategory(ex),
           },
         },
-        Item: { Name: l.code ? `${l.code} ${l.name}` : l.name, SellersItemIdentification: l.code },
+        Item: {
+          Name: l.code ? `${l.code} ${l.name}` : l.name,
+          SellersItemIdentification: l.code,
+          CommodityClassification: l.gtip,
+        },
         Price: amt(cur, l.unitPrice),
       },
     };
@@ -191,10 +223,10 @@ export function buildInvoiceXml(d: DocInput): string {
     InvoiceInfo: {
       InvoiceID: d.documentNo,
       LineCount: String(d.lines.length),
-      Scenario: d.kind === 'EARSIV' ? 'EARSIVFATURA' : 'TEMELFATURA',
+      Scenario: d.kind === 'EARSIV' ? 'EARSIVFATURA' : d.scenario === 'TICARI' ? 'TICARIFATURA' : 'TEMELFATURA',
       IssueDate: trDay(d.issuedAt),
       IssueTime: trTime(d.issuedAt),
-      InvoiceTypeCode: d.isReturn ? 'IADE' : 'SATIS',
+      InvoiceTypeCode: d.isReturn ? 'IADE' : type,
       CopyIndicator: 'false',
       UUID: d.uuid.toUpperCase(),
       Currency: { Attribute: 'DocumentCurrencyCode', Value: cur },
@@ -210,8 +242,8 @@ export function buildInvoiceXml(d: DocInput): string {
         TaxableAmount: amt(cur, t.subtotal),
         TaxAmount: amt(cur, t.vat),
         CalculationSequenceNumeric: '1',
-        Percent: String(d.vatRate),
-        TaxCategory: kdvCategory,
+        Percent: String(vatRate),
+        TaxCategory: vatCategory(ex),
       },
     },
     InvoiceTotals: {
@@ -221,7 +253,7 @@ export function buildInvoiceXml(d: DocInput): string {
       AllowanceTotalAmount: amt(cur, 0),
       ChargeTotalAmount: amt(cur, 0),
       PayableRoundingAmount: amt(cur, 0),
-      PayableAmount: amt(cur, t.total),
+      PayableAmount: amt(cur, t.payable),
     },
     DocumentReference: null as any,
     ExchangeRate: cur !== 'TRY' && d.exchangeRate ? {
@@ -232,7 +264,21 @@ export function buildInvoiceXml(d: DocInput): string {
   };
 
   // DocumentReference birden fazla olabilir: aynı seviyede tekrar eden etiket
-  const { DocumentReference: _, ExchangeRate, Notes, ...head } = invoice;
-  const body = xml(head) + xml(docRefs) + xml({ ExchangeRate, Notes });
+  // Tevkifat: ikinci Taxes bloğu Withholding=true, vergi tipi kodu = tevkifat kodu, oran = pay×10 (UBL WithholdingTaxTotal)
+  const withholdingTaxes = wh ? {
+    Taxes: {
+      Withholding: 'true',
+      TaxAmount: amt(cur, t.withheld),
+      TaxSubTotals: {
+        TaxableAmount: amt(cur, t.vat),
+        TaxAmount: amt(cur, t.withheld),
+        CalculationSequenceNumeric: '1',
+        Percent: String(wh.rate * 10),
+        TaxCategory: { TaxScheme: { Name: codeName('TEVKIFAT', wh.code) || 'KDV Tevkifatı', TaxTypeCode: wh.code } },
+      },
+    },
+  } : null;
+  const { DocumentReference: _, ExchangeRate, Notes, InvoiceTotals, ...head } = invoice;
+  const body = xml(head) + xml(withholdingTaxes) + xml({ InvoiceTotals }) + xml(docRefs) + xml({ ExchangeRate, Notes });
   return `<?xml version="1.0" encoding="UTF-8"?><Invoices><Version>2.1</Version><Invoice>${body}</Invoice></Invoices>`;
 }

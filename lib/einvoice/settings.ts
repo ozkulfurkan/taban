@@ -1,6 +1,7 @@
 // E-Fatura Ayarları: varsayılanlar, girdi doğrulama ve ekrana dönen biçim. Entegratör bilgileri burada çözülür;
 // yalnız ayar ekranına (yönetici) döner, başka yanıtlara ve işlem kaydına girmez.
 import { decryptSecret, encryptSecret } from './secret';
+import { ALL_TAX_CODES } from './codes';
 
 
 export const N11FATURAM_URL = 'https://www.n11faturam.com/integrationservicewithoutmtom/IntegrationService.asmx';
@@ -28,6 +29,8 @@ export type EInvoiceSettingsView = {
   showBankInfo: boolean;
   showBalance: boolean;
   showProductCode: boolean;
+  /** Kod → firmanın yasal açıklama metni (G-33) */
+  exemptionNotes: Record<string, string>;
   despatchEmailSubject: string;
   despatchEmailBody: string;
   vehiclePlates: string[];
@@ -41,6 +44,18 @@ const str = (v: unknown, max = 500) => (typeof v === 'string' ? v.trim().slice(0
 
 export { normalizePlate, isPlate, isTckn } from './validators';
 import { normalizePlate, isPlate, isTckn } from './validators';
+
+/** Yalnız bilinen kodlar ve dolu metinler saklanır */
+function cleanExemptionNotes(v: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!v || typeof v !== 'object') return out;
+  const known = new Set(ALL_TAX_CODES.map(c => c.code));
+  for (const [k, t] of Object.entries(v as Record<string, unknown>)) {
+    const text = str(t, 1000);
+    if (known.has(k) && text) out[k] = text;
+  }
+  return out;
+}
 
 export function toView(s: any, company: any): EInvoiceSettingsView {
   const username = decryptSecret(s?.usernameEnc);
@@ -56,6 +71,7 @@ export function toView(s: any, company: any): EInvoiceSettingsView {
     showBankInfo: s?.showBankInfo ?? true,
     showBalance: s?.showBalance ?? false,
     showProductCode: s?.showProductCode ?? true,
+    exemptionNotes: s?.exemptionNotes && typeof s.exemptionNotes === 'object' ? s.exemptionNotes : {},
     despatchEmailSubject: s?.despatchEmailSubject ?? DEFAULTS.despatchEmailSubject,
     despatchEmailBody: s?.despatchEmailBody ?? DEFAULTS.despatchEmailBody,
     vehiclePlates: s?.vehiclePlates ?? [],
@@ -129,6 +145,7 @@ export function parseInput(b: any): { error: string } | { settings: Record<strin
       showBankInfo: bool(b?.showBankInfo, true),
       showBalance: bool(b?.showBalance, false),
       showProductCode: bool(b?.showProductCode, true),
+      exemptionNotes: cleanExemptionNotes(b?.exemptionNotes),
       despatchEmailSubject: str(b?.despatchEmailSubject, 200) || null,
       despatchEmailBody: str(b?.despatchEmailBody, 3000) || null,
       vehiclePlates: plates,

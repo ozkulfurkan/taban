@@ -52,7 +52,7 @@ const asList = (d: any): any[] => (Array.isArray(d) ? d : d?.customers ?? d?.sup
 // Satış, iade ve alış belgelerinin (yeni ve düzenleme) ortak ekranı.
 export default function DocumentEditor({
   kind, mode, title, saveLabel, lockedPartyId, initialHeader, initialLines, prefillLines,
-  infoRows = [], notice, minLines = 1, confirmStock = false, onSubmit, extra,
+  infoRows = [], notice, minLines = 1, confirmStock = false, onSubmit, extra, taxAdjust,
 }: {
   kind: DocKind;
   mode: 'new' | 'edit';
@@ -69,6 +69,8 @@ export default function DocumentEditor({
   confirmStock?: boolean;
   /** Belge bilgilerinin altında ek alan (ör. e-belge gönderim seçeneği) */
   extra?: React.ReactNode;
+  /** e-Fatura türü (G-33): istisnada KDV %0, tevkifatta ödenecek tutar (gösterim; kesin tutar sunucuda) */
+  taxAdjust?: { zeroVat: boolean; withholdingRate: number | null; vatNotCollected?: boolean };
   onSubmit: (header: DocHeader, lines: DocLine[], totals: DocTotals) => Promise<SubmitResult>;
 }) {
   const router = useRouter();
@@ -165,8 +167,17 @@ export default function DocumentEditor({
   };
 
   // Alışta da KDV seçilir (test raporu H-7); kalemler KDV hariç, toplam KDV dahil
-  const vatRate = parseFloat(header.vatRate) || 0;
-  const totals = useMemo(() => docTotals(lines, vatRate), [lines, vatRate]);
+  const vatRate = taxAdjust?.zeroVat ? 0 : parseFloat(header.vatRate) || 0;
+  const whRate = taxAdjust?.withholdingRate ?? null;
+  const notCollected = !!taxAdjust?.vatNotCollected;
+  const totals = useMemo(() => {
+    const t = docTotals(lines, vatRate);
+    const withheld = whRate ? Math.round(t.vatAmount * whRate / 10 * 100) / 100 : 0;
+    // İhraç kayıtlı: KDV gösterilir, ödenecek = KDV hariç
+    const payable = notCollected ? t.subtotal : Math.round((t.total - withheld) * 100) / 100;
+    return { ...t, withheld, payable };
+  }, [lines, vatRate, whRate, notCollected]);
+  const showPayable = totals.withheld > 0 || notCollected;
 
   const { guard } = useLeaveGuard(!saving && (touched || (mode === 'new' && lines.length > 0)));
 
@@ -543,8 +554,15 @@ export default function DocumentEditor({
                 {vatRate > 0 && (
                   <div className="flex justify-between text-sm text-ink-600"><span>{tx('vat')} (%{vatRate})</span><span className="tabular-nums">{fmtMoney(totals.vatAmount)} {header.currency}</span></div>
                 )}
+                {showPayable && (
+                  <div className="flex justify-between text-sm text-ink-600"><span>Vergiler dahil toplam</span><span className="tabular-nums">{fmtMoney(totals.total)} {header.currency}</span></div>
+                )}
+                {notCollected && <p className="text-xs text-ink-500" data-testid="doc-vat-not-collected">İhraç kayıtlı: KDV tahsil edilmez.</p>}
+                {totals.withheld > 0 && (<>
+                  <div className="flex justify-between text-sm text-ink-600" data-testid="doc-withholding"><span>Tevkifat ({whRate}/10)</span><span className="tabular-nums">−{fmtMoney(totals.withheld)} {header.currency}</span></div>
+                </>)}
                 <div className="flex justify-between text-base font-bold text-ink-800 border-t pt-2">
-                  <span>{tx('grandTotal')}</span><span className="tabular-nums">{fmtMoney(totals.total)} {header.currency}</span>
+                  <span>{showPayable ? 'Ödenecek Tutar' : tx('grandTotal')}</span><span className="tabular-nums">{fmtMoney(totals.payable)} {header.currency}</span>
                 </div>
               </div>
             )}
@@ -553,8 +571,8 @@ export default function DocumentEditor({
       </div>
 
       <StickySaveBar
-        summaryLabel={tx('grandTotal')}
-        summaryValue={`${fmtMoney(totals.total)} ${header.currency}`}
+        summaryLabel={showPayable ? 'Ödenecek Tutar' : tx('grandTotal')}
+        summaryValue={`${fmtMoney(totals.payable)} ${header.currency}`}
         onSave={handleSave}
         saving={saving}
         tone={kind === 'return' ? 'danger' : kind === 'purchase' ? 'indigo' : kind === 'purchaseReturn' ? 'amber' : 'primary'}

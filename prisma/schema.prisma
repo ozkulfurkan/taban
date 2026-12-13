@@ -276,6 +276,8 @@ model Product {
   code                  String?
   name                  String
   description           String?
+  /// GTİP (gümrük tarife pozisyonu, 12 hane): ihraç kayıtlı / ihracat faturası kalemine kopyalanır
+  gtip                  String?
   unit                  String                    @default("çift")
   unitPrice             Float                     @default(0)
   currency              String                    @default("USD")
@@ -450,36 +452,48 @@ model Supplier {
 }
 
 model Invoice {
-  id            String        @id @default(cuid())
-  companyId     String
-  company       Company       @relation(fields: [companyId], references: [id])
-  customerId    String
-  customer      Customer      @relation(fields: [customerId], references: [id])
-  invoiceNo     String
-  date          DateTime
-  dueDate       DateTime?
-  irsaliyeNo    String?
-  sevkTarihi    DateTime?
-  currency      String        @default("USD")
-  subtotal      Float         @default(0)
-  vatRate       Float         @default(0)
-  vatAmount     Float         @default(0)
-  total         Float         @default(0)
-  paidAmount    Float         @default(0)
-  status        InvoiceStatus @default(PENDING)
-  isReturn      Boolean       @default(false)
-  stockDeducted Boolean       @default(false)
-  notes         String?
-  createdById   String?
-  createdBy     User?         @relation(fields: [createdById], references: [id])
-  items         InvoiceItem[]
-  payments      Payment[]
-  soleOrder     SoleOrder?
-  dispatch      Dispatch?
-  sample        Sample?
-  edocument     EDocument?
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  id                String        @id @default(cuid())
+  companyId         String
+  company           Company       @relation(fields: [companyId], references: [id])
+  customerId        String
+  customer          Customer      @relation(fields: [customerId], references: [id])
+  invoiceNo         String
+  date              DateTime
+  dueDate           DateTime?
+  irsaliyeNo        String?
+  sevkTarihi        DateTime?
+  currency          String        @default("USD")
+  subtotal          Float         @default(0)
+  vatRate           Float         @default(0)
+  vatAmount         Float         @default(0)
+  total             Float         @default(0)
+  paidAmount        Float         @default(0)
+  status            InvoiceStatus @default(PENDING)
+  isReturn          Boolean       @default(false)
+  stockDeducted     Boolean       @default(false)
+  notes             String?
+  /// e-Fatura türü (G-33): senaryo TEMEL | TICARI; tip SATIS | ISTISNA | IHRACKAYITLI | TEVKIFAT (iade isReturn ile)
+  einvoiceScenario  String        @default("TEMEL")
+  einvoiceType      String        @default("SATIS")
+  /// GİB istisna / ihraç kayıtlı kodu (ör. 301, 701)
+  exemptionCode     String?
+  /// Tevkifat kodu (ör. 609) ve oranı (pay; payda 10: 5 → 5/10)
+  withholdingCode   String?
+  withholdingRate   Int?
+  /// Tevkif edilen KDV (total = ara toplam + KDV − tevkifat)
+  withholdingAmount Float         @default(0)
+  /// Bu faturada kullanılan yasal açıklama metni (boşsa kodun varsayılanı)
+  exemptionNote     String?
+  createdById       String?
+  createdBy         User?         @relation(fields: [createdById], references: [id])
+  items             InvoiceItem[]
+  payments          Payment[]
+  soleOrder         SoleOrder?
+  dispatch          Dispatch?
+  sample            Sample?
+  edocument         EDocument?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
 
   @@unique([companyId, invoiceNo])
   @@index([companyId, date])
@@ -504,6 +518,8 @@ model InvoiceItem {
   partVariantsData Json? // [{ partId, variantId }] - sale-time variant selections
   // Asorti (numara → çift); sevk fişinden ve siparişten gelen satışta
   sizes            Json?
+  /// GTİP (gümrük tarife pozisyonu); ihraç kayıtlı / ihracat faturasında zorunlu. Ürün kartından kopya.
+  gtip             String?
 
   @@index([invoiceId])
   @@index([productId])
@@ -1604,6 +1620,8 @@ model EInvoiceSettings {
   vehiclePlates        String[]  @default([])
   /// [{ name, tckn }]
   drivers              Json      @default("[]")
+  /// Firmanın istisna/tevkifat kodlarına özel yasal açıklama metinleri: { "701": "..." }
+  exemptionNotes       Json      @default("{}")
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 }

@@ -24,9 +24,9 @@ export async function createSaleInvoice(companyId: string, userId: string | null
   }
   if (customer?.currency) rest.currency = customer.currency;
 
-  const input = validateInvoiceInput({ ...body, items });
+  const input = validateInvoiceInput({ ...body, items }, { isReturn });
   if (!input.ok) return { ok: false, error: input.error, status: 400 };
-  const { lines, vatRate, subtotal, vatAmount, total } = input;
+  const { lines, vatRate, subtotal, vatAmount, total, tax } = input;
   // Yalnız gün gelirse saat eklenir (00:00'a düşmez)
   const invoiceDate = parseDocDate(rest.date) ?? nowUtc();
   // Yıl fatura tarihinden alınır (2027 tarihli fatura FTR-2027- ile başlar)
@@ -52,6 +52,7 @@ export async function createSaleInvoice(companyId: string, userId: string | null
         currency: rest.currency || 'USD',
         // Tutarlar iade faturasında da pozitif saklanır; yönü isReturn belirler
         subtotal, vatRate, vatAmount, total,
+        ...tax,
         paidAmount: 0,
         status: 'PENDING',
         isReturn,

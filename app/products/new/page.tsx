@@ -24,7 +24,7 @@ export default function NewProductPage() {
   const [saving, setSaving] = useState(false);
   const [categories, setCategories] = useState<any[]>([]);
   const [form, setForm] = useState({
-    name: '', code: '', description: '',
+    name: '', code: '', gtip: '', description: '',
     unit: isMaterial ? 'kg' : 'çift',
     unitPrice: '', currency: 'TRY', stock: '', notes: '',
     categoryId: '',
@@ -89,6 +89,10 @@ export default function NewProductPage() {
             <div>
               <label className="block text-xs font-medium text-ink-600 mb-1">Ürün Kodu</label>
               <input value={form.code} onChange={e => set('code', e.target.value)} placeholder={isMaterial ? 'ör. GRN-001' : 'ör. TBN-001'} className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-ink-600 mb-1">GTİP</label>
+              <input value={form.gtip} onChange={e => set('gtip', e.target.value)} placeholder="ör. 6406.20.10.00.00 (ihraç kayıtlı fatura için)" inputMode="numeric" className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" data-testid="product-gtip" />
             </div>
             <div>
               <label className="block text-xs font-medium text-ink-600 mb-1">Kategori</label>

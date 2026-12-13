@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { normalizeGtip } from '@/lib/einvoice/codes';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
@@ -61,6 +62,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
       data: {
         name: productFields.name,
         code: productFields.code || null,
+        ...(productFields.gtip !== undefined ? { gtip: normalizeGtip(productFields.gtip) } : {}),
         description: productFields.description || null,
         unit: productFields.unit || 'çift',
         unitPrice: parseFloat(productFields.unitPrice) || 0,
