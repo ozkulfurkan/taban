@@ -67,6 +67,7 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-27 (PR-4) | Termin uyarısı | Sipariş listesinde termin gecikti kırmızı, bugün / 2 gün turuncu; "Bugün sevk edilecekler" kutusu. Fiş toplam satırı ve "Siparişte kalan" mobilde sevk fişi ekranıyla (G-9) gelecek | S | Birleşti ([#130](https://github.com/ozkulfurkan/taban/pull/130)), sonraki Expo derlemesi |
 | G-13 | Usta modunda müşteri adı | Kullanıcı formunda "Siparişlerde müşteri adını gizle" (mobilde irsaliye düğmesi yok) | S | Birleşti ([#131](https://github.com/ozkulfurkan/taban/pull/131)), sonraki Expo derlemesi |
 | G-15 | Firma ağı / firma kodu yalnız sahipte | Firma kodu, Firma Ağı kutucuğu, cari formunda kod alanı ve "Firma koduyla bağla" yalnız yöneticide | S | Birleşti ([#131](https://github.com/ozkulfurkan/taban/pull/131)), sonraki Expo derlemesi |
+| G-31 | Gelen e-fatura kalemleri | Alış detayında e-Fatura kalemleri salt okunur, "Stoğa işlendi / Eşleştirilmedi" rozeti (eşleştirme web'de) | S | Birleşti ([#132](https://github.com/ozkulfurkan/taban/pull/132)), sonraki Expo derlemesi |
 
 ## Tamamlananlar
 
