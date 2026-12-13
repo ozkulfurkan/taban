@@ -34,12 +34,12 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-1 | Dil seçimi (Türkçe / İngilizce) | Çeviri altyapısı, Ayarlar → Dil | L | Bekliyor |
 | G-7 | Koli etiketi, 2. aşama | Siparişten koli etiketi, barkod okutma | M | Bekliyor |
 | G-8 | Müşteri portalı geliştirmeleri | İptal/talep, mesajlaşma, fiyat, irsaliye PDF, kısmi sevk | L | Bekliyor (web tamam) |
-| G-9 | Sevk fişi | Fiş oluşturma, düzenleme/silme, PDF/yazdırma; fişte toplam satırı ve "Siparişte kalan" (yalnız `showLeft` açıksa) | M | Birleşti ([#139](https://github.com/ozkulfurkan/taban/pull/139)), sonraki Expo derlemesi |
+| G-9 | Sevk fişi | Fiş oluşturma, düzenleme/silme, PDF/yazdırma; fişte toplam satırı ve "Siparişte kalan" (yalnız `showLeft` açıksa) | M | Birleşti ([#139](https://github.com/ozkulfurkan/taban/pull/139)), iOS 1.0.4 ile TestFlight'a gönderildi |
 | G-16 | Raporlar: Satış ve Alış | Raporlar → Satış ve Alış ekranı, PDF paylaşma | M | Bekliyor (plan hazır) |
-| G-21 | Numara bazında kısmi sevkiyat ve kalan sipariş | Sevkiyat penceresinde numara girişi; portalda gönderilen ve kalan | M | Birleşti ([#139](https://github.com/ozkulfurkan/taban/pull/139), [#140](https://github.com/ozkulfurkan/taban/pull/140)), sonraki Expo derlemesi |
-| G-27 (PR-1) | Sevkiyatta numara girişi ve özet | Mobil sevkiyatta numara numara giriş (boş = gönderilmez, Kalanın hepsi), kaydetmeden önce özet, cariye işlenmeyecek uyarısı | M | Birleşti ([#139](https://github.com/ozkulfurkan/taban/pull/139)), sonraki Expo derlemesi |
-| G-27 (PR-2) | Hızlı sipariş girişi | Mobil yeni siparişte ürün renkleri düğme olarak, son siparişi kopyala, birden çok kalem, numara kartı (+/-) ve aralık doldurma, yarım formu saklama, ürün kartında Renkler düzenleme | M | Birleşti ([#141](https://github.com/ozkulfurkan/taban/pull/141)), sonraki Expo derlemesi |
-| G-27 (PR-3) | Sipariş durum çizgisi ve sevkiyat silme | Mobil sipariş ekranında durum çizgisi + sıradaki adım düğmesi, sevkiyat silme (DELETE /api/orders/:id/shipments/:sid), "Eksik kapandı" etiketi, firma içi siparişte onay kartı gizli | M | Birleşti ([#140](https://github.com/ozkulfurkan/taban/pull/140)), sonraki Expo derlemesi |
+| G-21 | Numara bazında kısmi sevkiyat ve kalan sipariş | Sevkiyat penceresinde numara girişi; portalda gönderilen ve kalan | M | Birleşti ([#139](https://github.com/ozkulfurkan/taban/pull/139), [#140](https://github.com/ozkulfurkan/taban/pull/140)), iOS 1.0.4 ile TestFlight'a gönderildi |
+| G-27 (PR-1) | Sevkiyatta numara girişi ve özet | Mobil sevkiyatta numara numara giriş (boş = gönderilmez, Kalanın hepsi), kaydetmeden önce özet, cariye işlenmeyecek uyarısı | M | Birleşti ([#139](https://github.com/ozkulfurkan/taban/pull/139)), iOS 1.0.4 ile TestFlight'a gönderildi |
+| G-27 (PR-2) | Hızlı sipariş girişi | Mobil yeni siparişte ürün renkleri düğme olarak, son siparişi kopyala, birden çok kalem, numara kartı (+/-) ve aralık doldurma, yarım formu saklama, ürün kartında Renkler düzenleme | M | Birleşti ([#141](https://github.com/ozkulfurkan/taban/pull/141)), iOS 1.0.4 ile TestFlight'a gönderildi |
+| G-27 (PR-3) | Sipariş durum çizgisi ve sevkiyat silme | Mobil sipariş ekranında durum çizgisi + sıradaki adım düğmesi, sevkiyat silme (DELETE /api/orders/:id/shipments/:sid), "Eksik kapandı" etiketi, firma içi siparişte onay kartı gizli | M | Birleşti ([#140](https://github.com/ozkulfurkan/taban/pull/140)), iOS 1.0.4 ile TestFlight'a gönderildi |
 
 ### Birleşti, mobil derleme bekliyor
 
@@ -70,7 +70,7 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-13 | Usta modunda müşteri adı | Kullanıcı formunda "Siparişlerde müşteri adını gizle" (mobilde irsaliye düğmesi yok) | S | Birleşti ([#131](https://github.com/ozkulfurkan/taban/pull/131)), sonraki Expo derlemesi |
 | G-15 | Firma ağı / firma kodu yalnız sahipte | Firma kodu, Firma Ağı kutucuğu, cari formunda kod alanı ve "Firma koduyla bağla" yalnız yöneticide | S | Birleşti ([#131](https://github.com/ozkulfurkan/taban/pull/131)), sonraki Expo derlemesi |
 | G-31 | Gelen e-fatura kalemleri | Alış detayında e-Fatura kalemleri salt okunur, "Stoğa işlendi / Eşleştirilmedi" rozeti (eşleştirme web'de) | S | Birleşti ([#132](https://github.com/ozkulfurkan/taban/pull/132)), sonraki Expo derlemesi |
-| G-28c | e-İrsaliye durumu | Gelen sipariş detayında her sevkiyatın e-İrsaliye kartı (no, durum, PDF paylaşımı); gönderim web'de. Gelen faturalar ekranı yalnız e-faturaları gösterir | S | Birleşti ([#138](https://github.com/ozkulfurkan/taban/pull/138)), sonraki Expo derlemesi |
+| G-28c | e-İrsaliye durumu | Gelen sipariş detayında her sevkiyatın e-İrsaliye kartı (no, durum, PDF paylaşımı); gönderim web'de. Gelen faturalar ekranı yalnız e-faturaları gösterir | S | Birleşti ([#138](https://github.com/ozkulfurkan/taban/pull/138)), iOS 1.0.4 ile TestFlight'a gönderildi |
 
 ## Tamamlananlar
 
