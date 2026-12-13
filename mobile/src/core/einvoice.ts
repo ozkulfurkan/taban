@@ -5,7 +5,7 @@ export type EDocStatus = 'QUEUED' | 'DRAFT' | 'SENT' | 'ACCEPTED' | 'REJECTED' |
 export type EDoc = { id: string; kind: string; documentNo: string; status: EDocStatus | string; message: string | null; sentAt: string | null };
 export type Tone = 'neutral' | 'danger' | 'warning' | 'success' | 'primary';
 
-export const EDOC_KIND: Record<string, string> = { EFATURA: 'e-Fatura', EARSIV: 'e-Arşiv' };
+export const EDOC_KIND: Record<string, string> = { EFATURA: 'e-Fatura', EARSIV: 'e-Arşiv', EIRSALIYE: 'e-İrsaliye' };
 export const EDOC_STATUS: Record<string, string> = {
   QUEUED: 'Gönderiliyor', DRAFT: 'Taslak', SENT: 'Gönderildi', ACCEPTED: 'Kabul edildi',
   REJECTED: 'Reddedildi', ERROR: 'Hata', CANCELLED: 'İptal edildi', PORTAL_DELETED: 'Portalda silindi',

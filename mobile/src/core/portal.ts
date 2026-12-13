@@ -58,7 +58,9 @@ export type MissingPrice = { i: number; name: string; qty: number; unit: string 
 export type OrderShipment = {
   id: string; shipmentDate: string; deliveryNoteNo?: string | null; totalQuantity?: number | null; invoiceId?: string | null;
   items?: ShippedLine[] | null; dispatchId?: string | null;
-  dispatch?: { id: string; no: string; status: string; invoiceId: string | null; invoiceNo: string | null; missing: MissingPrice[] } | null;
+  dispatch?: { id: string; no: string; status: string; invoiceId: string | null; invoiceNo: string | null; missing: MissingPrice[];
+    /** Sevk fişinin e-İrsaliyesi (gönderim web'den) */
+    edocument?: { id: string; kind: string; documentNo: string; status: string; message: string | null; sentAt: string | null } | null } | null;
 };
 
 // Durum adımları ürün birimine göre (web ile aynı kural): taban 7 adım, hammadde vb. 4 adım
