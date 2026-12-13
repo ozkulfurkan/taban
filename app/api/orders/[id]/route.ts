@@ -68,7 +68,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   // G-23: sevkiyatların sevk fişi ve cari durumu (işlendi / fiyat bekliyor / işlenmedi)
   const dispatchIds = order.shipments.map(x => x.dispatchId).filter((x): x is string => !!x);
   const dispatches = dispatchIds.length
-    ? await prisma.dispatch.findMany({ where: { id: { in: dispatchIds }, companyId: user.companyId }, select: { id: true, no: true, status: true, lines: true, invoice: { select: { id: true, invoiceNo: true } } } })
+    ? await prisma.dispatch.findMany({ where: { id: { in: dispatchIds }, companyId: user.companyId }, select: { id: true, no: true, status: true, lines: true, invoice: { select: { id: true, invoiceNo: true } }, edocument: { select: { id: true, kind: true, documentNo: true, status: true, message: true, sentAt: true } } } })
     : [];
   const showPrices = canPrice(user);
   const shipments = order.shipments.map(x => {
@@ -76,7 +76,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     const missing = d && !d.invoice
       ? ((Array.isArray(d.lines) ? d.lines : []) as any[]).map((l, i) => ({ i, name: String(l?.name ?? ''), qty: Number(l?.qty) || 0, unit: l?.unit ?? null, unitPrice: showPrices ? l?.unitPrice ?? null : undefined })).filter(l => showPrices ? l.unitPrice == null : true)
       : [];
-    return { ...x, dispatch: d ? { id: d.id, no: d.no, status: d.status, invoiceId: d.invoice?.id ?? null, invoiceNo: d.invoice?.invoiceNo ?? null, missing } : null };
+    return { ...x, dispatch: d ? { id: d.id, no: d.no, status: d.status, invoiceId: d.invoice?.id ?? null, invoiceNo: d.invoice?.invoiceNo ?? null, missing, edocument: d.edocument ?? null } : null };
   });
   const body = withLastShipment({ ...order, shipments, itemProducts, messaging: !!counterparty, counterparty, prices });
   // Usta için "müşteri adını gizle": müşteri bilgisi ve yazışma gösterilmez

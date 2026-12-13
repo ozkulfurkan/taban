@@ -142,3 +142,24 @@ test('yetki ve firma ayrımı: yönetici olmayan 403, başka firma 404, portal y
   expect((await B.owner.get(`/api/dispatches/${d}/edespatch`)).status()).toBe(404);
   expect(await prisma.eDocument.count({ where: { dispatchId: d } })).toBe(0);
 });
+
+test('sipariş detayı: sevkiyatın sevk fişi e-İrsaliyesini taşır (mobil kart)', async () => {
+  const cust = await customer('2222222220');
+  const order = (await prisma.soleOrder.create({ data: {
+    companyId: A.companyId, customerId: cust, productId: product, productCode: 'ED-1', unit: 'çift',
+    orderNo: `ED-SO-${RUN}`, sizeDistribution: { '40': 12, '41': 12 }, totalQuantity: 24, status: 'IN_PRODUCTION',
+  } })).id;
+  const sh = await A.owner.put(`/api/orders/${order}`, { data: { shipment: { shipmentDate: new Date().toISOString(), mode: 'new', final: false, post: false, items: [{ index: 0, sizes: { '40': 12, '41': 12 } }] } } });
+  expect(sh.status(), await sh.text()).toBe(200);
+  const dispatchId = (await sh.json()).dispatch.dispatchId as string;
+  expect(dispatchId).toBeTruthy();
+  let o = await (await A.owner.get(`/api/orders/${order}`)).json();
+  expect(o.shipments[0].dispatch.edocument).toBeNull();
+  await prisma.dispatch.update({ where: { id: dispatchId }, data: DRIVER });
+  const r = await send(dispatchId);
+  expect(r.status(), await r.text()).toBe(200);
+  o = await (await A.owner.get(`/api/orders/${order}`)).json();
+  expect(o.shipments[0].dispatch.edocument).toMatchObject({ kind: 'EIRSALIYE', status: 'SENT' });
+  expect(o.shipments[0].dispatch.edocument.documentNo).toMatch(/^TIR\d{13}$/);
+  expect((await A.owner.get(`/api/einvoice/${o.shipments[0].dispatch.edocument.id}/pdf`)).headers()['content-type']).toContain('application/pdf');
+});

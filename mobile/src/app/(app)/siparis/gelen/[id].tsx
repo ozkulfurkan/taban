@@ -7,6 +7,7 @@ import { KeyboardScroll, KeyboardSheet } from '@/components/keyboard-modal';
 import { OrderDetailBody } from '@/components/order-detail';
 import { Sheet } from '@/components/sheet';
 import { DateField } from '@/components/date-field';
+import { EDocCard } from '@/components/edoc-card';
 import { Button, Card, ErrorState, Field, Loading, Screen, T } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { formatAmountInput, parseAmountInput } from '@/core/amount';
@@ -306,6 +307,7 @@ function ShipmentCariRow({ order: o, sh, n, onDone }: { order: Incoming; sh: Ord
   return (
     <View style={{ gap: 6, borderTopWidth: n > 1 ? StyleSheet.hairlineWidth : 0, borderTopColor: c.border, paddingTop: n > 1 ? 10 : 0 }} testID={`shipment-cari-${sh.id}`}>
       <T variant="small" style={{ fontWeight: '600' }}>{head}</T>
+      {d?.edocument ? <EDocCard doc={d.edocument} /> : null}
       {invoiceId ? (
         <Pressable onPress={() => router.push(`/belgeler/satis/${invoiceId}`)} accessibilityRole="link" testID="shipment-cari-posted">
           <T variant="small" color={c.success} style={{ fontWeight: '600' }}>✓ Cariye işlendi{d?.invoiceNo ? ` · ${d.invoiceNo}` : ''}</T>
