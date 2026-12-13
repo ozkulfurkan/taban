@@ -1,0 +1,75 @@
+# Yedeğin gerçekten açıldığını kanıtlar: Drive'daki son yedeği indirir, şifresini çözer ve iş akışı içindeki
+# geçici bir PostgreSQL'e geri yükler. Hiçbir canlı veritabanına dokunmaz. Ayda bir (her ayın 2'si) ve elle çalışır.
+name: Yedek geri yükleme denemesi
+
+on:
+  schedule:
+    - cron: '30 1 2 * *' # her ayın 2'si TSİ 04:30
+  workflow_dispatch:
+    inputs:
+      file:
+        description: 'Denenecek dosya adı (boş = en son günlük yedek)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      REMOTE: ${{ vars.BACKUP_REMOTE || 'gdrive' }}
+      DIR: ${{ vars.BACKUP_DIR || 'SoleCost-Yedek' }}
+      TARGET: postgresql://postgres:postgres@localhost:5432/restore_test
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: restore_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: PostgreSQL 17 istemcisi ve rclone
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common rclone
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+
+      - name: Son yedeği indir
+        env:
+          RCLONE_CONFIG_DATA: ${{ secrets.RCLONE_CONFIG }}
+          INPUT_FILE: ${{ inputs.file }}
+        run: |
+          mkdir -p ~/.config/rclone
+          printf '%s\n' "$RCLONE_CONFIG_DATA" > ~/.config/rclone/rclone.conf
+          chmod 600 ~/.config/rclone/rclone.conf
+          F="${INPUT_FILE:-$(rclone lsf --files-only "$REMOTE:$DIR/gunluk/" | grep '\.dump\.gpg$' | sort | tail -1)}"
+          [ -n "$F" ] || { echo "::error::Drive'da yedek bulunamadı"; exit 1; }
+          echo "Denenen yedek: $F"
+          rclone copyto "$REMOTE:$DIR/gunluk/$F" backup.dump.gpg
+          rm -f ~/.config/rclone/rclone.conf
+
+      - name: Şifreyi çöz ve denetle
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3 --decrypt --output backup.dump backup.dump.gpg 3<<<"$BACKUP_PASSPHRASE"
+          scripts/db-backup-check.sh backup.dump
+
+      - name: Geçici veritabanına geri yükle
+        run: |
+          # Yedek public şemasını kendisi oluşturur; boş veritabanındaki varsayılan şema önce kaldırılır
+          psql "$TARGET" -v ON_ERROR_STOP=1 -qc 'DROP SCHEMA public CASCADE'
+          pg_restore --no-owner --no-privileges --exit-on-error -d "$TARGET" backup.dump
+          psql "$TARGET" -v ON_ERROR_STOP=1 -c "SELECT count(*) AS tablo FROM information_schema.tables WHERE table_schema='public'" \
+            -c 'SELECT (SELECT count(*) FROM "Company") AS firma, (SELECT count(*) FROM "User") AS kullanici, (SELECT count(*) FROM "SoleOrder") AS siparis, (SELECT count(*) FROM "Invoice") AS satis'
+          echo "Geri yükleme başarılı."
