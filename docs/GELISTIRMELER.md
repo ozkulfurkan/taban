@@ -18,18 +18,40 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-20 | Belgelerin saati 00:00 kaydediliyor | Satış, alış, tahsilat/ödeme, çek, sevk fişi gerçek saatle; eski kayıtlara kayıt anının saati (SQL) | S | Tamamlandı [#87](https://github.com/ozkulfurkan/taban/pull/87) |
 | G-21 | Numara bazında kısmi sevkiyat ve kalan sipariş | Sevkiyatta numara numara miktar, detayda Sipariş / Sevk / Kalan, "Kalanı kapat", portalda kalan, sevk fişinde numaralar | M | Tamamlandı [#88](https://github.com/ozkulfurkan/taban/pull/88) |
 | G-22 | Hammaddeci hesaplayıcıda ondalıklı fiyat/miktar girilemiyor (hata) | Fiyat ve miktar kutularında "12,5" yazılabilsin; yeni ve kayıtlı hesaplama | S | Tamamlandı [#86](https://github.com/ozkulfurkan/taban/pull/86) |
-| G-28 (mobil) | e-Belge durumu | Mobil satış detayında e-Belge kartı: tür, belge no, durum, PDF (GET /api/einvoice/:id/pdf); gönderilmiş satışta Düzenle/Sil gizli (API 409 döner) | S | Bekliyor (web [#123](https://github.com/ozkulfurkan/taban/pull/123)) |
 | G-23 | Her kısmi sevkiyat ayrı satış olarak cariye | Sipariş ekranındaki sevkiyat sevk fişi açar, "Cari hesaba işle"; sevkiyat kartında cari durumu ve fiyat girişi; sevk fişinde numara numara giriş | M | Tamamlandı [#90](https://github.com/ozkulfurkan/taban/pull/90) |
 | G-24 | Uçtan uca test raporu düzeltmeleri ([rapor](TEST-RAPORU-2026-12.md)) | PR-1 H-1..H-5; PR-2 H-6..H-12, H-13/14/16/18; öneriler B-5, B-1, B-7/8, B-11/12, B-3, B-4, B-10 | L | Tamamlandı: PR-1 [#92](https://github.com/ozkulfurkan/taban/pull/92), PR-2 [#93](https://github.com/ozkulfurkan/taban/pull/93), B-5 [#94](https://github.com/ozkulfurkan/taban/pull/94), B-1 [#95](https://github.com/ozkulfurkan/taban/pull/95), B-11/12 [#96](https://github.com/ozkulfurkan/taban/pull/96), B-4 [#97](https://github.com/ozkulfurkan/taban/pull/97), B-10 [#98](https://github.com/ozkulfurkan/taban/pull/98), B-3 [#99](https://github.com/ozkulfurkan/taban/pull/99), B-7/8 [#100](https://github.com/ozkulfurkan/taban/pull/100) |
 | G-25 | Sevkiyat: fişte numara tablosu, kartta doğru kalan, listede kalan çift + kg | Sevk fişi numara/adet tablosu; sevkiyat kartında sevkten sonraki kalan; Gelen Siparişler'de Kalan sütunu (çift + kg) | S | [#101](https://github.com/ozkulfurkan/taban/pull/101) |
 | G-26 | Sevk fişinde kalem rengi, satış detayında asorti | Fiş kalemi siparişin rengini taşır (formda düzenlenir, çıktıda "Ürün · Renk"); satışa numara dağılımı yazılır, detayda Numara/Çift tablosu | M | [#103](https://github.com/ozkulfurkan/taban/pull/103) tamamlandı |
-| G-28 | e-Belgeli satışı GİB onayıyla silme | Satış detayında "Sil" → "Bu faturayı GİB portal üzerinden sildiniz mi?" → `DELETE ?gibDeleted=1` (web [#124](https://github.com/ozkulfurkan/taban/pull/124) üretimde; kilitli fatura API'si 409 `EINVOICE_LOCKED` döner) | S | Bekliyor (web tamam) |
-| G-29 | Çek sahibi, faturalı, makbuz takibi | Yeni çekte zorunlu sahip ve Faturalı anahtarı mobilde var ([#125](https://github.com/ozkulfurkan/taban/pull/125)); kalan: çek listesinde sahip adı ve aramada sahip, "Makbuz kesilecek çekler" listesi ve Kesildi işareti (API `makbuz=bekleyen`, PATCH `makbuzKesildi`) | S | Bekliyor (web #125) |
-| G-30 | Gelen e-faturalar → alış | Gelen e-fatura listesi, PDF, alış olarak kaydet; VKN kayıtlı değilse "Tedarikçi oluştur" (faturanın dövizinde), yok say, kabul/red (API `/api/einvoice/incoming`, web [#126](https://github.com/ozkulfurkan/taban/pull/126), [#127](https://github.com/ozkulfurkan/taban/pull/127)) | M | Bekliyor (web tamam) |
 | G-27 | Sipariş–sevk kolaylaştırma ([rapor](SIPARIS-SEVK-RAPORU-2026-12.md), [tasarım](https://claude.ai/artifact/ScZqzRoBVwB36P1h47GP9v)) | Seçilenler: **PR-1** ([#104](https://github.com/ozkulfurkan/taban/pull/104), birleşti) B-1 boş kutu = 0, B-3 cari varsayılan açık, B-4 sevk özeti, A-5 ürün zorunlu, E-1 düğme adları, A-6 eksik uyarısı, B-6 fazla/eksi uyarısı · **PR-2** A-1 ürün kartında Renkler (migration), A-3 son siparişi kopyala, A-4 çok kalemli sipariş, A-7 yarım form, A-8 kayıttan sonra sipariş, D-1/D-2/D-3 telefonda numara kartı ve altta sabit kaydet ([#105](https://github.com/ozkulfurkan/taban/pull/105), birleşti) · **PR-3** B-2 tek Sevk et yolu, B-5 sevkiyat silme, B-7 Eksik kapandı, E-2 firma içi onay kartı yok, F-1/E-3 durum çizgisi, B-8 aynı fişe ekle, D-4 ([#106](https://github.com/ozkulfurkan/taban/pull/106), birleşti) · **PR-4** C-1/C-2 fiş toplam/kalan + önizleme, F-2 termin uyarısı ([#107](https://github.com/ozkulfurkan/taban/pull/107), birleşti) | L | Tamamlandı (#104–#107 birleşti) |
 | G-28 | e-Fatura / e-Arşiv / e-İrsaliye (n11faturam) | **PR-1** Ayarlar → E-Fatura Ayarları (4 sekme), şifreli entegratör bilgileri, mükellef sorgusu, sevk fişinde plaka/şoför ([#122](https://github.com/ozkulfurkan/taban/pull/122), birleşti) · **PR-2** satıştan e-Fatura/e-Arşiv gönderimi: formda seçenek, detayda e-Belge kartı (eksik listesi, durum, PDF, e-Arşiv iptali), gönderilmiş satışta kilit, iade referansı + GİB'deki resmi XML indirme ([#123](https://github.com/ozkulfurkan/taban/pull/123), birleşti) · **PR-3** e-İrsaliye: n11faturam'dan e-İrsaliye servis adresi (WSDL) ve doküman bekleniyor (support@n11faturam.com). Gerçek denemede teyit: e-Arşiv XML FileType, iade referansı | L | Yapılıyor (PR-1, PR-2 birleşti) |
 
 ## Mobilde bekleyenler
+
+### Yapılacaklar
+
+| No | Başlık | Mobil kapsamı | Büyüklük | Durum |
+| --- | --- | --- | --- | --- |
+| G-28a | e-Belge durumu | Mobil satış detayında e-Belge kartı: tür, belge no, durum, PDF (GET /api/einvoice/:id/pdf); gönderilmiş satışta Düzenle/Sil gizli (API 409 döner) | S | Bekliyor (web [#123](https://github.com/ozkulfurkan/taban/pull/123)) |
+| G-28b | e-Belgeli satışı GİB onayıyla silme | Satış detayında "Sil" → "Bu faturayı GİB portal üzerinden sildiniz mi?" → `DELETE ?gibDeleted=1` (web [#124](https://github.com/ozkulfurkan/taban/pull/124) üretimde; kilitli fatura API'si 409 `EINVOICE_LOCKED` döner) | S | Bekliyor (web tamam) |
+| G-29 | Çek sahibi, faturalı, makbuz takibi | Yeni çekte zorunlu sahip ve Faturalı anahtarı mobilde var ([#125](https://github.com/ozkulfurkan/taban/pull/125)); kalan: çek listesinde sahip adı ve aramada sahip, "Makbuz kesilecek çekler" listesi ve Kesildi işareti (API `makbuz=bekleyen`, PATCH `makbuzKesildi`) | S | Bekliyor (web #125) |
+| G-30 | Gelen e-faturalar → alış | Gelen e-fatura listesi, PDF, alış olarak kaydet; VKN kayıtlı değilse "Tedarikçi oluştur" (faturanın dövizinde), yok say, kabul/red (API `/api/einvoice/incoming`, web [#126](https://github.com/ozkulfurkan/taban/pull/126), [#127](https://github.com/ozkulfurkan/taban/pull/127)) | M | Bekliyor (web tamam) |
+| G-1 | Dil seçimi (Türkçe / İngilizce) | Çeviri altyapısı, Ayarlar → Dil | L | Bekliyor |
+| G-7 | Koli etiketi, 2. aşama | Siparişten koli etiketi, barkod okutma | M | Bekliyor |
+| G-8 | Müşteri portalı geliştirmeleri | İptal/talep, mesajlaşma, fiyat, irsaliye PDF, kısmi sevk | L | Bekliyor (web tamam) |
+| G-9 | Sevk fişi | Fiş oluşturma, PDF/yazdırma | M | Bekliyor (web tamam) |
+| G-10 | Tahsilat düzenleme, sevk fişi sil/düzenle | Cari hareketinde düzenle | S | Bekliyor (web tamam) |
+| G-13 | Usta modunda müşteri adı | Sunucu kuralı mobilde de geçerli (#82); kalan: mobil kullanıcı formuna seçenek, irsaliye düğmesini gizleme | S | Bekliyor |
+| G-15 | Firma ağı / firma kodu yalnız sahipte | Sunucu yetkisi mobilde de geçerli (#82); kalan: Ayarlar'da kodu ve "Bağla" düğmelerini yönetici olmayana gizleme | S | Bekliyor |
+| G-16 | Raporlar: Satış ve Alış | Raporlar → Satış ve Alış ekranı, PDF paylaşma | M | Bekliyor (plan hazır) |
+| G-18 | Farklı dövizde tahsilat/ödeme: cariye kaydedilecek tutar elle | Tahsilat ve ödeme ekranında düzenlenebilir cari tutarı, kurla iki yönlü bağ (web gibi) | S | Bekliyor |
+| G-21 | Numara bazında kısmi sevkiyat ve kalan sipariş | Sevkiyat penceresinde numara girişi; portalda gönderilen ve kalan | M | Bekliyor |
+| G-27 (PR-1) | Sevkiyatta numara girişi ve özet | Mobil sevkiyatta numara numara giriş (boş = gönderilmez, Kalanın hepsi), kaydetmeden önce özet, cariye işlenmeyecek uyarısı | M | Bekliyor (web [#104](https://github.com/ozkulfurkan/taban/pull/104)) |
+| G-27 (PR-2) | Hızlı sipariş girişi | Mobil yeni siparişte ürün renkleri düğme olarak, son siparişi kopyala, birden çok kalem, numara kartı (+/-) ve aralık doldurma, yarım formu saklama, ürün kartında Renkler düzenleme | M | Bekliyor (web [#105](https://github.com/ozkulfurkan/taban/pull/105)) |
+| G-27 (PR-3) | Sipariş durum çizgisi ve sevkiyat silme | Mobil sipariş ekranında durum çizgisi + sıradaki adım düğmesi, sevkiyat silme (DELETE /api/orders/:id/shipments/:sid), "Eksik kapandı" etiketi, firma içi siparişte onay kartı gizli | M | Bekliyor (web [#106](https://github.com/ozkulfurkan/taban/pull/106)) |
+| G-27 (PR-4) | Termin uyarısı ve fiş önizleme | Mobil sipariş listesinde termini geçen kırmızı / bugün-2 gün turuncu, "Bugün sevk edilecekler" kutusu; mobil fiş paylaşımında toplam satırı; "Siparişte kalan" satırı yalnız yazdırma ayarı `showLeft` açıksa ya da kullanıcı "Fişte kalan adetleri göster"i seçerse (varsayılan kapalı, web [#108](https://github.com/ozkulfurkan/taban/pull/108)) | S | Bekliyor (web [#107](https://github.com/ozkulfurkan/taban/pull/107)) |
+| G-23 | Her kısmi sevkiyat ayrı satış olarak cariye | Gelen sipariş sevkiyatında "Cari hesaba işle", sevkiyatın cari durumu ve fiyat girişi | S | Bekliyor (web tamam) |
+
+### Birleşti, mobil derleme bekliyor
 
 | No | Başlık | Mobil kapsamı | Büyüklük | Durum |
 | --- | --- | --- | --- | --- |
@@ -38,28 +60,13 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | M-N2 | Numunede iade adımı kaldırıldı; renk elle yazılır ve çok parçalı üründe her parça için ayrı seçilir (mobil sipariş sepeti ve yeni numune) | PR #116 main'de (web üretimde); 8 Aralık Expo derlemesine girecek | M | Birleşti; iOS 1.0.2 derlemesi 12 Aralık başlatıldı (EAS c421445a, TestFlight'a otomatik gönderim; 1.0.1 yapı 22 Apple'dan sürüm nedeniyle döndü) |
 | M-H2 | Sipariş ekranı: sepet doluyken geri → "Sepet boşaltılsın mı?" → Çık ekranı kapatmıyordu (iOS, pencere kapanırken geri dönüş yok sayılıyordu) | PR #118 main'de; sonraki Expo derlemesine girecek | S | Birleşti; iOS 1.0.2 derlemesi 12 Aralık başlatıldı (EAS c421445a, TestFlight'a otomatik gönderim; 1.0.1 yapı 22 Apple'dan sürüm nedeniyle döndü) |
 | M-U1 | Hammadde birimi (kg, gr, ton, lt, metre, cm, m², adet, paket): stok listesi, alış belgesi ve kalem düzenleyicide hammaddenin birimi | PR #120 main'de, web üretimde | S | Birleşti (#120), sonraki Expo derlemesi |
-| G-1 | Dil seçimi (Türkçe / İngilizce) | Çeviri altyapısı, Ayarlar → Dil | L | Bekliyor |
-| G-7 | Koli etiketi, 2. aşama | Siparişten koli etiketi, barkod okutma | M | Bekliyor |
-| G-8 | Müşteri portalı geliştirmeleri | İptal/talep, mesajlaşma, fiyat, irsaliye PDF, kısmi sevk | L | Bekliyor (web tamam) |
-| G-9 | Sevk fişi | Fiş oluşturma, PDF/yazdırma | M | Bekliyor (web tamam) |
-| G-10 | Tahsilat düzenleme, sevk fişi sil/düzenle | Cari hareketinde düzenle | S | Bekliyor (web tamam) |
 | G-11 | Faturada ödeme durumu yerine cari bakiye | Satış belgesinde bakiye | S | Birleşti ([#121](https://github.com/ozkulfurkan/taban/pull/121)), sonraki Expo derlemesi |
-| G-13 | Usta modunda müşteri adı | Sunucu kuralı mobilde de geçerli (#82); kalan: mobil kullanıcı formuna seçenek, irsaliye düğmesini gizleme | S | Bekliyor |
 | G-14 | İptal edilen siparişi kalıcı silme | Gelen sipariş detayında "Kalıcı sil" | S | Birleşti ([#121](https://github.com/ozkulfurkan/taban/pull/121)), sonraki Expo derlemesi |
-| G-15 | Firma ağı / firma kodu yalnız sahipte | Sunucu yetkisi mobilde de geçerli (#82); kalan: Ayarlar'da kodu ve "Bağla" düğmelerini yönetici olmayana gizleme | S | Bekliyor |
-| G-16 | Raporlar: Satış ve Alış | Raporlar → Satış ve Alış ekranı, PDF paylaşma | M | Bekliyor (plan hazır) |
 | G-17 | Siparişte gereken hammadde (kg) | Gelen sipariş detayında Gerekli / Stok / Eksik | S | Birleşti ([#121](https://github.com/ozkulfurkan/taban/pull/121)), sonraki Expo derlemesi |
-| G-18 | Farklı dövizde tahsilat/ödeme: cariye kaydedilecek tutar elle | Tahsilat ve ödeme ekranında düzenlenebilir cari tutarı, kurla iki yönlü bağ (web gibi) | S | Bekliyor |
-| G-21 | Numara bazında kısmi sevkiyat ve kalan sipariş | Sevkiyat penceresinde numara girişi; portalda gönderilen ve kalan | M | Bekliyor |
 | G-24 (B-4) | Modül seçimi | Kapatılan modüller (oturumdaki `disabledModules`) ana sayfa ve menüde gizlenir | S | Birleşti ([#121](https://github.com/ozkulfurkan/taban/pull/121)), sonraki Expo derlemesi |
 | G-24 (B-5) | Tek tıkla Tahsilat Al / Ödeme Yap | Cari detayında doğrudan düğme, kasa otomatik | S | Birleşti ([#121](https://github.com/ozkulfurkan/taban/pull/121)), sonraki Expo derlemesi |
 | G-25 | Gelen siparişte kalan çift + kg | Gelen sipariş listesinde kalan çift ve kg (API `remainingQty`, `remainingKg` hazır) | S | Birleşti ([#121](https://github.com/ozkulfurkan/taban/pull/121)), sonraki Expo derlemesi |
 | G-26 | Satış detayında asorti ve renk | Mobil satış belgesinde kalem altında numara/çift (API `items[].sizes` hazır) | S | Birleşti ([#121](https://github.com/ozkulfurkan/taban/pull/121)), sonraki Expo derlemesi |
-| G-27 (PR-1) | Sevkiyatta numara girişi ve özet | Mobil sevkiyatta numara numara giriş (boş = gönderilmez, Kalanın hepsi), kaydetmeden önce özet, cariye işlenmeyecek uyarısı | M | Bekliyor (web [#104](https://github.com/ozkulfurkan/taban/pull/104)) |
-| G-27 (PR-2) | Hızlı sipariş girişi | Mobil yeni siparişte ürün renkleri düğme olarak, son siparişi kopyala, birden çok kalem, numara kartı (+/-) ve aralık doldurma, yarım formu saklama, ürün kartında Renkler düzenleme | M | Bekliyor (web [#105](https://github.com/ozkulfurkan/taban/pull/105)) |
-| G-27 (PR-3) | Sipariş durum çizgisi ve sevkiyat silme | Mobil sipariş ekranında durum çizgisi + sıradaki adım düğmesi, sevkiyat silme (DELETE /api/orders/:id/shipments/:sid), "Eksik kapandı" etiketi, firma içi siparişte onay kartı gizli | M | Bekliyor (web [#106](https://github.com/ozkulfurkan/taban/pull/106)) |
-| G-27 (PR-4) | Termin uyarısı ve fiş önizleme | Mobil sipariş listesinde termini geçen kırmızı / bugün-2 gün turuncu, "Bugün sevk edilecekler" kutusu; mobil fiş paylaşımında toplam satırı; "Siparişte kalan" satırı yalnız yazdırma ayarı `showLeft` açıksa ya da kullanıcı "Fişte kalan adetleri göster"i seçerse (varsayılan kapalı, web [#108](https://github.com/ozkulfurkan/taban/pull/108)) | S | Bekliyor (web [#107](https://github.com/ozkulfurkan/taban/pull/107)) |
-| G-23 | Her kısmi sevkiyat ayrı satış olarak cariye | Gelen sipariş sevkiyatında "Cari hesaba işle", sevkiyatın cari durumu ve fiyat girişi | S | Bekliyor (web tamam) |
 
 ## Tamamlananlar
 
