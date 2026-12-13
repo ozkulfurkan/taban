@@ -9,6 +9,8 @@ import { useApi } from '@/core/query';
 type Invoice = {
   id: string; invoiceNo: string; date: string; dueDate: string | null; currency: string; isReturn: boolean; status: string;
   subtotal: number; vatRate: number; vatAmount: number; total: number; notes: string | null;
+  einvoiceScenario?: string; einvoiceType?: string; exemptionCode?: string | null;
+  withholdingCode?: string | null; withholdingRate?: number | null; withholdingAmount?: number;
   customer: { id: string; name: string; currency?: string | null };
   /** Müşterinin güncel cari bakiyesi (tahsilatlar faturaya bağlanmaz, G-11) */
   customerBalance?: number | null;
@@ -56,6 +58,8 @@ export default function InvoiceDetail() {
           vatRate: inv.vatRate,
           vatAmount: inv.vatAmount,
           total: Math.abs(inv.total),
+          withholding: inv.withholdingAmount ? { amount: inv.withholdingAmount, rate: inv.withholdingRate ?? 0 } : null,
+          typeLabel: typeLabel(inv),
           notes: inv.notes,
           balance: typeof inv.customerBalance === 'number' ? {
             label: 'Güncel bakiye', amount: Math.abs(inv.customerBalance), currency: inv.customer.currency || inv.currency,
@@ -71,4 +75,16 @@ export default function InvoiceDetail() {
       />
     </>
   );
+}
+
+const TYPE_NAMES: Record<string, string> = { ISTISNA: 'İstisna', IHRACKAYITLI: 'İhraç kayıtlı', TEVKIFAT: 'Tevkifatlı' };
+/** e-Fatura türü (G-33); temel satışta gösterilmez */
+function typeLabel(inv: Invoice): string | null {
+  if (inv.isReturn) return null;
+  const parts = [
+    inv.einvoiceScenario === 'TICARI' ? 'Ticari fatura' : '',
+    inv.einvoiceType ? TYPE_NAMES[inv.einvoiceType] ?? '' : '',
+    inv.exemptionCode ?? '', inv.withholdingCode ? `${inv.withholdingCode} (${inv.withholdingRate}/10)` : '',
+  ].filter(Boolean);
+  return parts.length ? parts.join(' · ') : null;
 }

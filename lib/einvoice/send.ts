@@ -13,6 +13,7 @@ import { buildInvoiceXml, type DocInput } from './invoice-doc';
 import { nextDocNo } from './numbering';
 import { EInvoiceError, getProvider, type DocKind } from './provider';
 import { credentials } from './settings';
+import { codeName, isZeroVatType, legalNote, type EInvoiceType } from './codes';
 
 export type Missing = { key: string; label: string; href: string };
 type User = { id: string; companyId: string; name?: string | null };
@@ -35,8 +36,8 @@ type Loaded = NonNullable<Awaited<ReturnType<typeof loadForSend>>>;
 
 const blank = (v: unknown) => !(typeof v === 'string' && v.trim());
 
-/** Gönderim öncesi eksikler (göndermez) */
-export function missingFields(inv: Loaded, ref?: { documentNo?: string | null; date?: Date | null } | null): Missing[] {
+/** Gönderim öncesi eksikler (göndermez). `kind` biliniyorsa türün e-Arşiv'e uygunluğu da denetlenir. */
+export function missingFields(inv: Loaded, ref?: { documentNo?: string | null; date?: Date | null } | null, kind?: DocKind | null): Missing[] {
   const m: Missing[] = [];
   const c = inv.customer, co = inv.company;
   const cHref = `/customers/${c.id}`;
@@ -52,7 +53,21 @@ export function missingFields(inv: Loaded, ref?: { documentNo?: string | null; d
   if (blank(co.city)) m.push({ key: 'company.city', label: 'Firmanızın ili', href: '/settings/efatura?tab=firma' });
   if (blank(co.district)) m.push({ key: 'company.district', label: 'Firmanızın ilçesi', href: '/settings/efatura?tab=firma' });
   if (!inv.items.length) m.push({ key: 'invoice.items', label: 'Faturada en az bir kalem', href: `/invoices/${inv.id}` });
-  if (!(inv.vatRate > 0)) m.push({ key: 'invoice.vatRate', label: 'KDV oranı (%0 KDV için istisna kodu henüz desteklenmiyor)', href: `/invoices/${inv.id}` });
+  const iHref = `/invoices/${inv.id}/edit`;
+  const type = (inv.isReturn ? 'SATIS' : inv.einvoiceType) as EInvoiceType;
+  if (isZeroVatType(type)) {
+    if (!inv.exemptionCode) m.push({ key: 'invoice.exemptionCode', label: type === 'IHRACKAYITLI' ? 'İhraç kayıtlı satış kodu (701-703)' : 'KDV istisna kodu', href: iHref });
+    if (inv.vatRate > 0) m.push({ key: 'invoice.vatRate', label: 'İstisnalı faturada KDV %0 olmalı (satışı kaydederek yeniden hesaplayın)', href: iHref });
+  } else if (!(inv.vatRate > 0)) {
+    m.push({ key: 'invoice.vatRate', label: '%0 KDV için fatura tipini "İstisna" ya da "İhraç kayıtlı" seçip kodu girin', href: iHref });
+  }
+  if (type === 'TEVKIFAT' && (!inv.withholdingCode || !inv.withholdingRate)) m.push({ key: 'invoice.withholding', label: 'Tevkifat kodu ve oranı', href: iHref });
+  if (type === 'IHRACKAYITLI') {
+    const noGtip = inv.items.filter(it => !it.gtip);
+    if (noGtip.length) m.push({ key: 'items.gtip', label: `GTİP (gümrük tarife no) eksik kalemler: ${noGtip.map(it => it.description).slice(0, 5).join(', ')}. Ürün kartına GTİP girip satışı yeniden kaydedin`, href: noGtip[0].productId ? `/products/${noGtip[0].productId}` : iHref });
+  }
+  if (kind === 'EARSIV' && type === 'IHRACKAYITLI') m.push({ key: 'invoice.einvoiceType', label: 'İhraç kayıtlı fatura yalnız e-Fatura mükellefi alıcıya kesilir (müşteri e-Arşiv kapsamında)', href: iHref });
+  if (kind === 'EARSIV' && inv.einvoiceScenario === 'TICARI' && !inv.isReturn) m.push({ key: 'invoice.einvoiceScenario', label: 'Ticari fatura yalnız e-Fatura mükellefi alıcıya kesilir; senaryoyu "Temel" seçin', href: iHref });
   if (inv.date.getTime() > Date.now() + 24 * 3600_000) m.push({ key: 'invoice.date', label: 'Fatura tarihi ileri bir tarih olamaz', href: `/invoices/${inv.id}` });
   if (inv.isReturn && (!ref?.documentNo || !ref?.date)) m.push({ key: 'ref', label: 'İade edilen faturanın numarası ve tarihi', href: `/invoices/${inv.id}` });
   return m;
@@ -88,6 +103,10 @@ export async function docInput(inv: Loaded, settings: any, doc: { kind: DocKind;
     notes.push(`Güncel bakiye: ${bal.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${c.currency}`);
   }
   if ((settings?.showBankInfo ?? true) && co.bankInfo) notes.push(co.bankInfo);
+  // Yasal açıklama (istisna / ihraç kayıtlı / tevkifat) notların başına
+  const type = (inv.isReturn ? 'SATIS' : inv.einvoiceType) as EInvoiceType;
+  const legal = legalNote({ ...inv, einvoiceType: type }, settings?.exemptionNotes as any);
+  if (legal) notes.unshift(legal);
   const showCode = settings?.showProductCode ?? true;
   return {
     documentNo: doc.documentNo,
@@ -99,6 +118,11 @@ export async function docInput(inv: Loaded, settings: any, doc: { kind: DocKind;
     exchangeRate,
     vatRate: inv.vatRate,
     alias: doc.alias,
+    scenario: inv.einvoiceScenario === 'TICARI' ? 'TICARI' : 'TEMEL',
+    type,
+    exemption: isZeroVatType(type) && inv.exemptionCode
+      ? { code: inv.exemptionCode, reason: legal || codeName(type, inv.exemptionCode) || inv.exemptionCode } : null,
+    withholding: type === 'TEVKIFAT' && inv.withholdingCode && inv.withholdingRate ? { code: inv.withholdingCode, rate: inv.withholdingRate } : null,
     dueDate: inv.dueDate,
     sender: {
       taxId: (co.taxId ?? '').replace(/\s/g, ''), name: co.name, taxOffice: co.taxOffice, address: co.address,
@@ -113,7 +137,7 @@ export async function docInput(inv: Loaded, settings: any, doc: { kind: DocKind;
       const note = [sz ? `Numaralar: ${sz}` : '', it.notes ?? ''].filter(Boolean).join(' · ');
       return {
         name: it.description, code: showCode ? it.product?.code ?? null : null,
-        quantity: it.quantity, unit: it.unit, unitPrice: it.unitPrice, discount: it.discount, note: note || null,
+        quantity: it.quantity, unit: it.unit, unitPrice: it.unitPrice, discount: it.discount, note: note || null, gtip: it.gtip,
       };
     }),
     notes,
@@ -141,7 +165,7 @@ export async function previewSend(user: User, invoiceId: string) {
     configured: process.env.EINVOICE_MOCK === '1' ? !!settings : !!credentials(settings),
     kind,
     checkedAt: c.einvoiceCheckedAt,
-    missing: missingFields(inv, { documentNo: 'x', date: new Date() }).filter((x) => x.key !== 'ref'),
+    missing: missingFields(inv, { documentNo: 'x', date: new Date() }, kind).filter((x) => x.key !== 'ref'),
     needsRef: inv.isReturn,
     edocument: inv.edocument,
   };
@@ -176,6 +200,8 @@ export async function sendInvoiceDoc(user: User, invoiceId: string, body: any): 
   } catch (e: any) {
     return { ok: false, status: 502, error: e instanceof EInvoiceError ? `Mükellef sorgusu yapılamadı: ${e.message}` : 'Mükellef sorgusu yapılamadı' };
   }
+  const kindMissing = missingFields(inv, ref, kind).filter(x => x.key === 'invoice.einvoiceType' || x.key === 'invoice.einvoiceScenario');
+  if (kindMissing.length) return { ok: false, status: 422, error: 'e-Belge için eksik bilgiler var', missing: kindMissing };
 
   // Belge kaydı: hata almış kayıt aynı numarayla yeniden kuyruğa alınır; red/iptal edilmiş kayıt geçmişte kalır, yeni numara alınır
   let doc: any;
@@ -191,7 +217,7 @@ export async function sendInvoiceDoc(user: User, invoiceId: string, body: any): 
       const documentNo = await nextDocNo(tx, user.companyId, series, trYear(inv.date));
       return tx.eDocument.create({
         data: {
-          companyId: user.companyId, kind, profile: kind === 'EFATURA' ? 'TEMELFATURA' : 'EARSIVFATURA',
+          companyId: user.companyId, kind, profile: kind === 'EARSIV' ? 'EARSIVFATURA' : inv.einvoiceScenario === 'TICARI' && !inv.isReturn ? 'TICARIFATURA' : 'TEMELFATURA',
           invoiceId: inv.id, uuid: randomUUID(), documentNo, status: 'QUEUED', createdById: user.id,
           refDocumentNo: ref?.documentNo ?? null, refDate: ref?.date ?? null,
         },

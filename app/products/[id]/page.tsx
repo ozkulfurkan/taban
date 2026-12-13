@@ -144,6 +144,7 @@ export default function ProductDetailPage() {
         setEditForm({
           name: prod.name || '',
           code: prod.code || '',
+          gtip: prod.gtip || '',
           description: prod.description || '',
           unit: prod.unit || 'çift',
           unitPrice: toPriceInput(prod.unitPrice ?? ''),
@@ -502,6 +503,7 @@ export default function ProductDetailPage() {
                 {[
                   { label: 'Ürün Adı', field: 'name', type: 'text', value: product.name },
                   { label: 'Kod', field: 'code', type: 'text', value: product.code || '—' },
+                  { label: 'GTİP', field: 'gtip', type: 'text', value: product.gtip || '—' },
                   { label: 'Birim', field: 'unit', type: 'sel-unit', value: product.unit },
                   { label: 'Fiyat', field: 'unitPrice', type: 'number', value: `${fmt2(product.unitPrice)} ${product.currency}` },
                   { label: 'Para Birimi', field: 'currency', type: 'sel-cur', value: product.currency },

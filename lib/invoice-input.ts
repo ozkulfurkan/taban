@@ -1,6 +1,7 @@
 import { parseAmount, parseAmountOr, invoiceTotals } from '@/lib/money';
 import { parseDateInput } from '@/lib/time';
 import { cleanSizes } from '@/lib/shipment';
+import { parseEInvoiceTax, isZeroVatType, withholdingAmount, normalizeGtip, type EInvoiceTax } from '@/lib/einvoice/codes';
 
 // Fatura oluşturma/düzenleme girdisinin sunucu tarafı doğrulaması.
 // Ekrandaki formlar da bu kurallara uyar; API'ye doğrudan gelen hatalı veri
@@ -20,10 +21,12 @@ export type NormalizedLine = {
   partVariantsData?: any;
   /** Asorti: numara → çift (yalnız toplamı miktara eşitse saklanır) */
   sizes?: Record<string, number>;
+  /** GTİP (boşsa kayıtta ürün kartından alınır) */
+  gtip?: string | null;
 };
 
 type Result =
-  | { ok: true; lines: NormalizedLine[]; vatRate: number; subtotal: number; vatAmount: number; total: number }
+  | { ok: true; lines: NormalizedLine[]; vatRate: number; subtotal: number; vatAmount: number; total: number; tax: EInvoiceTax & { withholdingAmount: number } }
   | { ok: false; error: string };
 
 /** Kalemin asortisi: temiz numara dağılımı; toplamı miktara eşit değilse (miktar elle değişti) yok sayılır */
@@ -35,13 +38,21 @@ export function invoiceSizes(raw: unknown, quantity: number): Record<string, num
   return Math.abs(sum - quantity) < 1e-9 ? sizes : undefined;
 }
 
-export function validateInvoiceInput(body: any, opts: { defaultVatRate?: number } = {}): Result {
+/**
+ * Fatura türü (G-33): istisna / ihraç kayıtlıda KDV %0 uygulanır; tevkifatta toplam = ara toplam + KDV − tevkifat
+ * (cari bakiyeye alıcının ödeyeceği tutar işlenir). `taxFallback`: düzenlemede mevcut faturanın türü.
+ */
+export function validateInvoiceInput(body: any, opts: { defaultVatRate?: number; taxFallback?: Partial<EInvoiceTax>; isReturn?: boolean } = {}): Result {
   const items = body?.items;
   if (!Array.isArray(items) || items.length === 0) {
     return { ok: false, error: 'Faturada en az bir kalem olmalı' };
   }
 
-  const vatRate = parseAmountOr(body?.vatRate, opts.defaultVatRate ?? 0);
+  const taxRes = parseEInvoiceTax(body, opts.taxFallback, opts.isReturn ?? !!body?.isReturn);
+  if (!taxRes.ok) return taxRes;
+  const tax = taxRes.tax;
+  const vatRate = isZeroVatType(tax.einvoiceType) ? 0 : parseAmountOr(body?.vatRate, opts.defaultVatRate ?? 0);
+  if (tax.einvoiceType === 'TEVKIFAT' && !(vatRate > 0)) return { ok: false, error: 'Tevkifatlı faturada KDV oranı 0\'dan büyük olmalı' };
   if (!Number.isFinite(vatRate) || vatRate < 0 || vatRate > 100) {
     return { ok: false, error: 'KDV oranı 0 ile 100 arasında olmalı' };
   }
@@ -72,17 +83,20 @@ export function validateInvoiceInput(body: any, opts: { defaultVatRate?: number 
       notes: i.notes || null,
       partVariantsData: Array.isArray(i.partVariantsData) && i.partVariantsData.length > 0 ? i.partVariantsData : undefined,
       sizes: invoiceSizes(i.sizes, quantity),
+      gtip: normalizeGtip(i.gtip),
     });
   }
 
   const totals = invoiceTotals(lines, vatRate);
+  const withheld = tax.einvoiceType === 'TEVKIFAT' ? withholdingAmount(totals.vatAmount, tax.withholdingRate) : 0;
   return {
     ok: true,
     lines: lines.map((l, k) => ({ ...l, total: totals.lineTotals[k] })),
     vatRate,
     subtotal: totals.subtotal,
     vatAmount: totals.vatAmount,
-    total: totals.total,
+    total: Math.round((totals.total - withheld) * 100) / 100,
+    tax: { ...tax, withholdingAmount: withheld },
   };
 }
 

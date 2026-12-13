@@ -1,0 +1,124 @@
+// e-Fatura türleri (G-33): ticari, istisna, ihraç kayıtlı, tevkifat. Çalıştırma: npm run test:unit
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildInvoiceXml, computeTotals, type DocInput } from '../../lib/einvoice/invoice-doc';
+import { legalNote, parseEInvoiceTax, withholdingAmount, normalizeGtip, EXPORT_REGISTERED_CODES } from '../../lib/einvoice/codes';
+import { validateInvoiceInput } from '../../lib/invoice-input';
+
+// Sahte firma ve müşteri (gerçek kişi/kurum değildir)
+const base: DocInput = {
+  documentNo: 'FTR2026000000001',
+  uuid: '0f0e0d0c-1111-4222-8333-444455556666',
+  kind: 'EFATURA',
+  isReturn: false,
+  issuedAt: new Date('2026-12-10T08:30:00.000Z'),
+  currency: 'TRY',
+  vatRate: 20,
+  alias: 'urn:mail:defaultpk@ornek.test',
+  sender: { taxId: '1234567890', name: 'Deneme Taban A.Ş.', taxOffice: 'Merter', address: 'Deneme Sk. 1', city: 'İstanbul', district: 'Güngören' },
+  receiver: { taxId: '1234567891', name: 'Örnek Ayakkabı Ltd.', taxOffice: 'Bayrampaşa', address: 'Örnek Cd. 5', city: 'İstanbul', district: 'Bayrampaşa' },
+  lines: [
+    { name: 'Saya dikimi', quantity: 100, unit: 'çift', unitPrice: 12.5 },
+    { name: 'Taban montajı', quantity: 40, unit: 'çift', unitPrice: 7.35, discount: 10 },
+  ],
+};
+const tag = (xml: string, t: string) => Array.from(xml.matchAll(new RegExp(`<${t}>([^<]*)</${t}>`, 'g'))).map(m => m[1]);
+const items = [{ description: 'Saya dikimi', quantity: '100', unitPrice: '12.5' }];
+
+test('tevkifat tutarı: KDV × oran/10 (5/10, 7/10, 9/10)', () => {
+  assert.equal(withholdingAmount(250, 5), 125);
+  assert.equal(withholdingAmount(100.01, 7), 70.01);
+  assert.equal(withholdingAmount(33.33, 9), 30);
+  assert.equal(withholdingAmount(250, null), 0);
+});
+
+test('ticari fatura: senaryo TICARIFATURA; e-Arşiv senaryosu değişmez', () => {
+  assert.deepEqual(tag(buildInvoiceXml({ ...base, scenario: 'TICARI' }), 'Scenario'), ['TICARIFATURA']);
+  assert.deepEqual(tag(buildInvoiceXml({ ...base, kind: 'EARSIV', scenario: 'TICARI' }), 'Scenario'), ['EARSIVFATURA']);
+  assert.deepEqual(tag(buildInvoiceXml(base), 'Scenario'), ['TEMELFATURA']);
+});
+
+test('tevkifat 5/10 (609): ödenecek = KDV dahil − tevkifat; ikinci Taxes bloğu Withholding=true', () => {
+  const d: DocInput = { ...base, type: 'TEVKIFAT', withholding: { code: '609', rate: 5 } };
+  const t = computeTotals(d.lines, 20, 5);
+  assert.equal(t.subtotal, 1514.6);
+  assert.equal(t.vat, 302.92);
+  assert.equal(t.withheld, 151.46);
+  assert.equal(t.payable, 1666.06);
+  const xml = buildInvoiceXml(d);
+  assert.deepEqual(tag(xml, 'InvoiceTypeCode'), ['TEVKIFAT']);
+  assert.deepEqual(tag(xml, 'Withholding'), ['false', 'true']);
+  assert.ok(tag(xml, 'TaxTypeCode').includes('609'));
+  assert.ok(tag(xml, 'Percent').includes('50'));
+  const totals = xml.slice(xml.indexOf('<InvoiceTotals>'));
+  assert.match(totals, /<TaxInclusiveAmount><Currency>TRY<\/Currency><Amount>1817.52<\/Amount>/);
+  assert.match(totals, /<PayableAmount><Currency>TRY<\/Currency><Amount>1666.06<\/Amount>/);
+  // Taxes blokları InvoiceTotals'tan önce
+  assert.ok(xml.lastIndexOf('<Taxes>') < xml.indexOf('<InvoiceTotals>'));
+});
+
+test('istisna 301: KDV %0, muafiyet kodu ve yasal metin kalemde ve toplamda', () => {
+  const xml = buildInvoiceXml({ ...base, vatRate: 20, type: 'ISTISNA', exemption: { code: '301', reason: 'Mal ihracatı istisnası' } });
+  assert.deepEqual(tag(xml, 'InvoiceTypeCode'), ['ISTISNA']);
+  assert.deepEqual(tag(xml, 'TaxExemptionReasonCode'), ['301', '301', '301']);
+  assert.deepEqual(tag(xml, 'Percent'), ['0', '0', '0']);
+  assert.match(xml, /<PayableAmount><Currency>TRY<\/Currency><Amount>1514.60<\/Amount>/);
+  assert.doesNotMatch(xml, /<Withholding>true/);
+});
+
+test('ihraç kayıtlı 701: kullanıcının verdiği yasal metin, GTİP kalemde', () => {
+  const note = legalNote({ einvoiceType: 'IHRACKAYITLI', exemptionCode: '701', withholdingCode: null, withholdingRate: null, exemptionNote: null });
+  assert.equal(note, '3065 sayılı KDV Kanununun (11/1-c) maddesi hükümlerine göre, ihraç edilmek şartıyla teslim edildiğinden, KDV tahsil edilmemiştir.');
+  const xml = buildInvoiceXml({
+    ...base, type: 'IHRACKAYITLI', exemption: { code: '701', reason: note! }, notes: [note!],
+    lines: base.lines.map(l => ({ ...l, gtip: '640299930000' })),
+  });
+  assert.deepEqual(tag(xml, 'InvoiceTypeCode'), ['IHRACKAYITLI']);
+  assert.deepEqual(tag(xml, 'CommodityClassification'), ['640299930000', '640299930000']);
+  assert.equal(tag(xml, 'TaxExemptionReason')[0], note);
+  assert.deepEqual(tag(xml, 'Note').slice(-1), [note]);
+});
+
+test('yasal metin önceliği: faturadaki → firmanın → kodun varsayılanı', () => {
+  const t = { einvoiceType: 'IHRACKAYITLI' as const, exemptionCode: '701', withholdingCode: null, withholdingRate: null, exemptionNote: null };
+  assert.equal(legalNote(t, { 701: 'Firma metni' }), 'Firma metni');
+  assert.equal(legalNote({ ...t, exemptionNote: 'Bu fatura için' }, { 701: 'Firma metni' }), 'Bu fatura için');
+  assert.equal(legalNote({ ...t, exemptionCode: null }), null);
+  assert.match(legalNote({ einvoiceType: 'TEVKIFAT', exemptionCode: null, withholdingCode: '609', withholdingRate: 5, exemptionNote: null })!, /5\/10/);
+  assert.ok(EXPORT_REGISTERED_CODES.every(c => c.note.length > 20));
+});
+
+test('girdi doğrulama: istisnada KDV %0 zorlanır, tevkifatta toplam düşer', () => {
+  const ex = validateInvoiceInput({ items, vatRate: 20, einvoiceType: 'ISTISNA', exemptionCode: '301' });
+  assert.ok(ex.ok);
+  if (ex.ok) { assert.equal(ex.vatRate, 0); assert.equal(ex.total, 1250); assert.equal(ex.tax.exemptionCode, '301'); }
+
+  const wh = validateInvoiceInput({ items, vatRate: 20, einvoiceType: 'TEVKIFAT', withholdingCode: '609' });
+  assert.ok(wh.ok);
+  if (wh.ok) {
+    assert.equal(wh.vatAmount, 250);
+    assert.equal(wh.tax.withholdingRate, 5); // tek oranlı kodda otomatik
+    assert.equal(wh.tax.withholdingAmount, 125);
+    assert.equal(wh.total, 1375);
+  }
+  const wh7 = validateInvoiceInput({ items, vatRate: 20, einvoiceType: 'TEVKIFAT', withholdingCode: '650', withholdingRate: 7 });
+  assert.ok(wh7.ok && wh7.total === 1325);
+
+  assert.equal(validateInvoiceInput({ items, vatRate: 0, einvoiceType: 'TEVKIFAT', withholdingCode: '609' }).ok, false);
+  assert.equal(validateInvoiceInput({ items, vatRate: 20, einvoiceType: 'TEVKIFAT', withholdingCode: '609', withholdingRate: 9 }).ok, false);
+  assert.equal(validateInvoiceInput({ items, einvoiceType: 'ISTISNA', exemptionCode: '701' }).ok, false);
+  assert.equal(validateInvoiceInput({ items, einvoiceType: 'OZEL' }).ok, false);
+});
+
+test('düzenleme: gövdede tür yoksa mevcut fatura türü korunur; iade her zaman SATIS', () => {
+  const r = validateInvoiceInput({ items, vatRate: 20 }, { taxFallback: { einvoiceType: 'TEVKIFAT', withholdingCode: '609', withholdingRate: 5 } });
+  assert.ok(r.ok && r.tax.einvoiceType === 'TEVKIFAT' && r.total === 1375);
+  const p = parseEInvoiceTax({ einvoiceType: 'ISTISNA', exemptionCode: '301' }, {}, true);
+  assert.ok(p.ok && p.tax.einvoiceType === 'SATIS' && p.tax.exemptionCode === null);
+});
+
+test('GTİP: noktalı yazım temizlenir, geçersiz reddedilir', () => {
+  assert.equal(normalizeGtip('6402.99.93.00.00'), '640299930000');
+  assert.equal(normalizeGtip('abc'), null);
+  assert.equal(normalizeGtip(''), null);
+});

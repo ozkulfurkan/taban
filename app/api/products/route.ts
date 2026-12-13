@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { normalizeGtip } from '@/lib/einvoice/codes';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
@@ -62,6 +63,7 @@ export async function POST(req: NextRequest) {
       companyId: user.companyId,
       name: body.name,
       code: body.code || null,
+      gtip: normalizeGtip(body.gtip),
       description: body.description || null,
       unit: body.unit || 'çift',
       unitPrice: parseFloat(body.unitPrice) || 0,

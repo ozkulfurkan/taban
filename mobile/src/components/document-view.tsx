@@ -14,6 +14,10 @@ import { useTheme } from '@/hooks/use-theme';
 import { Badge, Button, Card, Screen, Section, T } from './ui';
 
 export type DocView = Omit<PdfDoc, 'lines'> & {
+  /** Tevkifatlı satış (G-33): tevkif edilen KDV ve oranı (pay/10) */
+  withholding?: { amount: number; rate: number } | null;
+  /** e-Fatura türü etiketi (ör. "Ticari fatura · İhraç kayıtlı · 701") */
+  typeLabel?: string | null;
   /** sizes: numara dağılımı (asorti), satış detayında kalem altında gösterilir */
   lines: (PdfDoc['lines'][number] & { sizes?: Record<string, number> | null })[];
   partyHref: Href;
@@ -124,8 +128,12 @@ export function DocumentView({ doc, refreshing, onRefresh }: { doc: DocView; ref
             <Row label={`KDV %${doc.vatRate}`} value={money(doc.vatAmount ?? 0, doc.currency)} />
           </>
         ) : null}
-        <Row label="Toplam" value={money(doc.total, doc.currency)} strong />
+        {doc.withholding && doc.withholding.amount > 0 ? (
+          <Row label={`Tevkifat ${doc.withholding.rate}/10`} value={`−${money(doc.withholding.amount, doc.currency)}`} />
+        ) : null}
+        <Row label={doc.withholding && doc.withholding.amount > 0 ? 'Ödenecek' : 'Toplam'} value={money(doc.total, doc.currency)} strong />
       </Card>
+      {doc.typeLabel ? <T variant="small">Fatura türü: {doc.typeLabel}</T> : null}
       {doc.notes ? <T variant="small">Not: {doc.notes}</T> : null}
 
       <View style={{ flexDirection: 'row', gap: 8 }}>

@@ -29,8 +29,10 @@ export function useEInvoiceChoice(isReturn: boolean) {
   return { available, choice, setChoice, redirectFor };
 }
 
-export default function EInvoiceOption({ isReturn, choice, setChoice }: {
+export default function EInvoiceOption({ isReturn, choice, setChoice, children }: {
   isReturn: boolean; choice: EInvoiceChoice; setChoice: (f: (c: EInvoiceChoice) => EInvoiceChoice) => void;
+  /** Fatura türü alanları (yalnız satışta) */
+  children?: React.ReactNode;
 }) {
   const input = 'mt-1 w-full px-3 py-2 border border-ink-200 rounded-lg text-sm';
   return (
@@ -50,6 +52,7 @@ export default function EInvoiceOption({ isReturn, choice, setChoice }: {
           </label>
         </div>
       )}
+      {children}
     </div>
   );
 }
