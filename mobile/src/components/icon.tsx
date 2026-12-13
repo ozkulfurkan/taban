@@ -49,6 +49,7 @@ const ICONS = {
   back: ['chevron.left', 'chevron_left'],
   bell: ['bell', 'notifications'],
   close: ['xmark.circle.fill', 'cancel'],
+  inbox: ['tray.and.arrow.down', 'move_to_inbox'],
 } as const satisfies Record<string, readonly [SFSymbol, AndroidSymbol]>;
 
 export type IconName = keyof typeof ICONS;
