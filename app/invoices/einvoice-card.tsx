@@ -14,7 +14,7 @@ export type EInvoicePreview = {
   testMode?: boolean; irsaliyeNo?: string | null; warnNoDespatch?: boolean;
 };
 
-export const KIND_LABEL: Record<string, string> = { EFATURA: 'e-Fatura', EARSIV: 'e-Arşiv' };
+export const KIND_LABEL: Record<string, string> = { EFATURA: 'e-Fatura', EARSIV: 'e-Arşiv', EIRSALIYE: 'e-İrsaliye' };
 export const STATUS_LABEL: Record<string, string> = {
   QUEUED: 'Gönderiliyor', DRAFT: 'Taslak', SENT: 'Gönderildi', ACCEPTED: 'Kabul edildi',
   REJECTED: 'Reddedildi', ERROR: 'Hata', CANCELLED: 'İptal edildi', PORTAL_DELETED: 'Portalda silindi',
@@ -38,8 +38,10 @@ export const STATUS_TONE: Record<string, string> = {
 export const RETRY_STATUSES = ['ERROR', 'REJECTED', 'CANCELLED'];
 
 /** Satış detayındaki e-Belge kartı: yalnız gönderilmiş (ya da hata almış) belge varken görünür. Gönderim pencerede. */
-export default function EInvoiceCard({ preview: p, onChange, onResend }: {
+export default function EInvoiceCard({ preview: p, onChange, onResend, testId = 'einvoice-card', title = 'e-Belge' }: {
   preview: EInvoicePreview | null;
+  testId?: string;
+  title?: string;
   /** Durum değişti (satış ve önizleme yeniden yüklenir) */
   onChange: () => void;
   /** "Tekrar gönder": e-Fatura penceresini açar */
@@ -65,11 +67,11 @@ export default function EInvoiceCard({ preview: p, onChange, onResend }: {
   const btn = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium disabled:opacity-60';
 
   return (
-    <div className="bg-white rounded-xl border border-ink-200 p-4 space-y-3" data-testid="einvoice-card">
+    <div className="bg-white rounded-xl border border-ink-200 p-4 space-y-3" data-testid={testId}>
       <div className="flex flex-wrap items-center gap-2">
         <FileCheck className="w-5 h-5 text-brand-600" />
-        <h3 className="font-semibold text-ink-800">e-Belge</h3>
-        <span className="text-sm font-medium text-ink-700" data-testid="einvoice-kind">{KIND_LABEL[doc.kind] ?? doc.kind}{doc.profile === 'TICARIFATURA' ? ' (Ticari)' : ''}</span>
+        <h3 className="font-semibold text-ink-800">{title}</h3>
+        {(KIND_LABEL[doc.kind] ?? doc.kind) !== title && <span className="text-sm font-medium text-ink-700" data-testid="einvoice-kind">{KIND_LABEL[doc.kind] ?? doc.kind}{doc.profile === 'TICARIFATURA' ? ' (Ticari)' : ''}</span>}
         <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${STATUS_TONE[doc.status] ?? 'bg-ink-100'}`} data-testid="einvoice-status">{STATUS_LABEL[doc.status] ?? doc.status}</span>
       </div>
 
@@ -85,7 +87,7 @@ export default function EInvoiceCard({ preview: p, onChange, onResend }: {
 
       {confirmCancel ? (
         <div className="rounded-lg bg-red-50 border border-red-200 p-3 text-sm text-ink-800 space-y-2" data-testid="einvoice-cancel-confirm">
-          <p>{doc.documentNo} numaralı e-Arşiv faturası iptal edilecek. İptalden sonra satışı düzenleyip yeniden gönderebilirsiniz.</p>
+          <p>{doc.documentNo} numaralı e-Arşiv faturası iptal edilecek. İptalden sonra belgeyi düzenleyip yeniden gönderebilirsiniz.</p>
           <div className="flex gap-2">
             <button type="button" onClick={() => void act('cancel')} className={`${btn} bg-red-600 hover:bg-red-700 text-white`} data-testid="einvoice-cancel-yes"><X className="w-4 h-4" /> İptal et</button>
             <button type="button" onClick={() => setConfirmCancel(false)} className={`${btn} border border-ink-200 text-ink-700 hover:bg-ink-50`}>Vazgeç</button>

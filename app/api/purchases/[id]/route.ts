@@ -6,6 +6,7 @@ import { prisma } from '@/lib/prisma';
 import { keepTimeOfDay, parseDateInput } from '@/lib/time';
 import { rejectForeignRefs } from '@/lib/tenant';
 import { logAction, getIp } from '@/lib/audit-logger';
+import { PURCHASE_LOCKED_MESSAGE, purchaseLocked } from '@/lib/einvoice/purchase-send';
 import { validatePurchaseLines, applyPurchaseLines, reversePurchaseLines, purchaseStatus, cleanVatRate, withVat } from '@/lib/purchase-lines';
 
 export async function GET(_: NextRequest, { params }: { params: { id: string } }) {
@@ -17,6 +18,8 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
     where: { id: params.id, companyId: user.companyId },
     include: {
       supplier: { select: { id: true, name: true, phone: true, email: true, taxId: true } },
+      edocument: true,
+      edespatch: true,
       payments: { orderBy: { date: 'desc' } },
       incomingDocument: {
         select: {
@@ -50,6 +53,8 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 
   const existing = await prisma.purchase.findFirst({ where: { id: params.id, companyId: user.companyId } });
   if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  // e-Belgesi gönderilmiş iade değiştirilemez
+  if (await purchaseLocked(existing.id)) return NextResponse.json({ error: PURCHASE_LOCKED_MESSAGE, code: 'EINVOICE_LOCKED' }, { status: 409 });
 
   const body = await req.json();
   const { invoiceNo, date, notes, items } = body;
@@ -113,6 +118,8 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
     where: { id: params.id, companyId: user.companyId },
     include: {
       supplier: { select: { id: true, name: true, phone: true, email: true, taxId: true } },
+      edocument: true,
+      edespatch: true,
       payments: { orderBy: { date: 'desc' } },
     },
   });
@@ -133,8 +140,12 @@ export async function DELETE(_: NextRequest, { params }: { params: { id: string 
   });
 
   if (!purchase) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (await purchaseLocked(purchase.id)) return NextResponse.json({ error: PURCHASE_LOCKED_MESSAGE, code: 'EINVOICE_LOCKED' }, { status: 409 });
 
   await prisma.$transaction(async (tx) => {
+    // Hata almış / iptal edilmiş e-belge kaydı geçmiş olarak kalır, iade bağı kalkar
+    await tx.eDocument.updateMany({ where: { purchaseId: params.id }, data: { purchaseId: null } });
+    await tx.eDocument.updateMany({ where: { purchaseDespatchId: params.id }, data: { purchaseDespatchId: null } });
     // Stok geri al (ürün, ana depo ve fasoncu deposu) ve kalemleri sil
     await reversePurchaseLines(tx, user.companyId, params.id, purchase.isReturn ? -1 : 1);
 

@@ -16,8 +16,11 @@ export function needsDespatchWarning(p: EInvoicePreview, isReturn: boolean) {
   return !isReturn && (p.warnNoDespatch ?? true) && !p.irsaliyeNo && !p.edocument;
 }
 
-export default function EInvoiceModal({ invoiceId, isReturn, preview, initialRef, autoSend, onClose, onChanged, onDespatch }: {
-  invoiceId: string;
+export default function EInvoiceModal({ invoiceId, purchaseId, isReturn, preview, initialRef, autoSend, onClose, onChanged, onDespatch }: {
+  /** Satış */
+  invoiceId?: string;
+  /** Tedarikçiye iade (alıcı tedarikçi) */
+  purchaseId?: string;
   isReturn: boolean;
   preview: EInvoicePreview;
   /** İade: formdan gelen iade edilen fatura no / tarihi */
@@ -44,6 +47,9 @@ export default function EInvoiceModal({ invoiceId, isReturn, preview, initialRef
   const autoDone = useRef(false);
 
   const kind = p.edocument?.kind ?? p.kind;
+  const endpoint = purchaseId ? `/api/purchases/${purchaseId}/einvoice` : `/api/invoices/${invoiceId}/einvoice`;
+  const owner = purchaseId ? { purchaseId } : { invoiceId };
+  const party = purchaseId ? 'Tedarikçi' : 'Müşteri';
   const kindLabel = kind ? KIND_LABEL[kind] : 'e-Fatura / e-Arşiv';
   const blocking = missing.filter(m => !isInline(m));
   const refOk = !isReturn || (!!refNo.trim() && !!refDate);
@@ -55,13 +61,13 @@ export default function EInvoiceModal({ invoiceId, isReturn, preview, initialRef
     try {
       // Önce pencerede girilen eksik bilgiler müşteriye / firmaya kaydedilir
       if (missing.some(isInline)) {
-        const r = await fetch('/api/einvoice/missing', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ invoiceId, ...missingBody(values) }) });
+        const r = await fetch('/api/einvoice/missing', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...owner, ...missingBody(values) }) });
         const d = await r.json().catch(() => ({}));
         if (!r.ok) { setError(d.error || 'Bilgiler kaydedilemedi'); return; }
         setMissing([]); setValues({});
         onChanged();
       }
-      const r = await fetch(`/api/invoices/${invoiceId}/einvoice`, {
+      const r = await fetch(endpoint, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(isReturn ? { refDocumentNo: refNo.trim(), refDate } : note === 'REPLACES' ? { despatchNote: note } : {}),
       });
@@ -71,7 +77,7 @@ export default function EInvoiceModal({ invoiceId, isReturn, preview, initialRef
       setResult(d);
       onChanged();
     } finally { setBusy(false); }
-  }, [blocking.length, refOk, missing, values, invoiceId, isReturn, refNo, refDate, note, onChanged]);
+  }, [blocking.length, refOk, missing, values, endpoint, purchaseId, invoiceId, isReturn, refNo, refDate, note, onChanged]);
 
   // Sorulacak bir şey yoksa (eksik, uyarı, iade referansı) onaysız gönderilir
   useEffect(() => {
@@ -125,7 +131,7 @@ export default function EInvoiceModal({ invoiceId, isReturn, preview, initialRef
             </div>
           ) : (<>
             <p className="text-sm text-ink-600" data-testid="ei-kind">
-              {kind ? `Müşteri ${kind === 'EFATURA' ? 'e-Fatura mükellefi: e-Fatura' : 'mükellef değil: e-Arşiv'} gönderilecek.` : 'Tür, gönderimde mükellef sorgusuyla seçilir.'}
+              {kind ? `${party} ${kind === 'EFATURA' ? 'e-Fatura mükellefi: e-Fatura' : 'mükellef değil: e-Arşiv'} gönderilecek.` : 'Tür, gönderimde mükellef sorgusuyla seçilir.'}
             </p>
             {p.testMode && <p className="text-xs font-medium px-2 py-1 rounded-lg bg-amber-100 text-amber-800 inline-block" data-testid="einvoice-test-mode">Test ortamına gönderilir, GİB&apos;e gitmez</p>}
             {p.edocument?.status === 'ERROR' && <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg p-2" data-testid="ei-prev-error">Önceki deneme hata aldı: {p.edocument.message}</p>}
@@ -150,7 +156,7 @@ export default function EInvoiceModal({ invoiceId, isReturn, preview, initialRef
             {error && <p className="text-sm text-red-600" role="alert" data-testid="einvoice-error">{error}</p>}
 
             <p className="text-xs text-ink-500" data-testid="einvoice-confirm">
-              Belge {kindLabel} olarak entegratöre gönderilecek{note === 'REPLACES' ? '; açıklamaya "İrsaliye yerine geçer." yazılır' : ''}. Gönderildikten sonra satışın tutarı ve kalemleri değiştirilemez; düzeltme iade faturasıyla yapılır.
+              Belge {kindLabel} olarak entegratöre gönderilecek{note === 'REPLACES' ? '; açıklamaya "İrsaliye yerine geçer." yazılır' : ''}. Gönderildikten sonra {purchaseId ? 'iadenin' : 'satışın'} tutarı ve kalemleri değiştirilemez{purchaseId ? '' : '; düzeltme iade faturasıyla yapılır'}.
             </p>
           </>)}
         </div>

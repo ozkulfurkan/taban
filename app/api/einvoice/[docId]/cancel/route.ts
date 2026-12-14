@@ -15,7 +15,9 @@ export async function POST(_req: NextRequest, { params }: { params: { docId: str
   if (!hasFullAccess(user)) return NextResponse.json({ error: 'e-Belgeyi yalnız firma yöneticisi iptal edebilir' }, { status: 403 });
   if (doc.kind !== 'EARSIV') return NextResponse.json({ error: 'e-Fatura iptal edilemez; düzeltme için iade faturası kesin' }, { status: 400 });
   if (doc.status !== 'SENT' && doc.status !== 'ACCEPTED') return NextResponse.json({ error: 'Yalnız gönderilmiş e-Arşiv iptal edilebilir' }, { status: 400 });
-  const inv = doc.invoiceId ? await prisma.invoice.findUnique({ where: { id: doc.invoiceId }, select: { total: true } }) : null;
+  // Satışın ya da tedarikçiye iadenin tutarı
+  const inv = doc.invoiceId ? await prisma.invoice.findUnique({ where: { id: doc.invoiceId }, select: { total: true } })
+    : doc.purchaseId ? await prisma.purchase.findUnique({ where: { id: doc.purchaseId }, select: { total: true } }) : null;
   if (!inv) return NextResponse.json({ error: 'Belgenin satışı bulunamadı' }, { status: 400 });
   try {
     await getProvider(settings).cancelArchive(doc.documentNo, inv.total);

@@ -18,6 +18,8 @@ type Info = {
   /** Satışın gönderilmiş e-Faturası (fatura bilgisi önerisi) */
   invoiceRef?: { no: string; date: string | null } | null;
   missing: Missing[]; lines: { name: string; quantity: number; unit: string }[];
+  /** Pencerede girilemeyen eksikler (tedarikçiye iade: kalemler) */
+  blocking?: Missing[];
   plates: string[]; drivers: { name: string; tckn: string }[];
 };
 
@@ -41,11 +43,13 @@ function fromDispatchPreview(p: any): Info {
   };
 }
 
-export default function EDespatchModal({ invoiceId, dispatchId, onClose, onSent, onSendInvoice }: {
+export default function EDespatchModal({ invoiceId, dispatchId, purchaseId, onClose, onSent, onSendInvoice }: {
   /** Satıştan (satışın kalemleriyle sevk fişi açılır) */
   invoiceId?: string;
   /** Mevcut sevk fişinden */
   dispatchId?: string;
+  /** Tedarikçiye iadeden (alıcı tedarikçi) */
+  purchaseId?: string;
   onClose: () => void;
   /** e-İrsaliye gönderildi (satış yeniden yüklenir) */
   onSent: () => void;
@@ -72,8 +76,9 @@ export default function EDespatchModal({ invoiceId, dispatchId, onClose, onSent,
   const [error, setError] = useState('');
   const [result, setResult] = useState<Doc & { dispatchId?: string; dispatchNo?: string } | null>(null);
 
-  const fromDispatch = !invoiceId && !!dispatchId;
-  const endpoint = fromDispatch ? `/api/dispatches/${dispatchId}/edespatch` : `/api/invoices/${invoiceId}/edespatch`;
+  const fromDispatch = !invoiceId && !purchaseId && !!dispatchId;
+  const endpoint = purchaseId ? `/api/purchases/${purchaseId}/edespatch`
+    : fromDispatch ? `/api/dispatches/${dispatchId}/edespatch` : `/api/invoices/${invoiceId}/edespatch`;
 
   useEffect(() => {
     fetch(endpoint, { cache: 'no-store' })
@@ -203,10 +208,15 @@ export default function EDespatchModal({ invoiceId, dispatchId, onClose, onSent,
           {info && info.configured && info.canSend && !result && (<>
             {info.testMode && <p className="text-xs font-medium px-2 py-1 rounded-lg bg-amber-100 text-amber-800 inline-block" data-testid="ed-test-mode">Test ortamına gönderilir</p>}
             {info.invoiceLocked && <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2">Bu satışın e-Faturası zaten gönderildi; irsaliye kesilir ama faturaya bağlanamaz.</p>}
+            {(info.blocking ?? []).length > 0 && (
+              <ul className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm text-amber-900 list-disc pl-7 space-y-0.5" data-testid="ed-blocking">
+                {info.blocking!.map(m => <li key={m.key}><Link href={m.href} className="hover:underline">{m.label}</Link></li>)}
+              </ul>
+            )}
             {info.dispatch?.edocument?.status === 'ERROR' && <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg p-2" data-testid="ed-prev-error">Önceki deneme hata aldı: {info.dispatch.edocument.message}</p>}
 
             <div>
-              <p className="text-xs font-semibold text-ink-500 mb-1">Sevk edilecek kalemler ({fromDispatch ? 'fişten' : 'satıştan'})</p>
+              <p className="text-xs font-semibold text-ink-500 mb-1">Sevk edilecek kalemler ({purchaseId ? 'iadeden' : fromDispatch ? 'fişten' : 'satıştan'})</p>
               <ul className="text-sm text-ink-700 divide-y divide-ink-100 border border-ink-100 rounded-lg max-h-32 overflow-y-auto" data-testid="ed-lines">
                 {info.lines.map((l, i) => <li key={i} className="px-3 py-1.5 flex justify-between gap-3"><span className="min-w-0 truncate">{l.name}</span><span className="shrink-0 text-ink-500">{l.quantity.toLocaleString('tr-TR')} {l.unit}</span></li>)}
               </ul>
@@ -295,7 +305,7 @@ export default function EDespatchModal({ invoiceId, dispatchId, onClose, onSent,
             <MissingFieldsForm missing={missing} values={values} onChange={setValues} testId="ed-missing" />
             {touched && !inlineComplete(missing, values) && <p className="text-xs text-red-600">Eksik bilgileri doldurun.</p>}
             {error && <p className="text-sm text-red-600" role="alert" data-testid="ed-error">{error}</p>}
-            <p className="text-xs text-ink-500">Fiyatsız gönderilir. Gönderildikten sonra {fromDispatch ? 'fiş' : 'satışın kalemleri'} değiştirilemez; düzeltme için irsaliye GİB portalında silinir.</p>
+            <p className="text-xs text-ink-500">Fiyatsız gönderilir. Gönderildikten sonra {fromDispatch ? 'fiş' : purchaseId ? 'iadenin kalemleri' : 'satışın kalemleri'} değiştirilemez; düzeltme için irsaliye GİB portalında silinir.</p>
           </>)}
         </div>
 
@@ -311,7 +321,7 @@ export default function EDespatchModal({ invoiceId, dispatchId, onClose, onSent,
           </>) : (<>
             <button type="button" onClick={onClose} disabled={busy} className="px-4 py-2 rounded-lg text-sm border border-ink-200 text-ink-700 hover:bg-ink-50">Vazgeç</button>
             {info?.configured && info.canSend && (
-              <button type="button" onClick={() => void send()} disabled={busy} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium bg-brand-600 hover:bg-brand-700 text-white disabled:opacity-60" data-testid="ed-send">
+              <button type="button" onClick={() => void send()} disabled={busy || (info.blocking ?? []).length > 0} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium bg-brand-600 hover:bg-brand-700 text-white disabled:opacity-60" data-testid="ed-send">
                 {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} e-İrsaliyeyi gönder
               </button>
             )}

@@ -16,6 +16,10 @@ import { useSession } from 'next-auth/react';
 import { hasFullAccess } from '@/lib/access';
 import PrintMenu from '@/app/components/print-menu';
 import { addJsPdfFooter } from '@/lib/pdf-footer';
+import EBelgeMenu from '@/app/invoices/ebelge-menu';
+import EInvoiceModal from '@/app/invoices/einvoice-modal';
+import EDespatchModal from '@/app/invoices/edespatch-modal';
+import EInvoiceCard, { LOCKING_STATUSES, type EInvoicePreview } from '@/app/invoices/einvoice-card';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtDate = formatDate;
@@ -35,6 +39,10 @@ export default function PurchaseDetailPage() {
   const { data: session } = useSession() || {};
   const canManage = hasFullAccess(session?.user as any);
   const [payLoading, setPayLoading] = useState(false);
+  // Tedarikçiye iade e-belgeleri (iade faturası ve e-İrsaliye)
+  const [ep, setEp] = useState<EInvoicePreview | null>(null);
+  const [invoiceModal, setInvoiceModal] = useState(false);
+  const [edespatchModal, setEdespatchModal] = useState(false);
 
   const [payForm, setPayForm] = useState({
     amount: '', method: 'Nakit', date: toDateInputValue(), notes: '',
@@ -55,9 +63,10 @@ export default function PurchaseDetailPage() {
     loadPurchaseMaterials();
   }, [loadPurchaseMaterials]);
 
-  const load = useCallback(() => {
+  // silent: e-belge gönderiminden sonra yükleme göstergesi açılmaz (açık pencere kapanmasın)
+  const load = useCallback((silent = false) => {
     if (!params?.id) return;
-    setLoading(true);
+    if (!silent) setLoading(true);
     fetch(`/api/purchases/${params.id}`)
       .then(r => r.json())
       .then(d => {
@@ -70,12 +79,29 @@ export default function PurchaseDetailPage() {
 
   useEffect(() => { load(); }, [load]);
 
+  const isReturn = !!purchase?.isReturn;
+  const loadEp = useCallback(() => {
+    if (!params?.id || !isReturn) return;
+    fetch(`/api/purchases/${params.id}/einvoice`, { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => setEp(d && !d.error ? d : null))
+      .catch(() => setEp(null));
+  }, [params?.id, isReturn]);
+  useEffect(() => { loadEp(); }, [loadEp]);
+  const reloadDocs = useCallback(() => { load(true); loadEp(); }, [load, loadEp]);
+
   const handleDelete = () => {
     setConfirmModal({ message: purchase.isReturn
       ? 'Bu iade silinecek.\n\n⚠️ İade edilen hammadde ve ürünler stoğa geri eklenecek, tedarikçi borcu iade tutarı kadar artacak.'
       : 'Bu alış faturası silinecek. Bu alışla ilgili ödemeler silinmez, tedarikçinin cari hesabında kalır.\n\n⚠️ Bu alışla eklenen hammadde ve ürün stokları geri alınacaktır.', onConfirm: async () => {
       setDeleting(true);
-      await fetch(`/api/purchases/${params.id}`, { method: 'DELETE' });
+      const r = await fetch(`/api/purchases/${params.id}`, { method: 'DELETE' });
+      if (!r.ok) {
+        const d = await r.json().catch(() => ({}));
+        setDeleting(false);
+        window.alert(d.error || 'Silinemedi');
+        return;
+      }
       router.replace(`/suppliers/${purchase.supplierId}`);
     }});
   };
@@ -109,6 +135,9 @@ export default function PurchaseDetailPage() {
   // Ödemeler alışa bağlanmaz; tedarikçinin güncel cari bakiyesi gösterilir (pozitif = borcumuz)
   const bal: number | null = typeof purchase.supplierBalance === 'number' ? purchase.supplierBalance : null;
 
+  // e-Belgesi gönderilmiş iade değiştirilemez ve silinemez
+  const eLocked = [purchase.edocument, purchase.edespatch].some((d: any) => d && LOCKING_STATUSES.includes(d.status));
+
   const totalKg = purchaseMaterials.reduce((s: number, pm: any) => s + (pm.kgAmount ?? 0), 0);
   // Toplam miktarın birimi yalnız tüm kalemler aynı birimdeyse yazılır
   const totalUnits = Array.from(new Set(purchaseMaterials.map((pm: any) => purchaseLineUnit(pm))));
@@ -132,19 +161,43 @@ export default function PurchaseDetailPage() {
             eHref={purchase.incomingDocument ? `/api/einvoice/incoming/${purchase.incomingDocument.id}/pdf` : null}
             extra={(purchase.incomingDocument?.despatches ?? []).map((d: any) => ({ label: `e-İrsaliye yazdır (${d.documentNo})`, href: `/api/einvoice/incoming/${d.id}/pdf`, testId: 'print-edespatch' }))}
             className="flex items-center gap-2 px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-sm font-medium" />
-          <Link href={`/purchases/${purchase.id}/edit`}
-            className="flex items-center gap-2 px-3 py-1.5 bg-ink-700 hover:bg-ink-800 text-white rounded-lg text-sm font-medium">
-            <Pencil className="w-4 h-4" /> Düzenle
-          </Link>
-          <button onClick={handleDelete} disabled={deleting}
-            className="flex items-center gap-2 px-3 py-1.5 bg-red-500 hover:bg-red-600 text-white rounded-lg text-sm font-medium disabled:opacity-60">
-            {deleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <X className="w-4 h-4" />} İptal Et
-          </button>
+          {purchase.isReturn && (
+            <EBelgeMenu preview={ep} isReturn despatchAllowed
+              dispatch={{ id: purchase.id, no: purchase.invoiceNo ?? '', fromInvoice: true, edocument: purchase.edespatch ?? null }}
+              onInvoice={() => setInvoiceModal(true)} onDespatch={() => setEdespatchModal(true)}
+              className="flex items-center gap-2 px-3 py-1.5 bg-brand-600 hover:bg-brand-700 text-white rounded-lg text-sm font-medium" />
+          )}
+          {!eLocked && (<>
+            <Link href={`/purchases/${purchase.id}/edit`}
+              className="flex items-center gap-2 px-3 py-1.5 bg-ink-700 hover:bg-ink-800 text-white rounded-lg text-sm font-medium">
+              <Pencil className="w-4 h-4" /> Düzenle
+            </Link>
+            <button onClick={handleDelete} disabled={deleting}
+              className="flex items-center gap-2 px-3 py-1.5 bg-red-500 hover:bg-red-600 text-white rounded-lg text-sm font-medium disabled:opacity-60">
+              {deleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <X className="w-4 h-4" />} İptal Et
+            </button>
+          </>)}
           <Link href={`/suppliers/${purchase.supplierId}`}
             className="flex items-center gap-2 px-3 py-1.5 bg-brand-700 hover:bg-brand-800 text-white rounded-lg text-sm font-medium">
             <Building2 className="w-4 h-4" /> Tedarikçi Sayfası
           </Link>
         </div>
+
+        {eLocked && <p className="text-xs text-ink-500" data-testid="purchase-elocked">e-Belgesi gönderildiği için bu iade değiştirilemez ve silinemez.</p>}
+
+        {/* Tedarikçiye iade e-belgeleri */}
+        {purchase.isReturn && ep && (<>
+          <EInvoiceCard preview={ep} onChange={reloadDocs} onResend={() => setInvoiceModal(true)} title="İade faturası" testId="purchase-einvoice-card" />
+          <EInvoiceCard preview={{ ...ep, edocument: purchase.edespatch ?? null }} onChange={reloadDocs} onResend={() => setEdespatchModal(true)} title="e-İrsaliye" testId="purchase-edespatch-card" />
+        </>)}
+        {invoiceModal && ep && (
+          <EInvoiceModal purchaseId={purchase.id} isReturn preview={ep}
+            onClose={() => setInvoiceModal(false)} onChanged={reloadDocs} />
+        )}
+        {edespatchModal && (
+          <EDespatchModal purchaseId={purchase.id} onClose={() => setEdespatchModal(false)} onSent={reloadDocs}
+            onSendInvoice={ep && (!ep.edocument || !LOCKING_STATUSES.includes(ep.edocument.status)) ? () => { setEdespatchModal(false); setInvoiceModal(true); } : undefined} />
+        )}
 
         {/* Bağlı gelen e-fatura */}
         {purchase.incomingDocument && (
