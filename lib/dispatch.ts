@@ -432,6 +432,41 @@ export const FROM_INVOICE_EDIT_MESSAGE = 'Bu sevk fişi satış ekranından e-İ
 
 export type Transport = { date?: unknown; carrier?: unknown; vehiclePlate?: unknown; driverName?: unknown; driverTckn?: unknown; notes?: unknown };
 
+/** Taşıma bilgilerini temizler ve doğrular (tarih verilmediyse date alanı dönmez) */
+export function transportData(t: Transport): { data: { date?: Date; carrier: string | null; vehiclePlate: string | null; driverName: string | null; driverTckn: string | null; notes: string | null } } | { error: string } {
+  let date: Date | undefined;
+  if (t.date) {
+    const d = parseDocDate(t.date as any);
+    if (!d) return { error: 'Sevk tarihi geçersiz' };
+    date = d;
+  }
+  const driverTckn = typeof t.driverTckn === 'string' ? t.driverTckn.replace(/\D/g, '') : '';
+  if (driverTckn && !isTckn(driverTckn)) return { error: 'Şoför TC Kimlik No geçersiz' };
+  const plate = str(t.vehiclePlate, 20);
+  return {
+    data: {
+      ...(date ? { date } : {}),
+      carrier: str(t.carrier, 100), vehiclePlate: plate ? plate.toLocaleUpperCase('tr-TR') : null, driverName: str(t.driverName, 100),
+      driverTckn: driverTckn || null, notes: str(t.notes, 500),
+    },
+  };
+}
+
+/**
+ * e-İrsaliye penceresinden gelen taşıma bilgilerini sevk fişine yazar (yalnız e-İrsaliyesi kilitli değilken).
+ * Kalemler, müşteri ve tutarlar değişmez.
+ */
+export async function updateDispatchTransport(user: User, dispatchId: string, t: Transport): Promise<{ ok: true } | Fail> {
+  const d = await prisma.dispatch.findFirst({ where: { id: dispatchId, companyId: user.companyId }, select: { id: true, status: true, edocument: { select: { status: true, documentNo: true } } } });
+  if (!d) return { ok: false, error: 'Sevk fişi bulunamadı', status: 404 };
+  if (d.status === 'CANCELLED') return { ok: false, error: 'İptal edilmiş fiş gönderilemez', status: 400 };
+  if (despatchLocked(d.edocument)) return { ok: false, error: `Bu fişin e-İrsaliyesi zaten gönderildi (${d.edocument!.documentNo})`, status: 409 };
+  const tr = transportData(t);
+  if ('error' in tr) return { ok: false, error: tr.error, status: 400 };
+  await prisma.dispatch.update({ where: { id: d.id }, data: tr.data });
+  return { ok: true };
+}
+
 /**
  * G-37: satış ekranından e-İrsaliye. Satışın kalemleriyle "hesaba işlenmiş" bir sevk fişi açar (ya da daha önce açılmış,
  * gönderilmemiş fişi satışın güncel kalemleri ve yeni taşıma bilgileriyle günceller). Stok ve cari satışta işlendiği
@@ -454,11 +489,9 @@ export async function dispatchFromInvoice(user: User, invoiceId: string, t: Tran
   if (existing && despatchLocked(existing.edocument)) {
     return { ok: false, error: `Bu satışın e-İrsaliyesi zaten gönderildi (${existing.edocument!.documentNo})`, status: 409, code: 'EDESPATCH_SENT', dispatchId: existing.id };
   }
-  const date = t.date ? parseDocDate(t.date as any) : nowUtc();
-  if (!date) return { ok: false, error: 'Sevk tarihi geçersiz', status: 400 };
-  const driverTckn = typeof t.driverTckn === 'string' ? t.driverTckn.replace(/\D/g, '') : '';
-  if (driverTckn && !isTckn(driverTckn)) return { ok: false, error: 'Şoför TC Kimlik No geçersiz', status: 400 };
-  const plate = str(t.vehiclePlate, 20);
+  const tr = transportData(t);
+  if ('error' in tr) return { ok: false, error: tr.error, status: 400 };
+  const date = tr.data.date ?? nowUtc();
   const lines: DispatchLine[] = inv.items.filter(it => it.quantity > 0).map(it => ({
     productId: it.productId, code: it.product?.code ?? null, name: it.description,
     unit: it.unit ?? it.product?.unit ?? 'çift', qty: it.quantity, unitPrice: it.unitPrice, priceSource: 'manual',
@@ -466,8 +499,7 @@ export async function dispatchFromInvoice(user: User, invoiceId: string, t: Tran
   }));
   if (!lines.length) return { ok: false, error: 'Satışta sevk edilecek kalem yok', status: 400 };
   const data = {
-    date, carrier: str(t.carrier, 100), vehiclePlate: plate ? plate.toLocaleUpperCase('tr-TR') : null, driverName: str(t.driverName, 100),
-    driverTckn: driverTckn || null, notes: str(t.notes, 500), lines: lines as any, vatRate: inv.vatRate, currency: inv.currency,
+    ...tr.data, date, lines: lines as any, vatRate: inv.vatRate, currency: inv.currency,
     subtotal: inv.subtotal, total: inv.total,
   };
   if (existing) {
