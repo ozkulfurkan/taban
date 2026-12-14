@@ -18,7 +18,6 @@ import { codeName, forcesZeroVat, hasExemptionCode, legalNote, type EInvoiceType
 /** Mal faturayla teslim edildiğinde faturaya yazılan ibare (irsaliye kesilmedi) */
 export const REPLACES_DESPATCH_NOTE = 'İrsaliye yerine geçer.';
 /** Test Modu açıkken e-Fatura / e-Arşiv gönderilmez: test adresi tanımlı değil, belge canlıya gider */
-export const TEST_MODE_INVOICE_MESSAGE = 'Test Modu açık: e-Fatura / e-Arşiv için n11faturam test adresi tanımlı değil, belge canlı ortama gider. Test ortamında yalnız e-İrsaliye denenebilir; e-Fatura göndermek için Ayarlar → E-Fatura Ayarları → Entegratör Bilgileri\'nden Test Modu\'nu kapatın.';
 
 export type Missing = { key: string; label: string; href: string };
 type User = { id: string; companyId: string; name?: string | null };
@@ -194,7 +193,6 @@ export async function sendInvoiceDoc(user: User, invoiceId: string, body: any): 
   if (process.env.EINVOICE_MOCK !== '1' && !credentials(settings)) {
     return { ok: false, status: 400, error: 'Entegratör bilgileri girilmemiş: Ayarlar → E-Fatura Ayarları → Entegratör Bilgileri' };
   }
-  if (settings?.testMode) return { ok: false, status: 400, error: TEST_MODE_INVOICE_MESSAGE };
   const bodyRef = parseRef(body);
   const ref = inv.isReturn
     ? { documentNo: bodyRef.documentNo ?? existing?.refDocumentNo ?? null, date: bodyRef.date ?? existing?.refDate ?? null }

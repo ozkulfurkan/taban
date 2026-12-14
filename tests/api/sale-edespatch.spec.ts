@@ -161,16 +161,14 @@ test('gönderilmemiş (hata almış) satış irsaliyesi düzeltilip yeniden dene
   expect(await prisma.invoice.findUniqueOrThrow({ where: { id: inv }, select: { irsaliyeNo: true } })).toEqual({ irsaliyeNo: null });
 });
 
-test('Test Modu açıkken e-Fatura gönderilmez, e-İrsaliye gönderilir; uyarı ayarı kapatılabilir', async () => {
+test('Test Modu açıkken e-İrsaliye ve e-Fatura (test adresine) gönderilir; uyarı ayarı kapatılabilir', async () => {
   await prisma.eInvoiceSettings.update({ where: { companyId: A.companyId }, data: { testMode: true } });
   const inv = await sale(await customer('2222222380'));
-  const ef = await A.owner.post(`/api/invoices/${inv}/einvoice`, { data: {} });
-  expect(ef.status()).toBe(400);
-  expect((await ef.json()).error).toContain('Test Modu');
-  expect(await prisma.eDocument.count({ where: { invoiceId: inv } })).toBe(0);
   expect((await (await A.owner.get(`/api/invoices/${inv}/einvoice`)).json()).testMode).toBe(true);
   const ed = await A.owner.post(`/api/invoices/${inv}/edespatch`, { data: { transport: T } });
   expect(ed.status(), await ed.text()).toBe(200);
+  const ef = await A.owner.post(`/api/invoices/${inv}/einvoice`, { data: {} });
+  expect(ef.status(), await ef.text()).toBe(200);
   await prisma.eInvoiceSettings.update({ where: { companyId: A.companyId }, data: { testMode: false, warnNoDespatch: false } });
   expect((await (await A.owner.get(`/api/invoices/${inv}/einvoice`)).json()).warnNoDespatch).toBe(false);
 });

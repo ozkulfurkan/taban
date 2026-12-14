@@ -1598,6 +1598,10 @@ model EInvoiceSettings {
   /// n11faturam (Digital Planet altyapısı)
   provider             String    @default("n11faturam")
   serviceUrl           String?
+  /// Test Modu ve e-İrsaliye servis adresleri; boşsa n11faturam varsayılanı kullanılır
+  invoiceTestUrl       String?
+  despatchUrl          String?
+  despatchTestUrl      String?
   testMode             Boolean   @default(false)
   usernameEnc          String?
   passwordEnc          String?

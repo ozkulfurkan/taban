@@ -93,7 +93,7 @@ export default function EInvoiceCard({ invoiceId, isReturn, autoSend, initialRef
       autoDone.current = true;
       // URL'deki işareti kaldır: sayfa yenilenince yeniden gönderilmesin
       window.history.replaceState(null, '', window.location.pathname);
-      if (!(d.canSend && d.configured && !d.edocument && !d.testMode && !(d.missing ?? []).length && (!isReturn || (refNo && refDate)))) return;
+      if (!(d.canSend && d.configured && !d.edocument && !(d.missing ?? []).length && (!isReturn || (refNo && refDate)))) return;
       // İrsaliyesiz satış: önce sorulur (G-37)
       if (needsDespatchWarning(d, isReturn)) setConfirm('despatch');
       else void send();
@@ -104,7 +104,7 @@ export default function EInvoiceCard({ invoiceId, isReturn, autoSend, initialRef
   // e-İrsaliye penceresinden "Şimdi e-Fatura gönder": irsaliye numarası yeni yazıldı, satış yeniden okunur
   useEffect(() => {
     if (!sendSignal) return;
-    void load().then((d) => { if (d?.canSend && d.configured && !d.testMode && (!d.edocument || d.edocument.status === 'ERROR') && !(d.missing ?? []).length) void send(); });
+    void load().then((d) => { if (d?.canSend && d.configured && (!d.edocument || d.edocument.status === 'ERROR') && !(d.missing ?? []).length) void send(); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sendSignal]);
 
@@ -192,7 +192,7 @@ export default function EInvoiceCard({ invoiceId, isReturn, autoSend, initialRef
 
       {showSend && p.testMode && (
         <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2" data-testid="einvoice-test-mode">
-          Test Modu açık: e-Fatura / e-Arşiv test ortamına gönderilemez (test adresi tanımlı değil). Test ortamında yalnız e-İrsaliye denenebilir.
+          Test Modu açık: belge test ortamına gönderilir, GİB&apos;e gitmez.
         </p>
       )}
 
@@ -248,7 +248,7 @@ export default function EInvoiceCard({ invoiceId, isReturn, autoSend, initialRef
       {!confirm && (
         <div className="flex flex-wrap gap-2">
           {showSend && (
-            <button type="button" disabled={!!busy || missing.length > 0 || !!p.testMode || (isReturn && !(refNo && refDate))}
+            <button type="button" disabled={!!busy || missing.length > 0 || (isReturn && !(refNo && refDate))}
               onClick={startSend}
               className={`${btn} bg-brand-600 hover:bg-brand-700 text-white`} data-testid="einvoice-send">
               {busy === 'send' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} {sendLabel}
