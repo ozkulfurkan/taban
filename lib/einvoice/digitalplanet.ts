@@ -3,6 +3,7 @@
 import type { DocKind, EInvoiceProvider, IncomingDespatch, IncomingInvoice, SendResult, StatusResult, UserCheck } from './provider';
 import { EInvoiceError } from './provider';
 import { DESPATCH_URL_LIVE } from './settings';
+import { buildInvoiceXml, type DocInput } from './invoice-doc';
 
 /** İrsaliye yanıtı (kabul/red) şablon kodu: Digital Planet verir; verilmediyse boş gönderilir */
 const RECEIPT_TEMPLATE = process.env.EDESPATCH_TEMPLATE_CODE || '';
@@ -85,7 +86,8 @@ export class DigitalPlanetProvider implements EInvoiceProvider {
 
   // Gönderim (WSDL): FileType zorunlu; bizim gönderdiğimiz Digital Planet "Invoices" XML'i → Xml.
   // e-Arşiv'de ReceiverPostboxName alanı yok. Alan sırası WSDL ile aynı.
-  async send(kind: DocKind, xml: string, opts: { alias?: string | null }): Promise<SendResult> {
+  async send(kind: DocKind, doc: DocInput, opts: { alias?: string | null }): Promise<SendResult> {
+    const xml = buildInvoiceXml(doc);
     const Ticket = await this.ticket();
     const raw = Buffer.from(xml, 'utf8').toString('base64');
     const res = kind === 'EARSIV'

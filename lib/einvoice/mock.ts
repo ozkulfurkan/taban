@@ -1,5 +1,6 @@
 // Sahte entegratör (EINVOICE_MOCK=1): testler ve demo için. Dış servise istek gitmez.
 // Kurallar: 10 haneli VKN'nin son hanesi çiftse mükellef. Alıcı VKN'si 9999999990 ise gönderim hata verir.
+import { buildInvoiceXml, type DocInput } from './invoice-doc';
 import type { DocKind, EInvoiceProvider, IncomingDespatch, IncomingInvoice, SendResult, StatusResult, UserCheck } from './provider';
 import { EInvoiceError } from './provider';
 
@@ -20,7 +21,8 @@ export class MockProvider implements EInvoiceProvider {
     const isUser = /^\d{10}$/.test(taxId) && Number(taxId[9]) % 2 === 0;
     return { isUser, alias: isUser ? `urn:mail:defaultpk@${taxId}.test` : null };
   }
-  async send(kind: DocKind, xml: string): Promise<SendResult> {
+  async send(kind: DocKind, doc: DocInput): Promise<SendResult> {
+    const xml = buildInvoiceXml(doc);
     if (xml.includes(`<Value>${MOCK_FAIL_TAX_ID}</Value>`)) throw new EInvoiceError('Alıcı posta kutusu bulunamadı (deneme hatası)', 'MOCK_FAIL');
     const uuid = xml.match(/<UUID>([^<]+)<\/UUID>/)?.[1] || '';
     sent.set(uuid.toLowerCase(), { kind, cancelled: false, xml });

@@ -1,6 +1,6 @@
 'use client';
 
-// Gelen e-Belgeler: firmaya kesilen e-faturalar ve e-irsaliyeler entegratörden (n11faturam) çekilir.
+// Gelen e-Belgeler: firmaya kesilen e-faturalar ve e-irsaliyeler entegratörden (n11faturam) çekilir; Uyumsoft firmalarında gelen belgeler henüz desteklenmiyor.
 // Faturalar alış olarak kaydedilir (cari); irsaliyeler kendi sayfasında kaydedilir (mal kabul: stok girer).
 // Faturayı kaydederken o tedarikçinin bağlanmamış irsaliyesi varsa irsaliye seçme penceresi açılır.
 // Gönderen VKN kayıtlı değilse "Tedarikçi oluştur" faturanın dövizinde tedarikçi açıp alışı oraya kaydeder.
@@ -71,7 +71,7 @@ export default function IncomingInvoicesPage() {
       if (my !== seq.current) return;
       if (d?.error) { setErr(d.error); return; }
       setData(d);
-      if (d.syncError) setErr(`n11faturam: ${d.syncError}`);
+      if (d.syncError) setErr(`Entegratör: ${d.syncError}`);
     } finally { if (my === seq.current) setLoading(false); }
   }, [tab, kind]);
   const [first, setFirst] = useState(true);
@@ -203,7 +203,7 @@ export default function IncomingInvoicesPage() {
           {data?.configured && (
             <button onClick={sync} disabled={syncing} data-testid="incoming-sync"
               className="flex items-center gap-2 px-4 py-2 bg-white border border-ink-200 hover:bg-ink-50 text-ink-700 rounded-lg text-sm font-medium shadow-sm disabled:opacity-60">
-              {syncing ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />} n11faturam&apos;dan yenile
+              {syncing ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />} Entegratörden yenile
             </button>
           )}
         </div>

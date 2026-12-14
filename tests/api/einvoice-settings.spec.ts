@@ -128,3 +128,22 @@ test('entegratör alanlarında biçim kısıtı yok: firma kodu girildiği gibi 
     expect(v.integrator.password).toBe('p@ss w0rd!*');
   }
 });
+
+test('Uyumsoft: entegratör seçimi saklanır; firma kodu istenmez, kullanıcı adı zorunlu; n11faturam\'a geri dönülebilir', async () => {
+  const bad = await B.owner.put('/api/settings/einvoice', { data: { integrator: { provider: 'uyumsoft', password: 'x' } } });
+  expect(bad.status()).toBe(400);
+
+  const r = await B.owner.put('/api/settings/einvoice', { data: { integrator: { provider: 'uyumsoft', username: `tst-${RUN}`, password: PASSWORD } } });
+  expect(r.status(), await r.text()).toBe(200);
+  const v = await r.json();
+  expect(v.integrator).toMatchObject({ provider: 'uyumsoft', username: `tst-${RUN}`, corporateCode: '', configured: true });
+  expect(v.integrator.serviceUrl).toContain('uyum.com.tr');
+  expect(v.integrator.despatchTestUrl).toContain('DespatchIntegration');
+  const row = await prisma.eInvoiceSettings.findUniqueOrThrow({ where: { companyId: B.companyId } });
+  expect(row.provider).toBe('uyumsoft');
+  expect(JSON.stringify(row)).not.toContain(PASSWORD);
+
+  const back = await (await B.owner.put('/api/settings/einvoice', { data: { integrator: { provider: 'n11faturam', password: 'y', corporateCode: 'TST01' } } })).json();
+  expect(back.integrator).toMatchObject({ provider: 'n11faturam', username: 'wsadminuser', configured: true });
+  expect(back.integrator.serviceUrl).toContain('n11faturam.com');
+});
