@@ -108,6 +108,14 @@ export async function previewDespatch(user: User, dispatchId: string) {
     testMode: !!settings?.testMode,
     missing: missingDespatchFields(d),
     edocument: d.edocument,
+    // e-İrsaliye penceresi için: fiş bilgileri, kalemler, kayıtlı plaka ve şoförler
+    dispatch: {
+      id: d.id, no: d.no, status: d.status, invoiceId: d.invoiceId, date: d.date, carrier: d.carrier, vehiclePlate: d.vehiclePlate,
+      driverName: d.driverName, driverTckn: d.driverTckn, notes: d.notes,
+    },
+    lines: linesOf(d).filter((l) => Number(l.qty) > 0).map((l) => ({ name: [l.code, l.name].filter(Boolean).join(' · '), quantity: Number(l.qty), unit: l.unit ?? 'çift' })),
+    plates: settings?.vehiclePlates ?? [],
+    drivers: Array.isArray(settings?.drivers) ? settings!.drivers : [],
   };
 }
 

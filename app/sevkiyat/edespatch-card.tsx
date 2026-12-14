@@ -1,12 +1,13 @@
 'use client';
 
-// Sevk fişi detayındaki e-İrsaliye kartı: gönderim (eksik listesiyle), durum, PDF, UBL XML.
+// Sevk fişi detayındaki e-İrsaliye kartı: durum, PDF, UBL XML. Gönderim (taşıma ve eksik bilgilerle) pencerede yapılır;
+// kart sade kalır.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, FileCheck, FileDown, Loader2, RefreshCw, Send } from '@/app/components/icons';
+import { FileCheck, FileDown, Loader2, RefreshCw, Send } from '@/app/components/icons';
 import { formatDate } from '@/lib/time';
 import { STATUS_LABEL, STATUS_TONE, LOCKING_STATUSES } from '@/app/invoices/einvoice-card';
-import MissingFieldsForm, { inlineComplete, isInline, missingBody, type MissingValues } from '@/app/components/missing-fields-form';
+import EDespatchModal from '@/app/invoices/edespatch-modal';
 
 type Doc = { id: string; documentNo: string; uuid: string; status: string; message: string | null; sentAt: string | null };
 type Missing = { key: string; label: string; href: string; suggest?: string };
@@ -17,14 +18,16 @@ export const GIB_DESPATCH_DELETE_CONFIRM = 'Bu sevk fişinin e-İrsaliyesi gönd
 
 export const despatchLocked = (doc?: { status: string } | null) => !!doc && LOCKING_STATUSES.includes(doc.status);
 
-export default function EDespatchCard({ dispatchId, onChange }: { dispatchId: string; onChange: () => void }) {
+export default function EDespatchCard({ dispatchId, onChange, onSendInvoice }: {
+  dispatchId: string;
+  onChange: () => void;
+  /** Pencerede e-İrsaliye gönderildikten sonra "Şimdi e-Fatura gönder" (sayfa karar verir) */
+  onSendInvoice?: () => void;
+}) {
   const [p, setP] = useState<Preview | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
-  const [missing, setMissing] = useState<Missing[]>([]);
-  const [confirm, setConfirm] = useState(false);
-  const [values, setValues] = useState<MissingValues>({});
-  const [savingMissing, setSavingMissing] = useState(false);
+  const [open, setOpen] = useState(false);
   const refreshed = useRef(false);
 
   const load = useCallback(async () => {
@@ -32,7 +35,6 @@ export default function EDespatchCard({ dispatchId, onChange }: { dispatchId: st
     if (!r.ok) return null;
     const d = await r.json();
     setP(d);
-    setMissing(d.missing ?? []);
     return d as Preview;
   }, [dispatchId]);
 
@@ -54,30 +56,6 @@ export default function EDespatchCard({ dispatchId, onChange }: { dispatchId: st
       void refresh(d.edocument.id, true);
     });
   }, [load, refresh]);
-
-  const send = async () => {
-    setBusy('send'); setError(''); setConfirm(false);
-    try {
-      const r = await fetch(`/api/dispatches/${dispatchId}/edespatch`, { method: 'POST' });
-      const d = await r.json().catch(() => ({}));
-      if (r.status === 422) setMissing(d.missing ?? []);
-      else if (!r.ok && !d?.id) setError(d.error || 'Gönderilemedi');
-      await load();
-      onChange();
-    } finally { setBusy(null); }
-  };
-
-  // G-37: eksik müşteri / firma bilgileri kartta girilir
-  const saveMissing = async () => {
-    setSavingMissing(true); setError('');
-    try {
-      const r = await fetch('/api/einvoice/missing', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dispatchId, ...missingBody(values) }) });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) { setError(d.error || 'Kaydedilemedi'); return; }
-      setValues({});
-      await load();
-    } finally { setSavingMissing(false); }
-  };
 
   if (!p) return null;
   const doc = p.edocument;
@@ -113,36 +91,17 @@ export default function EDespatchCard({ dispatchId, onChange }: { dispatchId: st
         </dl>
       )}
 
-      {missing.length > 0 && showSend && (
-        <div className="space-y-2">
-          <MissingFieldsForm missing={missing} values={values} onChange={setValues} testId="edespatch-missing"
-            linkFor={(m) => (m.key.startsWith('dispatch.') ? `/sevkiyat/${dispatchId}/duzenle` : m.href)} />
-          {missing.some(isInline) && (
-            <button type="button" disabled={savingMissing || !inlineComplete(missing, values)} onClick={() => void saveMissing()}
-              className={`${btn} bg-amber-600 hover:bg-amber-700 text-white`} data-testid="edespatch-missing-save">
-              {savingMissing ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileCheck className="w-4 h-4" />} Bilgileri kaydet
-            </button>
-          )}
-        </div>
+      {showSend && p.missing.length > 0 && (
+        <p className="text-xs text-ink-500" data-testid="edespatch-missing-note">Gönderirken {p.missing.length} bilgi istenecek ({p.missing.slice(0, 3).map(m => m.label.replace(/ \(.*\)$/, '').toLocaleLowerCase('tr')).join(', ')}{p.missing.length > 3 ? '…' : ''}).</p>
       )}
 
       {error && <p className="text-sm text-red-600" role="alert" data-testid="edespatch-error">{error}</p>}
 
-      {confirm ? (
-        <div className="rounded-lg bg-brand-50 border border-brand-200 p-3 text-sm text-ink-800 space-y-2" data-testid="edespatch-confirm">
-          <p>Sevk fişi e-İrsaliye olarak {p.testMode ? <b>test ortamına</b> : 'GİB\'e'} gönderilecek. Gönderildikten sonra fiş değiştirilemez; düzeltme için irsaliye GİB portalında silinip yeni fiş kesilir.</p>
-          <div className="flex gap-2">
-            <button type="button" onClick={() => void send()} className={`${btn} bg-brand-600 hover:bg-brand-700 text-white`} data-testid="edespatch-confirm-yes"><Send className="w-4 h-4" /> Gönder</button>
-            <button type="button" onClick={() => setConfirm(false)} className={`${btn} border border-ink-200 text-ink-700 hover:bg-ink-50`}>Vazgeç</button>
-          </div>
-        </div>
-      ) : (
-        <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2">
           {showSend && (
-            <button type="button" disabled={!!busy || missing.length > 0}
-              onClick={() => (doc?.status === 'ERROR' ? void send() : setConfirm(true))}
+            <button type="button" disabled={!!busy} onClick={() => setOpen(true)}
               className={`${btn} bg-brand-600 hover:bg-brand-700 text-white`} data-testid="edespatch-send">
-              {busy === 'send' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} {doc?.status === 'ERROR' ? 'Tekrar gönder' : 'e-İrsaliye olarak gönder'}
+              <Send className="w-4 h-4" /> {doc?.status === 'ERROR' ? 'Tekrar gönder' : 'e-İrsaliye olarak gönder'}
             </button>
           )}
           {doc && !['QUEUED', 'ERROR', 'PORTAL_DELETED'].includes(doc.status) && (<>
@@ -156,7 +115,13 @@ export default function EDespatchCard({ dispatchId, onChange }: { dispatchId: st
               <FileDown className="w-4 h-4" /> XML
             </a>
           </>)}
-        </div>
+      </div>
+
+      {open && (
+        <EDespatchModal dispatchId={dispatchId}
+          onClose={() => { setOpen(false); void load(); }}
+          onSent={() => { void load(); onChange(); }}
+          onSendInvoice={onSendInvoice ? () => { setOpen(false); onSendInvoice(); } : undefined} />
       )}
     </div>
   );

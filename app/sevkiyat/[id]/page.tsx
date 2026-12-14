@@ -119,7 +119,10 @@ function Detail() {
         {leftTexts(d.left).length > 0 && <p className="text-sm text-ink-700" data-testid="sv-left">Siparişte kalan: {leftTexts(d.left).join(' · ')}</p>}
       </section>
 
-      <EDespatchCard dispatchId={id} onChange={load} />
+      <EDespatchCard dispatchId={id} onChange={load}
+        onSendInvoice={d.invoice
+          ? (d.invoice.edocument ? undefined : () => router.push(`/invoices/${d.invoice.id}?ebelge=1`))
+          : (d.canPrice && d.status !== 'CANCELLED' ? () => void post(true) : undefined)} />
 
       {!d.invoice && d.status !== 'CANCELLED' && (d.canPrice ? (
         <div className="flex flex-wrap gap-2">

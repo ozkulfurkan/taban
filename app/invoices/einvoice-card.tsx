@@ -5,7 +5,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AlertTriangle, CheckCircle, FileCheck, Loader2, RefreshCw, Send, X, FileDown } from '@/app/components/icons';
 import { formatDate, toDateInputValue } from '@/lib/time';
-import MissingFieldsForm, { inlineComplete, isInline, missingBody, type MissingValues } from '@/app/components/missing-fields-form';
+import { missingBody, type MissingValues } from '@/app/components/missing-fields-form';
+import MissingFieldsModal from '@/app/components/missing-fields-modal';
 
 type Doc = { id: string; kind: string; profile?: string | null; documentNo: string; uuid: string; status: string; message: string | null; sentAt: string | null; refDocumentNo: string | null; refDate: string | null };
 type Missing = { key: string; label: string; href: string; suggest?: string };
@@ -53,8 +54,7 @@ export default function EInvoiceCard({ invoiceId, isReturn, autoSend, initialRef
   const [missing, setMissing] = useState<Missing[]>([]);
   const [confirm, setConfirm] = useState<null | 'send' | 'cancel' | 'despatch'>(null);
   const [note, setNote] = useState<DespatchNote | null>(null);
-  const [values, setValues] = useState<MissingValues>({});
-  const [savingMissing, setSavingMissing] = useState(false);
+  const [missingOpen, setMissingOpen] = useState(false);
   const [refNo, setRefNo] = useState(initialRef?.no ?? '');
   const [refDate, setRefDate] = useState(initialRef?.date ?? '');
   const autoDone = useRef(false);
@@ -93,7 +93,9 @@ export default function EInvoiceCard({ invoiceId, isReturn, autoSend, initialRef
       autoDone.current = true;
       // URL'deki işareti kaldır: sayfa yenilenince yeniden gönderilmesin
       window.history.replaceState(null, '', window.location.pathname);
-      if (!(d.canSend && d.configured && !d.edocument && !(d.missing ?? []).length && (!isReturn || (refNo && refDate)))) return;
+      if (!(d.canSend && d.configured && !d.edocument && (!isReturn || (refNo && refDate)))) return;
+      // Eksik bilgi varsa önce pencerede tamamlanır; kaydedince gönderim sürer
+      if ((d.missing ?? []).length) { setMissingOpen(true); return; }
       // İrsaliyesiz satış: önce sorulur (G-37)
       if (needsDespatchWarning(d, isReturn)) setConfirm('despatch');
       else void send();
@@ -104,25 +106,31 @@ export default function EInvoiceCard({ invoiceId, isReturn, autoSend, initialRef
   // e-İrsaliye penceresinden "Şimdi e-Fatura gönder": irsaliye numarası yeni yazıldı, satış yeniden okunur
   useEffect(() => {
     if (!sendSignal) return;
-    void load().then((d) => { if (d?.canSend && d.configured && (!d.edocument || d.edocument.status === 'ERROR') && !(d.missing ?? []).length) void send(); });
+    void load().then((d) => {
+      if (!(d?.canSend && d.configured && (!d.edocument || d.edocument.status === 'ERROR'))) return;
+      if ((d.missing ?? []).length) setMissingOpen(true); else void send();
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sendSignal]);
 
-  const saveMissing = async () => {
-    setSavingMissing(true); setError('');
-    try {
-      const r = await fetch('/api/einvoice/missing', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ invoiceId, ...missingBody(values) }) });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) { setError(d.error || 'Kaydedilemedi'); return; }
-      setValues({});
-      await load();
-    } finally { setSavingMissing(false); }
+  const startSend = (d: Preview | null = p) => {
+    if (d?.edocument?.status === 'ERROR') return void send(note);
+    if (d && needsDespatchWarning(d, isReturn)) setConfirm('despatch');
+    else { setNote(null); setConfirm('send'); }
   };
 
-  const startSend = () => {
-    if (doc?.status === 'ERROR') return void send(note);
-    if (p && needsDespatchWarning(p, isReturn)) setConfirm('despatch');
-    else { setNote(null); setConfirm('send'); }
+  // Gönder: eksik bilgi varsa önce pencere açılır
+  const onSendClick = () => (missing.length ? setMissingOpen(true) : startSend());
+
+  // Pencereden eksik bilgileri kaydet; eksik kalmadıysa gönderim (uyarı / onay) sürer
+  const saveMissing = async (values: MissingValues): Promise<string | null> => {
+    const r = await fetch('/api/einvoice/missing', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ invoiceId, ...missingBody(values) }) });
+    const res = await r.json().catch(() => ({}));
+    if (!r.ok) return res.error || 'Kaydedilemedi';
+    const d = await load();
+    setMissingOpen(false);
+    if (d && !(d.missing ?? []).length) startSend(d);
+    return null;
   };
 
   const act = async (kind: 'refresh' | 'cancel') => {
@@ -139,7 +147,6 @@ export default function EInvoiceCard({ invoiceId, isReturn, autoSend, initialRef
 
   if (!p) return null;
   const doc = p.edocument;
-  const blockingMissing = missing.filter(m => !isInline(m));
   if (!doc && !p.configured) {
     return p.canSend ? (
       <div className="bg-white rounded-xl border border-ink-200 p-4 text-sm text-ink-500 flex items-center gap-2" data-testid="einvoice-card">
@@ -179,15 +186,7 @@ export default function EInvoiceCard({ invoiceId, isReturn, autoSend, initialRef
       )}
 
       {missing.length > 0 && showSend && (
-        <div className="space-y-2">
-          <MissingFieldsForm missing={missing} values={values} onChange={setValues} testId="einvoice-missing" />
-          {missing.some(isInline) && (
-            <button type="button" disabled={savingMissing || !inlineComplete(missing, values)} onClick={() => void saveMissing()}
-              className={`${btn} bg-amber-600 hover:bg-amber-700 text-white`} data-testid="einvoice-missing-save">
-              {savingMissing ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />} Bilgileri kaydet
-            </button>
-          )}
-        </div>
+        <p className="text-xs text-ink-500" data-testid="einvoice-missing-note">Gönderirken {missing.length} bilgi istenecek ({missing.slice(0, 3).map(m => m.label.replace(/ \(.*\)$/, '').toLocaleLowerCase('tr')).join(', ')}{missing.length > 3 ? '…' : ''}).</p>
       )}
 
       {showSend && p.testMode && (
@@ -248,8 +247,8 @@ export default function EInvoiceCard({ invoiceId, isReturn, autoSend, initialRef
       {!confirm && (
         <div className="flex flex-wrap gap-2">
           {showSend && (
-            <button type="button" disabled={!!busy || missing.length > 0 || (isReturn && !(refNo && refDate))}
-              onClick={startSend}
+            <button type="button" disabled={!!busy || (isReturn && !(refNo && refDate))}
+              onClick={onSendClick}
               className={`${btn} bg-brand-600 hover:bg-brand-700 text-white`} data-testid="einvoice-send">
               {busy === 'send' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} {sendLabel}
             </button>
@@ -272,6 +271,10 @@ export default function EInvoiceCard({ invoiceId, isReturn, autoSend, initialRef
           )}
           {doc?.status === 'ACCEPTED' && <span className="inline-flex items-center gap-1 text-sm text-emerald-700"><CheckCircle className="w-4 h-4" /> Alıcı kabul etti</span>}
         </div>
+      )}
+      {missingOpen && (
+        <MissingFieldsModal missing={missing} title="Göndermeden önce eksik bilgiler" testId="einvoice-missing-modal"
+          onClose={() => setMissingOpen(false)} onSave={saveMissing} />
       )}
     </div>
   );

@@ -1,7 +1,8 @@
 'use client';
 
-// G-37: satış ekranından e-İrsaliye. Taşıma bilgileri (plaka, şoför) ve eksik müşteri / firma bilgileri tek pencerede
-// girilir; gönderince satıştan sevk fişi açılır ve e-İrsaliye entegratöre gider. Ardından e-Fatura tek tıkla gönderilir.
+// G-37: e-İrsaliye penceresi. Satış ekranından (satıştan sevk fişi açılır) ya da sevk fişi ekranından (fişin kendisi)
+// açılır. Taşıma bilgileri (plaka, şoför) ve eksik müşteri / firma bilgileri tek pencerede girilir, e-İrsaliye
+// entegratöre gider. Ardından e-Fatura tek tıkla gönderilir.
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { FileCheck, FileDown, Loader2, Send, Truck, X } from '@/app/components/icons';
@@ -12,16 +13,31 @@ import { isPlate, isTckn, normalizePlate } from '@/lib/einvoice/validators';
 type Doc = { id: string; documentNo: string; status: string; message: string | null; sentAt: string | null };
 type Info = {
   configured: boolean; testMode: boolean; canSend: boolean; isReturn: boolean; invoiceLocked: boolean; irsaliyeNo: string | null;
-  dispatch: { id: string; no: string; fromInvoice: boolean; carrier: string | null; vehiclePlate: string | null; driverName: string | null; driverTckn: string | null; edocument: Doc | null } | null;
+  dispatch: { id: string; no: string; fromInvoice: boolean; date?: string | null; carrier: string | null; vehiclePlate: string | null; driverName: string | null; driverTckn: string | null; notes?: string | null; edocument: Doc | null } | null;
   missing: Missing[]; lines: { name: string; quantity: number; unit: string }[];
   plates: string[]; drivers: { name: string; tckn: string }[];
 };
 
 const LAST_KEY = 'edespatch_last_transport';
-const nowLocal = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+const toLocal = (d: Date) => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 16); };
+const nowLocal = () => toLocal(new Date());
 
-export default function EDespatchModal({ invoiceId, onClose, onSent, onSendInvoice }: {
-  invoiceId: string;
+/** Sevk fişi önizlemesini (GET /api/dispatches/[id]/edespatch) pencere biçimine çevirir */
+function fromDispatchPreview(p: any): Info {
+  return {
+    configured: !!p.configured, testMode: !!p.testMode, canSend: !!p.canSend, isReturn: false, invoiceLocked: false, irsaliyeNo: null,
+    dispatch: p.dispatch ? { ...p.dispatch, fromInvoice: false, edocument: p.edocument ?? null } : null,
+    // Taşıma eksikleri pencerede alan olarak girilir; listede yalnız müşteri / firma eksikleri kalır
+    missing: (p.missing ?? []).filter((m: Missing) => m.key.startsWith('customer.') || m.key.startsWith('company.')),
+    lines: p.lines ?? [], plates: p.plates ?? [], drivers: p.drivers ?? [],
+  };
+}
+
+export default function EDespatchModal({ invoiceId, dispatchId, onClose, onSent, onSendInvoice }: {
+  /** Satıştan (satışın kalemleriyle sevk fişi açılır) */
+  invoiceId?: string;
+  /** Mevcut sevk fişinden */
+  dispatchId?: string;
   onClose: () => void;
   /** e-İrsaliye gönderildi (satış yeniden yüklenir) */
   onSent: () => void;
@@ -37,26 +53,34 @@ export default function EDespatchModal({ invoiceId, onClose, onSent, onSendInvoi
   const [error, setError] = useState('');
   const [result, setResult] = useState<Doc & { dispatchId?: string; dispatchNo?: string } | null>(null);
 
+  const fromDispatch = !invoiceId && !!dispatchId;
+  const endpoint = fromDispatch ? `/api/dispatches/${dispatchId}/edespatch` : `/api/invoices/${invoiceId}/edespatch`;
+
   useEffect(() => {
-    fetch(`/api/invoices/${invoiceId}/edespatch`, { cache: 'no-store' })
-      .then(async r => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Bilgiler alınamadı'); return d as Info; })
-      .then(d => {
+    fetch(endpoint, { cache: 'no-store' })
+      .then(async r => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Bilgiler alınamadı'); return d; })
+      .then(raw => {
+        const d: Info = fromDispatch ? fromDispatchPreview(raw) : raw;
         setInfo(d);
         setMissing(d.missing ?? []);
-        // Önce satışın önceki denemesi, yoksa son kullanılan taşıma bilgisi, yoksa kayıtlı ilk plaka / şoför
+        // Sevk fişinde fişin kendi bilgileri; satışta önce önceki deneme, yoksa son kullanılan taşıma bilgisi,
+        // yoksa kayıtlı ilk plaka / şoför
         let last: any = null;
         try { last = JSON.parse(localStorage.getItem(LAST_KEY) || 'null'); } catch { /* yok */ }
-        const prev = d.dispatch?.fromInvoice ? d.dispatch : null;
+        const prev = fromDispatch || d.dispatch?.fromInvoice ? d.dispatch : null;
+        const fill = (v: string | null | undefined, ...rest: (string | null | undefined)[]) => v || rest.find(Boolean) || '';
         setT(x => ({
           ...x,
-          carrier: prev?.carrier ?? last?.carrier ?? '',
-          vehiclePlate: prev?.vehiclePlate ?? last?.vehiclePlate ?? d.plates[0] ?? '',
-          driverName: prev?.driverName ?? last?.driverName ?? d.drivers[0]?.name ?? '',
-          driverTckn: prev?.driverTckn ?? last?.driverTckn ?? d.drivers[0]?.tckn ?? '',
+          date: fromDispatch && prev?.date && new Date(prev.date).getTime() > Date.now() ? toLocal(new Date(prev.date)) : x.date,
+          carrier: fill(prev?.carrier, fromDispatch ? '' : last?.carrier),
+          vehiclePlate: fill(prev?.vehiclePlate, last?.vehiclePlate, d.plates[0]),
+          driverName: fill(prev?.driverName, last?.driverName, d.drivers[0]?.name),
+          driverTckn: fill(prev?.driverTckn, last?.driverTckn, d.drivers[0]?.tckn),
+          notes: fromDispatch ? prev?.notes ?? '' : x.notes,
         }));
       })
       .catch(e => setLoadError(e.message));
-  }, [invoiceId]);
+  }, [endpoint, fromDispatch]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) onClose(); };
@@ -86,7 +110,7 @@ export default function EDespatchModal({ invoiceId, onClose, onSent, onSendInvoi
     setBusy(true); setError('');
     try {
       const transport = { ...t, vehiclePlate: plate, driverTckn: tckn, date: t.date ? new Date(t.date).toISOString() : undefined };
-      const r = await fetch(`/api/invoices/${invoiceId}/edespatch`, {
+      const r = await fetch(endpoint, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ transport, ...missingBody(values) }),
       });
@@ -108,7 +132,7 @@ export default function EDespatchModal({ invoiceId, onClose, onSent, onSendInvoi
       <div className="absolute inset-0 bg-black/40" onClick={() => !busy && onClose()} />
       <div className="relative bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl w-full sm:max-w-xl max-h-[92vh] flex flex-col border border-ink-200/80">
         <div className="bg-brand-700 rounded-t-2xl px-5 py-4 flex items-center justify-between">
-          <h3 id="ed-title" className="text-white font-semibold text-base flex items-center gap-2"><Truck className="w-5 h-5" /> e-İrsaliye kes</h3>
+          <h3 id="ed-title" className="text-white font-semibold text-base flex items-center gap-2"><Truck className="w-5 h-5" /> {fromDispatch ? `e-İrsaliye gönder${info?.dispatch?.no ? ` · ${info.dispatch.no}` : ''}` : 'e-İrsaliye kes'}</h3>
           <button type="button" onClick={onClose} disabled={busy} className="text-white/80 hover:text-white" aria-label="Kapat"><X className="w-5 h-5" /></button>
         </div>
 
@@ -143,7 +167,7 @@ export default function EDespatchModal({ invoiceId, onClose, onSent, onSendInvoi
             {info.dispatch?.edocument?.status === 'ERROR' && <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg p-2" data-testid="ed-prev-error">Önceki deneme hata aldı: {info.dispatch.edocument.message}</p>}
 
             <div>
-              <p className="text-xs font-semibold text-ink-500 mb-1">Sevk edilecek kalemler (satıştan)</p>
+              <p className="text-xs font-semibold text-ink-500 mb-1">Sevk edilecek kalemler ({fromDispatch ? 'fişten' : 'satıştan'})</p>
               <ul className="text-sm text-ink-700 divide-y divide-ink-100 border border-ink-100 rounded-lg max-h-32 overflow-y-auto" data-testid="ed-lines">
                 {info.lines.map((l, i) => <li key={i} className="px-3 py-1.5 flex justify-between gap-3"><span className="min-w-0 truncate">{l.name}</span><span className="shrink-0 text-ink-500">{l.quantity.toLocaleString('tr-TR')} {l.unit}</span></li>)}
               </ul>
@@ -182,7 +206,7 @@ export default function EDespatchModal({ invoiceId, onClose, onSent, onSendInvoi
             <MissingFieldsForm missing={missing} values={values} onChange={setValues} testId="ed-missing" />
             {touched && !inlineComplete(missing, values) && <p className="text-xs text-red-600">Eksik bilgileri doldurun.</p>}
             {error && <p className="text-sm text-red-600" role="alert" data-testid="ed-error">{error}</p>}
-            <p className="text-xs text-ink-500">Fiyatsız gönderilir. Gönderildikten sonra satışın kalemleri değiştirilemez; düzeltme için irsaliye GİB portalında silinir.</p>
+            <p className="text-xs text-ink-500">Fiyatsız gönderilir. Gönderildikten sonra {fromDispatch ? 'fiş' : 'satışın kalemleri'} değiştirilemez; düzeltme için irsaliye GİB portalında silinir.</p>
           </>)}
         </div>
 

@@ -168,3 +168,31 @@ test('sipariş detayı: sevkiyatın sevk fişi e-İrsaliyesini taşır (mobil ka
   expect(o.shipments[0].dispatch.edocument.documentNo).toMatch(/^TIR\d{13}$/);
   expect((await A.owner.get(`/api/einvoice/${o.shipments[0].dispatch.edocument.id}/pdf`)).headers()['content-type']).toContain('application/pdf');
 });
+
+test('pencereden gönderim: taşıma ve eksik müşteri bilgileri aynı istekte kaydedilip gönderilir', async () => {
+  const c = await customer('2222222232', { ...full, postalCode: null, district: null });
+  const d = await dispatch(c, { vehiclePlate: null, driverName: null, driverTckn: null });
+  // Önizleme pencere için kalemleri, fiş bilgilerini ve kayıtlı plakaları da döndürür
+  const pv = await (await A.owner.get(`/api/dispatches/${d}/edespatch`)).json();
+  expect(pv.lines.length).toBeGreaterThan(0);
+  expect(pv.dispatch).toMatchObject({ id: d, vehiclePlate: null });
+  expect(Array.isArray(pv.plates)).toBe(true);
+  // Hatalı plaka / TCKN: 400, fiş değişmez
+  expect((await A.owner.post(`/api/dispatches/${d}/edespatch`, { data: { transport: { driverTckn: '12345678901' } } })).status()).toBe(400);
+  expect((await A.owner.post(`/api/dispatches/${d}/edespatch`, { data: { transport: DRIVER, customer: { postalCode: '123' } } })).status()).toBe(400);
+  // Gövdesiz istek eskisi gibi eksikleri bildirir
+  expect((await send(d)).status()).toBe(422);
+  // Hepsi birlikte: gönderilir
+  const r = await A.owner.post(`/api/dispatches/${d}/edespatch`, { data: { transport: { ...DRIVER, carrier: 'Kendi aracımız' }, customer: { postalCode: '06420', district: 'Çankaya' } } });
+  expect(r.status(), await r.text()).toBe(200);
+  expect((await r.json()).status).toBe('SENT');
+  expect(await prisma.dispatch.findUniqueOrThrow({ where: { id: d }, select: { vehiclePlate: true, driverName: true, carrier: true } }))
+    .toEqual({ vehiclePlate: '34 TST 001', driverName: 'Deneme Şoför', carrier: 'Kendi aracımız' });
+  expect(await prisma.customer.findUniqueOrThrow({ where: { id: c }, select: { postalCode: true, district: true } })).toEqual({ postalCode: '06420', district: 'Çankaya' });
+  // Gönderilmiş fişin taşıma bilgisi pencereden değiştirilemez
+  const again = await A.owner.post(`/api/dispatches/${d}/edespatch`, { data: { transport: { ...DRIVER, carrier: 'Başka' } } });
+  expect(again.status()).toBe(409);
+  expect((await prisma.dispatch.findUniqueOrThrow({ where: { id: d }, select: { carrier: true } })).carrier).toBe('Kendi aracımız');
+  // Başka firma
+  expect((await B.owner.post(`/api/dispatches/${d}/edespatch`, { data: { transport: DRIVER } })).status()).toBe(404);
+});
