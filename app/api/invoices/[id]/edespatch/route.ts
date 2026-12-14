@@ -7,7 +7,7 @@ import { prisma } from '@/lib/prisma';
 import { getAuthSession } from '@/lib/helpers';
 import { hasFullAccess } from '@/lib/access';
 import { dispatchFromInvoice } from '@/lib/dispatch';
-import { loadDispatchForSend, missingDespatchFields, sendDespatchDoc } from '@/lib/einvoice/despatch-send';
+import { invoiceRefFor, loadDispatchForSend, missingDespatchFields, rememberTransport, sendDespatchDoc } from '@/lib/einvoice/despatch-send';
 import { invoiceLocked } from '@/lib/einvoice/lock';
 import { saveMissingFields } from '@/lib/einvoice/missing-save';
 import { credentials } from '@/lib/einvoice/settings';
@@ -27,7 +27,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
       id: true, isReturn: true, irsaliyeNo: true, customerId: true,
       items: { select: { description: true, quantity: true, unit: true, product: { select: { code: true } } } },
       customer: true, company: true,
-      dispatch: { select: { id: true, no: true, fromInvoice: true, carrier: true, vehiclePlate: true, driverName: true, driverTckn: true, edocument: { select: { id: true, documentNo: true, status: true, message: true, sentAt: true, uuid: true } } } },
+      dispatch: { select: { id: true, no: true, fromInvoice: true, carrier: true, carrierTaxId: true, carrierTitle: true, carrierCity: true, carrierDistrict: true, vehiclePlate: true, trailerPlate: true, driverName: true, driverTckn: true, invoiceRefNo: true, invoiceRefDate: true, edocument: { select: { id: true, documentNo: true, status: true, message: true, sentAt: true, uuid: true } } } },
     },
   });
   if (!inv) return NextResponse.json({ error: 'Satış bulunamadı' }, { status: 404 });
@@ -44,6 +44,8 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
     invoiceLocked: await invoiceLocked(inv.id),
     irsaliyeNo: inv.irsaliyeNo,
     dispatch: inv.dispatch,
+    // Satışın e-Faturası gönderildiyse irsaliyeye fatura bilgisi olarak önerilir
+    invoiceRef: await invoiceRefFor(inv.id),
     missing,
     lines: inv.items.filter(i => i.quantity > 0).map(i => ({ name: [i.product?.code, i.description].filter(Boolean).join(' · '), quantity: i.quantity, unit: i.unit ?? 'çift' })),
     plates: settings?.vehiclePlates ?? [],
@@ -84,5 +86,6 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     const loaded = r.status === 422 ? await loadDispatchForSend(user.companyId, d.dispatch.id) : null;
     return NextResponse.json({ error: r.error, missing: loaded ? missingDespatchFields(loaded) : r.missing, dispatchId: d.dispatch.id }, { status: r.status });
   }
+  if (r.doc.status !== 'ERROR') await rememberTransport(user.companyId, t.vehiclePlate ?? null, { name: t.driverName ?? null, tckn: t.driverTckn ?? null }).catch(() => {});
   return NextResponse.json({ ...r.doc, dispatchId: d.dispatch.id, dispatchNo: d.dispatch.no }, { status: r.doc.status === 'ERROR' ? 502 : 200 });
 }

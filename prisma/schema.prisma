@@ -1439,36 +1439,46 @@ model RequestFingerprint {
 
 /// Sevk fişi: müşteriye yapılan sevkiyat (siparişli ve/veya siparişsiz kalemler). "Cari hesaba işle" ile satış (Invoice) açılır.
 model Dispatch {
-  id           String          @id @default(cuid())
-  companyId    String
-  company      Company         @relation(fields: [companyId], references: [id])
-  customerId   String
-  customer     Customer        @relation(fields: [customerId], references: [id])
-  no           String
-  date         DateTime
-  carrier      String?
-  vehiclePlate String?
-  driverName   String?
-  driverTckn   String?
-  notes        String?
+  id              String          @id @default(cuid())
+  companyId       String
+  company         Company         @relation(fields: [companyId], references: [id])
+  customerId      String
+  customer        Customer        @relation(fields: [customerId], references: [id])
+  no              String
+  date            DateTime
+  carrier         String?
+  /// e-İrsaliye taşıyıcı firma (isteğe bağlı): VKN/TCKN verilirse XML'e CarrierParty yazılır
+  carrierTaxId    String?
+  carrierTitle    String?
+  carrierCity     String?
+  carrierDistrict String?
+  vehiclePlate    String?
+  /// Dorse plakası (isteğe bağlı)
+  trailerPlate    String?
+  driverName      String?
+  driverTckn      String?
+  /// Faturası önceden düzenlenmiş sevkiyat: fatura no ve tarihi (isteğe bağlı, e-İrsaliyede belge referansı)
+  invoiceRefNo    String?
+  invoiceRefDate  DateTime?
+  notes           String?
   /// [{ productId?, code, name, unit, qty, unitPrice?, priceSource, orderId?, orderLineIndex? }]
-  lines        Json
-  vatRate      Float           @default(0)
-  currency     String          @default("TRY")
-  subtotal     Float           @default(0)
-  total        Float           @default(0)
+  lines           Json
+  vatRate         Float           @default(0)
+  currency        String          @default("TRY")
+  subtotal        Float           @default(0)
+  total           Float           @default(0)
   /// DRAFT (hesaba işlenmedi) | POSTED (satış açıldı) | CANCELLED
-  status       String          @default("DRAFT")
+  status          String          @default("DRAFT")
   /// G-37: satış ekranından e-İrsaliye için açılan fiş (stok ve cari satışta işlendi; fiş silinince satış silinmez)
-  fromInvoice  Boolean         @default(false)
-  invoiceId    String?         @unique
-  invoice      Invoice?        @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
-  printedAt    DateTime?
-  createdById  String?
-  createdAt    DateTime        @default(now())
-  updatedAt    DateTime        @updatedAt
-  shipments    OrderShipment[]
-  edocument    EDocument?
+  fromInvoice     Boolean         @default(false)
+  invoiceId       String?         @unique
+  invoice         Invoice?        @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  printedAt       DateTime?
+  createdById     String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  shipments       OrderShipment[]
+  edocument       EDocument?
 
   @@unique([companyId, no])
   @@index([companyId, date])

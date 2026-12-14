@@ -196,3 +196,36 @@ test('pencereden gönderim: taşıma ve eksik müşteri bilgileri aynı istekte 
   // Başka firma
   expect((await B.owner.post(`/api/dispatches/${d}/edespatch`, { data: { transport: DRIVER } })).status()).toBe(404);
 });
+
+test('taşıyıcı firma, dorse ve fatura bilgisi: doğrulanır, fişe yazılır, XML\'e girer; yeni plaka ve şoför listeye eklenir', async () => {
+  const d = await dispatch(await customer('2222222234'), { vehiclePlate: null, driverName: null, driverTckn: null });
+  const post = (transport: Record<string, unknown>) => A.owner.post(`/api/dispatches/${d}/edespatch`, { data: { transport } });
+  const T = { driverName: 'Yeni Şoför', driverTckn: '10000000078', vehiclePlate: '06 YNI 42' };
+  // Hatalar: vergi no biçimi, adresi eksik taşıyıcı, dorse plakası, tek başına fatura no
+  for (const [bad, msg] of [
+    [{ carrierTaxId: '123' }, /vergi no/],
+    [{ carrier: 'Deneme Lojistik', carrierTaxId: '9876543210' }, /il ve ilçe/],
+    [{ trailerPlate: 'XX' }, /Dorse/],
+    [{ invoiceRefNo: 'FTR2026000000012' }, /birlikte/],
+  ] as const) {
+    const r = await post({ ...T, ...bad });
+    expect(r.status()).toBe(400);
+    expect((await r.json()).error).toMatch(msg);
+  }
+  const r = await post({
+    ...T, carrier: 'Deneme Lojistik', carrierTaxId: '9876543210', carrierCity: 'İstanbul', carrierDistrict: 'Bağcılar',
+    trailerPlate: '34 drs 99', invoiceRefNo: 'ftr2026000000012', invoiceRefDate: '2026-12-12',
+  });
+  expect(r.status(), await r.text()).toBe(200);
+  const doc = await r.json();
+  expect(await prisma.dispatch.findUniqueOrThrow({ where: { id: d }, select: { carrierTitle: true, trailerPlate: true, invoiceRefNo: true } }))
+    .toEqual({ carrierTitle: 'Deneme Lojistik', trailerPlate: '34DRS99', invoiceRefNo: 'FTR2026000000012' });
+  const xml = await (await A.owner.get(`/api/einvoice/${doc.id}/xml`)).text();
+  expect(xml).toContain('<cac:CarrierParty><cac:PartyIdentification><cbc:ID schemeID="VKN">9876543210</cbc:ID>');
+  expect(xml).toContain('<cbc:ID schemeID="DORSEPLAKA">34DRS99</cbc:ID>');
+  expect(xml).toContain('<cac:AdditionalDocumentReference><cbc:ID>FTR2026000000012</cbc:ID><cbc:IssueDate>2026-12-12</cbc:IssueDate>');
+  // Yeni plaka ve şoför kayıtlı listelere eklendi; sonraki pencerede seçilir
+  const s = await prisma.eInvoiceSettings.findUniqueOrThrow({ where: { companyId: A.companyId }, select: { vehiclePlates: true, drivers: true } });
+  expect(s.vehiclePlates).toContain('06YNI42');
+  expect(s.drivers).toEqual(expect.arrayContaining([{ name: 'YENİ ŞOFÖR', tckn: '10000000078' }]));
+});

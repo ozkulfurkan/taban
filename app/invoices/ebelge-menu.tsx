@@ -64,15 +64,11 @@ export default function EBelgeMenu({ preview: p, isReturn, dispatch, onInvoice, 
             <button role="menuitem" type="button" disabled={!invoiceOpen} onClick={pick(onInvoice)} className={invoiceOpen ? on : off} data-testid="ebelge-efatura">
               <Send className="w-4 h-4 shrink-0 text-ink-500" /> <span className="min-w-0 truncate">{invoiceLabel}</span>
             </button>
-            {!isReturn && (fromDispatch ? (
-              <Link role="menuitem" href={`/sevkiyat/${dispatch!.id}`} className={on} data-testid="ebelge-edespatch-dispatch">
-                <Truck className="w-4 h-4 shrink-0 text-ink-500" /> <span className="min-w-0 truncate">e-İrsaliye sevk fişinden: {dispatch!.no}</span>
-              </Link>
-            ) : (
+            {!isReturn && (
               <button role="menuitem" type="button" disabled={despatchSent} onClick={pick(onDespatch)} className={despatchSent ? off : on} data-testid="ebelge-edespatch">
-                <Truck className="w-4 h-4 shrink-0 text-ink-500" /> <span className="min-w-0 truncate">{despatchLabel}</span>
+                <Truck className="w-4 h-4 shrink-0 text-ink-500" /> <span className="min-w-0 truncate">{despatchLabel}{fromDispatch && !despatchSent ? ` · ${dispatch!.no}` : ''}</span>
               </button>
-            ))}
+            )}
           </>)}
         </div>
       )}

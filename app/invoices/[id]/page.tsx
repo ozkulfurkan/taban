@@ -268,7 +268,7 @@ export default function InvoiceDetailPage() {
         )}
 
         {despatchOpen && (
-          <EDespatchModal invoiceId={invoice.id} onClose={() => setDespatchOpen(false)} onSent={reload}
+          <EDespatchModal {...(invoice.dispatch && !invoice.dispatch.fromInvoice ? { dispatchId: invoice.dispatch.id } : { invoiceId: invoice.id })} onClose={() => setDespatchOpen(false)} onSent={reload}
             onSendInvoice={() => {
               setDespatchOpen(false);
               // İrsaliye numarası satışa yeni yazıldı: önizleme yenilenince pencere açılır
