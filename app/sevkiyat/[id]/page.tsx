@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import AppShell from '@/app/components/app-shell';
 import BackLink from '@/app/components/back-link';
-import { CheckCircle, Loader2, Truck, AlertTriangle, Edit2, Trash2 } from '@/app/components/icons';
+import { CheckCircle, Loader2, Truck, AlertTriangle, Edit2, Trash2, Send } from '@/app/components/icons';
 import { DispatchPreview } from '@/app/components/dispatch-preview';
 import { formatQty } from '@/lib/order-units';
 import PrintMenu from '@/app/components/print-menu';
@@ -29,12 +29,14 @@ function Detail() {
   const load = useCallback(() => { fetch(`/api/dispatches/${id}`).then(r => r.json()).then(setD).catch(() => setD({ error: true })); }, [id]);
   useEffect(() => { load(); }, [load]);
 
-  const post = async () => {
+  const post = async (thenInvoice = false) => {
     setBusy(true); setMsg(null);
     const body = { prices: Object.fromEntries(Object.entries(prices).filter(([, v]) => v.trim()).map(([k, v]) => [k, Number(v.replace(',', '.'))])) };
     const r = await fetch(`/api/dispatches/${id}/post`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
     setBusy(false);
+    // G-37: e-İrsaliyesi gönderilmiş fiş tek adımda cariye işlenip satışın e-Fatura gönderimine geçer
+    if (r.ok && thenInvoice && j.invoice?.id) { router.push(`/invoices/${j.invoice.id}?ebelge=1`); return; }
     setMsg(r.ok ? { ok: true, text: `Cari hesaba işlendi: ${j.invoice?.invoiceNo}` } : { ok: false, text: j.error || 'Hesaba işlenemedi' });
     load();
   };
@@ -66,7 +68,7 @@ function Detail() {
           <h1 className="page-title flex items-center gap-2"><Truck className="w-6 h-6 text-brand-700" /> {d.no}</h1>
           <div className="flex flex-wrap gap-2">
             {(d.canPrice || !d.invoice) && <>
-              {!locked && <Link href={`/sevkiyat/${id}/duzenle`} data-testid="sv-edit" className="inline-flex items-center gap-2 px-4 py-2 border border-ink-200 bg-white hover:bg-ink-50 rounded-lg text-sm font-medium"><Edit2 className="w-4 h-4" /> Düzenle</Link>}
+              {!locked && !d.fromInvoice && <Link href={`/sevkiyat/${id}/duzenle`} data-testid="sv-edit" className="inline-flex items-center gap-2 px-4 py-2 border border-ink-200 bg-white hover:bg-ink-50 rounded-lg text-sm font-medium"><Edit2 className="w-4 h-4" /> Düzenle</Link>}
               <button type="button" onClick={() => void remove()} disabled={busy} data-testid="sv-delete" className="inline-flex items-center gap-2 px-4 py-2 border border-red-200 bg-white hover:bg-red-50 text-red-700 rounded-lg text-sm font-medium disabled:opacity-60"><Trash2 className="w-4 h-4" /> Sil</button>
             </>}
             <PrintMenu onPrint={() => setPreview(true)} eLabel="e-İrsaliye yazdır" eHref={ePdf} testId="sv-print" align="right"
@@ -120,11 +122,25 @@ function Detail() {
       <EDespatchCard dispatchId={id} onChange={load} />
 
       {!d.invoice && d.status !== 'CANCELLED' && (d.canPrice ? (
-        <button type="button" data-submit onClick={() => void post()} disabled={busy} data-testid="sv-post-now"
-          className="inline-flex items-center gap-2 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white rounded-lg text-sm font-semibold">
-          {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />} Cari hesaba işle
-        </button>
+        <div className="flex flex-wrap gap-2">
+          {locked && (
+            <button type="button" onClick={() => void post(true)} disabled={busy} data-testid="sv-post-einvoice"
+              className="inline-flex items-center gap-2 px-5 py-2.5 bg-brand-600 hover:bg-brand-700 disabled:opacity-60 text-white rounded-lg text-sm font-semibold">
+              {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} Cari hesaba işle ve e-Fatura gönder
+            </button>
+          )}
+          <button type="button" data-submit onClick={() => void post()} disabled={busy} data-testid="sv-post-now"
+            className={`inline-flex items-center gap-2 px-5 py-2.5 disabled:opacity-60 rounded-lg text-sm font-semibold ${locked ? 'border border-emerald-300 text-emerald-700 hover:bg-emerald-50' : 'bg-emerald-600 hover:bg-emerald-700 text-white'}`}>
+            {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />} Cari hesaba işle
+          </button>
+        </div>
       ) : <p className="text-sm text-ink-500">Bu fiş hesaba işlenmedi. Fiyat yetkisi olan bir yönetici fişi açıp &quot;Cari hesaba işle&quot; diyebilir.</p>)}
+      {d.invoice && locked && !d.fromInvoice && !d.invoice.edocument && (
+        <Link href={`/invoices/${d.invoice.id}?ebelge=1`} data-testid="sv-send-einvoice"
+          className="inline-flex items-center gap-2 px-5 py-2.5 bg-brand-600 hover:bg-brand-700 text-white rounded-lg text-sm font-semibold">
+          <Send className="w-4 h-4" /> Satışın e-Faturasını gönder
+        </Link>
+      )}
       {preview && <DispatchPreview id={id} onClose={() => { setPreview(false); if (sp.get('yazdir')) router.replace(`/sevkiyat/${id}`); }} />}
     </div>
   );

@@ -14,6 +14,8 @@ import DecimalInput from '@/app/components/decimal-input';
 import BackLink from '@/app/components/back-link';
 import PrintMenu from '@/app/components/print-menu';
 import EInvoiceCard, { LOCKING_STATUSES, GIB_DELETE_CONFIRM } from '@/app/invoices/einvoice-card';
+import SaleDespatchCard from '@/app/invoices/sale-despatch-card';
+import EDespatchModal from '@/app/invoices/edespatch-modal';
 import { addJsPdfFooter } from '@/lib/pdf-footer';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -47,6 +49,9 @@ export default function InvoiceDetailPage() {
 
   // Stok düşümü state
   const [showStokModal, setShowStokModal] = useState(false);
+  // G-37: satıştan e-İrsaliye penceresi; ardından e-Fatura gönderim sinyali
+  const [despatchOpen, setDespatchOpen] = useState(false);
+  const [invoiceSendSignal, setInvoiceSendSignal] = useState(0);
   const [stokData, setStokData] = useState<any>(null);
   const [stokLoading, setStokLoading] = useState(false);
   const [stokSaving, setStokSaving] = useState(false);
@@ -152,6 +157,8 @@ export default function InvoiceDetailPage() {
 
   // Tahsilatlar faturaya bağlanmaz; müşterinin güncel cari bakiyesi gösterilir
   const invoiceLocked = !!invoice.edocument && LOCKING.includes(invoice.edocument.status);
+  // Satış ekranından kesilmiş, gönderilmiş e-İrsaliye: satış değiştirilemez ve silinemez (önce irsaliye silinir)
+  const saleDespatchLocked = !!invoice.dispatch?.fromInvoice && !!invoice.dispatch.edocument && LOCKING.includes(invoice.dispatch.edocument.status);
   const bal: number | null = typeof invoice.customerBalance === 'number' ? invoice.customerBalance : null;
 
   // Computed display values from invoice items
@@ -187,7 +194,11 @@ export default function InvoiceDetailPage() {
               className="flex items-center gap-2 px-3 py-1.5 bg-white hover:bg-red-50 text-red-600 border border-red-200 rounded-lg text-sm font-medium disabled:opacity-60" data-testid="invoice-delete-gib">
               <Trash2 className="w-4 h-4" /> Sil
             </button>
-          </>) : (<>
+          </>) : saleDespatchLocked ? (
+            <span className="flex items-center gap-2 px-3 py-1.5 text-xs text-ink-500" data-testid="sale-despatch-locked">
+              e-İrsaliyesi gönderildi; değiştirmek için önce <Link href={`/sevkiyat/${invoice.dispatch.id}`} className="text-brand-700 hover:underline">{invoice.dispatch.no}</Link> fişini GİB onayıyla silin
+            </span>
+          ) : (<>
             <Link href={`/invoices/${invoice.id}/edit`}
               className="flex items-center gap-2 px-3 py-1.5 bg-yellow-400 hover:bg-yellow-500 text-white rounded-lg text-sm font-medium" data-testid="invoice-edit">
               <Pencil className="w-4 h-4" /> Düzenle
@@ -220,8 +231,16 @@ export default function InvoiceDetailPage() {
           )}
         </div>
 
+        <SaleDespatchCard isReturn={!!invoice.isReturn} irsaliyeNo={invoice.irsaliyeNo ?? null} dispatch={invoice.dispatch ?? null} onOpen={() => setDespatchOpen(true)} />
+
         <EInvoiceCard invoiceId={invoice.id} isReturn={!!invoice.isReturn} autoSend={!!ebelge}
-          initialRef={ebelge?.no ? { no: ebelge.no, date: ebelge.date } : undefined} onChange={reload} />
+          initialRef={ebelge?.no ? { no: ebelge.no, date: ebelge.date } : undefined} onChange={reload}
+          onDespatch={() => setDespatchOpen(true)} sendSignal={invoiceSendSignal} />
+
+        {despatchOpen && (
+          <EDespatchModal invoiceId={invoice.id} onClose={() => setDespatchOpen(false)} onSent={reload}
+            onSendInvoice={() => { setDespatchOpen(false); setInvoiceSendSignal(n => n + 1); }} />
+        )}
 
         {/* Payment form inline */}
         {showPayForm && (

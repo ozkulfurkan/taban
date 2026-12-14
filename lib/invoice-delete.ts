@@ -2,10 +2,26 @@
 // Fatura bir sevk fişinden geldiyse fiş "hesaba işlenmedi" durumuna döner ve sipariş sevkiyatlarının satış bağı kalkar;
 // böylece fiş yeniden hesaba işlenebilir, sipariş de istenirse "Satışa Çevir" ile faturalanabilir.
 import type { Prisma } from '@prisma/client';
-import { EInvoiceLockedError, invoiceLocked, PORTAL_DELETED } from '@/lib/einvoice/lock';
+import { EInvoiceLockedError, invoiceLocked, LOCKING_STATUSES, PORTAL_DELETED } from '@/lib/einvoice/lock';
 
 type Tx = Prisma.TransactionClient;
 type User = { companyId: string; companyType?: string | null };
+
+/** Satışın e-İrsaliyesi (satış ekranından kesilen) gönderildi: satış silinmeden ve değiştirilmeden önce irsaliye silinmeli */
+export function saleDespatchMessage(no: string, documentNo: string) {
+  return `Bu satışın e-İrsaliyesi gönderildi (${documentNo}); satış değiştirilemez ve silinemez. Önce irsaliyeyi GİB portalında silip ${no} sevk fişini "GİB portalında sildim" onayıyla silin.`;
+}
+
+export class SaleDespatchLockedError extends Error {
+  constructor(public no: string, public documentNo: string) { super(saleDespatchMessage(no, documentNo)); }
+}
+
+/** Satış ekranından kesilmiş, gönderilmiş e-İrsaliye (varsa) */
+export async function saleDespatchLock(db: Tx | typeof import('@/lib/prisma').prisma, invoiceId: string) {
+  const d = await db.dispatch.findFirst({ where: { invoiceId, fromInvoice: true }, select: { id: true, no: true, edocument: { select: { status: true, documentNo: true } } } });
+  if (!d?.edocument || !(LOCKING_STATUSES as readonly string[]).includes(d.edocument.status)) return null;
+  return { dispatchId: d.id, no: d.no, documentNo: d.edocument.documentNo, message: saleDespatchMessage(d.no, d.edocument.documentNo) };
+}
 
 /**
  * gibDeleted: kullanıcı e-belgeyi GİB portalında sildiğini onayladı. Kilitli fatura da silinir; e-belge kaydı
@@ -48,6 +64,14 @@ export async function deleteSaleInvoice(tx: Tx, user: User, invoiceId: string, o
         });
       }
     }
+  }
+
+  // Satış ekranından e-İrsaliye için açılmış fiş (G-37) satışla birlikte silinir; gönderilmiş e-İrsaliyesi varsa satış silinmez
+  const own = await tx.dispatch.findFirst({ where: { invoiceId, companyId: user.companyId, fromInvoice: true }, select: { id: true, no: true, edocument: { select: { id: true, status: true, documentNo: true } } } });
+  if (own) {
+    if (own.edocument && (LOCKING_STATUSES as readonly string[]).includes(own.edocument.status)) throw new SaleDespatchLockedError(own.no, own.edocument.documentNo);
+    if (own.edocument) await tx.eDocument.update({ where: { id: own.edocument.id }, data: { dispatchId: null } });
+    await tx.dispatch.delete({ where: { id: own.id } });
   }
 
   // Sevk fişi ve sipariş sevkiyatları: satış bağı kalkar, fiş yeniden işlenebilir

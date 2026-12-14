@@ -13,7 +13,7 @@ import { ALL_TAX_CODES } from '@/lib/einvoice/codes';
 type Driver = { name: string; tckn: string };
 type S = {
   invoiceFooterText: string; notifyEmails: string[]; invoiceEmailSubject: string; invoiceEmailBody: string;
-  incomingEnabled: boolean; showSaleNote: boolean; showBankInfo: boolean; showBalance: boolean; showProductCode: boolean;
+  incomingEnabled: boolean; showSaleNote: boolean; showBankInfo: boolean; showBalance: boolean; warnNoDespatch: boolean; showProductCode: boolean;
   exemptionNotes: Record<string, string>;
   despatchEmailSubject: string; despatchEmailBody: string; vehiclePlates: string[]; drivers: Driver[];
   company: { email: string; phone: string; website: string; mersisNo: string; tradeRegistryNo: string; taxOffice: string; city: string; district: string };
@@ -188,6 +188,9 @@ function EInvoiceSettingsInner() {
             </Row>
             <Row label="Güncel bakiye göster" help="Faturanın açıklama alanında, bakiyesi olan müşterileriniz için güncel bakiye durumunu gösterir.">
               <Toggle label="Güncel bakiye göster" value={s.showBalance} onChange={v => set({ showBalance: v })} testId="ef-balance" />
+            </Row>
+            <Row label="İrsaliye uyarısı" help="e-İrsaliyesi kesilmemiş bir satışın e-Faturası gönderilirken uyarır: önce e-İrsaliye kesebilir, faturayı &quot;İrsaliye yerine geçer&quot; ibaresiyle ya da irsaliyesiz gönderebilirsiniz. İrsaliye kullanmıyorsanız kapatın.">
+              <Toggle label="İrsaliye uyarısı" value={s.warnNoDespatch} onChange={v => set({ warnNoDespatch: v })} testId="ef-warn-despatch" />
             </Row>
             <Row label="Ürün kodunu göster" help="Fatura üzerinde ürün adının hemen önüne ürün kodunu da yazar.">
               <Toggle label="Ürün kodunu göster" value={s.showProductCode} onChange={v => set({ showProductCode: v })} testId="ef-code" />

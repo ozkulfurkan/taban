@@ -5,10 +5,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AlertTriangle, CheckCircle, FileCheck, Loader2, RefreshCw, Send, X, FileDown } from '@/app/components/icons';
 import { formatDate, toDateInputValue } from '@/lib/time';
+import MissingFieldsForm, { inlineComplete, isInline, missingBody, type MissingValues } from '@/app/components/missing-fields-form';
 
 type Doc = { id: string; kind: string; profile?: string | null; documentNo: string; uuid: string; status: string; message: string | null; sentAt: string | null; refDocumentNo: string | null; refDate: string | null };
 type Missing = { key: string; label: string; href: string };
-type Preview = { configured: boolean; kind: 'EFATURA' | 'EARSIV' | null; missing: Missing[]; needsRef: boolean; canSend: boolean; edocument: Doc | null };
+type Preview = {
+  configured: boolean; kind: 'EFATURA' | 'EARSIV' | null; missing: Missing[]; needsRef: boolean; canSend: boolean; edocument: Doc | null;
+  testMode?: boolean; irsaliyeNo?: string | null; warnNoDespatch?: boolean;
+};
+type DespatchNote = 'REPLACES' | 'NONE';
 
 export const KIND_LABEL: Record<string, string> = { EFATURA: 'e-Fatura', EARSIV: 'e-Arşiv' };
 export const STATUS_LABEL: Record<string, string> = {
@@ -30,19 +35,26 @@ export const STATUS_TONE: Record<string, string> = {
   PORTAL_DELETED: 'bg-ink-100 text-ink-500',
 };
 
-export default function EInvoiceCard({ invoiceId, isReturn, autoSend, initialRef, onChange }: {
+export default function EInvoiceCard({ invoiceId, isReturn, autoSend, initialRef, onChange, onDespatch, sendSignal }: {
   invoiceId: string;
   isReturn: boolean;
   /** Formda "e-belge olarak gönder" işaretlendiyse: kart açılınca onaysız gönderir */
   autoSend?: boolean;
   initialRef?: { no: string; date: string };
   onChange: () => void;
+  /** İrsaliyesiz satış uyarısında "Önce e-İrsaliye kes" (G-37) */
+  onDespatch?: () => void;
+  /** Değeri artınca belge onaysız gönderilir (e-İrsaliye penceresindeki "Şimdi e-Fatura gönder") */
+  sendSignal?: number;
 }) {
   const [p, setP] = useState<Preview | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [missing, setMissing] = useState<Missing[]>([]);
-  const [confirm, setConfirm] = useState<null | 'send' | 'cancel'>(null);
+  const [confirm, setConfirm] = useState<null | 'send' | 'cancel' | 'despatch'>(null);
+  const [note, setNote] = useState<DespatchNote | null>(null);
+  const [values, setValues] = useState<MissingValues>({});
+  const [savingMissing, setSavingMissing] = useState(false);
   const [refNo, setRefNo] = useState(initialRef?.no ?? '');
   const [refDate, setRefDate] = useState(initialRef?.date ?? '');
   const autoDone = useRef(false);
@@ -60,12 +72,12 @@ export default function EInvoiceCard({ invoiceId, isReturn, autoSend, initialRef
     return d as Preview;
   }, [invoiceId]);
 
-  const send = useCallback(async () => {
+  const send = useCallback(async (despatchNote?: DespatchNote | null) => {
     setBusy('send'); setError(''); setConfirm(null);
     try {
       const r = await fetch(`/api/invoices/${invoiceId}/einvoice`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(isReturn ? { refDocumentNo: refNo, refDate } : {}),
+        body: JSON.stringify(isReturn ? { refDocumentNo: refNo, refDate } : despatchNote === 'REPLACES' ? { despatchNote } : {}),
       });
       const d = await r.json().catch(() => ({}));
       if (r.status === 422) setMissing(d.missing ?? []);
@@ -81,10 +93,37 @@ export default function EInvoiceCard({ invoiceId, isReturn, autoSend, initialRef
       autoDone.current = true;
       // URL'deki işareti kaldır: sayfa yenilenince yeniden gönderilmesin
       window.history.replaceState(null, '', window.location.pathname);
-      if (d.canSend && d.configured && !d.edocument && !(d.missing ?? []).length && (!isReturn || (refNo && refDate))) void send();
+      if (!(d.canSend && d.configured && !d.edocument && !d.testMode && !(d.missing ?? []).length && (!isReturn || (refNo && refDate)))) return;
+      // İrsaliyesiz satış: önce sorulur (G-37)
+      if (needsDespatchWarning(d, isReturn)) setConfirm('despatch');
+      else void send();
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load]);
+
+  // e-İrsaliye penceresinden "Şimdi e-Fatura gönder": irsaliye numarası yeni yazıldı, satış yeniden okunur
+  useEffect(() => {
+    if (!sendSignal) return;
+    void load().then((d) => { if (d?.canSend && d.configured && !d.testMode && (!d.edocument || d.edocument.status === 'ERROR') && !(d.missing ?? []).length) void send(); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sendSignal]);
+
+  const saveMissing = async () => {
+    setSavingMissing(true); setError('');
+    try {
+      const r = await fetch('/api/einvoice/missing', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ invoiceId, ...missingBody(values) }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { setError(d.error || 'Kaydedilemedi'); return; }
+      setValues({});
+      await load();
+    } finally { setSavingMissing(false); }
+  };
+
+  const startSend = () => {
+    if (doc?.status === 'ERROR') return void send(note);
+    if (p && needsDespatchWarning(p, isReturn)) setConfirm('despatch');
+    else { setNote(null); setConfirm('send'); }
+  };
 
   const act = async (kind: 'refresh' | 'cancel') => {
     if (!p?.edocument) return;
@@ -100,6 +139,7 @@ export default function EInvoiceCard({ invoiceId, isReturn, autoSend, initialRef
 
   if (!p) return null;
   const doc = p.edocument;
+  const blockingMissing = missing.filter(m => !isInline(m));
   if (!doc && !p.configured) {
     return p.canSend ? (
       <div className="bg-white rounded-xl border border-ink-200 p-4 text-sm text-ink-500 flex items-center gap-2" data-testid="einvoice-card">
@@ -139,13 +179,24 @@ export default function EInvoiceCard({ invoiceId, isReturn, autoSend, initialRef
       )}
 
       {missing.length > 0 && showSend && (
-        <div className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm" data-testid="einvoice-missing">
-          <p className="font-medium text-amber-900 flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" /> Göndermeden önce şu bilgileri tamamlayın:</p>
-          <ul className="mt-1.5 space-y-0.5 list-disc pl-6 text-amber-900">
-            {missing.map((m) => <li key={m.key}><Link href={m.href} className="hover:underline">{m.label}</Link></li>)}
-          </ul>
+        <div className="space-y-2">
+          <MissingFieldsForm missing={missing} values={values} onChange={setValues} testId="einvoice-missing" />
+          {missing.some(isInline) && (
+            <button type="button" disabled={savingMissing || !inlineComplete(missing, values)} onClick={() => void saveMissing()}
+              className={`${btn} bg-amber-600 hover:bg-amber-700 text-white`} data-testid="einvoice-missing-save">
+              {savingMissing ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />} Bilgileri kaydet
+            </button>
+          )}
         </div>
       )}
+
+      {showSend && p.testMode && (
+        <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2" data-testid="einvoice-test-mode">
+          Test Modu açık: e-Fatura / e-Arşiv test ortamına gönderilemez (test adresi tanımlı değil). Test ortamında yalnız e-İrsaliye denenebilir.
+        </p>
+      )}
+
+      {!doc && !isReturn && p.irsaliyeNo && <p className="text-xs text-ink-500" data-testid="einvoice-despatch-ref">Faturaya bağlanacak irsaliye: <span className="font-mono">{p.irsaliyeNo}</span></p>}
 
       {showSend && isReturn && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-w-lg">
@@ -162,11 +213,24 @@ export default function EInvoiceCard({ invoiceId, isReturn, autoSend, initialRef
 
       {error && <p className="text-sm text-red-600" role="alert" data-testid="einvoice-error">{error}</p>}
 
+      {confirm === 'despatch' && (
+        <div className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm text-ink-800 space-y-2" data-testid="einvoice-despatch-warning">
+          <p className="font-medium text-amber-900 flex items-center gap-1.5"><AlertTriangle className="w-4 h-4 shrink-0" /> Bu satış için e-İrsaliye kesilmedi.</p>
+          <p className="text-ink-600">Mal sevk edildiyse önce e-İrsaliye kesin; fatura irsaliye numarasıyla gider. Mal faturayla birlikte teslim edildiyse faturaya &quot;İrsaliye yerine geçer&quot; yazılır.</p>
+          <div className="flex flex-wrap gap-2">
+            {onDespatch && <button type="button" onClick={() => { setConfirm(null); onDespatch(); }} className={`${btn} bg-brand-600 hover:bg-brand-700 text-white`} data-testid="einvoice-despatch-first">Önce e-İrsaliye kes</button>}
+            <button type="button" onClick={() => { setNote('REPLACES'); setConfirm('send'); }} className={`${btn} border border-ink-200 bg-white text-ink-700 hover:bg-ink-50`} data-testid="einvoice-despatch-replaces">Mal faturayla teslim edildi</button>
+            <button type="button" onClick={() => { setNote('NONE'); setConfirm('send'); }} className={`${btn} border border-ink-200 bg-white text-ink-700 hover:bg-ink-50`} data-testid="einvoice-despatch-none">İrsaliyesiz gönder</button>
+            <button type="button" onClick={() => setConfirm(null)} className={`${btn} text-ink-500 hover:text-ink-700`}>Vazgeç</button>
+          </div>
+          <p className="text-[11px] text-ink-400">Bu uyarıyı Ayarlar → E-Fatura Ayarları → Genel → İrsaliye uyarısı ile kapatabilirsiniz.</p>
+        </div>
+      )}
       {confirm === 'send' && (
         <div className="rounded-lg bg-brand-50 border border-brand-200 p-3 text-sm text-ink-800 space-y-2" data-testid="einvoice-confirm">
-          <p>Belge {kindGuess ? KIND_LABEL[kindGuess] : 'e-Belge'} olarak entegratöre gönderilecek. Gönderildikten sonra satışın tutarı ve kalemleri değiştirilemez; düzeltme iade faturasıyla yapılır.</p>
+          <p>Belge {kindGuess ? KIND_LABEL[kindGuess] : 'e-Belge'} olarak entegratöre gönderilecek{note === 'REPLACES' ? '; açıklamaya "İrsaliye yerine geçer." yazılır' : ''}. Gönderildikten sonra satışın tutarı ve kalemleri değiştirilemez; düzeltme iade faturasıyla yapılır.</p>
           <div className="flex gap-2">
-            <button type="button" onClick={() => void send()} className={`${btn} bg-brand-600 hover:bg-brand-700 text-white`} data-testid="einvoice-confirm-yes"><Send className="w-4 h-4" /> Gönder</button>
+            <button type="button" onClick={() => void send(note)} className={`${btn} bg-brand-600 hover:bg-brand-700 text-white`} data-testid="einvoice-confirm-yes"><Send className="w-4 h-4" /> Gönder</button>
             <button type="button" onClick={() => setConfirm(null)} className={`${btn} border border-ink-200 text-ink-700 hover:bg-ink-50`}>Vazgeç</button>
           </div>
         </div>
@@ -184,8 +248,8 @@ export default function EInvoiceCard({ invoiceId, isReturn, autoSend, initialRef
       {!confirm && (
         <div className="flex flex-wrap gap-2">
           {showSend && (
-            <button type="button" disabled={!!busy || missing.length > 0 || (isReturn && !(refNo && refDate))}
-              onClick={() => (doc?.status === 'ERROR' ? void send() : setConfirm('send'))}
+            <button type="button" disabled={!!busy || missing.length > 0 || !!p.testMode || (isReturn && !(refNo && refDate))}
+              onClick={startSend}
               className={`${btn} bg-brand-600 hover:bg-brand-700 text-white`} data-testid="einvoice-send">
               {busy === 'send' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} {sendLabel}
             </button>
@@ -211,4 +275,9 @@ export default function EInvoiceCard({ invoiceId, isReturn, autoSend, initialRef
       )}
     </div>
   );
+}
+
+/** İrsaliyesi olmayan satışın e-Faturası öncesi uyarı gerekir mi (iade hariç; ayarlardan kapatılabilir) */
+function needsDespatchWarning(p: Preview, isReturn: boolean) {
+  return !isReturn && (p.warnNoDespatch ?? true) && !p.irsaliyeNo && !p.edocument;
 }

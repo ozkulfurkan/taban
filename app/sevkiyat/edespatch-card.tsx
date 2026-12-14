@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { AlertTriangle, FileCheck, FileDown, Loader2, RefreshCw, Send } from '@/app/components/icons';
 import { formatDate } from '@/lib/time';
 import { STATUS_LABEL, STATUS_TONE, LOCKING_STATUSES } from '@/app/invoices/einvoice-card';
+import MissingFieldsForm, { inlineComplete, isInline, missingBody, type MissingValues } from '@/app/components/missing-fields-form';
 
 type Doc = { id: string; documentNo: string; uuid: string; status: string; message: string | null; sentAt: string | null };
 type Missing = { key: string; label: string; href: string };
@@ -22,6 +23,8 @@ export default function EDespatchCard({ dispatchId, onChange }: { dispatchId: st
   const [error, setError] = useState('');
   const [missing, setMissing] = useState<Missing[]>([]);
   const [confirm, setConfirm] = useState(false);
+  const [values, setValues] = useState<MissingValues>({});
+  const [savingMissing, setSavingMissing] = useState(false);
   const refreshed = useRef(false);
 
   const load = useCallback(async () => {
@@ -64,6 +67,18 @@ export default function EDespatchCard({ dispatchId, onChange }: { dispatchId: st
     } finally { setBusy(null); }
   };
 
+  // G-37: eksik müşteri / firma bilgileri kartta girilir
+  const saveMissing = async () => {
+    setSavingMissing(true); setError('');
+    try {
+      const r = await fetch('/api/einvoice/missing', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dispatchId, ...missingBody(values) }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { setError(d.error || 'Kaydedilemedi'); return; }
+      setValues({});
+      await load();
+    } finally { setSavingMissing(false); }
+  };
+
   if (!p) return null;
   const doc = p.edocument;
   if (!doc && !p.configured) {
@@ -99,11 +114,15 @@ export default function EDespatchCard({ dispatchId, onChange }: { dispatchId: st
       )}
 
       {missing.length > 0 && showSend && (
-        <div className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm" data-testid="edespatch-missing">
-          <p className="font-medium text-amber-900 flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" /> Göndermeden önce şu bilgileri tamamlayın:</p>
-          <ul className="mt-1.5 space-y-0.5 list-disc pl-6 text-amber-900">
-            {missing.map((m) => <li key={m.key}><Link href={m.key.startsWith('dispatch.') ? `/sevkiyat/${dispatchId}/duzenle` : m.href} className="hover:underline">{m.label}</Link></li>)}
-          </ul>
+        <div className="space-y-2">
+          <MissingFieldsForm missing={missing} values={values} onChange={setValues} testId="edespatch-missing"
+            linkFor={(m) => (m.key.startsWith('dispatch.') ? `/sevkiyat/${dispatchId}/duzenle` : m.href)} />
+          {missing.some(isInline) && (
+            <button type="button" disabled={savingMissing || !inlineComplete(missing, values)} onClick={() => void saveMissing()}
+              className={`${btn} bg-amber-600 hover:bg-amber-700 text-white`} data-testid="edespatch-missing-save">
+              {savingMissing ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileCheck className="w-4 h-4" />} Bilgileri kaydet
+            </button>
+          )}
         </div>
       )}
 
