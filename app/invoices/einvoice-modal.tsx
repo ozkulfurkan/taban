@@ -1,12 +1,28 @@
 'use client';
 
-// Satış detayındaki "e-Belge → e-Fatura / e-Arşiv" penceresi: tür, test ortamı, iade referansı, eksik müşteri / firma
-// bilgileri, irsaliyesiz satış uyarısı (G-37), onay ve sonuç tek pencerede. Gönderilen belgenin durumu e-Belge kartında.
-import { useCallback, useEffect, useRef, useState } from 'react';
+// Satış detayındaki "e-Belge → e-Fatura / e-Arşiv" penceresi: tür, kur bilgisi, fatura tipi (G-44), test ortamı, iade
+// referansı, eksik müşteri / firma bilgileri, irsaliyesiz satış uyarısı (G-37), onay ve sonuç tek pencerede.
+// Seçilen tip satışa yazılır (KDV / toplam yeniden hesaplanır); senaryo e-Fatura'da gönder menüsünden seçilir.
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toDateInputValue } from '@/lib/time';
-import { AlertTriangle, FileCheck, FileDown, Loader2, Send, X } from '@/app/components/icons';
+const formatMoney = (n: number, currency: string) => `${n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
+import { AlertTriangle, ChevronDown, FileCheck, FileDown, Loader2, Send, X } from '@/app/components/icons';
 import { KIND_LABEL, STATUS_LABEL, STATUS_TONE, type EInvoicePreview } from '@/app/invoices/einvoice-card';
+import EInvoiceTypeFields from '@/app/invoices/einvoice-type';
+import { DEFAULT_TAX, EINVOICE_TYPES, forcesZeroVat, taxTotals, type EInvoiceTax, type EInvoiceType } from '@/lib/einvoice/codes';
 import MissingFieldsForm, { inlineComplete, isInline, missingBody, type Missing, type MissingValues } from '@/app/components/missing-fields-form';
+
+type Kind = 'EFATURA' | 'EARSIV';
+type Scenario = 'TEMEL' | 'TICARI';
+const RATE_KEY = 'einvoice_show_rate';
+
+/** Seçilen tip için eksik kod (gönderimden önce pencerede uyarılır) */
+function taxProblem(t: EInvoiceTax, vatRate: number): string | null {
+  if ((t.einvoiceType === 'ISTISNA' || t.einvoiceType === 'IHRACKAYITLI') && !t.exemptionCode) return t.einvoiceType === 'ISTISNA' ? 'İstisna kodunu seçin.' : 'İhraç kayıtlı satış kodunu seçin.';
+  if (t.einvoiceType === 'TEVKIFAT' && (!t.withholdingCode || !t.withholdingRate)) return 'Tevkifat kodunu ve oranını seçin.';
+  if ((t.einvoiceType === 'TEVKIFAT' || t.einvoiceType === 'IHRACKAYITLI') && !(vatRate > 0)) return 'Bu tipte KDV oranı 0 olamaz.';
+  return null;
+}
 
 type DespatchNote = 'REPLACES' | 'NONE';
 type Result = { id: string; kind: string; documentNo: string; status: string; message: string | null };
@@ -16,7 +32,7 @@ export function needsDespatchWarning(p: EInvoicePreview, isReturn: boolean) {
   return !isReturn && (p.warnNoDespatch ?? true) && !p.irsaliyeNo && !p.edocument;
 }
 
-export default function EInvoiceModal({ invoiceId, purchaseId, isReturn, preview, initialRef, autoSend, onClose, onChanged, onDespatch }: {
+export default function EInvoiceModal({ invoiceId, purchaseId, isReturn, preview, initialRef, onClose, onChanged, onDespatch }: {
   /** Satış */
   invoiceId?: string;
   /** Tedarikçiye iade (alıcı tedarikçi) */
@@ -25,8 +41,6 @@ export default function EInvoiceModal({ invoiceId, purchaseId, isReturn, preview
   preview: EInvoicePreview;
   /** İade: formdan gelen iade edilen fatura no / tarihi */
   initialRef?: { no: string; date: string };
-  /** Formda "e-belge olarak gönder" ya da e-İrsaliye penceresinden "Şimdi e-Fatura gönder": sorulacak bir şey yoksa onaysız gönderir */
-  autoSend?: boolean;
   onClose: () => void;
   /** Belge gönderildi / bilgiler kaydedildi (satış ve önizleme yeniden yüklenir) */
   onChanged: () => void;
@@ -44,9 +58,51 @@ export default function EInvoiceModal({ invoiceId, purchaseId, isReturn, preview
   const [error, setError] = useState('');
   const [touched, setTouched] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
-  const autoDone = useRef(false);
+  const [kind, setKind] = useState<Kind | null>(() => ((p.edocument?.kind ?? p.kind) as Kind | null) ?? null);
+  const [checking, setChecking] = useState(false);
+  const [menu, setMenu] = useState(false);
+  // Fatura tipi ve KDV oranı (satış; iadede seçilmez)
+  const sale = !purchaseId && !isReturn ? p.sale : undefined;
+  const [tax, setTax] = useState<EInvoiceTax>(() => ({
+    ...DEFAULT_TAX,
+    ...(sale ? {
+      einvoiceType: (sale.einvoiceType as EInvoiceType) || 'SATIS', exemptionCode: sale.exemptionCode, withholdingCode: sale.withholdingCode,
+      withholdingRate: sale.withholdingRate, exemptionNote: sale.exemptionNote,
+    } : {}),
+  }));
+  const [vatRate, setVatRate] = useState<string>(() => String(sale?.vatRate ?? 20));
+  // Dövizli satışta kur açıklaması (gösterilip gösterilmeyeceği tarayıcıda hatırlanır)
+  const [showRate, setShowRate] = useState(true);
+  const [rateText, setRateText] = useState(p.rateNote ?? '');
+  useEffect(() => { try { if (localStorage.getItem(RATE_KEY) === '0') setShowRate(false); } catch {} }, []);
+  const changeShowRate = (v: boolean) => { setShowRate(v); try { localStorage.setItem(RATE_KEY, v ? '1' : '0'); } catch {} };
 
-  const kind = p.edocument?.kind ?? p.kind;
+  const types: readonly EInvoiceType[] = kind === 'EARSIV' ? EINVOICE_TYPES.filter(t => t !== 'IHRACKAYITLI') : EINVOICE_TYPES;
+  useEffect(() => {
+    if (!types.includes(tax.einvoiceType)) setTax(x => ({ ...x, einvoiceType: 'SATIS', exemptionCode: null, withholdingCode: null, withholdingRate: null, exemptionNote: null }));
+  }, [types, tax.einvoiceType]);
+  const zeroVat = forcesZeroVat(tax.einvoiceType);
+  const vatNum = zeroVat ? 0 : Number(String(vatRate).replace(',', '.'));
+  const totals = useMemo(() => (sale && Number.isFinite(vatNum) ? taxTotals(sale.subtotal, vatNum, tax) : null), [sale, vatNum, tax]);
+  const totalChanges = !!(sale && totals && Math.abs(totals.total - sale.total) > 0.005);
+  const problem = sale ? (Number.isFinite(vatNum) && vatNum >= 0 && vatNum <= 100 ? taxProblem(tax, vatNum) : 'KDV oranını girin.') : null;
+
+  // Tür bilinmiyorsa mükellef sorgusu (VKN eksikse önce eksik bilgiler girilir)
+  const checkKind = useCallback(async (): Promise<Kind | null> => {
+    if (!p.customerId) return null;
+    setChecking(true);
+    try {
+      const r = await fetch('/api/einvoice/check-user', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ customerId: p.customerId }) });
+      const d = await r.json().catch(() => ({}));
+      const k: Kind | null = r.ok && typeof d.einvoiceUser === 'boolean' ? (d.einvoiceUser ? 'EFATURA' : 'EARSIV') : null;
+      if (k) setKind(k);
+      return k;
+    } finally { setChecking(false); }
+  }, [p.customerId]);
+  useEffect(() => {
+    if (!kind && !purchaseId && !(p.missing ?? []).some(m => m.key === 'customer.taxId')) void checkKind();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const endpoint = purchaseId ? `/api/purchases/${purchaseId}/einvoice` : `/api/invoices/${invoiceId}/einvoice`;
   const owner = purchaseId ? { purchaseId } : { invoiceId };
   const party = purchaseId ? 'Tedarikçi' : 'Müşteri';
@@ -54,9 +110,9 @@ export default function EInvoiceModal({ invoiceId, purchaseId, isReturn, preview
   const blocking = missing.filter(m => !isInline(m));
   const refOk = !isReturn || (!!refNo.trim() && !!refDate);
 
-  const send = useCallback(async () => {
-    setTouched(true);
-    if (blocking.length || !refOk || !inlineComplete(missing, values)) return;
+  const send = useCallback(async (scenario: Scenario = 'TEMEL') => {
+    setTouched(true); setMenu(false);
+    if (blocking.length || !refOk || !inlineComplete(missing, values) || problem) return;
     setBusy(true); setError('');
     try {
       // Önce pencerede girilen eksik bilgiler müşteriye / firmaya kaydedilir
@@ -66,26 +122,29 @@ export default function EInvoiceModal({ invoiceId, purchaseId, isReturn, preview
         if (!r.ok) { setError(d.error || 'Bilgiler kaydedilemedi'); return; }
         setMissing([]); setValues({});
         onChanged();
+        // VKN yeni girildiyse tür şimdi belli olur; seçenekler değişebileceği için kullanıcı yeniden onaylar
+        if (!kind && !purchaseId) {
+          const k = await checkKind();
+          if (k && !isReturn) { setError(`Bilgiler kaydedildi. Müşteri ${k === 'EFATURA' ? 'e-Fatura mükellefi' : 'mükellef değil (e-Arşiv)'}; fatura tipini kontrol edip gönderin.`); return; }
+        }
       }
-      const r = await fetch(endpoint, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(isReturn ? { refDocumentNo: refNo.trim(), refDate } : note === 'REPLACES' ? { despatchNote: note } : {}),
-      });
+      const rate = p.rateNote ? (showRate ? rateText : null) : undefined;
+      const payload = purchaseId ? { refDocumentNo: refNo.trim(), refDate }
+        : isReturn ? { refDocumentNo: refNo.trim(), refDate, rateNote: rate }
+        : {
+          ...(note === 'REPLACES' ? { despatchNote: note } : {}),
+          rateNote: rate,
+          vatRate: vatNum,
+          tax: { ...tax, einvoiceScenario: kind === 'EARSIV' ? 'TEMEL' : scenario },
+        };
+      const r = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       const d = await r.json().catch(() => ({}));
       if (r.status === 422) { setMissing(d.missing ?? []); setError(d.error || 'Eksik bilgiler var'); return; }
       if (!r.ok && !d?.id) { setError(d.error || 'Gönderilemedi'); return; }
       setResult(d);
       onChanged();
     } finally { setBusy(false); }
-  }, [blocking.length, refOk, missing, values, endpoint, purchaseId, invoiceId, isReturn, refNo, refDate, note, onChanged]);
-
-  // Sorulacak bir şey yoksa (eksik, uyarı, iade referansı) onaysız gönderilir
-  useEffect(() => {
-    if (!autoSend || autoDone.current) return;
-    autoDone.current = true;
-    if (!missing.length && step === 'form' && refOk) void send();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [blocking.length, refOk, missing, values, problem, endpoint, purchaseId, invoiceId, isReturn, refNo, refDate, note, onChanged, kind, checkKind, p.rateNote, showRate, rateText, vatNum, tax]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) onClose(); };
@@ -131,11 +190,45 @@ export default function EInvoiceModal({ invoiceId, purchaseId, isReturn, preview
             </div>
           ) : (<>
             <p className="text-sm text-ink-600" data-testid="ei-kind">
-              {kind ? `${party} ${kind === 'EFATURA' ? 'e-Fatura mükellefi: e-Fatura' : 'mükellef değil: e-Arşiv'} gönderilecek.` : 'Tür, gönderimde mükellef sorgusuyla seçilir.'}
+              {checking ? 'Mükellef sorgulanıyor…'
+                : kind ? `${party} ${kind === 'EFATURA' ? 'e-Fatura mükellefi: e-Fatura' : 'mükellef değil: e-Arşiv'} gönderilecek.` : 'Tür, gönderimde mükellef sorgusuyla seçilir.'}
             </p>
             {p.testMode && <p className="text-xs font-medium px-2 py-1 rounded-lg bg-amber-100 text-amber-800 inline-block" data-testid="einvoice-test-mode">Test ortamına gönderilir, GİB&apos;e gitmez</p>}
             {p.edocument?.status === 'ERROR' && <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg p-2" data-testid="ei-prev-error">Önceki deneme hata aldı: {p.edocument.message}</p>}
             {!isReturn && p.irsaliyeNo && <p className="text-xs text-ink-500" data-testid="einvoice-despatch-ref">Faturaya bağlanacak irsaliye: <span className="font-mono">{p.irsaliyeNo}</span></p>}
+
+            {p.rateNote && (
+              <div className="space-y-2" data-testid="einvoice-rate">
+                <label className="block text-xs text-ink-500">Kur bilgisi
+                  <select value={showRate ? '1' : '0'} onChange={(e) => changeShowRate(e.target.value === '1')} className={`${input} bg-white`} data-testid="einvoice-rate-show">
+                    <option value="1">Kur bilgisi gözüksün</option>
+                    <option value="0">Kur bilgisi gözükmesin</option>
+                  </select>
+                </label>
+                {showRate && (
+                  <textarea value={rateText} onChange={(e) => setRateText(e.target.value)} rows={2} maxLength={300} aria-label="Faturaya yazılacak kur bilgisi"
+                    className={`${input} mt-0 resize-y`} data-testid="einvoice-rate-note" />
+                )}
+              </div>
+            )}
+
+            {sale ? (
+              <EInvoiceTypeFields tax={tax} setTax={setTax} firmNotes={p.exemptionNotes ?? {}} types={types} showScenario={false}
+                extra={(
+                  <label className="text-xs text-ink-500">KDV oranı (%)
+                    <input value={zeroVat ? '0' : vatRate} onChange={(e) => setVatRate(e.target.value)} disabled={zeroVat} inputMode="decimal"
+                      className={`${input} bg-white disabled:bg-ink-50`} data-testid="einvoice-vat-rate" />
+                  </label>
+                )} />
+            ) : (
+              <p className="text-sm text-ink-700" data-testid="einvoice-type-return">Fatura tipi: <span className="font-medium">İade</span></p>
+            )}
+            {sale && totals && totalChanges && (
+              <p className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2" data-testid="einvoice-total-change">
+                Satış toplamı <span className="font-medium">{formatMoney(sale.total, sale.currency)}</span> → <span className="font-medium">{formatMoney(totals.total, sale.currency)}</span> olarak güncellenecek{totals.withheld > 0 ? ` (tevkif edilen KDV ${formatMoney(totals.withheld, sale.currency)})` : ''}. Cari bakiye de değişir.
+              </p>
+            )}
+            {touched && problem && <p className="text-xs text-red-600" data-testid="einvoice-type-problem">{problem}</p>}
 
             {isReturn && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -167,11 +260,30 @@ export default function EInvoiceModal({ invoiceId, purchaseId, isReturn, preview
             <button type="button" onClick={onClose} className={`${btn} border border-ink-200 text-ink-700 hover:bg-ink-50`} data-testid="ei-close">Kapat</button>
           </>) : (<>
             <button type="button" onClick={onClose} disabled={busy} className={`${btn} border border-ink-200 text-ink-700 hover:bg-ink-50`}>Vazgeç</button>
-            {step === 'form' && (
-              <button type="button" onClick={() => void send()} disabled={busy || blocking.length > 0} className={`${btn} bg-brand-600 hover:bg-brand-700 text-white`} data-testid="einvoice-confirm-yes">
-                {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} {missing.some(isInline) ? 'Kaydet ve gönder' : 'Gönder'}
+            {step === 'form' && (sale && kind !== 'EARSIV' ? (
+              // e-Fatura: senaryo gönder menüsünden seçilir (ticari fatura alıcı tarafından kabul / red edilebilir)
+              <div className="relative">
+                <button type="button" onClick={() => setMenu(m => !m)} disabled={busy || checking || blocking.length > 0} aria-haspopup="menu" aria-expanded={menu}
+                  className={`${btn} bg-brand-600 hover:bg-brand-700 text-white`} data-testid="einvoice-confirm-yes">
+                  {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} {missing.some(isInline) ? 'Kaydet ve gönder' : 'Gönder'} <ChevronDown className="w-4 h-4" />
+                </button>
+                {menu && (
+                  <div role="menu" className="absolute right-0 bottom-full mb-1 w-60 bg-white border border-ink-200 rounded-lg shadow-lg overflow-hidden z-10">
+                    <button type="button" role="menuitem" onClick={() => void send('TEMEL')} className="w-full text-left px-3 py-2 text-sm hover:bg-ink-50" data-testid="einvoice-send-temel">
+                      Temel fatura gönder
+                    </button>
+                    <button type="button" role="menuitem" onClick={() => void send('TICARI')} className="w-full text-left px-3 py-2 text-sm hover:bg-ink-50 border-t border-ink-100" data-testid="einvoice-send-ticari">
+                      Ticari fatura gönder
+                      <span className="block text-[11px] text-ink-400">Alıcı 8 gün içinde kabul ya da reddedebilir</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <button type="button" onClick={() => void send()} disabled={busy || checking || blocking.length > 0} className={`${btn} bg-brand-600 hover:bg-brand-700 text-white`} data-testid="einvoice-confirm-yes">
+                {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} {missing.some(isInline) ? 'Kaydet ve gönder' : kind === 'EARSIV' ? 'e-Arşiv gönder' : 'Gönder'}
               </button>
-            )}
+            ))}
           </>)}
         </div>
       </div>

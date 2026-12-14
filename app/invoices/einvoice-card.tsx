@@ -12,6 +12,16 @@ type Missing = { key: string; label: string; href: string; suggest?: string };
 export type EInvoicePreview = {
   configured: boolean; kind: 'EFATURA' | 'EARSIV' | null; missing: Missing[]; needsRef: boolean; canSend: boolean; edocument: Doc | null;
   testMode?: boolean; irsaliyeNo?: string | null; warnNoDespatch?: boolean;
+  /** Satış penceresinde tür seçimi ve tutar önizlemesi (tedarikçiye iadede yok) */
+  customerId?: string;
+  sale?: {
+    subtotal: number; vatRate: number; vatAmount: number; total: number; currency: string;
+    einvoiceScenario: string | null; einvoiceType: string | null; exemptionCode: string | null;
+    withholdingCode: string | null; withholdingRate: number | null; exemptionNote: string | null;
+  };
+  /** Dövizli satışta kur açıklaması önerisi */
+  rateNote?: string | null;
+  exemptionNotes?: Record<string, string> | null;
 };
 
 export const KIND_LABEL: Record<string, string> = { EFATURA: 'e-Fatura', EARSIV: 'e-Arşiv', EIRSALIYE: 'e-İrsaliye' };

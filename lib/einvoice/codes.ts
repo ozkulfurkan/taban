@@ -175,6 +175,18 @@ export function withholdingAmount(vat: number, rate: number | null | undefined):
   return rate ? round2(vat * rate / 10) : 0;
 }
 
+/**
+ * Türün satış tutarlarına etkisi (lib/invoice-input.ts ile aynı formül): istisnada KDV %0, tevkifatta KDV'nin
+ * oranı kadarı düşülür, ihraç kayıtlıda KDV tahsil edilmez. Ekranda gönderim öncesi yeni toplam için.
+ */
+export function taxTotals(subtotal: number, vatRate: number, tax: Pick<EInvoiceTax, 'einvoiceType' | 'withholdingRate'>) {
+  const rate = forcesZeroVat(tax.einvoiceType) ? 0 : vatRate;
+  const vatAmount = round2(subtotal * rate / 100);
+  const withheld = tax.einvoiceType === 'TEVKIFAT' ? withholdingAmount(vatAmount, tax.withholdingRate) : 0;
+  const total = vatNotCollected(tax.einvoiceType) ? round2(subtotal) : round2(subtotal + vatAmount - withheld);
+  return { vatRate: rate, vatAmount, withheld, total };
+}
+
 export type EInvoiceTax = {
   einvoiceScenario: EInvoiceScenario;
   einvoiceType: EInvoiceType;

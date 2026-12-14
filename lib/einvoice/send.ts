@@ -14,6 +14,7 @@ import { docPrefix, nextDocNo, seqOf, sequenceFloor, seriesFor, trYear } from '.
 import { EInvoiceError, getProvider, type DocKind } from './provider';
 import { credentials } from './settings';
 import { codeName, forcesZeroVat, hasExemptionCode, legalNote, type EInvoiceType } from './codes';
+import { validateInvoiceInput } from '@/lib/invoice-input';
 
 /** Mal faturayla teslim edildiğinde faturaya yazılan ibare (irsaliye kesilmedi) */
 export const REPLACES_DESPATCH_NOTE = 'İrsaliye yerine geçer.';
@@ -94,7 +95,7 @@ async function resolveKind(inv: Loaded, settings: any): Promise<{ kind: DocKind;
 }
 
 /** XML girdisi (veritabanından okunan fatura + ayarlar) */
-export async function docInput(inv: Loaded, settings: any, doc: { kind: DocKind; documentNo: string; uuid: string; alias: string | null; refDocumentNo?: string | null; refDate?: Date | null }, opts: { replacesDespatch?: boolean } = {}): Promise<DocInput> {
+export async function docInput(inv: Loaded, settings: any, doc: { kind: DocKind; documentNo: string; uuid: string; alias: string | null; refDocumentNo?: string | null; refDate?: Date | null }, opts: { replacesDespatch?: boolean; rateNote?: string | null } = {}): Promise<DocInput> {
   const c = inv.customer, co = inv.company;
   let exchangeRate: number | null = null;
   if (inv.currency !== 'TRY') {
@@ -102,6 +103,8 @@ export async function docInput(inv: Loaded, settings: any, doc: { kind: DocKind;
     if (!exchangeRate) exchangeRate = inv.currency === 'EUR' ? co.eurToTry : co.usdToTry;
   }
   const notes: string[] = [];
+  // Dövizli satışta pencerede seçilen kur bilgisi (ör. "1 USD = 50,49360 TL")
+  if (opts.rateNote) notes.push(opts.rateNote);
   // G-37: irsaliyesi kesilmeyen ve mal faturayla teslim edilen satış
   if (opts.replacesDespatch && !inv.irsaliyeNo) notes.push(REPLACES_DESPATCH_NOTE);
   if (settings?.invoiceFooterText) notes.push(settings.invoiceFooterText);
@@ -156,6 +159,46 @@ export async function docInput(inv: Loaded, settings: any, doc: { kind: DocKind;
 }
 
 
+/** Dövizli satışın kuru (önce satış günü TCMB kuru, yoksa firma kuru); TL satışta null */
+async function saleRate(inv: Loaded): Promise<number | null> {
+  if (inv.currency === 'TRY') return null;
+  const r = await rateOn(inv.currency, inv.date.toISOString().slice(0, 10)).catch(() => null);
+  return r || (inv.currency === 'EUR' ? inv.company.eurToTry : inv.company.usdToTry) || null;
+}
+
+/** Pencerede gösterilen kur bilgisi önerisi */
+export async function rateNoteFor(inv: Loaded): Promise<string | null> {
+  const r = await saleRate(inv);
+  return r ? `1 ${inv.currency} = ${r.toLocaleString('tr-TR', { minimumFractionDigits: 5, maximumFractionDigits: 5 })} TL` : null;
+}
+
+/** Gövdedeki kur bilgisi metni (boşsa yazılmaz) */
+export function parseRateNote(body: any): string | null {
+  return typeof body?.rateNote === 'string' && body.rateNote.trim() ? body.rateNote.trim().replace(/\s+/g, ' ').slice(0, 300) : null;
+}
+
+/**
+ * Pencerede seçilen fatura türünü (tip, senaryo, kodlar, KDV oranı) satışa uygular: tutarlar mevcut kalemlerle yeniden
+ * hesaplanır (istisnada KDV %0, tevkifat, ihraç kayıtlı), ödeme durumu yeni toplama göre güncellenir. Kalem ve stok değişmez.
+ */
+export async function applySaleTax(inv: Loaded, body: any): Promise<{ ok: true } | { ok: false; error: string }> {
+  const t = body?.tax && typeof body.tax === 'object' ? body.tax : {};
+  const v = validateInvoiceInput({
+    ...t,
+    vatRate: body?.vatRate ?? inv.vatRate,
+    items: inv.items.map(it => ({ description: it.description, productId: it.productId, quantity: it.quantity, unitPrice: it.unitPrice, discount: it.discount, notes: it.notes, gtip: it.gtip })),
+  }, { defaultVatRate: inv.vatRate, taxFallback: inv as any, isReturn: false });
+  if (!v.ok) return v;
+  const { subtotal, vatRate, vatAmount, total, tax } = v;
+  // Kodsuz tip satışa yazılmaz (yoksa gönderim eksik bilgiyle durur, satış yarım kalır)
+  if (hasExemptionCode(tax.einvoiceType) && !tax.exemptionCode) return { ok: false, error: tax.einvoiceType === 'IHRACKAYITLI' ? 'İhraç kayıtlı satış kodunu seçin' : 'İstisna kodunu seçin' };
+  if (tax.einvoiceType === 'TEVKIFAT' && (!tax.withholdingCode || !tax.withholdingRate)) return { ok: false, error: 'Tevkifat kodunu ve oranını seçin' };
+  const paid = inv.paidAmount;
+  const status = ['CANCELLED', 'DRAFT'].includes(inv.status) ? inv.status : paid <= 0 ? 'PENDING' : paid < total - 0.005 ? 'PARTIAL' : 'PAID';
+  await prisma.invoice.update({ where: { id: inv.id }, data: { subtotal, vatRate, vatAmount, total, ...tax, status: status as any } });
+  return { ok: true };
+}
+
 export function parseRef(body: any): { documentNo: string | null; date: Date | null } {
   const documentNo = typeof body?.refDocumentNo === 'string' ? body.refDocumentNo.trim().toUpperCase().slice(0, 40) : '';
   const d = typeof body?.refDate === 'string' && /^\d{4}-\d{2}-\d{2}/.test(body.refDate) ? new Date(`${body.refDate.slice(0, 10)}T12:00:00.000Z`) : null;
@@ -171,6 +214,15 @@ export async function previewSend(user: User, invoiceId: string) {
   const kind: DocKind | null = c.einvoiceUser === true ? 'EFATURA' : c.einvoiceUser === false ? 'EARSIV' : null;
   return {
     configured: process.env.EINVOICE_MOCK === '1' ? !!settings : !!credentials(settings),
+    customerId: c.id,
+    // Pencerede tür seçimi ve tutar önizlemesi için satışın tutarları ve kayıtlı türü
+    sale: {
+      subtotal: inv.subtotal, vatRate: inv.vatRate, vatAmount: inv.vatAmount, total: inv.total, currency: inv.currency,
+      einvoiceScenario: inv.einvoiceScenario, einvoiceType: inv.einvoiceType, exemptionCode: inv.exemptionCode,
+      withholdingCode: inv.withholdingCode, withholdingRate: inv.withholdingRate, exemptionNote: inv.exemptionNote,
+    },
+    rateNote: await rateNoteFor(inv),
+    exemptionNotes: settings?.exemptionNotes ?? null,
     kind,
     checkedAt: c.einvoiceCheckedAt,
     missing: missingFields(inv, { documentNo: 'x', date: new Date() }, kind).filter((x) => x.key !== 'ref'),
@@ -184,12 +236,24 @@ export async function previewSend(user: User, invoiceId: string) {
 }
 
 export async function sendInvoiceDoc(user: User, invoiceId: string, body: any): Promise<{ ok: true; doc: any } | Fail> {
-  const inv = await loadForSend(user.companyId, invoiceId);
+  let inv = await loadForSend(user.companyId, invoiceId);
   if (!inv) return { ok: false, status: 404, error: 'Fatura bulunamadı' };
   const existing = inv.edocument;
   if (existing && (LOCKING_STATUSES as readonly string[]).includes(existing.status)) {
     return { ok: false, status: 409, error: `Bu satışın e-belgesi zaten gönderildi (${existing.documentNo})` };
   }
+  // Pencerede seçilen fatura türü önce satışa yazılır (tutarlar yeniden hesaplanır)
+  if (!inv.isReturn && body?.tax && typeof body.tax === 'object') {
+    // e-Arşiv alıcısına uymayan tür satışa yazılmadan reddedilir
+    const knownKind = existing?.status === 'ERROR' ? existing.kind : inv.customer.einvoiceUser === false ? 'EARSIV' : null;
+    if (knownKind === 'EARSIV' && (body.tax.einvoiceScenario === 'TICARI' || body.tax.einvoiceType === 'IHRACKAYITLI')) {
+      return { ok: false, status: 422, error: body.tax.einvoiceType === 'IHRACKAYITLI' ? 'İhraç kayıtlı fatura e-Arşiv olarak kesilemez' : 'Ticari fatura yalnız e-Fatura mükellefine kesilir' };
+    }
+    const a = await applySaleTax(inv, body);
+    if (!a.ok) return { ok: false, status: 400, error: a.error };
+    inv = (await loadForSend(user.companyId, invoiceId))!;
+  }
+  const sale = inv;
   const settings = await prisma.eInvoiceSettings.findUnique({ where: { companyId: user.companyId } });
   if (process.env.EINVOICE_MOCK !== '1' && !credentials(settings)) {
     return { ok: false, status: 400, error: 'Entegratör bilgileri girilmemiş: Ayarlar → E-Fatura Ayarları → Entegratör Bilgileri' };
@@ -239,8 +303,8 @@ export async function sendInvoiceDoc(user: User, invoiceId: string, body: any): 
       const documentNo = await nextDocNo(tx, user.companyId, series, year, floor);
       return tx.eDocument.create({
         data: {
-          companyId: user.companyId, kind, profile: kind === 'EARSIV' ? 'EARSIVFATURA' : inv.einvoiceScenario === 'TICARI' && !inv.isReturn ? 'TICARIFATURA' : 'TEMELFATURA',
-          invoiceId: inv.id, uuid: randomUUID(), documentNo, status: 'QUEUED', createdById: user.id,
+          companyId: user.companyId, kind, profile: kind === 'EARSIV' ? 'EARSIVFATURA' : sale.einvoiceScenario === 'TICARI' && !sale.isReturn ? 'TICARIFATURA' : 'TEMELFATURA',
+          invoiceId: sale.id, uuid: randomUUID(), documentNo, status: 'QUEUED', createdById: user.id,
           refDocumentNo: ref?.documentNo ?? null, refDate: ref?.date ?? null,
         },
       });
@@ -257,7 +321,7 @@ export async function sendInvoiceDoc(user: User, invoiceId: string, body: any): 
 
   let status = 'SENT', code: string | null = null, message: string | null = null;
   try {
-    const xml = buildInvoiceXml(await docInput(inv, settings, { kind, documentNo: doc.documentNo, uuid: doc.uuid, alias, refDocumentNo: doc.refDocumentNo, refDate: doc.refDate }, { replacesDespatch: body?.despatchNote === 'REPLACES' }));
+    const xml = buildInvoiceXml(await docInput(inv, settings, { kind, documentNo: doc.documentNo, uuid: doc.uuid, alias, refDocumentNo: doc.refDocumentNo, refDate: doc.refDate }, { replacesDespatch: body?.despatchNote === 'REPLACES', rateNote: parseRateNote(body) }));
     const r = await getProvider(settings).send(kind, xml, { alias });
     code = r.code ?? null; message = r.message ?? null;
   } catch (e: any) {
