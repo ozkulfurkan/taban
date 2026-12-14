@@ -9,6 +9,8 @@ export const DEFAULT_WS_USER = 'wsadminuser';
 // e-İrsaliye ayrı bir servis adresindedir (aynı kullanıcı ve şifre). "withoutmtom" uçları düz SOAP 1.1 kabul eder.
 export const DESPATCH_URL_LIVE = 'https://netdespatchintegrationservicewithoutmtom.n11faturam.com/IntegrationService.asmx';
 export const DESPATCH_URL_TEST = 'https://www.n11faturam.com/n11netdespatchintegrationwithoutmtomtest/IntegrationService.asmx';
+// e-Fatura / e-Arşiv test ortamı (n11faturam, Digital Planet)
+export const INVOICE_URL_TEST = 'https://n11integrationwithoutmtomtest.digitalplanet.com.tr/IntegrationService.asmx';
 
 export const DEFAULTS = {
   invoiceEmailSubject: 'Elektronik faturanız',
@@ -37,7 +39,7 @@ export type EInvoiceSettingsView = {
   vehiclePlates: string[];
   drivers: Driver[];
   company: { email: string; phone: string; website: string; mersisNo: string; tradeRegistryNo: string; taxOffice: string; city: string; district: string };
-  integrator: { username: string; password: string; corporateCode: string; serviceUrl: string; testMode: boolean; seriesFatura: string; seriesArsiv: string; seriesIrsaliye: string; autoSend: boolean; configured: boolean };
+  integrator: { username: string; password: string; corporateCode: string; serviceUrl: string; invoiceTestUrl: string; despatchUrl: string; despatchTestUrl: string; testMode: boolean; seriesFatura: string; seriesArsiv: string; seriesIrsaliye: string; autoSend: boolean; configured: boolean };
 };
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -85,7 +87,9 @@ export function toView(s: any, company: any): EInvoiceSettingsView {
     },
     integrator: {
       username: username ?? DEFAULT_WS_USER, password, corporateCode,
-      serviceUrl: s?.serviceUrl || N11FATURAM_URL, testMode: s?.testMode ?? false,
+      serviceUrl: s?.serviceUrl || N11FATURAM_URL, invoiceTestUrl: s?.invoiceTestUrl || INVOICE_URL_TEST,
+      despatchUrl: s?.despatchUrl || DESPATCH_URL_LIVE, despatchTestUrl: s?.despatchTestUrl || DESPATCH_URL_TEST,
+      testMode: s?.testMode ?? false,
       seriesFatura: s?.seriesFatura ?? 'FTR', seriesArsiv: s?.seriesArsiv ?? 'ARS', seriesIrsaliye: s?.seriesIrsaliye ?? 'IRS',
       autoSend: s?.autoSend ?? false,
       configured: !!(password && corporateCode),
@@ -126,8 +130,18 @@ export function parseInput(b: any): { error: string } | { settings: Record<strin
   const i = b?.integrator ?? {};
   // Entegratörden entegratöre biçim değişir: firma kodu girildiği gibi saklanır (yalnız baştaki/sondaki boşluk atılır).
   const corporateCode = str(i.corporateCode, 200);
-  const serviceUrl = str(i.serviceUrl, 300) || N11FATURAM_URL;
-  if (!/^https:\/\/[^\s]+$/.test(serviceUrl)) return { error: 'Servis adresi https:// ile başlamalı' };
+  // Servis adresleri: boş ya da varsayılanla aynıysa null saklanır (varsayılan değişirse kendiliğinden güncellenir)
+  const urls: Record<string, string | null> = {};
+  for (const [k, def, label] of [
+    ['serviceUrl', N11FATURAM_URL, 'e-Fatura servis adresi'],
+    ['invoiceTestUrl', INVOICE_URL_TEST, 'e-Fatura test adresi'],
+    ['despatchUrl', DESPATCH_URL_LIVE, 'e-İrsaliye servis adresi'],
+    ['despatchTestUrl', DESPATCH_URL_TEST, 'e-İrsaliye test adresi'],
+  ] as const) {
+    const v = str(i[k], 300);
+    if (v && !/^https:\/\/[^\s]+$/.test(v)) return { error: `${label} https:// ile başlamalı` };
+    urls[k] = v && v !== def ? v : null;
+  }
   const series = (v: unknown, d: string) => (str(v, 3).toLocaleUpperCase('en-US') || d);
   const sf = series(i.seriesFatura, 'FTR'), sa = series(i.seriesArsiv, 'ARS'), si = series(i.seriesIrsaliye, 'IRS');
   if (![sf, sa, si].every(x => /^[A-Z0-9]{3}$/.test(x))) return { error: 'Seri önekleri 3 karakter olmalı (harf ve rakam)' };
@@ -153,7 +167,7 @@ export function parseInput(b: any): { error: string } | { settings: Record<strin
       despatchEmailBody: str(b?.despatchEmailBody, 3000) || null,
       vehiclePlates: plates,
       drivers,
-      serviceUrl,
+      ...urls,
       testMode: bool(i.testMode, false),
       autoSend: bool(i.autoSend, false),
       seriesFatura: sf, seriesArsiv: sa, seriesIrsaliye: si,
@@ -180,12 +194,17 @@ export function credentials(s: any): { username: string; password: string; corpo
   const corporateCode = decryptSecret(s?.corporateCodeEnc);
   if (!password || !corporateCode) return null;
   return {
-    username: decryptSecret(s?.usernameEnc) || DEFAULT_WS_USER, password, corporateCode, serviceUrl: s?.serviceUrl || N11FATURAM_URL,
+    username: decryptSecret(s?.usernameEnc) || DEFAULT_WS_USER, password, corporateCode, serviceUrl: invoiceServiceUrl(s),
     despatchUrl: despatchServiceUrl(s),
   };
 }
 
-/** e-İrsaliye servis adresi: Test Modu açıksa n11faturam test ortamı, değilse canlı ortam */
+/** e-Fatura / e-Arşiv servis adresi: Test Modu açıksa test adresi, değilse canlı adres (ayarlarda değiştirilebilir) */
+export function invoiceServiceUrl(s: any): string {
+  return s?.testMode ? (s?.invoiceTestUrl || INVOICE_URL_TEST) : (s?.serviceUrl || N11FATURAM_URL);
+}
+
+/** e-İrsaliye servis adresi: Test Modu açıksa test adresi, değilse canlı adres (ayarlarda değiştirilebilir) */
 export function despatchServiceUrl(s: any): string {
-  return s?.testMode ? DESPATCH_URL_TEST : DESPATCH_URL_LIVE;
+  return s?.testMode ? (s?.despatchTestUrl || DESPATCH_URL_TEST) : (s?.despatchUrl || DESPATCH_URL_LIVE);
 }

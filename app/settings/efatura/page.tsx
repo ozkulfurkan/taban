@@ -17,7 +17,7 @@ type S = {
   exemptionNotes: Record<string, string>;
   despatchEmailSubject: string; despatchEmailBody: string; vehiclePlates: string[]; drivers: Driver[];
   company: { email: string; phone: string; website: string; mersisNo: string; tradeRegistryNo: string; taxOffice: string; city: string; district: string };
-  integrator: { username: string; password: string; corporateCode: string; serviceUrl: string; testMode: boolean; seriesFatura: string; seriesArsiv: string; seriesIrsaliye: string; autoSend: boolean; configured: boolean };
+  integrator: { username: string; password: string; corporateCode: string; serviceUrl: string; invoiceTestUrl: string; despatchUrl: string; despatchTestUrl: string; testMode: boolean; seriesFatura: string; seriesArsiv: string; seriesIrsaliye: string; autoSend: boolean; configured: boolean };
 };
 
 const TABS = [
@@ -303,10 +303,17 @@ function EInvoiceSettingsInner() {
               <button type="button" onClick={() => setAdvanced(v => !v)} className="text-sm text-ink-500 hover:text-ink-800" data-testid="en-advanced">{advanced ? '▾' : '▸'} Gelişmiş</button>
             </div>
             {advanced && (<>
-              <Row label="Servis Adresi" htmlFor="en-url" help="n11faturam web servis adresi. Test ortamı için n11faturam'ın verdiği test adresini yazın.">
-                <input id="en-url" value={s.integrator.serviceUrl} onChange={e => setInt({ serviceUrl: e.target.value })} className={`${input} font-mono text-xs`} data-testid="en-url" />
-              </Row>
-              <Row label="Test Modu" help="Açıkken belgeler test ortamına gönderilir (GİB'e gitmez).">
+              {([
+                ['serviceUrl', 'e-Fatura servis adresi', 'e-Fatura / e-Arşiv canlı ortam adresi.', 'en-url'],
+                ['invoiceTestUrl', 'e-Fatura test adresi', 'Test Modu açıkken e-Fatura / e-Arşiv bu adrese gönderilir.', 'en-url-invoice-test'],
+                ['despatchUrl', 'e-İrsaliye servis adresi', 'e-İrsaliye canlı ortam adresi.', 'en-url-despatch'],
+                ['despatchTestUrl', 'e-İrsaliye test adresi', 'Test Modu açıkken e-İrsaliye bu adrese gönderilir.', 'en-url-despatch-test'],
+              ] as const).map(([k, label, help, id]) => (
+                <Row key={k} label={label} htmlFor={id} help={`${help} Boş bırakılırsa n11faturam varsayılanı kullanılır.`}>
+                  <input id={id} value={s.integrator[k]} onChange={e => setInt({ [k]: e.target.value })} spellCheck={false} className={`${input} font-mono text-xs`} data-testid={id} />
+                </Row>
+              ))}
+              <Row label="Test Modu" help="Açıkken e-Fatura, e-Arşiv ve e-İrsaliye yukarıdaki test adreslerine gönderilir (GİB'e gitmez).">
                 <Toggle label="Test Modu" value={s.integrator.testMode} onChange={v => setInt({ testMode: v })} testId="en-test-mode" />
               </Row>
               <Row label="Seri Önekleri" help="GİB belge numarasının ilk 3 harfi (ör. ARS2026000000001). e-Fatura ve e-Arşiv öneki farklı olmalı.">
