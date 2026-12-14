@@ -34,8 +34,14 @@ function pickTax(v?: Partial<EInvoiceTax> | null): Partial<EInvoiceTax> {
     .filter(([, x]) => x !== undefined)) as Partial<EInvoiceTax>;
 }
 
-export default function EInvoiceTypeFields({ tax, setTax, firmNotes }: {
+export default function EInvoiceTypeFields({ tax, setTax, firmNotes, types = EINVOICE_TYPES, showScenario = true, extra }: {
   tax: EInvoiceTax; setTax: (f: (t: EInvoiceTax) => EInvoiceTax) => void; firmNotes: Record<string, string>;
+  /** Seçilebilen tipler (e-Arşiv'de ihraç kayıtlı yok) */
+  types?: readonly EInvoiceType[];
+  /** Senaryo seçimi (e-Fatura penceresinde gönder düğmesinde seçilir) */
+  showScenario?: boolean;
+  /** Tip seçiminin yanındaki alan (pencerede KDV oranı) */
+  extra?: React.ReactNode;
 }) {
   const input = 'mt-1 w-full px-3 py-2 border border-ink-200 rounded-lg text-sm bg-white';
   const type = tax.einvoiceType;
@@ -52,18 +58,19 @@ export default function EInvoiceTypeFields({ tax, setTax, firmNotes }: {
   return (
     <div className="space-y-2 border-t border-brand-200 pt-2" data-testid="einvoice-type">
       <div className="grid grid-cols-2 gap-2">
-        <label className="text-xs text-ink-500">Senaryo
+        {showScenario && <label className="text-xs text-ink-500">Senaryo
           <select value={tax.einvoiceScenario} onChange={e => setTax(x => ({ ...x, einvoiceScenario: e.target.value as any }))} className={input} data-testid="einvoice-scenario">
             {(['TEMEL', 'TICARI'] as const).map(s => <option key={s} value={s}>{SCENARIO_LABELS[s]}</option>)}
           </select>
-        </label>
+        </label>}
         <label className="text-xs text-ink-500">Fatura tipi
           <select value={type} onChange={e => setType(e.target.value as EInvoiceType)} className={input} data-testid="einvoice-type-select">
-            {EINVOICE_TYPES.map(t => <option key={t} value={t}>{TYPE_LABELS[t]}</option>)}
+            {types.map(t => <option key={t} value={t}>{TYPE_LABELS[t]}</option>)}
           </select>
         </label>
+        {extra}
       </div>
-      {tax.einvoiceScenario === 'TICARI' && (
+      {showScenario && tax.einvoiceScenario === 'TICARI' && (
         <p className="text-xs text-ink-500">Ticari faturayı alıcı 8 gün içinde kabul ya da reddedebilir. Yalnız e-Fatura mükellefi müşteriye kesilir.</p>
       )}
 
@@ -76,7 +83,7 @@ export default function EInvoiceTypeFields({ tax, setTax, firmNotes }: {
         </label>
       )}
       {type === 'ISTISNA' && <p className="text-xs text-ink-500">Bu tipte KDV %0 uygulanır.</p>}
-      {type === 'SATIS' && (
+      {type === 'SATIS' && showScenario && (
         <p className="text-[11px] text-ink-400" data-testid="einvoice-zero-vat-hint">KDV %0 seçerseniz: işlem istisnaysa İstisna tipini seçin; değilse faturaya 351 (İstisna olmayan diğer) kodu yazılır.</p>
       )}
       {type === 'IHRACKAYITLI' && (

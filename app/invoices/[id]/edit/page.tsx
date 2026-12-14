@@ -7,7 +7,7 @@ import AppShell from '@/app/components/app-shell';
 import DocumentEditor, { type DocHeader } from '@/app/components/document-editor';
 import { type DocLine, invoiceItemsPayload, lineFromInvoiceItem } from '@/lib/document-lines';
 import { saveInvoice, localDateParts } from '@/lib/document-submit';
-import EInvoiceTypeFields, { useEInvoiceTax } from '@/app/invoices/einvoice-type';
+import { useEInvoiceTax } from '@/app/invoices/einvoice-type';
 import type { EInvoiceTax } from '@/lib/einvoice/codes';
 
 // Satış ve iade faturası düzenleme: yeni kayıtla aynı ekran.
@@ -52,15 +52,10 @@ export default function EditInvoicePage() {
 
 function EditForm({ id, invoice, isReturn, header }: { id: string; invoice: any; isReturn: boolean; header: Partial<DocHeader> }) {
   const et = useEInvoiceTax(invoice as Partial<EInvoiceTax>);
-  // Tür alanları: e-Fatura kullanan firmada (ya da tür zaten seçilmişse) satışta gösterilir
-  const [einvoice, setEinvoice] = useState(invoice.einvoiceType && invoice.einvoiceType !== 'SATIS' || invoice.einvoiceScenario === 'TICARI');
-  useEffect(() => {
-    fetch('/api/einvoice/status').then(r => (r.ok ? r.json() : null)).then(d => { if (d?.configured) setEinvoice(true); }).catch(() => {});
-  }, []);
-  const showTax = einvoice && !isReturn;
+  // Fatura tipi e-Fatura penceresinde seçilir (G-44); formda toplamlar kayıtlı tipe göre hesaplanır, PUT tipi korur
 
   const onSubmit = async (h: DocHeader, lines: DocLine[]) => {
-    const r = await saveInvoice('PUT', `/api/invoices/${id}`, h, invoiceItemsPayload(lines), showTax ? et.payload() : {});
+    const r = await saveInvoice('PUT', `/api/invoices/${id}`, h, invoiceItemsPayload(lines), {});
     return r.ok ? { ok: true as const, redirect: `/invoices/${id}` } : r;
   };
 
@@ -71,13 +66,7 @@ function EditForm({ id, invoice, isReturn, header }: { id: string; invoice: any;
       saveLabel="Değişiklikleri Kaydet"
       initialHeader={header}
       initialLines={(invoice.items ?? []).map(lineFromInvoiceItem)}
-      extra={showTax ? (
-        <div className="rounded-lg border border-brand-200 bg-brand-50/60 p-3 space-y-2">
-          <p className="text-sm font-medium text-ink-800">e-Fatura türü</p>
-          <EInvoiceTypeFields tax={et.tax} setTax={et.setTax} firmNotes={et.firmNotes} />
-        </div>
-      ) : undefined}
-      taxAdjust={showTax ? et.adjust : { zeroVat: false, withholdingRate: invoice.withholdingRate ?? null }}
+      taxAdjust={!isReturn ? et.adjust : { zeroVat: false, withholdingRate: invoice.withholdingRate ?? null }}
       onSubmit={onSubmit}
     />
   );

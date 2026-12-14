@@ -297,8 +297,8 @@ function EInvoiceSettingsInner() {
                 {s.integrator.configured && <span className="text-xs text-emerald-700" data-testid="en-configured">Entegratör bilgileri girildi</span>}
               </div>
             </Row>
-            <Row label="Satışta e-belge gönder" help="Açıkken yeni satış ve iade formunda &quot;e-belge olarak gönder&quot; kutusu işaretli gelir. Gönderim, satış detayındaki düğmeyle de yapılabilir.">
-              <Toggle label="Satışta e-belge gönder" value={s.integrator.autoSend} onChange={v => setInt({ autoSend: v })} testId="en-auto-send" />
+            <Row label="Satış kaydedilince e-Fatura penceresi açılsın" help="Açıkken yeni satış ya da iade kaydedilince satış detayında e-Fatura penceresi açılır; fatura tipi ve senaryo orada seçilir. Kapalıyken pencere satış detayındaki e-Belge düğmesinden açılır.">
+              <Toggle label="Satış kaydedilince e-Fatura penceresi açılsın" value={s.integrator.autoSend} onChange={v => setInt({ autoSend: v })} testId="en-auto-send" />
             </Row>
             <Row label="Belge Numaraları" help="Sıradaki numara, entegratörde (n11faturam portalı dahil) kesilen son belgeden devam eder. Entegratöre ulaşılamazsa son numarayı elle girebilirsiniz.">
               <DocNumbers />

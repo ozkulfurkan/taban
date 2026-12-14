@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildInvoiceXml, computeTotals, type DocInput } from '../../lib/einvoice/invoice-doc';
-import { legalNote, parseEInvoiceTax, withholdingAmount, normalizeGtip, EXPORT_REGISTERED_CODES, EXEMPTION_CODES, WITHHOLDING_CODES, ALL_TAX_CODES } from '../../lib/einvoice/codes';
+import { legalNote, parseEInvoiceTax, taxTotals, withholdingAmount, normalizeGtip, EXPORT_REGISTERED_CODES, EXEMPTION_CODES, WITHHOLDING_CODES, ALL_TAX_CODES } from '../../lib/einvoice/codes';
 import { validateInvoiceInput } from '../../lib/invoice-input';
 
 // Sahte firma ve müşteri (gerçek kişi/kurum değildir)
@@ -184,4 +184,22 @@ test('satış ve iade faturasında KDV %0: muafiyet kodu 351 (İstisna olmayan d
   assert.deepEqual(tag(iade, 'InvoiceTypeCode'), ['IADE']);
   assert.deepEqual(tag(iade, 'TaxExemptionReasonCode'), ['351', '351', '351']);
   assert.deepEqual(tag(buildInvoiceXml(base), 'TaxExemptionReasonCode'), []);
+});
+
+test('taxTotals: penceredeki tutar önizlemesi sunucudaki hesapla aynı (G-44)', () => {
+  const none = { withholdingRate: null };
+  assert.deepEqual(taxTotals(1000, 20, { einvoiceType: 'SATIS', ...none }), { vatRate: 20, vatAmount: 200, withheld: 0, total: 1200 });
+  assert.deepEqual(taxTotals(1000, 20, { einvoiceType: 'ISTISNA', ...none }), { vatRate: 0, vatAmount: 0, withheld: 0, total: 1000 });
+  assert.deepEqual(taxTotals(1000, 20, { einvoiceType: 'IHRACKAYITLI', ...none }), { vatRate: 20, vatAmount: 200, withheld: 0, total: 1000 });
+  assert.deepEqual(taxTotals(1000, 20, { einvoiceType: 'TEVKIFAT', withholdingRate: 7 }), { vatRate: 20, vatAmount: 200, withheld: 140, total: 1060 });
+  // validateInvoiceInput ile aynı sonuç
+  for (const [type, rate] of [['SATIS', null], ['ISTISNA', null], ['IHRACKAYITLI', null], ['TEVKIFAT', 7]] as const) {
+    const v = validateInvoiceInput({
+      items: [{ description: 'Kalem', quantity: 3, unitPrice: 333.33 }], vatRate: 18, einvoiceType: type,
+      exemptionCode: type === 'ISTISNA' ? '301' : type === 'IHRACKAYITLI' ? '701' : null,
+      withholdingCode: type === 'TEVKIFAT' ? '609' : null, withholdingRate: rate,
+    } as any, { defaultVatRate: 20 });
+    assert.ok(v.ok, type);
+    if (v.ok) assert.equal(taxTotals(v.subtotal, 18, { einvoiceType: type, withholdingRate: rate }).total, v.total, type);
+  }
 });
