@@ -8,11 +8,13 @@ import AppShell from '@/app/components/app-shell';
 import BackLink from '@/app/components/back-link';
 import { CheckCircle, Eye, EyeOff, FileCheck, Loader2, Plus, Save, Trash2, X } from '@/app/components/icons';
 import { isPlate, isTckn, normalizePlate } from '@/lib/einvoice/validators';
+import { ALL_TAX_CODES } from '@/lib/einvoice/codes';
 
 type Driver = { name: string; tckn: string };
 type S = {
   invoiceFooterText: string; notifyEmails: string[]; invoiceEmailSubject: string; invoiceEmailBody: string;
   incomingEnabled: boolean; showSaleNote: boolean; showBankInfo: boolean; showBalance: boolean; showProductCode: boolean;
+  exemptionNotes: Record<string, string>;
   despatchEmailSubject: string; despatchEmailBody: string; vehiclePlates: string[]; drivers: Driver[];
   company: { email: string; phone: string; website: string; mersisNo: string; tradeRegistryNo: string; taxOffice: string; city: string; district: string };
   integrator: { username: string; password: string; corporateCode: string; serviceUrl: string; testMode: boolean; seriesFatura: string; seriesArsiv: string; seriesIrsaliye: string; autoSend: boolean; configured: boolean };
@@ -190,6 +192,9 @@ function EInvoiceSettingsInner() {
             <Row label="Ürün kodunu göster" help="Fatura üzerinde ürün adının hemen önüne ürün kodunu da yazar.">
               <Toggle label="Ürün kodunu göster" value={s.showProductCode} onChange={v => set({ showProductCode: v })} testId="ef-code" />
             </Row>
+            <Row label="Yasal açıklama metinleri" help="İstisna, ihraç kayıtlı ve tevkifatlı faturalarda kod seçilince açıklamaya bu metin yazılır. Kodu seçip firmanıza özel metni girin; boş bırakırsanız varsayılan metin kullanılır. Metni muhasebecinizle teyit edin.">
+              <LegalNotes notes={s.exemptionNotes ?? {}} onChange={v => set({ exemptionNotes: v })} />
+            </Row>
           </>)}
 
           {tab === 'irsaliye' && (<>
@@ -322,5 +327,32 @@ export default function EInvoiceSettingsPage() {
         <EInvoiceSettingsInner />
       </Suspense>
     </AppShell>
+  );
+}
+
+function LegalNotes({ notes, onChange }: { notes: Record<string, string>; onChange: (v: Record<string, string>) => void }) {
+  const [code, setCode] = useState('701');
+  const c = ALL_TAX_CODES.find(x => x.code === code);
+  const groups = Array.from(new Set(ALL_TAX_CODES.map(x => x.group)));
+  const box = 'w-full px-3 py-2 border border-ink-200 rounded-lg text-sm bg-white';
+  return (
+    <div className="space-y-2" data-testid="ef-legal-notes">
+      <select value={code} onChange={e => setCode(e.target.value)} className={box} data-testid="ef-legal-code">
+        {groups.map(g => (
+          <optgroup key={g} label={g}>
+            {ALL_TAX_CODES.filter(x => x.group === g).map(x => <option key={x.code} value={x.code}>{x.code} · {x.name}{notes[x.code] ? ' (özel metin)' : ''}</option>)}
+          </optgroup>
+        ))}
+      </select>
+      <textarea rows={3} maxLength={1000} value={notes[code] ?? c?.note ?? ''} data-testid="ef-legal-text"
+        onChange={e => {
+          const next = { ...notes };
+          if (!e.target.value.trim() || e.target.value === c?.note) delete next[code]; else next[code] = e.target.value;
+          onChange(next);
+        }} className={`${box} resize-y`} />
+      {notes[code] && (
+        <button type="button" onClick={() => { const next = { ...notes }; delete next[code]; onChange(next); }} className="text-xs text-brand-700 hover:underline">Varsayılan metne dön</button>
+      )}
+    </div>
   );
 }

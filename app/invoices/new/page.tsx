@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import AppShell from '@/app/components/app-shell';
 import DocumentEditor, { type DocHeader } from '@/app/components/document-editor';
 import EInvoiceOption, { useEInvoiceChoice } from '@/app/invoices/einvoice-option';
+import EInvoiceTypeFields, { useEInvoiceTax } from '@/app/invoices/einvoice-type';
 import { useLanguage } from '@/lib/i18n/language-context';
 import { toPriceInput } from '@/lib/price-input';
 import { type DocLine, emptyLine, invoiceItemsPayload } from '@/lib/document-lines';
@@ -77,8 +78,9 @@ export default function NewInvoicePage() {
   }, [order, prefillProductId, prefillQuantity]);
 
   const ei = useEInvoiceChoice(false);
+  const et = useEInvoiceTax();
   const onSubmit = async (h: DocHeader, lines: DocLine[]) => {
-    const r = await saveInvoice('POST', '/api/invoices', h, invoiceItemsPayload(lines), { isReturn: false });
+    const r = await saveInvoice('POST', '/api/invoices', h, invoiceItemsPayload(lines), { isReturn: false, ...(ei.available ? et.payload() : {}) });
     if (!r.ok) return r;
     if (orderId) {
       await fetch(`/api/orders/${orderId}/mark-converted`, {
@@ -113,7 +115,12 @@ export default function NewInvoicePage() {
         prefillLines={orderId || prefillProductId ? prefillLines : undefined}
         infoRows={order?.orderNo ? [{ label: 'Sipariş No', value: order.orderNo }] : []}
         confirmStock
-        extra={ei.available ? <EInvoiceOption isReturn={false} choice={ei.choice} setChoice={ei.setChoice} /> : undefined}
+        extra={ei.available ? (
+          <EInvoiceOption isReturn={false} choice={ei.choice} setChoice={ei.setChoice}>
+            <EInvoiceTypeFields tax={et.tax} setTax={et.setTax} firmNotes={et.firmNotes} />
+          </EInvoiceOption>
+        ) : undefined}
+        taxAdjust={ei.available ? et.adjust : undefined}
         onSubmit={onSubmit}
       />
     </AppShell>

@@ -40,7 +40,11 @@ export async function GET(req: NextRequest) {
       where,
       orderBy: { issueDate: 'desc' },
       take: 200,
-      include: { purchase: { select: { id: true, invoiceNo: true, total: true, currency: true, supplier: { select: { id: true, name: true } } } } },
+      include: {
+        purchase: { select: { id: true, invoiceNo: true, total: true, currency: true, supplier: { select: { id: true, name: true } } } },
+        // İrsaliye: bağlandığı fatura ve alışı
+        invoiceDoc: { select: { id: true, documentNo: true, purchaseId: true } },
+      },
     }),
     prisma.incomingDocument.groupBy({ by: ['status'], where: { companyId: user.companyId, kind }, _count: true }),
     prisma.incomingDocument.groupBy({ by: ['kind'], where: { companyId: user.companyId, status: 'NEW' }, _count: true }),
@@ -54,8 +58,22 @@ export async function GET(req: NextRequest) {
   const byTax = new Map<string, { id: string; name: string; currency: string }>();
   for (const s of suppliers) if (s.taxId && !byTax.has(s.taxId)) byTax.set(s.taxId, { id: s.id, name: s.name, currency: s.currency });
 
+  // Bekleyen faturada: aynı gönderenin henüz faturaya bağlanmamış irsaliye sayısı (bildirim)
+  const openDespatches = kind === 'EFATURA' && taxIds.length
+    ? await prisma.incomingDocument.groupBy({
+        by: ['senderTaxId'],
+        where: { companyId: user.companyId, kind: 'EIRSALIYE', senderTaxId: { in: taxIds }, invoiceDocId: null, status: { not: 'IGNORED' }, OR: [{ response: null }, { response: 'ACCEPTED' }] },
+        _count: true,
+      })
+    : [];
+  const openByTax = new Map(openDespatches.map(o => [o.senderTaxId, o._count]));
+
   return NextResponse.json({
-    docs: docs.map(({ lines: _l, ...d }) => ({ ...d, supplier: d.status === 'NEW' && d.senderTaxId ? byTax.get(d.senderTaxId) ?? null : null })),
+    docs: docs.map(({ lines: _l, ...d }) => ({
+      ...d,
+      supplier: d.status === 'NEW' && d.senderTaxId ? byTax.get(d.senderTaxId) ?? null : null,
+      openDespatches: d.kind === 'EFATURA' && d.status === 'NEW' && d.senderTaxId ? openByTax.get(d.senderTaxId) ?? 0 : 0,
+    })),
     counts: Object.fromEntries(counts.map(c => [c.status, c._count])),
     /** Bekleyen sayısı türe göre (sekme rozetleri) */
     newByKind: Object.fromEntries(newByKind.map(c => [c.kind, c._count])),

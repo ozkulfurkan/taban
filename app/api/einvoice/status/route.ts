@@ -16,5 +16,7 @@ export async function GET() {
     configured: process.env.EINVOICE_MOCK === '1' ? !!s : !!credentials(s),
     autoSend: s?.autoSend ?? false,
     canSend: hasFullAccess(user),
+    // Firmanın istisna/tevkifat kodlarına özel yasal açıklama metinleri (satış formunda önizleme)
+    exemptionNotes: s?.exemptionNotes ?? {},
   });
 }

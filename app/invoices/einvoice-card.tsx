@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { AlertTriangle, CheckCircle, FileCheck, Loader2, RefreshCw, Send, X, FileDown } from '@/app/components/icons';
 import { formatDate, toDateInputValue } from '@/lib/time';
 
-type Doc = { id: string; kind: string; documentNo: string; uuid: string; status: string; message: string | null; sentAt: string | null; refDocumentNo: string | null; refDate: string | null };
+type Doc = { id: string; kind: string; profile?: string | null; documentNo: string; uuid: string; status: string; message: string | null; sentAt: string | null; refDocumentNo: string | null; refDate: string | null };
 type Missing = { key: string; label: string; href: string };
 type Preview = { configured: boolean; kind: 'EFATURA' | 'EARSIV' | null; missing: Missing[]; needsRef: boolean; canSend: boolean; edocument: Doc | null };
 
@@ -121,7 +121,7 @@ export default function EInvoiceCard({ invoiceId, isReturn, autoSend, initialRef
         <FileCheck className="w-5 h-5 text-brand-600" />
         <h3 className="font-semibold text-ink-800">e-Belge</h3>
         {doc && <>
-          <span className="text-sm font-medium text-ink-700" data-testid="einvoice-kind">{KIND_LABEL[doc.kind] ?? doc.kind}</span>
+          <span className="text-sm font-medium text-ink-700" data-testid="einvoice-kind">{KIND_LABEL[doc.kind] ?? doc.kind}{doc.profile === 'TICARIFATURA' ? ' (Ticari)' : ''}</span>
           <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${STATUS_TONE[doc.status] ?? 'bg-ink-100'}`} data-testid="einvoice-status">{STATUS_LABEL[doc.status] ?? doc.status}</span>
         </>}
         {!doc && kindGuess && <span className="text-sm text-ink-500">Müşteri {kindGuess === 'EFATURA' ? 'e-Fatura mükellefi: e-Fatura' : 'mükellef değil: e-Arşiv'} gönderilecek</span>}

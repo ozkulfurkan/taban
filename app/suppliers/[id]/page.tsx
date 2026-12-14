@@ -1,6 +1,7 @@
 'use client';
 
 import { amountInput, rateInput, round2, round4 } from '@/lib/money';
+import { SupplierUnbilledDespatches } from '@/app/components/unbilled-despatches';
 const fmtMoney = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 import PaymentEditModal, { type EditablePayment } from '@/app/components/payment-edit-modal';
 import { useEffect, useRef, useState } from 'react';
@@ -1203,6 +1204,8 @@ export default function SupplierDetailPage() {
             </div>
           </div>
         )}
+
+        <SupplierUnbilledDespatches supplierId={supplier.id} />
 
         {/* Purchases + Payments — side by side */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">

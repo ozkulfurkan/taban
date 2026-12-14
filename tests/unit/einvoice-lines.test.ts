@@ -71,3 +71,60 @@ test('öneri: hafıza > hizmet > ad benzerliği > yeni', () => {
   assert.ok(looksLikeService('Kargo ücreti'));
   assert.ok(nameScore('PU Granül', 'pu granül siyah') >= 0.8);
 });
+
+// ─── Gelen e-irsaliye (G-34) ─────────────────────────────────────────────────
+import { parseDespatchLines, parseDespatchRefs } from '../../lib/einvoice/ubl-lines';
+import { quantityDiffs } from '../../lib/einvoice/item-match';
+import { MOCK_DESPATCH_UUIDS } from '../../lib/einvoice/mock';
+
+test('irsaliye kalemleri: DeliveredQuantity, birim, satıcı kodu; fiyat yoksa 0; önekli ve öneksiz', () => {
+  const xml = `<DespatchAdvice xmlns:cac="x" xmlns:cbc="y">
+    <cac:DespatchLine><cbc:ID>1</cbc:ID><cbc:DeliveredQuantity unitCode="kgm">1250.5</cbc:DeliveredQuantity>
+      <cac:OrderLineReference><cbc:LineID>1</cbc:LineID></cac:OrderLineReference>
+      <cac:Item><cbc:Name>EVA &amp; Granül</cbc:Name><cac:SellersItemIdentification><cbc:ID>EVA-01</cbc:ID></cac:SellersItemIdentification></cac:Item>
+    </cac:DespatchLine>
+    <DespatchLine><ID>2</ID><DeliveredQuantity unitCode="C62">3</DeliveredQuantity><Item><Description>Koli</Description></Item>
+      <Shipment><GoodsItem><InvoiceLine><Price><PriceAmount>12.5</PriceAmount></Price></InvoiceLine></GoodsItem></Shipment></DespatchLine>
+  </DespatchAdvice>`;
+  const l = parseDespatchLines(xml);
+  assert.equal(l.length, 2);
+  assert.deepEqual(l[0], { i: 1, name: 'EVA & Granül', code: 'EVA-01', qty: 1250.5, unitCode: 'KGM', unitPrice: 0, net: 0, vatRate: null });
+  assert.equal(l[1].name, 'Koli');
+  assert.equal(l[1].qty, 3);
+  assert.equal(l[1].unitPrice, 12.5);
+  assert.equal(l[1].net, 37.5);
+  assert.deepEqual(parseDespatchLines('<DespatchAdvice/>'), []);
+  // Fatura satırı irsaliye satırı sayılmaz
+  assert.deepEqual(parseDespatchLines(XML), []);
+});
+
+test('faturanın irsaliye atıfları: tekrarsız, büyük harf; atıf yoksa boş', () => {
+  const xml = `<Invoice><cac:DespatchDocumentReference><cbc:ID>dni2026000000031</cbc:ID><cbc:IssueDate>2026-01-01</cbc:IssueDate></cac:DespatchDocumentReference>
+    <DespatchDocumentReference><ID>ABC2026000000002</ID></DespatchDocumentReference>
+    <cac:DespatchDocumentReference><cbc:ID>DNI2026000000031</cbc:ID></cac:DespatchDocumentReference></Invoice>`;
+  assert.deepEqual(parseDespatchRefs(xml), ['DNI2026000000031', 'ABC2026000000002']);
+  assert.deepEqual(parseDespatchRefs(XML), []);
+});
+
+test('sahte entegratör: irsaliye kalemleri ve faturanın irsaliye atfı tutarlı', async () => {
+  const p = new MockProvider();
+  const d = parseDespatchLines((await p.incomingDespatchXml(MOCK_DESPATCH_UUIDS[0])).toString());
+  assert.deepEqual(d.map(x => [x.name, x.code, x.qty, x.unitCode]), [['PU Granül Siyah', 'PU-SYH-25', 400, 'KGM']]);
+  assert.equal(parseDespatchLines((await p.incomingDespatchXml(MOCK_DESPATCH_UUIDS[1])).toString()).length, 2);
+  assert.deepEqual(parseDespatchRefs((await p.incomingXml(MOCK_INCOMING_UUIDS[0])).toString()), ['DNI2026000000031']);
+  assert.deepEqual(parseDespatchRefs((await p.incomingXml(MOCK_INCOMING_UUIDS[1])).toString()), []);
+  // Fatura ile irsaliye aynı miktar: hizmet kalemi (nakliye) sayılmaz, fark yok
+  const inv = parseInvoiceLines((await p.incomingXml(MOCK_INCOMING_UUIDS[0])).toString());
+  assert.deepEqual(quantityDiffs(inv, d), []);
+});
+
+test('fatura–irsaliye miktar farkı: kod ya da ad, birim bazında; birden çok irsaliye toplanır', () => {
+  const L = (name: string, code: string | null, qty: number, unitCode = 'KGM') => ({ name, code, qty, unitCode });
+  const inv = [L('PU Granül', 'PU-1', 500), L('Boya', null, 10, 'C62'), L('Nakliye bedeli', null, 1, 'C62')];
+  const desp = [L('PU granül siyah', 'pu-1', 300), L('PU Granül', 'PU-1', 200), L('boya', null, 8, 'C62'), L('Etiket', null, 5, 'C62')];
+  assert.deepEqual(quantityDiffs(inv, desp), [
+    { name: 'Boya', unit: 'adet', invoice: 10, despatch: 8 },
+    { name: 'Etiket', unit: 'adet', invoice: 0, despatch: 5 },
+  ]);
+  assert.deepEqual(quantityDiffs([], []), []);
+});

@@ -6,17 +6,21 @@ import { linkToPurchase } from '@/lib/einvoice/incoming';
 import { ensureLines } from '@/lib/einvoice/match';
 import { logAction, getIp } from '@/lib/audit-logger';
 
-// Gelen faturayı alış olarak kaydeder. Gövde: { createSupplier?: true } (VKN kayıtlı değilse tedarikçi de açılır)
+// Gelen faturayı alış olarak kaydeder. Gövde: { createSupplier?: true, despatchIds?: string[] }
+// (VKN kayıtlı değilse tedarikçi de açılır; seçilen gelen irsaliyeler faturaya bağlanır)
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const r = await loadIncoming(params.id, { manage: true });
   if ('res' in r) return r.res;
   const body = await req.json().catch(() => ({}));
   try {
-    const out = await linkToPurchase(r.user.companyId, r.doc.id, { createSupplier: body?.createSupplier === true });
+    const out = await linkToPurchase(r.user.companyId, r.doc.id, {
+      createSupplier: body?.createSupplier === true,
+      despatchIds: Array.isArray(body?.despatchIds) ? body.despatchIds.filter((x: unknown) => typeof x === 'string') : undefined,
+    });
     await logAction({
       companyId: r.user.companyId, userId: r.user.id, userName: r.user.name,
       action: 'UPDATE', entity: 'IncomingDocument', entityId: r.doc.id,
-      detail: `Gelen e-Fatura ${r.doc.documentNo} alış olarak kaydedildi${out.supplierCreated ? ' (tedarikçi oluşturuldu)' : ''}`,
+      detail: `Gelen e-Fatura ${r.doc.documentNo} alış olarak kaydedildi${out.supplierCreated ? ' (tedarikçi oluşturuldu)' : ''}${out.despatches.length ? `; irsaliye: ${out.despatches.join(', ')}` : ''}`,
       meta: out, ip: getIp(req),
     });
     // Faturanın kalemleri alış detayında görünsün ve eşleştirilebilsin; XML alınamazsa ilk açılışta tekrar denenir

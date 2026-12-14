@@ -69,3 +69,25 @@ export function suggest(line: IncomingLine, memory: ItemMemory[], materials: Can
   if (p && p.s >= 0.6) return { action: 'product', productId: p.c.id, factor: unitFactor(unit, p.c.unit) ?? 1, source: 'name' };
   return { action: 'new', factor: 1, source: 'new' };
 }
+
+/** Fatura ve irsaliye kalemlerinin miktar farkları (kod ya da ad, aynı birim). Hizmet kalemleri sayılmaz. Saf: istemci ve testler kullanır. */
+export function quantityDiffs(
+  invoiceLines: Array<Pick<IncomingLine, 'name' | 'code' | 'qty' | 'unitCode'>>,
+  despatchLines: Array<Pick<IncomingLine, 'name' | 'code' | 'qty' | 'unitCode'>>,
+) {
+  const sum = (list: typeof invoiceLines) => {
+    const m = new Map<string, { name: string; unit: string | null; qty: number }>();
+    for (const l of list) {
+      const k = `${itemKey(l)}|${l.unitCode ?? ''}`;
+      const e = m.get(k) ?? { name: l.name, unit: unitFromCode(l.unitCode) ?? l.unitCode, qty: 0 };
+      e.qty = Math.round((e.qty + l.qty) * 1e4) / 1e4;
+      m.set(k, e);
+    }
+    return m;
+  };
+  const a = sum(invoiceLines.filter(l => !looksLikeService(l.name))), b = sum(despatchLines);
+  const keys = Array.from(new Set([...Array.from(a.keys()), ...Array.from(b.keys())]));
+  return keys
+    .map(k => ({ name: (a.get(k) ?? b.get(k))!.name, unit: (a.get(k) ?? b.get(k))!.unit, invoice: a.get(k)?.qty ?? 0, despatch: b.get(k)?.qty ?? 0 }))
+    .filter(x => Math.abs(x.invoice - x.despatch) > 1e-6);
+}

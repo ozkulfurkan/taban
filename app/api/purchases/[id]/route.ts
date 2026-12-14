@@ -18,7 +18,13 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
     include: {
       supplier: { select: { id: true, name: true, phone: true, email: true, taxId: true } },
       payments: { orderBy: { date: 'desc' } },
-      incomingDocument: { select: { id: true, documentNo: true, uuid: true, issueDate: true, senderName: true, senderTaxId: true, payable: true, currency: true, profile: true, response: true, lines: true, matchedAt: true } },
+      incomingDocument: {
+        select: {
+          id: true, documentNo: true, uuid: true, issueDate: true, senderName: true, senderTaxId: true, payable: true, currency: true, profile: true, response: true, lines: true, matchedAt: true,
+          // Faturaya bağlı gelen e-irsaliyeler (Yazdır → e-İrsaliye yazdır, irsaliye bağla/kaldır)
+          despatches: { select: { id: true, documentNo: true, issueDate: true, stockAppliedAt: true }, orderBy: { issueDate: 'asc' } },
+        },
+      },
       purchaseMaterials: {
         orderBy: { createdAt: 'asc' },
         include: {

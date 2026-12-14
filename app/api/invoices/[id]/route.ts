@@ -33,6 +33,8 @@ async function getInvoice(id: string, companyId: string) {
       },
       payments: { orderBy: { date: 'desc' } },
       edocument: true,
+      // Faturanın sevk fişi ve gönderilmiş e-irsaliyesi (Yazdır → e-İrsaliye yazdır)
+      dispatch: { select: { id: true, no: true, edocument: { select: { id: true, kind: true, documentNo: true, status: true, message: true, sentAt: true } } } },
     },
   });
 }
@@ -82,7 +84,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 
   let input: Extract<ReturnType<typeof validateInvoiceInput>, { ok: true }> | null = null;
   if (items) {
-    const v = validateInvoiceInput({ ...rest, items }, { defaultVatRate: existing.vatRate });
+    const v = validateInvoiceInput({ ...rest, items }, { defaultVatRate: existing.vatRate, taxFallback: existing as any, isReturn: existing.isReturn });
     if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 });
     input = v;
   } else if (rest.date && !parseDateInput(rest.date)) {
@@ -120,8 +122,8 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 
   if (input) {
     // Tutarlar pozitif saklanır (iade faturasında da); ödeme durumu yeni toplama göre güncellenir
-    const { subtotal, vatRate, vatAmount, total } = input;
-    updateData = { ...updateData, subtotal, vatRate, vatAmount, total };
+    const { subtotal, vatRate, vatAmount, total, tax } = input;
+    updateData = { ...updateData, subtotal, vatRate, vatAmount, total, ...tax };
     if (!rest.status && !['CANCELLED', 'DRAFT'].includes(existing.status)) {
       const paid = existing.paidAmount;
       updateData.status = paid <= 0 ? 'PENDING' : paid < total - 0.005 ? 'PARTIAL' : 'PAID';

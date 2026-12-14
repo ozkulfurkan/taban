@@ -9,11 +9,15 @@ import { useApi } from '@/core/query';
 type Invoice = {
   id: string; invoiceNo: string; date: string; dueDate: string | null; currency: string; isReturn: boolean; status: string;
   subtotal: number; vatRate: number; vatAmount: number; total: number; notes: string | null;
+  einvoiceScenario?: string; einvoiceType?: string; exemptionCode?: string | null;
+  withholdingCode?: string | null; withholdingRate?: number | null; withholdingAmount?: number;
   customer: { id: string; name: string; currency?: string | null };
   /** Müşterinin güncel cari bakiyesi (tahsilatlar faturaya bağlanmaz, G-11) */
   customerBalance?: number | null;
   /** Gönderilmiş e-Fatura / e-Arşiv (G-28a) */
   edocument?: EDoc | null;
+  /** Satışın sevk fişi ve gönderilmiş e-irsaliyesi (G-34: e-İrsaliye PDF) */
+  dispatch?: { id: string; no: string; edocument: EDoc | null } | null;
   items: {
     description: string; quantity: number; unitPrice: number; discount: number; total: number;
     /** Numara dağılımı (asorti, G-26) */
@@ -33,6 +37,7 @@ export default function InvoiceDetail() {
   if (q.error || !q.data) return <><Stack.Screen options={{ title: 'Satış' }} /><ErrorState message={(q.error as Error)?.message || 'Belge bulunamadı'} onRetry={() => { void q.refetch(); }} /></>;
   const inv = q.data;
   const edoc = inv.edocument ?? null;
+  const despatch = inv.dispatch?.edocument?.kind === 'EIRSALIYE' ? inv.dispatch.edocument : null;
   return (
     <>
       <Stack.Screen options={{ title: inv.invoiceNo }} />
@@ -56,13 +61,16 @@ export default function InvoiceDetail() {
           vatRate: inv.vatRate,
           vatAmount: inv.vatAmount,
           total: Math.abs(inv.total),
+          withholding: inv.withholdingAmount ? { amount: inv.withholdingAmount, rate: inv.withholdingRate ?? 0 } : null,
+          typeLabel: typeLabel(inv),
+          vatNotCollected: !inv.isReturn && inv.einvoiceType === 'IHRACKAYITLI',
           notes: inv.notes,
           balance: typeof inv.customerBalance === 'number' ? {
             label: 'Güncel bakiye', amount: Math.abs(inv.customerBalance), currency: inv.customer.currency || inv.currency,
             note: balanceNote(inv.customerBalance),
           } : undefined,
           manage: { editHref: `/belgeler/duzenle?type=satis&id=${inv.id}`, deletePath: `/api/invoices/${inv.id}`, locked: isLocked(edoc) },
-          extra: edoc ? <EDocCard doc={edoc} /> : undefined,
+          extra: edoc || despatch ? <>{edoc ? <EDocCard doc={edoc} /> : null}{despatch ? <EDocCard doc={despatch} showLock={false} /> : null}</> : undefined,
           followUp: inv.isReturn ? undefined : {
             label: 'İade al',
             href: inCariler ? `/cariler/customer/${inv.customer.id}/yeni?doc=return` : `/belgeler/yeni?kind=return&partyId=${inv.customer.id}`,
@@ -71,4 +79,16 @@ export default function InvoiceDetail() {
       />
     </>
   );
+}
+
+const TYPE_NAMES: Record<string, string> = { ISTISNA: 'İstisna', IHRACKAYITLI: 'İhraç kayıtlı (KDV tahsil edilmez)', TEVKIFAT: 'Tevkifatlı' };
+/** e-Fatura türü (G-33); temel satışta gösterilmez */
+function typeLabel(inv: Invoice): string | null {
+  if (inv.isReturn) return null;
+  const parts = [
+    inv.einvoiceScenario === 'TICARI' ? 'Ticari fatura' : '',
+    inv.einvoiceType ? TYPE_NAMES[inv.einvoiceType] ?? '' : '',
+    inv.exemptionCode ?? '', inv.withholdingCode ? `${inv.withholdingCode} (${inv.withholdingRate}/10)` : '',
+  ].filter(Boolean);
+  return parts.length ? parts.join(' · ') : null;
 }
