@@ -78,6 +78,8 @@ model Company {
   taxOffice               String?
   city                    String?
   district                String?
+  /// Posta kodu (e-İrsaliye gönderici adresi)
+  postalCode              String?
   email                   String?
   website                 String?
   mersisNo                String?
@@ -386,6 +388,8 @@ model Customer {
   /// e-Fatura alıcı adresi (UBL): il, ilçe, ülke
   city                  String?
   district              String?
+  /// Posta kodu (e-İrsaliye teslimat adresinde zorunlu)
+  postalCode            String?
   country               String                 @default("Türkiye")
   /// e-Fatura mükellef sorgusu önbelleği (null = sorgulanmadı)
   einvoiceUser          Boolean?
@@ -434,6 +438,15 @@ model Supplier {
   email               String?
   phone               String?
   address             String?
+  /// e-belge (iade faturası / e-İrsaliye) alıcı bilgileri
+  taxOffice           String?
+  city                String?
+  district            String?
+  postalCode          String?
+  /// e-Fatura mükellef sorgusu önbelleği
+  einvoiceUser        Boolean?
+  einvoiceAlias       String?
+  einvoiceCheckedAt   DateTime?
   currency            String               @default("USD")
   notes               String?
   status              Int                  @default(0)
@@ -546,6 +559,11 @@ model Purchase {
   payments          Payment[]
   purchaseMaterials PurchaseMaterial[]
   incomingDocument  IncomingDocument?
+  /// Tedarikçiye iade e-belgeleri
+  edocument         EDocument?         @relation("PurchaseEInvoice")
+  edespatch         EDocument?         @relation("PurchaseEDespatch")
+  /// İade e-İrsaliyesinin son taşıma bilgileri (plaka, şoför, taşıyıcı; hata sonrası yeniden denemede dolu gelir)
+  despatchInfo      Json?
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
 
@@ -1435,34 +1453,46 @@ model RequestFingerprint {
 
 /// Sevk fişi: müşteriye yapılan sevkiyat (siparişli ve/veya siparişsiz kalemler). "Cari hesaba işle" ile satış (Invoice) açılır.
 model Dispatch {
-  id           String          @id @default(cuid())
-  companyId    String
-  company      Company         @relation(fields: [companyId], references: [id])
-  customerId   String
-  customer     Customer        @relation(fields: [customerId], references: [id])
-  no           String
-  date         DateTime
-  carrier      String?
-  vehiclePlate String?
-  driverName   String?
-  driverTckn   String?
-  notes        String?
+  id              String          @id @default(cuid())
+  companyId       String
+  company         Company         @relation(fields: [companyId], references: [id])
+  customerId      String
+  customer        Customer        @relation(fields: [customerId], references: [id])
+  no              String
+  date            DateTime
+  carrier         String?
+  /// e-İrsaliye taşıyıcı firma (isteğe bağlı): VKN/TCKN verilirse XML'e CarrierParty yazılır
+  carrierTaxId    String?
+  carrierTitle    String?
+  carrierCity     String?
+  carrierDistrict String?
+  vehiclePlate    String?
+  /// Dorse plakası (isteğe bağlı)
+  trailerPlate    String?
+  driverName      String?
+  driverTckn      String?
+  /// Faturası önceden düzenlenmiş sevkiyat: fatura no ve tarihi (isteğe bağlı, e-İrsaliyede belge referansı)
+  invoiceRefNo    String?
+  invoiceRefDate  DateTime?
+  notes           String?
   /// [{ productId?, code, name, unit, qty, unitPrice?, priceSource, orderId?, orderLineIndex? }]
-  lines        Json
-  vatRate      Float           @default(0)
-  currency     String          @default("TRY")
-  subtotal     Float           @default(0)
-  total        Float           @default(0)
+  lines           Json
+  vatRate         Float           @default(0)
+  currency        String          @default("TRY")
+  subtotal        Float           @default(0)
+  total           Float           @default(0)
   /// DRAFT (hesaba işlenmedi) | POSTED (satış açıldı) | CANCELLED
-  status       String          @default("DRAFT")
-  invoiceId    String?         @unique
-  invoice      Invoice?        @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
-  printedAt    DateTime?
-  createdById  String?
-  createdAt    DateTime        @default(now())
-  updatedAt    DateTime        @updatedAt
-  shipments    OrderShipment[]
-  edocument    EDocument?
+  status          String          @default("DRAFT")
+  /// G-37: satış ekranından e-İrsaliye için açılan fiş (stok ve cari satışta işlendi; fiş silinince satış silinmez)
+  fromInvoice     Boolean         @default(false)
+  invoiceId       String?         @unique
+  invoice         Invoice?        @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  printedAt       DateTime?
+  createdById     String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  shipments       OrderShipment[]
+  edocument       EDocument?
 
   @@unique([companyId, no])
   @@index([companyId, date])
@@ -1596,6 +1626,10 @@ model EInvoiceSettings {
   /// n11faturam (Digital Planet altyapısı)
   provider             String    @default("n11faturam")
   serviceUrl           String?
+  /// Test Modu ve e-İrsaliye servis adresleri; boşsa n11faturam varsayılanı kullanılır
+  invoiceTestUrl       String?
+  despatchUrl          String?
+  despatchTestUrl      String?
   testMode             Boolean   @default(false)
   usernameEnc          String?
   passwordEnc          String?
@@ -1624,6 +1658,10 @@ model EInvoiceSettings {
   drivers              Json      @default("[]")
   /// Firmanın istisna/tevkifat kodlarına özel yasal açıklama metinleri: { "701": "..." }
   exemptionNotes       Json      @default("{}")
+  /// G-36: elle girilen son belge sırası, ön ek → sıra: { "D012026": 139 }
+  lastDocNos           Json      @default("{}")
+  /// G-37: irsaliyesi olmayan satışın e-Faturası gönderilirken uyar
+  warnNoDespatch       Boolean   @default(true)
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 }
@@ -1641,6 +1679,12 @@ model EDocument {
   invoice       Invoice?  @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
   dispatchId    String?   @unique
   dispatch      Dispatch? @relation(fields: [dispatchId], references: [id], onDelete: Restrict)
+  /// Tedarikçiye iade: iade faturası (EFATURA / EARSIV)
+  purchaseId    String?   @unique
+  purchase      Purchase? @relation("PurchaseEInvoice", fields: [purchaseId], references: [id], onDelete: Restrict)
+  /// Tedarikçiye iade: e-İrsaliye
+  purchaseDespatchId String?   @unique
+  purchaseDespatch   Purchase? @relation("PurchaseEDespatch", fields: [purchaseDespatchId], references: [id], onDelete: Restrict)
   uuid          String    @unique
   /// GİB biçimi: 3 harf önek + yıl + 9 hane sıra (ör. ARS2026000000001)
   documentNo    String

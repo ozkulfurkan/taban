@@ -791,11 +791,17 @@ export default function CustomerDetailPage() {
 
   const handleSave = async () => {
     setSaving(true);
-    await fetch(`/api/customers/${params.id}`, {
+    const res = await fetch(`/api/customers/${params.id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(form),
     });
+    if (!res.ok) {
+      const e = await res.json().catch(() => ({}));
+      alert(e.error || 'Kaydedilemedi');
+      setSaving(false);
+      return;
+    }
     setCustomer((prev: any) => ({ ...prev, ...form }));
     setEditing(false);
     setSaving(false);
@@ -919,7 +925,7 @@ export default function CustomerDetailPage() {
           <div className="flex-1 min-w-0">
             {editing ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {[['name','Firma Adı'], ['taxId','VKN'], ['taxOffice','Vergi Dairesi'], ['phone','Telefon'], ['email','E-posta'], ['city','İl'], ['district','İlçe']].map(([f, l]) => (
+                {[['name','Firma Adı'], ['taxId','VKN'], ['taxOffice','Vergi Dairesi'], ['phone','Telefon'], ['email','E-posta'], ['city','İl'], ['district','İlçe'], ['postalCode','Posta Kodu']].map(([f, l]) => (
                   <div key={f}>
                     <label className="block text-xs font-medium text-ink-600 mb-1">{l}</label>
                     <input value={form[f] ?? ''} onChange={e => setForm((p: any) => ({...p, [f]: e.target.value}))}
@@ -956,7 +962,7 @@ export default function CustomerDetailPage() {
                 <div className="space-y-1 text-sm text-ink-600">
                   {customer.currency && <div className="flex items-center gap-2"><span className="text-xs font-semibold bg-brand-100 text-brand-800 px-2 py-0.5 rounded">{customer.currency}</span></div>}
                   {customer.email && <div className="flex items-center gap-2"><Mail className="w-4 h-4 text-ink-400" />{customer.email}</div>}
-                  {(customer.address || customer.city) && <div className="flex items-center gap-2"><MapPin className="w-4 h-4 text-ink-400 flex-shrink-0" />{[customer.address, [customer.district, customer.city].filter(Boolean).join(' / ')].filter(Boolean).join(' · ')}</div>}
+                  {(customer.address || customer.city) && <div className="flex items-center gap-2"><MapPin className="w-4 h-4 text-ink-400 flex-shrink-0" />{[customer.address, [customer.postalCode, customer.district, customer.city].filter(Boolean).join(' / ')].filter(Boolean).join(' · ')}</div>}
                   {(customer.taxId || customer.taxOffice) && (
                     <div className="flex items-center gap-2">
                       <Hash className="w-4 h-4 text-ink-400" />

@@ -16,7 +16,7 @@ export default function NewSupplierPage() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [showMore, setShowMore] = useState(false);
-  const [form, setForm] = useState({ name: '', taxId: '', email: '', phone: '', address: '', currency: 'TRY', notes: '' });
+  const [form, setForm] = useState({ name: '', taxId: '', taxOffice: '', email: '', phone: '', address: '', city: '', district: '', postalCode: '', currency: 'TRY', notes: '' });
   const [categoryId, setCategoryId] = useState('');
   const [networkCode, setNetworkCode] = useState('');
   // Firma ağı bağlantısı (firma kodu) yalnız firma sahibi / yöneticide
@@ -179,6 +179,15 @@ export default function NewSupplierPage() {
               <label className="block text-xs font-medium text-ink-600 mb-1">{t('suppliers', 'address')}</label>
               <textarea value={form.address} onChange={e => set('address', e.target.value)} rows={2} className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none resize-none" />
             </div>
+            {/* e-belge (iade faturası / e-İrsaliye) için alıcı bilgileri */}
+            {([['taxOffice', 'Vergi Dairesi'], ['city', 'İl'], ['district', 'İlçe'], ['postalCode', 'Posta Kodu']] as const).map(([f, l]) => (
+              <div key={f}>
+                <label className="block text-xs font-medium text-ink-600 mb-1">{l}</label>
+                <input value={form[f]} onChange={e => set(f, f === 'postalCode' ? e.target.value.replace(/\D/g, '') : e.target.value)} data-testid={`supplier-${f}`}
+                  inputMode={f === 'postalCode' ? 'numeric' : undefined} maxLength={f === 'postalCode' ? 5 : 100}
+                  className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" />
+              </div>
+            ))}
             <div className="sm:col-span-2">
               <label className="block text-xs font-medium text-ink-600 mb-1">{t('suppliers', 'notes')}</label>
               <textarea value={form.notes} onChange={e => set('notes', e.target.value)} rows={2} className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none resize-none" />

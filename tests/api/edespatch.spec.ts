@@ -24,7 +24,7 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => { await editor.dispose(); await cleanup(); });
 
-const full = { taxOffice: 'Örnek VD', address: 'Örnek Cd. 5', city: 'Ankara', district: 'Çankaya' };
+const full = { taxOffice: 'Örnek VD', address: 'Örnek Cd. 5', city: 'Ankara', district: 'Çankaya', postalCode: '06420' };
 async function customer(taxId: string | null, extra: Record<string, unknown> = full) {
   return (await prisma.customer.create({ data: { companyId: A.companyId, name: `ED Müşteri ${RUN} ${Math.random().toString(36).slice(2, 6)}`, currency: 'TRY', taxId, ...extra } })).id;
 }
@@ -61,6 +61,7 @@ test('gönder: numara seri+yıl+sıra, SENT; ikinci gönderim 409; fiş detayı 
   expect(xml).toContain('<cbc:ProfileID>TEMELIRSALIYE</cbc:ProfileID>');
   expect(xml).toContain('<cbc:LicensePlateID schemeID="PLAKA">34TST001</cbc:LicensePlateID>');
   expect(xml).toContain('<cbc:DeliveredQuantity unitCode="PR">24</cbc:DeliveredQuantity>');
+  expect(xml).toContain('<cbc:CityName>Ankara</cbc:CityName><cbc:PostalZone>06420</cbc:PostalZone>');
   expect(xml).not.toMatch(/PriceAmount|LineExtensionAmount/);
 
   // Sıradaki numara bir fazlası
@@ -74,9 +75,13 @@ test('eksik bilgi 422 (plaka, şoför, müşteri adresi); belge kaydı açılmaz
   expect(r.status()).toBe(422);
   const keys = (await r.json()).missing.map((m: any) => m.key);
   expect(keys).toEqual(expect.arrayContaining(['customer.address', 'customer.city', 'customer.district', 'dispatch.vehiclePlate', 'dispatch.driverName', 'dispatch.driverTckn']));
+  // Posta kodu (GİB şematronu: teslimat adresinde zorunlu); il kayıtlıysa önerilir
+  const noPostal = await dispatch(await customer('2222222231', { ...full, postalCode: null }));
+  const np = await (await send(noPostal)).json();
+  expect(np.missing).toEqual([expect.objectContaining({ key: 'customer.postalCode', suggest: '06000' })]);
   const noTax = await dispatch(await customer(null));
   expect((await (await send(noTax)).json()).missing.map((m: any) => m.key)).toContain('customer.taxId');
-  expect(await prisma.eDocument.count({ where: { dispatchId: { in: [d, noTax] } } })).toBe(0);
+  expect(await prisma.eDocument.count({ where: { dispatchId: { in: [d, noTax, noPostal] } } })).toBe(0);
 });
 
 test('hata: ERROR kaydı kilitlemez, düzeltip aynı UUID ve numarayla yeniden gönderilir', async () => {
@@ -162,4 +167,65 @@ test('sipariş detayı: sevkiyatın sevk fişi e-İrsaliyesini taşır (mobil ka
   expect(o.shipments[0].dispatch.edocument).toMatchObject({ kind: 'EIRSALIYE', status: 'SENT' });
   expect(o.shipments[0].dispatch.edocument.documentNo).toMatch(/^TIR\d{13}$/);
   expect((await A.owner.get(`/api/einvoice/${o.shipments[0].dispatch.edocument.id}/pdf`)).headers()['content-type']).toContain('application/pdf');
+});
+
+test('pencereden gönderim: taşıma ve eksik müşteri bilgileri aynı istekte kaydedilip gönderilir', async () => {
+  const c = await customer('2222222232', { ...full, postalCode: null, district: null });
+  const d = await dispatch(c, { vehiclePlate: null, driverName: null, driverTckn: null });
+  // Önizleme pencere için kalemleri, fiş bilgilerini ve kayıtlı plakaları da döndürür
+  const pv = await (await A.owner.get(`/api/dispatches/${d}/edespatch`)).json();
+  expect(pv.lines.length).toBeGreaterThan(0);
+  expect(pv.dispatch).toMatchObject({ id: d, vehiclePlate: null });
+  expect(Array.isArray(pv.plates)).toBe(true);
+  // Hatalı plaka / TCKN: 400, fiş değişmez
+  expect((await A.owner.post(`/api/dispatches/${d}/edespatch`, { data: { transport: { driverTckn: '12345678901' } } })).status()).toBe(400);
+  expect((await A.owner.post(`/api/dispatches/${d}/edespatch`, { data: { transport: DRIVER, customer: { postalCode: '123' } } })).status()).toBe(400);
+  // Gövdesiz istek eskisi gibi eksikleri bildirir
+  expect((await send(d)).status()).toBe(422);
+  // Hepsi birlikte: gönderilir
+  const r = await A.owner.post(`/api/dispatches/${d}/edespatch`, { data: { transport: { ...DRIVER, carrier: 'Kendi aracımız' }, customer: { postalCode: '06420', district: 'Çankaya' } } });
+  expect(r.status(), await r.text()).toBe(200);
+  expect((await r.json()).status).toBe('SENT');
+  expect(await prisma.dispatch.findUniqueOrThrow({ where: { id: d }, select: { vehiclePlate: true, driverName: true, carrier: true } }))
+    .toEqual({ vehiclePlate: '34 TST 001', driverName: 'Deneme Şoför', carrier: 'Kendi aracımız' });
+  expect(await prisma.customer.findUniqueOrThrow({ where: { id: c }, select: { postalCode: true, district: true } })).toEqual({ postalCode: '06420', district: 'Çankaya' });
+  // Gönderilmiş fişin taşıma bilgisi pencereden değiştirilemez
+  const again = await A.owner.post(`/api/dispatches/${d}/edespatch`, { data: { transport: { ...DRIVER, carrier: 'Başka' } } });
+  expect(again.status()).toBe(409);
+  expect((await prisma.dispatch.findUniqueOrThrow({ where: { id: d }, select: { carrier: true } })).carrier).toBe('Kendi aracımız');
+  // Başka firma
+  expect((await B.owner.post(`/api/dispatches/${d}/edespatch`, { data: { transport: DRIVER } })).status()).toBe(404);
+});
+
+test('taşıyıcı firma, dorse ve fatura bilgisi: doğrulanır, fişe yazılır, XML\'e girer; yeni plaka ve şoför listeye eklenir', async () => {
+  const d = await dispatch(await customer('2222222234'), { vehiclePlate: null, driverName: null, driverTckn: null });
+  const post = (transport: Record<string, unknown>) => A.owner.post(`/api/dispatches/${d}/edespatch`, { data: { transport } });
+  const T = { driverName: 'Yeni Şoför', driverTckn: '10000000078', vehiclePlate: '06 YNI 42' };
+  // Hatalar: vergi no biçimi, adresi eksik taşıyıcı, dorse plakası, tek başına fatura no
+  for (const [bad, msg] of [
+    [{ carrierTaxId: '123' }, /vergi no/],
+    [{ carrier: 'Deneme Lojistik', carrierTaxId: '9876543210' }, /il ve ilçe/],
+    [{ trailerPlate: 'XX' }, /Dorse/],
+    [{ invoiceRefNo: 'FTR2026000000012' }, /birlikte/],
+  ] as const) {
+    const r = await post({ ...T, ...bad });
+    expect(r.status()).toBe(400);
+    expect((await r.json()).error).toMatch(msg);
+  }
+  const r = await post({
+    ...T, carrier: 'Deneme Lojistik', carrierTaxId: '9876543210', carrierCity: 'İstanbul', carrierDistrict: 'Bağcılar',
+    trailerPlate: '34 drs 99', invoiceRefNo: 'ftr2026000000012', invoiceRefDate: '2026-12-12',
+  });
+  expect(r.status(), await r.text()).toBe(200);
+  const doc = await r.json();
+  expect(await prisma.dispatch.findUniqueOrThrow({ where: { id: d }, select: { carrierTitle: true, trailerPlate: true, invoiceRefNo: true } }))
+    .toEqual({ carrierTitle: 'Deneme Lojistik', trailerPlate: '34DRS99', invoiceRefNo: 'FTR2026000000012' });
+  const xml = await (await A.owner.get(`/api/einvoice/${doc.id}/xml`)).text();
+  expect(xml).toContain('<cac:CarrierParty><cac:PartyIdentification><cbc:ID schemeID="VKN">9876543210</cbc:ID>');
+  expect(xml).toContain('<cbc:ID schemeID="DORSEPLAKA">34DRS99</cbc:ID>');
+  expect(xml).toContain('<cac:AdditionalDocumentReference><cbc:ID>FTR2026000000012</cbc:ID><cbc:IssueDate>2026-12-12</cbc:IssueDate>');
+  // Yeni plaka ve şoför kayıtlı listelere eklendi; sonraki pencerede seçilir
+  const s = await prisma.eInvoiceSettings.findUniqueOrThrow({ where: { companyId: A.companyId }, select: { vehiclePlates: true, drivers: true } });
+  expect(s.vehiclePlates).toContain('06YNI42');
+  expect(s.drivers).toEqual(expect.arrayContaining([{ name: 'YENİ ŞOFÖR', tckn: '10000000078' }]));
 });

@@ -9,11 +9,12 @@ import { sizesText } from '@/lib/shipment';
 import type { DispatchLine } from '@/lib/dispatch';
 import { buildDespatchUbl, type DespatchInput } from './despatch-doc';
 import { invoiceLocked, LOCKING_STATUSES } from './lock';
-import { nextDocNo } from './numbering';
+import { docPrefix, nextDocNo, seqOf, sequenceFloor, seriesFor, trYear } from './numbering';
 import { EInvoiceError, getProvider } from './provider';
 import { credentials } from './settings';
 import { isPlate, isTckn, normalizePlate } from './validators';
 import type { Missing } from './send';
+import { isPostalCode, suggestPostalCode } from './postal';
 
 type User = { id: string; companyId: string; name?: string | null };
 type Fail = { ok: false; status: number; error: string; missing?: Missing[] };
@@ -46,6 +47,7 @@ export function missingDespatchFields(d: Loaded): Missing[] {
   if (blank(c.address)) m.push({ key: 'customer.address', label: 'Müşterinin açık adresi (teslimat adresi)', href: cHref });
   if (blank(c.city)) m.push({ key: 'customer.city', label: 'Müşterinin ili', href: cHref });
   if (blank(c.district)) m.push({ key: 'customer.district', label: 'Müşterinin ilçesi', href: cHref });
+  if (!isPostalCode((c.postalCode ?? '').trim())) m.push({ key: 'customer.postalCode', label: 'Müşterinin posta kodu (teslimat adresi, 5 hane)', href: cHref, suggest: suggestPostalCode(c.city) });
   if (!/^\d{10,11}$/.test((co.taxId ?? '').replace(/\s/g, ''))) m.push({ key: 'company.taxId', label: 'Firmanızın VKN / TCKN bilgisi', href: '/settings' });
   if (blank(co.address)) m.push({ key: 'company.address', label: 'Firmanızın açık adresi', href: '/settings' });
   if (blank(co.taxOffice)) m.push({ key: 'company.taxOffice', label: 'Firmanızın vergi dairesi', href: '/settings/efatura?tab=firma' });
@@ -82,20 +84,61 @@ export function despatchInput(d: Loaded, doc: { documentNo: string; uuid: string
     despatchAt: d.date.getTime() > now.getTime() ? d.date : now,
     sender: {
       taxId: (co.taxId ?? '').replace(/\s/g, ''), name: co.name, taxOffice: co.taxOffice, address: co.address,
-      city: co.city, district: co.district, email: co.email, phone: co.phone, website: co.website,
+      city: co.city, district: co.district, postalCode: co.postalCode?.trim() || null, email: co.email, phone: co.phone, website: co.website,
     },
     receiver: {
       taxId: (c.taxId ?? '').replace(/\s/g, ''), name: c.name, taxOffice: c.taxOffice, address: c.address,
-      city: c.city, district: c.district, country: c.country, email: c.email, phone: c.phone,
+      city: c.city, district: c.district, postalCode: (c.postalCode ?? '').trim(), country: c.country, email: c.email, phone: c.phone,
     },
     plate: normalizePlate(d.vehiclePlate ?? ''),
+    trailerPlate: d.trailerPlate ? normalizePlate(d.trailerPlate) : null,
+    // Taşıyıcı yalnız kimliği, unvanı, ili ve ilçesi tamsa yazılır (UBL-TR adres zorunlu)
+    carrier: d.carrierTaxId && (d.carrierTitle || d.carrier) && d.carrierCity && d.carrierDistrict
+      ? { taxId: d.carrierTaxId, name: (d.carrierTitle || d.carrier)!, city: d.carrierCity, district: d.carrierDistrict } : null,
+    invoiceRef: d.invoiceRefNo && d.invoiceRefDate ? { no: d.invoiceRefNo, date: d.invoiceRefDate } : null,
     driver: { name: (d.driverName ?? '').trim().toLocaleUpperCase('tr-TR'), tckn: (d.driverTckn ?? '').replace(/\D/g, '') },
     lines,
     notes: [`Sevk fişi ${d.no}`, d.carrier ? `Taşıyan: ${d.carrier}` : '', d.notes ?? ''].filter(Boolean),
   };
 }
 
-function trYear(d: Date) { return new Date(d.getTime() + 3 * 3600_000).getUTCFullYear(); }
+
+/** Fişin ek taşıma bilgileri (pencereye) */
+export function transportExtras(d: { carrierTaxId: string | null; carrierTitle: string | null; carrierCity: string | null; carrierDistrict: string | null; trailerPlate: string | null; invoiceRefNo: string | null; invoiceRefDate: Date | null }) {
+  return {
+    carrierTaxId: d.carrierTaxId, carrierTitle: d.carrierTitle, carrierCity: d.carrierCity, carrierDistrict: d.carrierDistrict,
+    trailerPlate: d.trailerPlate, invoiceRefNo: d.invoiceRefNo, invoiceRefDate: d.invoiceRefDate,
+  };
+}
+
+/** Satışın e-Faturası gönderildiyse numarası ve tarihi (pencerede "fatura bilgileri" önerisi) */
+export async function invoiceRefFor(invoiceId: string | null) {
+  if (!invoiceId) return null;
+  const doc = await prisma.eDocument.findUnique({ where: { invoiceId }, select: { documentNo: true, status: true, sentAt: true, invoice: { select: { date: true } } } });
+  if (!doc || !(LOCKING_STATUSES as readonly string[]).includes(doc.status)) return null;
+  return { no: doc.documentNo, date: doc.invoice?.date ?? doc.sentAt };
+}
+
+/** Gönderilen e-İrsaliyedeki yeni plaka ve şoför kayıtlı listelere eklenir (sonraki gönderimde seçilir) */
+export async function rememberTransport(companyId: string, plate: string | null, driver: { name: string | null; tckn: string | null }) {
+  const s = await prisma.eInvoiceSettings.findUnique({ where: { companyId }, select: { vehiclePlates: true, drivers: true } });
+  if (!s) return;
+  const plates = s.vehiclePlates ?? [];
+  const drivers = (Array.isArray(s.drivers) ? s.drivers : []) as { name: string; tckn: string }[];
+  const p = plate ? normalizePlate(plate) : '';
+  const tckn = (driver.tckn ?? '').replace(/\D/g, '');
+  const name = (driver.name ?? '').trim().toLocaleUpperCase('tr-TR');
+  const addPlate = isPlate(p) && !plates.includes(p) && plates.length < 50;
+  const addDriver = name && isTckn(tckn) && !drivers.some(x => x.tckn === tckn) && drivers.length < 50;
+  if (!addPlate && !addDriver) return;
+  await prisma.eInvoiceSettings.update({
+    where: { companyId },
+    data: {
+      ...(addPlate ? { vehiclePlates: [...plates, p] } : {}),
+      ...(addDriver ? { drivers: [...drivers, { name, tckn }] as any } : {}),
+    },
+  });
+}
 
 /** Gönderim öncesi özet; entegratöre belge göndermez */
 export async function previewDespatch(user: User, dispatchId: string) {
@@ -107,6 +150,15 @@ export async function previewDespatch(user: User, dispatchId: string) {
     testMode: !!settings?.testMode,
     missing: missingDespatchFields(d),
     edocument: d.edocument,
+    // e-İrsaliye penceresi için: fiş bilgileri, kalemler, kayıtlı plaka ve şoförler
+    dispatch: {
+      id: d.id, no: d.no, status: d.status, invoiceId: d.invoiceId, date: d.date, carrier: d.carrier, vehiclePlate: d.vehiclePlate,
+      driverName: d.driverName, driverTckn: d.driverTckn, notes: d.notes, ...transportExtras(d),
+    },
+    invoiceRef: await invoiceRefFor(d.invoiceId),
+    lines: linesOf(d).filter((l) => Number(l.qty) > 0).map((l) => ({ name: [l.code, l.name].filter(Boolean).join(' · '), quantity: Number(l.qty), unit: l.unit ?? 'çift' })),
+    plates: settings?.vehiclePlates ?? [],
+    drivers: Array.isArray(settings?.drivers) ? settings!.drivers : [],
   };
 }
 
@@ -131,18 +183,29 @@ export async function sendDespatchDoc(user: User, dispatchId: string): Promise<{
     return { ok: false, status: 502, error: e instanceof EInvoiceError ? `Mükellef sorgusu yapılamadı: ${e.message}` : 'Mükellef sorgusu yapılamadı' };
   }
 
-  // Belge kaydı: hata almış kayıt aynı numarayla yeniden kuyruğa alınır; reddedilmiş / silinmiş kayıt geçmişte kalır
+  // Sıradaki numara entegratördeki ve elle girilen son numaradan geriye gitmez (portaldan kesilen irsaliyeler, G-36)
   const now = new Date();
+  const series = seriesFor('EIRSALIYE', settings);
+  const year = trYear(now);
+  const prefix = docPrefix(series, year);
+  const floor = await sequenceFloor(provider, settings, 'EIRSALIYE', prefix);
+
+  // Belge kaydı: hata almış kayıt aynı numarayla yeniden kuyruğa alınır (numarası entegratördeki son numaranın gerisinde
+  // kaldıysa yenisini alır); reddedilmiş / silinmiş kayıt geçmişte kalır
   let doc: any;
   try {
     doc = await prisma.$transaction(async (tx) => {
       if (existing?.status === 'ERROR') {
         const n = await tx.eDocument.updateMany({ where: { id: existing.id, status: 'ERROR' }, data: { status: 'QUEUED' } });
         if (!n.count) throw new EInvoiceError('Belge şu an gönderiliyor', 'BUSY');
+        const seq = seqOf(existing.documentNo, prefix);
+        if (seq > 0 && seq <= floor) {
+          return tx.eDocument.update({ where: { id: existing.id }, data: { documentNo: await nextDocNo(tx, user.companyId, series, year, floor) } });
+        }
         return tx.eDocument.findUniqueOrThrow({ where: { id: existing.id } });
       }
       if (existing) await tx.eDocument.update({ where: { id: existing.id }, data: { dispatchId: null } });
-      const documentNo = await nextDocNo(tx, user.companyId, settings?.seriesIrsaliye || 'IRS', trYear(now));
+      const documentNo = await nextDocNo(tx, user.companyId, series, year, floor);
       return tx.eDocument.create({
         data: {
           companyId: user.companyId, kind: 'EIRSALIYE', profile: 'TEMELIRSALIYE', dispatchId: d.id,

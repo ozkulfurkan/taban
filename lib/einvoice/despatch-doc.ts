@@ -22,6 +22,10 @@ export type DespatchInput = {
   notes?: string[];
   /** Sipariş numarası (varsa) */
   orderNo?: string | null;
+  /** Taşıyıcı firma (isteğe bağlı; VKN/TCKN, unvan, il, ilçe) */
+  carrier?: { taxId: string; name: string; city: string; district: string } | null;
+  /** Önceden düzenlenmiş fatura (isteğe bağlı) */
+  invoiceRef?: { no: string; date: Date } | null;
 };
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -49,7 +53,18 @@ function address(p: DocParty) {
     el('cbc:StreetName', p.address),
     el('cbc:CitySubdivisionName', p.district),
     el('cbc:CityName', p.city),
+    el('cbc:PostalZone', p.postalCode),
     wrap('cac:Country', el('cbc:Name', p.country || 'Türkiye')),
+  );
+}
+
+/** Taşıyıcı (cac:CarrierParty): kimlik, unvan, il / ilçe */
+function carrierParty(c: NonNullable<DespatchInput['carrier']>) {
+  const isPerson = /^\d{11}$/.test(c.taxId);
+  return wrap('cac:CarrierParty',
+    wrap('cac:PartyIdentification', el('cbc:ID', c.taxId, { schemeID: isPerson ? 'TCKN' : 'VKN' })),
+    wrap('cac:PartyName', el('cbc:Name', c.name)),
+    wrap('cac:PostalAddress', el('cbc:CitySubdivisionName', c.district), el('cbc:CityName', c.city), wrap('cac:Country', el('cbc:Name', 'Türkiye'))),
   );
 }
 
@@ -99,6 +114,7 @@ export function buildDespatchUbl(d: DespatchInput): string {
     + (d.notes ?? []).filter(Boolean).map((n) => el('cbc:Note', n)).join('')
     + el('cbc:LineCountNumeric', d.lines.length)
     + (d.orderNo ? wrap('cac:OrderReference', el('cbc:ID', d.orderNo), el('cbc:IssueDate', trDay(d.issuedAt))) : '')
+    + (d.invoiceRef ? wrap('cac:AdditionalDocumentReference', el('cbc:ID', d.invoiceRef.no), el('cbc:IssueDate', trDay(d.invoiceRef.date)), el('cbc:DocumentType', 'FATURA')) : '')
     + wrap('cac:Signature',
       el('cbc:ID', d.sender.taxId, { schemeID: 'VKN_TCKN' }),
       wrap('cac:SignatoryParty',
@@ -125,8 +141,11 @@ export function buildDespatchUbl(d: DespatchInput): string {
           el('cbc:StreetName', d.receiver.address),
           el('cbc:CitySubdivisionName', d.receiver.district),
           el('cbc:CityName', d.receiver.city),
+          // GİB şematronu: teslimat adresinde posta kodu zorunlu
+          el('cbc:PostalZone', d.receiver.postalCode),
           wrap('cac:Country', el('cbc:Name', d.receiver.country || 'Türkiye')),
         ),
+        d.carrier ? carrierParty(d.carrier) : '',
         wrap('cac:Despatch',
           el('cbc:ActualDespatchDate', trDay(d.despatchAt)),
           el('cbc:ActualDespatchTime', trTime(d.despatchAt)),

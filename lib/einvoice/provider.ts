@@ -48,6 +48,11 @@ export interface EInvoiceProvider {
   pdf(kind: DocKind, uuid: string, documentNo: string): Promise<Buffer>;
   /** GİB'deki resmi UBL XML */
   xml(kind: DocKind, uuid: string, documentNo: string): Promise<Buffer>;
+  /**
+   * Entegratörde bu ön ekle (seri + yıl, ör. D012026) kesilmiş en büyük belge numarası; yoksa null.
+   * Portaldan ya da başka programdan kesilen belgeleri de kapsar (G-36).
+   */
+  lastDocNo(kind: DocKind, prefix: string): Promise<string | null>;
   /** Yalnız e-Arşiv; tutar belgedeki ödenecek tutar */
   cancelArchive(documentNo: string, totalAmount: number): Promise<void>;
   /** Düzenleme tarihine göre gelen e-faturalar */

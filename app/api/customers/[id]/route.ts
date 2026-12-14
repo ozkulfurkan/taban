@@ -78,6 +78,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
         address: body.address || null,
         ...(body.city !== undefined ? { city: typeof body.city === 'string' && body.city.trim() ? body.city.trim().slice(0, 60) : null } : {}),
         ...(body.district !== undefined ? { district: typeof body.district === 'string' && body.district.trim() ? body.district.trim().slice(0, 60) : null } : {}),
+        ...(body.postalCode !== undefined ? { postalCode: typeof body.postalCode === 'string' && body.postalCode.replace(/\s/g, '') ? body.postalCode.replace(/\s/g, '') : null } : {}),
         notes: body.notes || null,
       },
     });

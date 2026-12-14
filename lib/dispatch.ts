@@ -15,7 +15,7 @@ import type { ShipLine } from '@/lib/shipment';
 import { cleanQuantity } from '@/lib/order-units';
 import { dispatchTotals } from '@/lib/dispatch-print-html';
 import { deleteSaleInvoice } from '@/lib/invoice-delete';
-import { isTckn } from '@/lib/einvoice/validators';
+import { isPlate, isTckn, normalizePlate } from '@/lib/einvoice/validators';
 import { LOCKED_MESSAGE, PORTAL_DELETED, invoiceLocked } from '@/lib/einvoice/lock';
 import { DESPATCH_LOCKED_MESSAGE, despatchLocked } from '@/lib/einvoice/despatch-send';
 import { hasFullAccess } from '@/lib/access';
@@ -231,10 +231,13 @@ async function writeShipments(dispatch: { id: string; no: string; notes: string 
  * Fişin etkilerini geri alır: bağlı satış silinir (stok geri gelir), sipariş sevkiyatları silinir,
  * bu fişle "Sevk Edildi" olan sipariş kalanı varsa "Sevkiyata Hazır"a döner.
  */
-async function revertDispatch(user: User & { companyType?: string | null }, d: { id: string; no: string; invoiceId: string | null }, reason: string) {
+async function revertDispatch(user: User & { companyType?: string | null }, d: { id: string; no: string; invoiceId: string | null; fromInvoice?: boolean }, reason: string) {
   const shipments = await prisma.orderShipment.findMany({ where: { dispatchId: d.id }, select: { id: true, orderId: true } });
   await prisma.$transaction(async tx => {
-    if (d.invoiceId) await deleteSaleInvoice(tx, user, d.invoiceId);
+    // Satış ekranından açılan fiş (G-37): satış ayrı kayıttır, silinmez; satıştaki irsaliye bilgisi kaldırılır
+    if (d.invoiceId && d.fromInvoice) {
+      if (!(await invoiceLocked(d.invoiceId, tx))) await tx.invoice.updateMany({ where: { id: d.invoiceId, companyId: user.companyId }, data: { irsaliyeNo: null, sevkTarihi: null } });
+    } else if (d.invoiceId) await deleteSaleInvoice(tx, user, d.invoiceId);
     await tx.orderShipment.deleteMany({ where: { dispatchId: d.id } });
     for (const orderId of Array.from(new Set(shipments.map(s => s.orderId)))) {
       const o = await tx.soleOrder.findUnique({ where: { id: orderId }, select: { id: true, status: true, orderItems: true, unit: true, totalQuantity: true, productId: true, productCode: true, product: { select: { name: true, code: true } }, shipments: { select: { items: true } } } });
@@ -256,7 +259,7 @@ async function editable(user: User, id: string, opts: { gibDeleted?: boolean } =
   }
   if (d.status === 'POSTING') return { ok: false, error: 'Fiş şu an hesaba işleniyor; biraz sonra tekrar deneyin', status: 409 };
   if (d.invoice && !canPrice(user)) return { ok: false, error: 'Hesaba işlenmiş fişi yalnızca yöneticiniz değiştirebilir', status: 403 };
-  if (await invoiceLocked(d.invoiceId)) return { ok: false, error: LOCKED_MESSAGE, status: 409 };
+  if (!d.fromInvoice && await invoiceLocked(d.invoiceId)) return { ok: false, error: LOCKED_MESSAGE, status: 409 };
   return { ok: true, d };
 }
 
@@ -353,6 +356,7 @@ export async function updateDispatch(user: User & { companyType?: string | null 
   const chk = await editable(user, id);
   if (!chk.ok) return chk;
   const old = chk.d;
+  if (old.fromInvoice) return { ok: false, error: FROM_INVOICE_EDIT_MESSAGE, status: 409, code: 'FROM_INVOICE' };
   const prep = await prepareDispatch(user, body, { excludeDispatchId: id });
   if (!prep.ok) return prep;
   const { p } = prep;
@@ -424,6 +428,135 @@ async function finish(user: User, id: string, post: boolean) {
   return { ok: true as const, dispatch: fresh, posted, reason, negativeStock };
 }
 
+export const FROM_INVOICE_EDIT_MESSAGE = 'Bu sevk fişi satış ekranından e-İrsaliye için açıldı; kalemleri satıştan gelir. Değişiklik için satışı düzenleyin.';
+
+export type Transport = {
+  date?: unknown; carrier?: unknown; vehiclePlate?: unknown; driverName?: unknown; driverTckn?: unknown; notes?: unknown;
+  carrierTaxId?: unknown; carrierTitle?: unknown; carrierCity?: unknown; carrierDistrict?: unknown; trailerPlate?: unknown;
+  invoiceRefNo?: unknown; invoiceRefDate?: unknown;
+};
+type TransportFields = {
+  date?: Date; carrier: string | null; vehiclePlate: string | null; driverName: string | null; driverTckn: string | null; notes: string | null;
+  carrierTaxId: string | null; carrierTitle: string | null; carrierCity: string | null; carrierDistrict: string | null; trailerPlate: string | null;
+  invoiceRefNo: string | null; invoiceRefDate: Date | null;
+};
+
+/** Taşıma bilgilerini temizler ve doğrular (tarih verilmediyse date alanı dönmez) */
+export function transportData(t: Transport): { data: TransportFields } | { error: string } {
+  let date: Date | undefined;
+  if (t.date) {
+    const d = parseDocDate(t.date as any);
+    if (!d) return { error: 'Sevk tarihi geçersiz' };
+    date = d;
+  }
+  const driverTckn = typeof t.driverTckn === 'string' ? t.driverTckn.replace(/\D/g, '') : '';
+  if (driverTckn && !isTckn(driverTckn)) return { error: 'Şoför TC Kimlik No geçersiz' };
+  const plate = str(t.vehiclePlate, 20);
+  const trailer = str(t.trailerPlate, 20);
+  if (trailer && !isPlate(normalizePlate(trailer))) return { error: 'Dorse plakası geçersiz (ör. 34 ABC 123)' };
+
+  // Taşıyıcı firma: vergi no verildiyse unvan, il ve ilçe de gerekir (e-İrsaliyede taşıyıcı adresi zorunlu)
+  const carrier = str(t.carrier, 100);
+  const carrierTaxId = typeof t.carrierTaxId === 'string' ? t.carrierTaxId.replace(/\s/g, '') : '';
+  const carrierTitle = str(t.carrierTitle, 200) ?? carrier;
+  const carrierCity = str(t.carrierCity, 60), carrierDistrict = str(t.carrierDistrict, 60);
+  if (carrierTaxId) {
+    if (!/^\d{10,11}$/.test(carrierTaxId)) return { error: 'Taşıyıcı firmanın vergi no\'su 10 (VKN) ya da 11 (TCKN) hane olmalı' };
+    if (!carrierTitle) return { error: 'Taşıyıcı firmanın unvanını yazın' };
+    if (!carrierCity || !carrierDistrict) return { error: 'Taşıyıcı firmanın il ve ilçesini yazın' };
+  }
+
+  // Önceden düzenlenmiş fatura: no ve tarih birlikte
+  const invoiceRefNo = str(t.invoiceRefNo, 40)?.toLocaleUpperCase('tr-TR') ?? null;
+  let invoiceRefDate: Date | null = null;
+  if (t.invoiceRefDate) {
+    invoiceRefDate = parseDocDate(t.invoiceRefDate as any);
+    if (!invoiceRefDate) return { error: 'Fatura tarihi geçersiz' };
+  }
+  if (!!invoiceRefNo !== !!invoiceRefDate) return { error: 'Fatura bilgisi için fatura no ve tarihini birlikte yazın' };
+
+  return {
+    data: {
+      ...(date ? { date } : {}),
+      carrier, vehiclePlate: plate ? plate.toLocaleUpperCase('tr-TR') : null, driverName: str(t.driverName, 100),
+      driverTckn: driverTckn || null, notes: str(t.notes, 500),
+      carrierTaxId: carrierTaxId || null, carrierTitle: carrierTaxId ? carrierTitle : null,
+      carrierCity: carrierTaxId ? carrierCity : null, carrierDistrict: carrierTaxId ? carrierDistrict : null,
+      trailerPlate: trailer ? normalizePlate(trailer) : null, invoiceRefNo, invoiceRefDate,
+    },
+  };
+}
+
+/**
+ * e-İrsaliye penceresinden gelen taşıma bilgilerini sevk fişine yazar (yalnız e-İrsaliyesi kilitli değilken).
+ * Kalemler, müşteri ve tutarlar değişmez.
+ */
+export async function updateDispatchTransport(user: User, dispatchId: string, t: Transport): Promise<{ ok: true } | Fail> {
+  const d = await prisma.dispatch.findFirst({ where: { id: dispatchId, companyId: user.companyId }, select: { id: true, status: true, edocument: { select: { status: true, documentNo: true } } } });
+  if (!d) return { ok: false, error: 'Sevk fişi bulunamadı', status: 404 };
+  if (d.status === 'CANCELLED') return { ok: false, error: 'İptal edilmiş fiş gönderilemez', status: 400 };
+  if (despatchLocked(d.edocument)) return { ok: false, error: `Bu fişin e-İrsaliyesi zaten gönderildi (${d.edocument!.documentNo})`, status: 409 };
+  const tr = transportData(t);
+  if ('error' in tr) return { ok: false, error: tr.error, status: 400 };
+  await prisma.dispatch.update({ where: { id: d.id }, data: tr.data });
+  return { ok: true };
+}
+
+/**
+ * G-37: satış ekranından e-İrsaliye. Satışın kalemleriyle "hesaba işlenmiş" bir sevk fişi açar (ya da daha önce açılmış,
+ * gönderilmemiş fişi satışın güncel kalemleri ve yeni taşıma bilgileriyle günceller). Stok ve cari satışta işlendiği
+ * için fiş ikinci kez işlemez. Dönen fiş e-İrsaliye olarak gönderilmeye hazırdır.
+ */
+export async function dispatchFromInvoice(user: User, invoiceId: string, t: Transport): Promise<{ ok: true; dispatch: { id: string; no: string } } | Fail & { dispatchId?: string }> {
+  const inv = await prisma.invoice.findFirst({
+    where: { id: invoiceId, companyId: user.companyId },
+    include: {
+      items: { include: { product: { select: { code: true, unit: true } } } },
+      dispatch: { include: { edocument: { select: { status: true, documentNo: true } } } },
+    },
+  });
+  if (!inv) return { ok: false, error: 'Satış bulunamadı', status: 404 };
+  if (inv.isReturn) return { ok: false, error: 'İade faturası için e-İrsaliye kesilmez', status: 400 };
+  const existing = inv.dispatch;
+  if (existing && !existing.fromInvoice) {
+    return { ok: false, error: `Bu satış ${existing.no} sevk fişinden açıldı; e-İrsaliye o fişten gönderilir`, status: 409, code: 'HAS_DISPATCH', dispatchId: existing.id };
+  }
+  if (existing && despatchLocked(existing.edocument)) {
+    return { ok: false, error: `Bu satışın e-İrsaliyesi zaten gönderildi (${existing.edocument!.documentNo})`, status: 409, code: 'EDESPATCH_SENT', dispatchId: existing.id };
+  }
+  const tr = transportData(t);
+  if ('error' in tr) return { ok: false, error: tr.error, status: 400 };
+  const date = tr.data.date ?? nowUtc();
+  const lines: DispatchLine[] = inv.items.filter(it => it.quantity > 0).map(it => ({
+    productId: it.productId, code: it.product?.code ?? null, name: it.description,
+    unit: it.unit ?? it.product?.unit ?? 'çift', qty: it.quantity, unitPrice: it.unitPrice, priceSource: 'manual',
+    ...(it.sizes && typeof it.sizes === 'object' ? { sizes: it.sizes as Record<string, number> } : {}),
+  }));
+  if (!lines.length) return { ok: false, error: 'Satışta sevk edilecek kalem yok', status: 400 };
+  const data = {
+    ...tr.data, date, lines: lines as any, vatRate: inv.vatRate, currency: inv.currency,
+    subtotal: inv.subtotal, total: inv.total,
+  };
+  if (existing) {
+    const d = await prisma.dispatch.update({ where: { id: existing.id }, data: { ...data, customerId: inv.customerId, status: 'POSTED' }, select: { id: true, no: true } });
+    return { ok: true, dispatch: d };
+  }
+  try {
+    const d = await prisma.$transaction(async tx => {
+      const no = await nextDocumentNumber('dispatch', user.companyId, `SVK-${documentYear(date)}-`, { db: tx });
+      return tx.dispatch.create({
+        data: { companyId: user.companyId, customerId: inv.customerId, no, ...data, status: 'POSTED', fromInvoice: true, invoiceId: inv.id, createdById: user.id ?? null },
+        select: { id: true, no: true },
+      });
+    });
+    return { ok: true, dispatch: d };
+  } catch (e: any) {
+    // Aynı anda iki istek: satışın tek fişi olur (invoiceId tekil)
+    if (e?.code === 'P2002') return { ok: false, error: 'Bu satış için e-İrsaliye şu an hazırlanıyor; biraz sonra tekrar deneyin', status: 409 };
+    throw e;
+  }
+}
+
 /** Taslak fişi cari hesaba işler (satış açar). prices: yetkili kullanıcının eksik fiyatları tamamlaması için { satırNo: fiyat } */
 export async function postDispatch(user: User, id: string, prices?: Record<string, unknown>): Promise<{ ok: true; invoice: any; negativeStock: any[] } | Fail> {
   if (!canPrice(user)) return { ok: false, error: 'Fiyat yetkiniz olmadığı için fiş hesaba işlenemedi; yöneticiniz işleyebilir', status: 403 };
@@ -480,7 +613,7 @@ export async function dispatchPrintData(user: User, id: string) {
     include: {
       customer: { select: { name: true, address: true, taxId: true } },
       company: { select: { name: true, address: true, phone: true, taxId: true } },
-      invoice: { select: { id: true, invoiceNo: true } },
+      invoice: { select: { id: true, invoiceNo: true, edocument: { select: { status: true, documentNo: true } } } },
       shipments: { select: { orderId: true, order: { select: { orderNo: true } } } },
       edocument: { select: { id: true, kind: true, documentNo: true, status: true, message: true, providerCode: true, sentAt: true, updatedAt: true } },
     },

@@ -6,7 +6,7 @@ import { getAuthSession } from '@/lib/helpers';
 import { hasFullAccess } from '@/lib/access';
 import { credentials } from '@/lib/einvoice/settings';
 
-// Satış formundaki "e-belge olarak gönder" kutusu için: entegratör hazır mı, varsayılan işaretli mi (gizli bilgi dönmez)
+// Satış kaydından sonra e-Fatura penceresi açılsın mı: entegratör hazır mı, autoSend açık mı (gizli bilgi dönmez)
 export async function GET() {
   const session = await getAuthSession() as any;
   const user = session?.user;

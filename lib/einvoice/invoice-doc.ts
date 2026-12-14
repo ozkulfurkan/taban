@@ -2,7 +2,7 @@
 // Alan sırası Digital Planet örneğiyle aynıdır (sportakal/digitalplanet SDK static/xmls/invoice.xml).
 // Tutarlar lib/money.ts kuralıyla: her kalem ayrı yuvarlanır, KDV ara toplam üzerinden bir kez hesaplanır.
 import { lineTotal, round2 } from '@/lib/money';
-import { codeName, forcesZeroVat, hasExemptionCode, vatNotCollected, withholdingAmount, type EInvoiceScenario, type EInvoiceType } from './codes';
+import { NON_EXEMPT_ZERO_VAT, codeName, forcesZeroVat, hasExemptionCode, vatNotCollected, withholdingAmount, type EInvoiceScenario, type EInvoiceType } from './codes';
 
 export type DocParty = {
   taxId: string;
@@ -11,6 +11,7 @@ export type DocParty = {
   address?: string | null;
   city?: string | null;
   district?: string | null;
+  postalCode?: string | null;
   country?: string | null;
   email?: string | null;
   phone?: string | null;
@@ -168,7 +169,9 @@ export function buildInvoiceXml(d: DocInput): string {
   const type: EInvoiceType = d.type ?? 'SATIS';
   // İstisna: KDV %0. İhraç kayıtlı: KDV oranı ve tutarı yazılır, muafiyet kodu (701…) eklenir, ödenecek = matrah
   const vatRate = forcesZeroVat(type) ? 0 : d.vatRate;
-  const ex = hasExemptionCode(type) ? d.exemption ?? null : null;
+  // Satış/iade faturasında KDV %0 (istisna değil): GİB muafiyet sebebi ister → 351 "İstisna olmayan diğer"
+  const ex = hasExemptionCode(type) ? d.exemption ?? null
+    : (type === 'SATIS' && vatRate === 0) ? { code: NON_EXEMPT_ZERO_VAT.code, reason: NON_EXEMPT_ZERO_VAT.reason } : null;
   const wh = type === 'TEVKIFAT' ? d.withholding ?? null : null;
   const t = computeTotals(d.lines, vatRate, wh?.rate, vatNotCollected(type));
 

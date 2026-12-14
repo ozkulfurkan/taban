@@ -6,7 +6,7 @@ import DocumentEditor, { type DocHeader } from '@/app/components/document-editor
 import { useLanguage } from '@/lib/i18n/language-context';
 import { type DocLine, invoiceItemsPayload } from '@/lib/document-lines';
 import { saveInvoice } from '@/lib/document-submit';
-import EInvoiceOption, { useEInvoiceChoice } from '@/app/invoices/einvoice-option';
+import { useEInvoiceChoice } from '@/app/invoices/einvoice-option';
 
 // Yeni iade: satışla aynı ekran, kırmızı vurgu; stok geri eklenir.
 export default function ReturnInvoicePage() {
@@ -27,7 +27,6 @@ export default function ReturnInvoicePage() {
         title={t('newInvoice', 'returnTitle')}
         saveLabel={t('newInvoice', 'saveReturn')}
         lockedPartyId={customerId || undefined}
-        extra={ei.available ? <EInvoiceOption isReturn choice={ei.choice} setChoice={ei.setChoice} /> : undefined}
         onSubmit={onSubmit}
       />
     </AppShell>

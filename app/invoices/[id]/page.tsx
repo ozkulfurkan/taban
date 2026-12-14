@@ -13,7 +13,11 @@ import { Loader2, Pencil, X, CreditCard, User, Package, CheckCircle, ChevronDown
 import DecimalInput from '@/app/components/decimal-input';
 import BackLink from '@/app/components/back-link';
 import PrintMenu from '@/app/components/print-menu';
-import EInvoiceCard, { LOCKING_STATUSES, GIB_DELETE_CONFIRM } from '@/app/invoices/einvoice-card';
+import EInvoiceCard, { LOCKING_STATUSES, GIB_DELETE_CONFIRM, type EInvoicePreview } from '@/app/invoices/einvoice-card';
+import SaleDespatchCard from '@/app/invoices/sale-despatch-card';
+import EDespatchModal from '@/app/invoices/edespatch-modal';
+import EInvoiceModal from '@/app/invoices/einvoice-modal';
+import EBelgeMenu from '@/app/invoices/ebelge-menu';
 import { addJsPdfFooter } from '@/lib/pdf-footer';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -47,6 +51,8 @@ export default function InvoiceDetailPage() {
 
   // Stok düşümü state
   const [showStokModal, setShowStokModal] = useState(false);
+  // G-37: satıştan e-İrsaliye penceresi; ardından e-Fatura gönderim sinyali
+  const [despatchOpen, setDespatchOpen] = useState(false);
   const [stokData, setStokData] = useState<any>(null);
   const [stokLoading, setStokLoading] = useState(false);
   const [stokSaving, setStokSaving] = useState(false);
@@ -96,13 +102,34 @@ export default function InvoiceDetailPage() {
 
   useEffect(() => { load(); }, [load]);
 
-  // e-Belge kartı değişince sessiz yenile (yükleniyor ekranı kartı yeniden kurmasın)
+  // e-Belge önizlemesi (tür, eksikler, belge durumu): başlıktaki menü, pencere ve kart bunu kullanır
+  const [ep, setEp] = useState<EInvoicePreview | null>(null);
+  const loadEp = useCallback(async () => {
+    const r = await fetch(`/api/invoices/${params.id}/einvoice`, { cache: 'no-store' }).catch(() => null);
+    const d: EInvoicePreview | null = r?.ok ? await r.json() : null;
+    setEp(d);
+    return d;
+  }, [params?.id]);
+
+  // e-belge değişince sessiz yenile (yükleniyor ekranı kartları yeniden kurmasın)
   const reload = useCallback(() => {
     fetch(`/api/invoices/${params.id}`).then(r => r.json()).then(d => { if (!d?.error) setInvoice(d); }).catch(() => {});
-  }, [params?.id]);
-  // Formda "e-belge olarak gönder" işaretlendiyse (?ebelge=1, iade için refNo/refDate)
+    void loadEp();
+  }, [params?.id, loadEp]);
+  // Kayıttan sonra (ayarlarda açıksa) ya da sevkiyattan ?ebelge=1 ile gelindiyse (iade için refNo/refDate) pencere açılır;
+  // gönderimi kullanıcı onaylar
   const sp = useSearchParams();
   const [ebelge] = useState(() => (sp?.get('ebelge') === '1' ? { no: sp.get('refNo') ?? '', date: sp.get('refDate') ?? '' } : null));
+  const [invoiceModal, setInvoiceModal] = useState(false);
+  useEffect(() => {
+    void loadEp().then(d => {
+      if (!ebelge) return;
+      // URL'deki işareti kaldır: sayfa yenilenince yeniden açılmasın
+      window.history.replaceState(null, '', window.location.pathname);
+      if (d?.canSend && d.configured && !d.edocument) setInvoiceModal(true);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadEp]);
   const LOCKING = LOCKING_STATUSES;
 
   const deleteNow = async (gib: boolean) => {
@@ -152,6 +179,8 @@ export default function InvoiceDetailPage() {
 
   // Tahsilatlar faturaya bağlanmaz; müşterinin güncel cari bakiyesi gösterilir
   const invoiceLocked = !!invoice.edocument && LOCKING.includes(invoice.edocument.status);
+  // Satış ekranından kesilmiş, gönderilmiş e-İrsaliye: satış değiştirilemez ve silinemez (önce irsaliye silinir)
+  const saleDespatchLocked = !!invoice.dispatch?.fromInvoice && !!invoice.dispatch.edocument && LOCKING.includes(invoice.dispatch.edocument.status);
   const bal: number | null = typeof invoice.customerBalance === 'number' ? invoice.customerBalance : null;
 
   // Computed display values from invoice items
@@ -176,6 +205,9 @@ export default function InvoiceDetailPage() {
             eLabel={invoice.edocument?.kind === 'EARSIV' ? 'e-Arşiv yazdır' : 'e-Fatura yazdır'}
             extra={despatchPdf(invoice)}
             className="flex items-center gap-2 px-3 py-1.5 bg-ink-100 hover:bg-ink-200 text-ink-700 rounded-lg text-sm font-medium" />
+          <EBelgeMenu preview={ep} isReturn={!!invoice.isReturn} dispatch={invoice.dispatch ?? null}
+            onInvoice={() => setInvoiceModal(true)} onDespatch={() => setDespatchOpen(true)}
+            className="flex items-center gap-2 px-3 py-1.5 bg-brand-50 hover:bg-brand-100 text-brand-800 border border-brand-200 rounded-lg text-sm font-medium" />
           {invoiceLocked ? (<>
             {!invoice.isReturn && (
               <Link href={`/invoices/return?customerId=${invoice.customerId}&refNo=${encodeURIComponent(invoice.edocument.documentNo)}&refDate=${toDateInputValue(new Date(invoice.date))}`}
@@ -187,7 +219,11 @@ export default function InvoiceDetailPage() {
               className="flex items-center gap-2 px-3 py-1.5 bg-white hover:bg-red-50 text-red-600 border border-red-200 rounded-lg text-sm font-medium disabled:opacity-60" data-testid="invoice-delete-gib">
               <Trash2 className="w-4 h-4" /> Sil
             </button>
-          </>) : (<>
+          </>) : saleDespatchLocked ? (
+            <span className="flex items-center gap-2 px-3 py-1.5 text-xs text-ink-500" data-testid="sale-despatch-locked">
+              e-İrsaliyesi gönderildi; değiştirmek için önce <Link href={`/sevkiyat/${invoice.dispatch.id}`} className="text-brand-700 hover:underline">{invoice.dispatch.no}</Link> fişini GİB onayıyla silin
+            </span>
+          ) : (<>
             <Link href={`/invoices/${invoice.id}/edit`}
               className="flex items-center gap-2 px-3 py-1.5 bg-yellow-400 hover:bg-yellow-500 text-white rounded-lg text-sm font-medium" data-testid="invoice-edit">
               <Pencil className="w-4 h-4" /> Düzenle
@@ -220,8 +256,25 @@ export default function InvoiceDetailPage() {
           )}
         </div>
 
-        <EInvoiceCard invoiceId={invoice.id} isReturn={!!invoice.isReturn} autoSend={!!ebelge}
-          initialRef={ebelge?.no ? { no: ebelge.no, date: ebelge.date } : undefined} onChange={reload} />
+        <SaleDespatchCard isReturn={!!invoice.isReturn} dispatch={invoice.dispatch ?? null} onRetry={ep?.canSend ? () => setDespatchOpen(true) : undefined} />
+
+        <EInvoiceCard preview={ep} onChange={reload} onResend={() => setInvoiceModal(true)} />
+
+        {invoiceModal && ep && (
+          <EInvoiceModal invoiceId={invoice.id} isReturn={!!invoice.isReturn} preview={ep}
+            initialRef={ebelge?.no ? { no: ebelge.no, date: ebelge.date } : undefined}
+            onClose={() => setInvoiceModal(false)} onChanged={reload}
+            onDespatch={() => { setInvoiceModal(false); setDespatchOpen(true); }} />
+        )}
+
+        {despatchOpen && (
+          <EDespatchModal {...(invoice.dispatch && !invoice.dispatch.fromInvoice ? { dispatchId: invoice.dispatch.id } : { invoiceId: invoice.id })} onClose={() => setDespatchOpen(false)} onSent={reload}
+            onSendInvoice={() => {
+              setDespatchOpen(false);
+              // İrsaliye numarası satışa yeni yazıldı: önizleme yenilenince pencere açılır
+              void loadEp().then(d => { if (d?.canSend && d.configured && (!d.edocument || d.edocument.status === 'ERROR')) setInvoiceModal(true); });
+            }} />
+        )}
 
         {/* Payment form inline */}
         {showPayForm && (
