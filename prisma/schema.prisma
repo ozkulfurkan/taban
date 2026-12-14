@@ -1455,6 +1455,8 @@ model Dispatch {
   total        Float           @default(0)
   /// DRAFT (hesaba işlenmedi) | POSTED (satış açıldı) | CANCELLED
   status       String          @default("DRAFT")
+  /// G-37: satış ekranından e-İrsaliye için açılan fiş (stok ve cari satışta işlendi; fiş silinince satış silinmez)
+  fromInvoice  Boolean         @default(false)
   invoiceId    String?         @unique
   invoice      Invoice?        @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
   printedAt    DateTime?
@@ -1626,6 +1628,8 @@ model EInvoiceSettings {
   exemptionNotes       Json      @default("{}")
   /// G-36: elle girilen son belge sırası, ön ek → sıra: { "D012026": 139 }
   lastDocNos           Json      @default("{}")
+  /// G-37: irsaliyesi olmayan satışın e-Faturası gönderilirken uyar
+  warnNoDespatch       Boolean   @default(true)
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 }

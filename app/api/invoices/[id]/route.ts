@@ -6,7 +6,7 @@ import { logAction, getIp } from '@/lib/audit-logger';
 import { rejectForeignRefs } from '@/lib/tenant';
 import { parseDateInput } from '@/lib/time';
 import { sizesFromDispatch, validateInvoiceInput } from '@/lib/invoice-input';
-import { deleteSaleInvoice } from '@/lib/invoice-delete';
+import { deleteSaleInvoice, saleDespatchLock } from '@/lib/invoice-delete';
 import { LOCKED_MESSAGE, invoiceLocked } from '@/lib/einvoice/lock';
 import { hasFullAccess } from '@/lib/access';
 import { customerBalanceOf } from '@/lib/party-balance';
@@ -34,7 +34,7 @@ async function getInvoice(id: string, companyId: string) {
       payments: { orderBy: { date: 'desc' } },
       edocument: true,
       // Faturanın sevk fişi ve gönderilmiş e-irsaliyesi (Yazdır → e-İrsaliye yazdır)
-      dispatch: { select: { id: true, no: true, edocument: { select: { id: true, kind: true, documentNo: true, status: true, message: true, sentAt: true } } } },
+      dispatch: { select: { id: true, no: true, fromInvoice: true, edocument: { select: { id: true, kind: true, documentNo: true, status: true, message: true, sentAt: true } } } },
     },
   });
 }
@@ -72,6 +72,8 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
   });
   if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   if (await invoiceLocked(existing.id)) return NextResponse.json({ error: LOCKED_MESSAGE, code: 'EINVOICE_LOCKED' }, { status: 409 });
+  const despatchLock = await saleDespatchLock(prisma, existing.id);
+  if (despatchLock) return NextResponse.json({ error: despatchLock.message, code: 'EDESPATCH_LOCKED', dispatchId: despatchLock.dispatchId }, { status: 409 });
 
   const body = await req.json();
   const { items, ...rest } = body;
@@ -245,6 +247,8 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
   });
   if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   // e-Belgesi gönderilmiş satış: kullanıcı GİB portalında sildiğini onaylarsa (?gibDeleted=1) silinir
+  const despatchLock = await saleDespatchLock(prisma, existing.id);
+  if (despatchLock) return NextResponse.json({ error: despatchLock.message, code: 'EDESPATCH_LOCKED', dispatchId: despatchLock.dispatchId }, { status: 409 });
   const locked = await invoiceLocked(existing.id);
   const gibDeleted = locked && new URL(req.url).searchParams.get('gibDeleted') === '1';
   if (locked && !gibDeleted) return NextResponse.json({ error: LOCKED_MESSAGE, code: 'EINVOICE_LOCKED' }, { status: 409 });

@@ -15,6 +15,11 @@ import { EInvoiceError, getProvider, type DocKind } from './provider';
 import { credentials } from './settings';
 import { codeName, forcesZeroVat, hasExemptionCode, legalNote, type EInvoiceType } from './codes';
 
+/** Mal faturayla teslim edildiğinde faturaya yazılan ibare (irsaliye kesilmedi) */
+export const REPLACES_DESPATCH_NOTE = 'İrsaliye yerine geçer.';
+/** Test Modu açıkken e-Fatura / e-Arşiv gönderilmez: test adresi tanımlı değil, belge canlıya gider */
+export const TEST_MODE_INVOICE_MESSAGE = 'Test Modu açık: e-Fatura / e-Arşiv için n11faturam test adresi tanımlı değil, belge canlı ortama gider. Test ortamında yalnız e-İrsaliye denenebilir; e-Fatura göndermek için Ayarlar → E-Fatura Ayarları → Entegratör Bilgileri\'nden Test Modu\'nu kapatın.';
+
 export type Missing = { key: string; label: string; href: string };
 type User = { id: string; companyId: string; name?: string | null };
 type Fail = { ok: false; status: number; error: string; missing?: Missing[] };
@@ -89,7 +94,7 @@ async function resolveKind(inv: Loaded, settings: any): Promise<{ kind: DocKind;
 }
 
 /** XML girdisi (veritabanından okunan fatura + ayarlar) */
-export async function docInput(inv: Loaded, settings: any, doc: { kind: DocKind; documentNo: string; uuid: string; alias: string | null; refDocumentNo?: string | null; refDate?: Date | null }): Promise<DocInput> {
+export async function docInput(inv: Loaded, settings: any, doc: { kind: DocKind; documentNo: string; uuid: string; alias: string | null; refDocumentNo?: string | null; refDate?: Date | null }, opts: { replacesDespatch?: boolean } = {}): Promise<DocInput> {
   const c = inv.customer, co = inv.company;
   let exchangeRate: number | null = null;
   if (inv.currency !== 'TRY') {
@@ -97,6 +102,8 @@ export async function docInput(inv: Loaded, settings: any, doc: { kind: DocKind;
     if (!exchangeRate) exchangeRate = inv.currency === 'EUR' ? co.eurToTry : co.usdToTry;
   }
   const notes: string[] = [];
+  // G-37: irsaliyesi kesilmeyen ve mal faturayla teslim edilen satış
+  if (opts.replacesDespatch && !inv.irsaliyeNo) notes.push(REPLACES_DESPATCH_NOTE);
   if (settings?.invoiceFooterText) notes.push(settings.invoiceFooterText);
   if ((settings?.showSaleNote ?? true) && inv.notes) notes.push(inv.notes);
   if (settings?.showBalance) {
@@ -169,6 +176,10 @@ export async function previewSend(user: User, invoiceId: string) {
     missing: missingFields(inv, { documentNo: 'x', date: new Date() }, kind).filter((x) => x.key !== 'ref'),
     needsRef: inv.isReturn,
     edocument: inv.edocument,
+    testMode: !!settings?.testMode,
+    // G-37: irsaliye durumu (irsaliyesiz satışta e-Fatura öncesi uyarı)
+    irsaliyeNo: inv.irsaliyeNo,
+    warnNoDespatch: settings?.warnNoDespatch ?? true,
   };
 }
 
@@ -183,6 +194,7 @@ export async function sendInvoiceDoc(user: User, invoiceId: string, body: any): 
   if (process.env.EINVOICE_MOCK !== '1' && !credentials(settings)) {
     return { ok: false, status: 400, error: 'Entegratör bilgileri girilmemiş: Ayarlar → E-Fatura Ayarları → Entegratör Bilgileri' };
   }
+  if (settings?.testMode) return { ok: false, status: 400, error: TEST_MODE_INVOICE_MESSAGE };
   const bodyRef = parseRef(body);
   const ref = inv.isReturn
     ? { documentNo: bodyRef.documentNo ?? existing?.refDocumentNo ?? null, date: bodyRef.date ?? existing?.refDate ?? null }
@@ -246,7 +258,7 @@ export async function sendInvoiceDoc(user: User, invoiceId: string, body: any): 
 
   let status = 'SENT', code: string | null = null, message: string | null = null;
   try {
-    const xml = buildInvoiceXml(await docInput(inv, settings, { kind, documentNo: doc.documentNo, uuid: doc.uuid, alias, refDocumentNo: doc.refDocumentNo, refDate: doc.refDate }));
+    const xml = buildInvoiceXml(await docInput(inv, settings, { kind, documentNo: doc.documentNo, uuid: doc.uuid, alias, refDocumentNo: doc.refDocumentNo, refDate: doc.refDate }, { replacesDespatch: body?.despatchNote === 'REPLACES' }));
     const r = await getProvider(settings).send(kind, xml, { alias });
     code = r.code ?? null; message = r.message ?? null;
   } catch (e: any) {

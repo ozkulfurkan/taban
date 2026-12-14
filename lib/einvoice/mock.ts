@@ -40,7 +40,9 @@ export class MockProvider implements EInvoiceProvider {
   }
   async xml(kind: DocKind, uuid: string, documentNo: string): Promise<Buffer> {
     if (kind === 'EIRSALIYE') return Buffer.from(sent.get(uuid.toLowerCase())?.xml ?? `<DespatchAdvice><ID>${documentNo}</ID></DespatchAdvice>`);
-    return Buffer.from(`<?xml version="1.0" encoding="UTF-8"?><Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"><ID>${documentNo}</ID><UUID>${uuid}</UUID></Invoice>`);
+    // Testlerde gönderilen içerik (irsaliye referansı, notlar) yorum olarak eklenir
+    const payload = sent.get(uuid.toLowerCase())?.xml;
+    return Buffer.from(`<?xml version="1.0" encoding="UTF-8"?><Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"><ID>${documentNo}</ID><UUID>${uuid}</UUID></Invoice>${payload ? `\n<!-- gönderilen\n${payload.replace(/--/g, '- -')}\n-->` : ''}`);
   }
   async lastDocNo(_kind: DocKind, prefix: string): Promise<string | null> {
     if (/^ERR/i.test(prefix)) throw new EInvoiceError('Entegratöre bağlanılamadı (deneme hatası)', 'NETWORK');

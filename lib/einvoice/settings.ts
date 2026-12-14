@@ -28,6 +28,7 @@ export type EInvoiceSettingsView = {
   showSaleNote: boolean;
   showBankInfo: boolean;
   showBalance: boolean;
+  warnNoDespatch: boolean;
   showProductCode: boolean;
   /** Kod → firmanın yasal açıklama metni (G-33) */
   exemptionNotes: Record<string, string>;
@@ -70,6 +71,7 @@ export function toView(s: any, company: any): EInvoiceSettingsView {
     showSaleNote: s?.showSaleNote ?? true,
     showBankInfo: s?.showBankInfo ?? true,
     showBalance: s?.showBalance ?? false,
+    warnNoDespatch: s?.warnNoDespatch ?? true,
     showProductCode: s?.showProductCode ?? true,
     exemptionNotes: s?.exemptionNotes && typeof s.exemptionNotes === 'object' ? s.exemptionNotes : {},
     despatchEmailSubject: s?.despatchEmailSubject ?? DEFAULTS.despatchEmailSubject,
@@ -144,6 +146,7 @@ export function parseInput(b: any): { error: string } | { settings: Record<strin
       showSaleNote: bool(b?.showSaleNote, true),
       showBankInfo: bool(b?.showBankInfo, true),
       showBalance: bool(b?.showBalance, false),
+      warnNoDespatch: bool(b?.warnNoDespatch, true),
       showProductCode: bool(b?.showProductCode, true),
       exemptionNotes: cleanExemptionNotes(b?.exemptionNotes),
       despatchEmailSubject: str(b?.despatchEmailSubject, 200) || null,

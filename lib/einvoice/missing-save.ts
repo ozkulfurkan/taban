@@ -1,0 +1,50 @@
+// G-37: e-belge gönderiminde eksik çıkan müşteri ve firma bilgileri, sayfa değiştirmeden gönderim ekranından kaydedilir.
+// Yalnız dolu gelen alanlar yazılır; boş alan mevcut değeri silmez.
+import { prisma } from '@/lib/prisma';
+
+export const CUSTOMER_FIELDS = ['taxId', 'taxOffice', 'address', 'city', 'district'] as const;
+export const COMPANY_FIELDS = ['taxId', 'taxOffice', 'address', 'city', 'district'] as const;
+type Field = typeof CUSTOMER_FIELDS[number];
+
+const MAX: Record<Field, number> = { taxId: 11, taxOffice: 100, address: 500, city: 60, district: 60 };
+const LABEL: Record<Field, string> = { taxId: 'VKN / TCKN', taxOffice: 'Vergi dairesi', address: 'Adres', city: 'İl', district: 'İlçe' };
+
+/** Gelen alanları temizler ve doğrular: { data } ya da { error } */
+export function cleanFields(raw: unknown, who: 'Müşterinin' | 'Firmanızın'): { data: Partial<Record<Field, string>> } | { error: string } {
+  const data: Partial<Record<Field, string>> = {};
+  if (!raw || typeof raw !== 'object') return { data };
+  for (const f of CUSTOMER_FIELDS) {
+    const v = (raw as any)[f];
+    if (v == null) continue;
+    if (typeof v !== 'string') return { error: `${who} ${LABEL[f].toLocaleLowerCase('tr')} geçersiz` };
+    const t = f === 'taxId' ? v.replace(/\s/g, '') : v.trim().replace(/\s+/g, ' ');
+    if (!t) continue;
+    if (f === 'taxId' && !/^\d{10,11}$/.test(t)) return { error: `${who} VKN (10 hane) ya da TCKN (11 hane) bilgisi geçersiz` };
+    if (t.length > MAX[f]) return { error: `${who} ${LABEL[f].toLocaleLowerCase('tr')} en fazla ${MAX[f]} karakter olabilir` };
+    data[f] = t;
+  }
+  return { data };
+}
+
+/**
+ * Eksik bilgileri kaydeder. customer: müşteri alanları (customerId firmanın müşterisi olmalı), company: firma alanları.
+ * Hata varsa hiçbiri yazılmaz.
+ */
+export async function saveMissingFields(companyId: string, customerId: string | null, body: { customer?: unknown; company?: unknown }): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  const c = cleanFields(body.customer, 'Müşterinin');
+  if ('error' in c) return { ok: false, status: 400, error: c.error };
+  const co = cleanFields(body.company, 'Firmanızın');
+  if ('error' in co) return { ok: false, status: 400, error: co.error };
+  const hasCustomer = Object.keys(c.data).length > 0, hasCompany = Object.keys(co.data).length > 0;
+  if (hasCustomer) {
+    if (!customerId) return { ok: false, status: 400, error: 'Müşteri bulunamadı' };
+    const own = await prisma.customer.count({ where: { id: customerId, companyId } });
+    if (!own) return { ok: false, status: 404, error: 'Müşteri bulunamadı' };
+  }
+  await prisma.$transaction(async tx => {
+    // VKN/TCKN değişince e-Fatura mükellefiyeti yeniden sorgulanır
+    if (hasCustomer) await tx.customer.update({ where: { id: customerId! }, data: { ...c.data, ...(c.data.taxId ? { einvoiceUser: null, einvoiceAlias: null, einvoiceCheckedAt: null } : {}) } });
+    if (hasCompany) await tx.company.update({ where: { id: companyId }, data: co.data });
+  });
+  return { ok: true };
+}
