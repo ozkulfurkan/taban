@@ -267,19 +267,19 @@ function EInvoiceSettingsInner() {
           </>)}
 
           {tab === 'entegrator' && (<>
-            <Row label="Kullanıcı Adı" htmlFor="en-user" help={!editUser ? <button type="button" onClick={() => setEditUser(true)} className="text-brand-700 hover:underline" data-testid="en-user-edit">Değiştir</button> : 'n11faturam web servis kullanıcı adı.'}>
+            <Row label="Kullanıcı Adı" htmlFor="en-user" help={!editUser ? <button type="button" onClick={() => setEditUser(true)} className="text-brand-700 hover:underline" data-testid="en-user-edit">Değiştir</button> : 'Entegratörünüzün size verdiği web servis kullanıcı adı.'}>
               <input id="en-user" value={s.integrator.username} readOnly={!editUser} onChange={e => setInt({ username: e.target.value })}
                 className={`${input} ${!editUser ? '!bg-ink-100 text-ink-500 cursor-not-allowed' : ''}`} data-testid="en-user" />
             </Row>
-            <Row label="Şifre" htmlFor="en-pass" help="n11faturam tarafından size iletilen wsadmin kullanıcısının şifresi.">
+            <Row label="Şifre" htmlFor="en-pass" help="Entegratörünüzün size verdiği web servis şifresi.">
               <div className="relative">
                 <input id="en-pass" type={showPass ? 'text' : 'password'} autoComplete="new-password" value={s.integrator.password} onChange={e => setInt({ password: e.target.value })} className={`${input} pr-10`} data-testid="en-pass" />
                 <button type="button" onClick={() => setShowPass(v => !v)} aria-label={showPass ? 'Şifreyi gizle' : 'Şifreyi göster'} data-testid="en-pass-toggle"
                   className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1.5 text-ink-500 hover:text-ink-800">{showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button>
               </div>
             </Row>
-            <Row label="Firma Kodu" htmlFor="en-code" help="n11faturam tarafından size verilen 10 haneli firma kodu (büyük harflerle).">
-              <input id="en-code" maxLength={10} value={s.integrator.corporateCode} onChange={e => setInt({ corporateCode: e.target.value.toLocaleUpperCase('en-US').replace(/[^A-Z0-9]/g, '') })} className={`${input} font-mono tracking-wider`} data-testid="en-code" />
+            <Row label="Firma Kodu" htmlFor="en-code" help="Entegratörünüzün size verdiği firma kodu; verildiği gibi yazın.">
+              <input id="en-code" autoComplete="off" spellCheck={false} value={s.integrator.corporateCode} onChange={e => setInt({ corporateCode: e.target.value })} className={`${input} font-mono`} data-testid="en-code" />
             </Row>
             <Row label="" help="Bilgiler veritabanında şifreli saklanır; yalnız firma yöneticileri bu ekranda görür. Kontör n11faturam üzerinden satın alınır.">
               <div className="flex flex-wrap items-center gap-2">

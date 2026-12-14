@@ -122,8 +122,8 @@ export function parseInput(b: any): { error: string } | { settings: Record<strin
   if (mersis && !/^\d{16}$/.test(mersis)) return { error: 'Mersis No 16 haneli olmalı' };
 
   const i = b?.integrator ?? {};
-  const corporateCode = str(i.corporateCode, 20).toLocaleUpperCase('en-US');
-  if (corporateCode && !/^[A-Z0-9]{10}$/.test(corporateCode)) return { error: 'Firma kodu 10 karakter olmalı (harf ve rakam)' };
+  // Entegratörden entegratöre biçim değişir: firma kodu girildiği gibi saklanır (yalnız baştaki/sondaki boşluk atılır).
+  const corporateCode = str(i.corporateCode, 200);
   const serviceUrl = str(i.serviceUrl, 300) || N11FATURAM_URL;
   if (!/^https:\/\/[^\s]+$/.test(serviceUrl)) return { error: 'Servis adresi https:// ile başlamalı' };
   const series = (v: unknown, d: string) => (str(v, 3).toLocaleUpperCase('en-US') || d);
@@ -132,8 +132,8 @@ export function parseInput(b: any): { error: string } | { settings: Record<strin
   if (new Set([sf, sa]).size < 2) return { error: 'e-Fatura ve e-Arşiv seri önekleri farklı olmalı' };
 
   const bool = (v: unknown, d: boolean) => (typeof v === 'boolean' ? v : d);
-  const username = str(i.username, 100) || DEFAULT_WS_USER;
-  const password = typeof i.password === 'string' ? i.password.slice(0, 200) : '';
+  const username = str(i.username, 200) || DEFAULT_WS_USER;
+  const password = typeof i.password === 'string' ? i.password.slice(0, 500) : '';
   return {
     settings: {
       invoiceFooterText: str(b?.invoiceFooterText, 1000) || null,
