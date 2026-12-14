@@ -58,7 +58,13 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
         email: body.email || null,
         phone: body.phone || null,
         address: body.address || null,
+        ...(body.taxOffice !== undefined ? { taxOffice: typeof body.taxOffice === 'string' && body.taxOffice.trim() ? body.taxOffice.trim().slice(0, 100) : null } : {}),
+        ...(body.city !== undefined ? { city: typeof body.city === 'string' && body.city.trim() ? body.city.trim().slice(0, 60) : null } : {}),
+        ...(body.district !== undefined ? { district: typeof body.district === 'string' && body.district.trim() ? body.district.trim().slice(0, 60) : null } : {}),
+        ...(body.postalCode !== undefined ? { postalCode: typeof body.postalCode === 'string' && body.postalCode.replace(/\s/g, '') ? body.postalCode.replace(/\s/g, '') : null } : {}),
         notes: body.notes || null,
+        // VKN değişmiş olabilir: e-Fatura mükellefiyeti sonraki gönderimde yeniden sorgulanır
+        einvoiceCheckedAt: null,
       },
     });
     await logAction({

@@ -11,7 +11,7 @@ const MAX: Record<Field, number> = { taxId: 11, taxOffice: 100, address: 500, ci
 const LABEL: Record<Field, string> = { taxId: 'VKN / TCKN', taxOffice: 'Vergi dairesi', address: 'Adres', city: 'İl', district: 'İlçe', postalCode: 'Posta kodu' };
 
 /** Gelen alanları temizler ve doğrular: { data } ya da { error } */
-export function cleanFields(raw: unknown, who: 'Müşterinin' | 'Firmanızın'): { data: Partial<Record<Field, string>> } | { error: string } {
+export function cleanFields(raw: unknown, who: 'Müşterinin' | 'Firmanızın' | 'Tedarikçinin'): { data: Partial<Record<Field, string>> } | { error: string } {
   const data: Partial<Record<Field, string>> = {};
   if (!raw || typeof raw !== 'object') return { data };
   for (const f of CUSTOMER_FIELDS) {
@@ -29,23 +29,32 @@ export function cleanFields(raw: unknown, who: 'Müşterinin' | 'Firmanızın'):
 }
 
 /**
- * Eksik bilgileri kaydeder. customer: müşteri alanları (customerId firmanın müşterisi olmalı), company: firma alanları.
- * Hata varsa hiçbiri yazılmaz.
+ * Eksik bilgileri kaydeder. customer: müşteri alanları (customerId firmanın müşterisi olmalı), supplier: tedarikçi
+ * alanları (tedarikçiye iade; supplierId firmanın tedarikçisi olmalı), company: firma alanları. Hata varsa hiçbiri yazılmaz.
  */
-export async function saveMissingFields(companyId: string, customerId: string | null, body: { customer?: unknown; company?: unknown }): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+export async function saveMissingFields(companyId: string, customerId: string | null, body: { customer?: unknown; company?: unknown; supplier?: unknown }, supplierId: string | null = null): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
   const c = cleanFields(body.customer, 'Müşterinin');
   if ('error' in c) return { ok: false, status: 400, error: c.error };
+  const s = cleanFields(body.supplier, 'Tedarikçinin');
+  if ('error' in s) return { ok: false, status: 400, error: s.error };
   const co = cleanFields(body.company, 'Firmanızın');
   if ('error' in co) return { ok: false, status: 400, error: co.error };
-  const hasCustomer = Object.keys(c.data).length > 0, hasCompany = Object.keys(co.data).length > 0;
+  const hasCustomer = Object.keys(c.data).length > 0, hasSupplier = Object.keys(s.data).length > 0, hasCompany = Object.keys(co.data).length > 0;
   if (hasCustomer) {
     if (!customerId) return { ok: false, status: 400, error: 'Müşteri bulunamadı' };
     const own = await prisma.customer.count({ where: { id: customerId, companyId } });
     if (!own) return { ok: false, status: 404, error: 'Müşteri bulunamadı' };
   }
+  if (hasSupplier) {
+    if (!supplierId) return { ok: false, status: 400, error: 'Tedarikçi bulunamadı' };
+    const own = await prisma.supplier.count({ where: { id: supplierId, companyId } });
+    if (!own) return { ok: false, status: 404, error: 'Tedarikçi bulunamadı' };
+  }
+  const recheck = { einvoiceUser: null, einvoiceAlias: null, einvoiceCheckedAt: null };
   await prisma.$transaction(async tx => {
     // VKN/TCKN değişince e-Fatura mükellefiyeti yeniden sorgulanır
-    if (hasCustomer) await tx.customer.update({ where: { id: customerId! }, data: { ...c.data, ...(c.data.taxId ? { einvoiceUser: null, einvoiceAlias: null, einvoiceCheckedAt: null } : {}) } });
+    if (hasCustomer) await tx.customer.update({ where: { id: customerId! }, data: { ...c.data, ...(c.data.taxId ? recheck : {}) } });
+    if (hasSupplier) await tx.supplier.update({ where: { id: supplierId! }, data: { ...s.data, ...(s.data.taxId ? recheck : {}) } });
     if (hasCompany) await tx.company.update({ where: { id: companyId }, data: co.data });
   });
   return { ok: true };

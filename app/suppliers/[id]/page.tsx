@@ -892,11 +892,17 @@ export default function SupplierDetailPage() {
 
   const handleSave = async () => {
     setSaving(true);
-    await fetch(`/api/suppliers/${params.id}`, {
+    const r = await fetch(`/api/suppliers/${params.id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(form),
     });
+    if (!r.ok) {
+      const d = await r.json().catch(() => ({}));
+      window.alert(d.error || 'Kaydedilemedi');
+      setSaving(false);
+      return;
+    }
     setSupplier((prev: any) => ({ ...prev, ...form }));
     setEditing(false);
     setSaving(false);
@@ -1025,10 +1031,11 @@ export default function SupplierDetailPage() {
           <div className="flex-1 min-w-0">
             {editing ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {[['name', 'Firma Adı'], ['taxId', 'VKN'], ['phone', 'Telefon'], ['email', 'E-posta']].map(([f, l]) => (
+                {[['name', 'Firma Adı'], ['taxId', 'VKN / TCKN'], ['taxOffice', 'Vergi Dairesi'], ['phone', 'Telefon'], ['email', 'E-posta'], ['city', 'İl'], ['district', 'İlçe'], ['postalCode', 'Posta Kodu']].map(([f, l]) => (
                   <div key={f}>
                     <label className="block text-xs font-medium text-ink-600 mb-1">{l}</label>
-                    <input value={form[f] ?? ''} onChange={e => setForm((p: any) => ({ ...p, [f]: e.target.value }))}
+                    <input value={form[f] ?? ''} onChange={e => setForm((p: any) => ({ ...p, [f]: e.target.value }))} data-testid={`supplier-edit-${f}`}
+                      inputMode={f === 'postalCode' || f === 'taxId' ? 'numeric' : undefined} maxLength={f === 'postalCode' ? 5 : f === 'taxId' ? 11 : undefined}
                       className="w-full px-3 py-1.5 border border-brand-300 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 outline-none bg-white" />
                   </div>
                 ))}
