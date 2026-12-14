@@ -293,6 +293,9 @@ function EInvoiceSettingsInner() {
             <Row label="Satışta e-belge gönder" help="Açıkken yeni satış ve iade formunda &quot;e-belge olarak gönder&quot; kutusu işaretli gelir. Gönderim, satış detayındaki düğmeyle de yapılabilir.">
               <Toggle label="Satışta e-belge gönder" value={s.integrator.autoSend} onChange={v => setInt({ autoSend: v })} testId="en-auto-send" />
             </Row>
+            <Row label="Belge Numaraları" help="Sıradaki numara, entegratörde (n11faturam portalı dahil) kesilen son belgeden devam eder. Entegratöre ulaşılamazsa son numarayı elle girebilirsiniz.">
+              <DocNumbers />
+            </Row>
             <div className="py-3">
               <button type="button" onClick={() => setAdvanced(v => !v)} className="text-sm text-ink-500 hover:text-ink-800" data-testid="en-advanced">{advanced ? '▾' : '▸'} Gelişmiş</button>
             </div>
@@ -353,6 +356,74 @@ function LegalNotes({ notes, onChange }: { notes: Record<string, string>; onChan
       {notes[code] && (
         <button type="button" onClick={() => { const next = { ...notes }; delete next[code]; onChange(next); }} className="text-xs text-brand-700 hover:underline">Varsayılan metne dön</button>
       )}
+    </div>
+  );
+}
+
+type NumRow = { kind: string; label: string; prefix: string; local: string | null; remote: string | null; manual: string | null; remoteError: string | null; next: string };
+
+/** Belge numaraları (G-36): entegratördeki son numara ve sıradaki numara; gerekirse elle son numara */
+function DocNumbers() {
+  const [rows, setRows] = useState<NumRow[] | null>(null);
+  const [err, setErr] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [edit, setEdit] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState<string | null>(null);
+  const [rowMsg, setRowMsg] = useState<Record<string, { ok: boolean; text: string }>>({});
+
+  const load = async () => {
+    setLoading(true); setErr('');
+    const r = await fetch('/api/settings/einvoice/numbers', { cache: 'no-store' }).catch(() => null);
+    const d = r ? await r.json().catch(() => ({})) : {};
+    setLoading(false);
+    if (!r?.ok) { setErr(d.error || 'Numaralar alınamadı'); return; }
+    setRows(d.rows);
+  };
+  useEffect(() => { load(); }, []);
+
+  const saveManual = async (kind: string) => {
+    setSaving(kind);
+    const r = await fetch('/api/settings/einvoice/numbers', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, last: edit[kind] ?? '' }),
+    });
+    const d = await r.json().catch(() => ({}));
+    setSaving(null);
+    setRowMsg(m => ({ ...m, [kind]: r.ok ? { ok: true, text: d.manual ? 'Kaydedildi' : 'Elle girilen numara kaldırıldı' } : { ok: false, text: d.error || 'Kaydedilemedi' } }));
+    if (r.ok) { setEdit(e => { const n = { ...e }; delete n[kind]; return n; }); load(); }
+  };
+
+  if (err) return <p className="text-sm text-red-700" data-testid="en-numbers-error">{err}</p>;
+  if (!rows) return <p className="text-sm text-ink-500 flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Entegratörden son numaralar alınıyor…</p>;
+  return (
+    <div className="space-y-2" data-testid="en-numbers">
+      {rows.map(r => (
+        <div key={r.kind} className="rounded-lg border border-ink-200 p-3 text-sm" data-testid={`en-numbers-${r.kind}`}>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <span className="font-medium text-ink-800">{r.label}</span>
+            <span className="text-xs text-ink-500">Sıradaki: <span className="font-mono text-ink-900" data-testid={`en-next-${r.kind}`}>{r.next}</span></span>
+          </div>
+          <div className="mt-1 text-xs text-ink-500 space-y-0.5">
+            {r.remoteError
+              ? <p className="text-amber-700" data-testid={`en-remote-error-${r.kind}`}>Entegratör: {r.remoteError}</p>
+              : <p>Entegratördeki son: <span className="font-mono" data-testid={`en-remote-${r.kind}`}>{r.remote ?? `${r.prefix} serisinde belge yok`}</span></p>}
+            {r.local && <p>Bu sistemden son: <span className="font-mono">{r.local}</span></p>}
+            {r.manual && <p>Elle girilen son: <span className="font-mono">{r.manual}</span></p>}
+          </div>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <input value={edit[r.kind] ?? ''} onChange={e => setEdit(x => ({ ...x, [r.kind]: e.target.value }))}
+              placeholder={`Son numara (ör. ${r.prefix}000000139)`} inputMode="text" maxLength={16}
+              className="min-w-0 flex-1 px-3 py-1.5 border border-ink-200 rounded-lg text-xs font-mono bg-white" data-testid={`en-manual-${r.kind}`} />
+            <button type="button" onClick={() => saveManual(r.kind)} disabled={saving === r.kind || (!edit[r.kind] && !r.manual)}
+              className="px-3 py-1.5 rounded-lg border border-ink-200 text-xs text-ink-700 hover:bg-ink-50 disabled:opacity-50" data-testid={`en-manual-save-${r.kind}`}>
+              {saving === r.kind ? 'Kaydediliyor…' : edit[r.kind] ? 'Elle kaydet' : 'Elle gireni kaldır'}
+            </button>
+          </div>
+          {rowMsg[r.kind] && <p data-testid={`en-manual-msg-${r.kind}`} className={`mt-1 text-xs ${rowMsg[r.kind].ok ? 'text-emerald-700' : 'text-red-700'}`}>{rowMsg[r.kind].text}</p>}
+        </div>
+      ))}
+      <button type="button" onClick={load} disabled={loading} className="text-xs text-brand-700 hover:underline disabled:opacity-50" data-testid="en-numbers-refresh">
+        {loading ? 'Yenileniyor…' : 'Entegratörden yenile'}
+      </button>
     </div>
   );
 }

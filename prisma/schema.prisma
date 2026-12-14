@@ -1624,6 +1624,8 @@ model EInvoiceSettings {
   drivers              Json      @default("[]")
   /// Firmanın istisna/tevkifat kodlarına özel yasal açıklama metinleri: { "701": "..." }
   exemptionNotes       Json      @default("{}")
+  /// G-36: elle girilen son belge sırası, ön ek → sıra: { "D012026": 139 }
+  lastDocNos           Json      @default("{}")
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 }

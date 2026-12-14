@@ -129,6 +129,38 @@ export class DigitalPlanetProvider implements EInvoiceProvider {
     return returnValue(res, 'XML');
   }
 
+  // Son numara (G-36): yılbaşından bugüne gönderilen belgeler 90 günlük parçalarla listelenir (irsaliye servisi
+  // en çok 90 gün kabul eder). e-Fatura: GetAvailableSentInvoicesByIssueDate; e-Arşiv: GetEArchiveInvoicesByDate;
+  // e-İrsaliye: GetAvailableSentDespatchesByIssueDate (irsaliye servisi).
+  async lastDocNo(kind: DocKind, prefix: string): Promise<string | null> {
+    const year = Number(prefix.slice(-4));
+    const now = new Date();
+    const end = new Date(Math.min(now.getTime() + 86_400_000, Date.UTC(year, 11, 31, 23, 59, 59)));
+    const url = kind === 'EIRSALIYE' ? this.despatchUrl : this.cred.serviceUrl;
+    const Ticket = await this.ticket(false, url);
+    const fmt = (d: Date) => d.toISOString().slice(0, 19);
+    let best: string | null = null;
+    for (let from = new Date(Date.UTC(year, 0, 1)); from < end; from = new Date(from.getTime() + 90 * 86_400_000)) {
+      const to = new Date(Math.min(from.getTime() + 90 * 86_400_000 - 1000, end.getTime()));
+      const range = { StartDate: fmt(from), EndDate: fmt(to) };
+      let xml: string;
+      try {
+        xml = kind === 'EIRSALIYE'
+          ? await this.call('GetAvailableSentDespatchesByIssueDate', { Ticket, CorporateCode: this.cred.corporateCode, ...range }, url)
+          : kind === 'EARSIV'
+            ? await this.call('GetEArchiveInvoicesByDate', { Ticket, ...range })
+            : await this.call('GetAvailableSentInvoicesByIssueDate', { Ticket, CorporateCode: this.cred.corporateCode, ...range });
+      } catch (e) {
+        // Aralıkta belge yoksa servis "kayıt bulunamadı" hatası dönebilir
+        if (e instanceof EInvoiceError && /bulunamad|kay[ıi]t yok|no record|not found/i.test(e.message)) continue;
+        throw e;
+      }
+      const found = maxDocNo(parseDocNumbers(xml, kind === 'EIRSALIYE' ? 'DespatchId' : 'InvoiceId'), prefix);
+      if (found && (!best || found > best)) best = found;
+    }
+    return best;
+  }
+
   async cancelArchive(documentNo: string, totalAmount: number) {
     const Ticket = await this.ticket();
     const now = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 19);
@@ -370,6 +402,23 @@ export function largestBase64(xml: string): string | null {
   while ((m = re.exec(xml))) {
     const v = m[1].replace(/\s/g, '');
     if (!best || v.length > best.length) best = v;
+  }
+  return best;
+}
+
+/** Liste yanıtındaki belge numaraları (InvoiceId ya da DespatchId); base64 içerikler atlanır */
+export function parseDocNumbers(xml: string, tag: 'InvoiceId' | 'DespatchId'): string[] {
+  const clean = xml.replace(/<(?:\w+:)?ReturnValue(?:BySovos)?>[\s\S]*?<\/(?:\w+:)?ReturnValue(?:BySovos)?>/g, '');
+  const re = new RegExp(`<(?:\\w+:)?${tag}>\\s*([^<\\s]+)\\s*</(?:\\w+:)?${tag}>`, 'g');
+  return Array.from(clean.matchAll(re), (m) => m[1].toUpperCase());
+}
+
+/** Bu ön eke ait 16 haneli numaraların en büyüğü */
+export function maxDocNo(numbers: string[], prefix: string): string | null {
+  const p = prefix.toUpperCase();
+  let best: string | null = null;
+  for (const n of numbers) {
+    if (n.length === 16 && n.startsWith(p) && /^\d{9}$/.test(n.slice(p.length)) && (!best || n > best)) best = n;
   }
   return best;
 }
