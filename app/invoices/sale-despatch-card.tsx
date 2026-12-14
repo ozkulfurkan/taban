@@ -1,29 +1,23 @@
 'use client';
 
-// G-37: satış detayında e-İrsaliye kutusu. İrsaliyesi olmayan satışta "e-İrsaliye kes" (pencere açar); kesilmişse numara,
-// durum, sevk fişi bağlantısı ve PDF gösterilir. Sevk fişinden açılmış satışta irsaliye o fişten gönderilir.
-import { useEffect, useState } from 'react';
+// G-37: satış detayında e-İrsaliye kutusu. Yalnız irsaliye gönderilmişse (ya da hata almışsa) veya satış bir sevk fişinden
+// açıldıysa görünür; irsaliye kesmek başlıktaki "e-Belge" menüsündedir.
 import Link from 'next/link';
 import { FileDown, Truck } from '@/app/components/icons';
 import { STATUS_LABEL, STATUS_TONE } from '@/app/invoices/einvoice-card';
 
-type SaleDispatch = { id: string; no: string; fromInvoice: boolean; edocument: { id: string; documentNo: string; status: string; message: string | null } | null } | null;
+export type SaleDispatch = { id: string; no: string; fromInvoice: boolean; edocument: { id: string; documentNo: string; status: string; message: string | null } | null } | null;
 
-export default function SaleDespatchCard({ isReturn, irsaliyeNo, dispatch, onOpen }: {
+export default function SaleDespatchCard({ isReturn, dispatch, onRetry }: {
   isReturn: boolean;
-  irsaliyeNo: string | null;
   dispatch: SaleDispatch;
-  onOpen: () => void;
+  /** Hata almış irsaliyeyi yeniden dene (pencere açar); yetkisi olmayan kullanıcıda verilmez */
+  onRetry?: () => void;
 }) {
-  const [ready, setReady] = useState<{ configured: boolean; canSend: boolean } | null>(null);
-  useEffect(() => {
-    fetch('/api/einvoice/status').then(r => (r.ok ? r.json() : null)).then(d => setReady(d ? { configured: !!d.configured, canSend: !!d.canSend } : null)).catch(() => {});
-  }, []);
-  if (isReturn) return null;
-  const doc = dispatch?.edocument ?? null;
+  if (isReturn || !dispatch) return null;
+  const doc = dispatch.edocument;
   const sent = doc && !['ERROR', 'PORTAL_DELETED'].includes(doc.status);
-  // e-belge kurulmamış ya da yetkisi olmayan kullanıcı: yalnız kesilmiş irsaliye bilgisi gösterilir
-  if (!sent && !(ready?.configured && ready.canSend)) return null;
+  if (!sent && dispatch.fromInvoice && doc?.status !== 'ERROR') return null;
   const btn = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium';
 
   return (
@@ -33,17 +27,15 @@ export default function SaleDespatchCard({ isReturn, irsaliyeNo, dispatch, onOpe
       {sent ? (<>
         <span className="font-mono text-sm text-ink-800" data-testid="sale-despatch-no">{doc!.documentNo}</span>
         <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${STATUS_TONE[doc!.status] ?? 'bg-ink-100'}`} data-testid="sale-despatch-status">{STATUS_LABEL[doc!.status] ?? doc!.status}</span>
-        <Link href={`/sevkiyat/${dispatch!.id}`} className="text-sm text-brand-700 hover:underline">Sevk fişi {dispatch!.no}</Link>
+        <Link href={`/sevkiyat/${dispatch.id}`} className="text-sm text-brand-700 hover:underline">Sevk fişi {dispatch.no}</Link>
         {doc!.status !== 'QUEUED' && <a href={`/api/einvoice/${doc!.id}/pdf`} target="_blank" rel="noopener" className={`${btn} border border-ink-200 text-ink-700 hover:bg-ink-50 ml-auto`}><FileDown className="w-4 h-4" /> PDF</a>}
-      </>) : dispatch && !dispatch.fromInvoice ? (
+      </>) : !dispatch.fromInvoice ? (
         <span className="text-sm text-ink-600">Bu satış <Link href={`/sevkiyat/${dispatch.id}`} className="text-brand-700 hover:underline">{dispatch.no}</Link> sevk fişinden açıldı; e-İrsaliye o fişten gönderilir.</span>
       ) : (<>
-        <span className="text-sm text-ink-500" data-testid="sale-despatch-none">
-          {doc?.status === 'ERROR' ? <span className="text-red-700">Gönderim hata aldı: {doc.message}</span> : irsaliyeNo ? <>İrsaliye no: <span className="font-mono">{irsaliyeNo}</span> (e-İrsaliye değil)</> : 'Kesilmedi'}
-        </span>
-        <button type="button" onClick={onOpen} className={`${btn} bg-brand-600 hover:bg-brand-700 text-white ml-auto`} data-testid="sale-despatch-open">
-          <Truck className="w-4 h-4" /> {doc?.status === 'ERROR' ? 'Tekrar dene' : 'e-İrsaliye kes'}
-        </button>
+        <span className="text-sm text-red-700" data-testid="sale-despatch-error">Gönderim hata aldı: {doc!.message}</span>
+        {onRetry && <button type="button" onClick={onRetry} className={`${btn} bg-brand-600 hover:bg-brand-700 text-white ml-auto`} data-testid="sale-despatch-open">
+          <Truck className="w-4 h-4" /> Tekrar dene
+        </button>}
       </>)}
     </div>
   );
