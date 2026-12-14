@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 process.env.EINVOICE_SECRET_KEY = 'unit-test-key';
 import { buildDespatchUbl, type DespatchInput } from '../../lib/einvoice/despatch-doc';
 import { mapDespatchStatus, redirectTarget, parseCustomerCheck, parseDespatchState, parseIncomingDespatches, soapEnvelope } from '../../lib/einvoice/digitalplanet';
+import { suggestPostalCode, isPostalCode } from '../../lib/einvoice/postal';
 import { despatchServiceUrl, DESPATCH_URL_LIVE, DESPATCH_URL_TEST } from '../../lib/einvoice/settings';
 
 // Tümü uydurma: VKN/TCKN'ler algoritmaya uygun deneme değerleri
@@ -14,7 +15,7 @@ const base: DespatchInput = {
   issuedAt: new Date('2026-12-13T07:30:00Z'),
   despatchAt: new Date('2026-12-13T08:00:00Z'),
   sender: { taxId: '1234567890', name: 'Deneme Taban A.Ş.', taxOffice: 'Merter', address: 'Deneme Sk. No:1', city: 'İstanbul', district: 'Güngören' },
-  receiver: { taxId: '12345678950', name: 'Ali Veli Yılmaz', address: 'Örnek Cad. 5 <Blok A> & B', city: 'İzmir', district: 'Bornova' },
+  receiver: { taxId: '12345678950', name: 'Ali Veli Yılmaz', address: 'Örnek Cad. 5 <Blok A> & B', city: 'İzmir', district: 'Bornova', postalCode: '35040' },
   plate: '34ABC123',
   driver: { name: 'MEHMET ŞOFÖR', tckn: '10000000146' },
   lines: [
@@ -118,4 +119,27 @@ test('yönlendirme: yol düşerse servis dosyası hedef köke eklenir; https dı
     'https://n11netdespatchintegrationwithoutmtomtest.digitalplanet.com.tr/IntegrationService.asmx');
   assert.equal(redirectTarget(from, 'https://x.digitalplanet.com.tr/IntegrationService.asmx'), 'https://x.digitalplanet.com.tr/IntegrationService.asmx');
   assert.throws(() => redirectTarget(from, 'http://x.example/IntegrationService.asmx'));
+});
+
+test('UBL: teslimat adresinde posta kodu (GİB şematronu), il adından sonra', () => {
+  const x = buildDespatchUbl(base);
+  const delivery = x.slice(x.indexOf('<cac:DeliveryAddress>'), x.indexOf('</cac:DeliveryAddress>'));
+  assert.ok(delivery.includes('<cbc:CityName>İzmir</cbc:CityName><cbc:PostalZone>35040</cbc:PostalZone><cac:Country>'));
+  // Gönderici posta kodu girilmemişse yazılmaz
+  const supplier = x.slice(x.indexOf('<cac:DespatchSupplierParty>'), x.indexOf('</cac:DespatchSupplierParty>'));
+  assert.ok(!supplier.includes('PostalZone'));
+  const y = buildDespatchUbl({ ...base, sender: { ...base.sender, postalCode: '34160' } });
+  assert.ok(y.slice(y.indexOf('<cac:DespatchSupplierParty>'), y.indexOf('</cac:DespatchSupplierParty>')).includes('<cbc:PostalZone>34160</cbc:PostalZone>'));
+});
+
+test('posta kodu önerisi ve doğrulama', () => {
+  assert.equal(suggestPostalCode('İstanbul'), '34000');
+  assert.equal(suggestPostalCode('ISTANBUL'), '34000');
+  assert.equal(suggestPostalCode('izmir'), '35000');
+  assert.equal(suggestPostalCode('Şanlıurfa'), '63000');
+  assert.equal(suggestPostalCode('Düzce'), '81000');
+  assert.equal(suggestPostalCode('Bilinmeyen'), '');
+  assert.equal(suggestPostalCode(null), '');
+  assert.ok(isPostalCode('34000') && isPostalCode('81950'));
+  assert.ok(!isPostalCode('3400') && !isPostalCode('00100') && !isPostalCode('99000') && !isPostalCode('34a00'));
 });

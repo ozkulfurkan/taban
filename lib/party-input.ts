@@ -1,3 +1,4 @@
+import { isPostalCode } from '@/lib/einvoice/postal';
 import { isCurrency } from '@/lib/money';
 
 // Müşteri / tedarikçi kaydı için temel doğrulama.
@@ -12,6 +13,9 @@ export function partyInputError(body: any, opts: { requireName?: boolean } = { r
   }
   if (body?.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(body.email).trim())) {
     return 'E-posta adresi geçersiz';
+  }
+  if (typeof body?.postalCode === 'string' && body.postalCode.replace(/\s/g, '') && !isPostalCode(body.postalCode.replace(/\s/g, ''))) {
+    return 'Posta kodu 5 haneli olmalı (ör. 34000)';
   }
   return null;
 }

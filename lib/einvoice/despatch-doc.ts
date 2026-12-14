@@ -49,6 +49,7 @@ function address(p: DocParty) {
     el('cbc:StreetName', p.address),
     el('cbc:CitySubdivisionName', p.district),
     el('cbc:CityName', p.city),
+    el('cbc:PostalZone', p.postalCode),
     wrap('cac:Country', el('cbc:Name', p.country || 'Türkiye')),
   );
 }
@@ -125,6 +126,8 @@ export function buildDespatchUbl(d: DespatchInput): string {
           el('cbc:StreetName', d.receiver.address),
           el('cbc:CitySubdivisionName', d.receiver.district),
           el('cbc:CityName', d.receiver.city),
+          // GİB şematronu: teslimat adresinde posta kodu zorunlu
+          el('cbc:PostalZone', d.receiver.postalCode),
           wrap('cac:Country', el('cbc:Name', d.receiver.country || 'Türkiye')),
         ),
         wrap('cac:Despatch',

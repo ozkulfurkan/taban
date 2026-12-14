@@ -9,6 +9,7 @@ import BackLink from '@/app/components/back-link';
 import { CheckCircle, Eye, EyeOff, FileCheck, Loader2, Plus, Save, Trash2, X } from '@/app/components/icons';
 import { isPlate, isTckn, normalizePlate } from '@/lib/einvoice/validators';
 import { ALL_TAX_CODES } from '@/lib/einvoice/codes';
+import { suggestPostalCode } from '@/lib/einvoice/postal';
 
 type Driver = { name: string; tckn: string };
 type S = {
@@ -16,7 +17,7 @@ type S = {
   incomingEnabled: boolean; showSaleNote: boolean; showBankInfo: boolean; showBalance: boolean; warnNoDespatch: boolean; showProductCode: boolean;
   exemptionNotes: Record<string, string>;
   despatchEmailSubject: string; despatchEmailBody: string; vehiclePlates: string[]; drivers: Driver[];
-  company: { email: string; phone: string; website: string; mersisNo: string; tradeRegistryNo: string; taxOffice: string; city: string; district: string };
+  company: { email: string; phone: string; website: string; mersisNo: string; tradeRegistryNo: string; taxOffice: string; city: string; district: string; postalCode: string };
   integrator: { username: string; password: string; corporateCode: string; serviceUrl: string; invoiceTestUrl: string; despatchUrl: string; despatchTestUrl: string; testMode: boolean; seriesFatura: string; seriesArsiv: string; seriesIrsaliye: string; autoSend: boolean; configured: boolean };
 };
 
@@ -260,6 +261,9 @@ function EInvoiceSettingsInner() {
                 <input id="ec-city" placeholder="İl" value={s.company.city} onChange={e => setCompany({ city: e.target.value })} className={input} data-testid="ec-city" />
                 <input aria-label="İlçe" placeholder="İlçe" value={s.company.district} onChange={e => setCompany({ district: e.target.value })} className={input} data-testid="ec-district" />
               </div>
+            </Row>
+            <Row label="Posta Kodu" htmlFor="ec-postal" help="Firma adresinin posta kodu; e-İrsaliye gönderici adresinde kullanılır.">
+              <input id="ec-postal" inputMode="numeric" maxLength={5} placeholder={suggestPostalCode(s.company.city) || 'ör. 34000'} value={s.company.postalCode} onChange={e => setCompany({ postalCode: e.target.value.replace(/\D/g, '') })} className={input} data-testid="ec-postal" />
             </Row>
             <Row label="Mersis No" htmlFor="ec-mersis" help="(isteğe bağlı) Varsa 16 haneli Mersis numaranız.">
               <input id="ec-mersis" inputMode="numeric" maxLength={16} value={s.company.mersisNo} onChange={e => setCompany({ mersisNo: e.target.value.replace(/\D/g, '') })} className={input} data-testid="ec-mersis" />

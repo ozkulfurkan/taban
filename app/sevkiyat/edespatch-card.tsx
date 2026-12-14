@@ -9,7 +9,7 @@ import { STATUS_LABEL, STATUS_TONE, LOCKING_STATUSES } from '@/app/invoices/einv
 import MissingFieldsForm, { inlineComplete, isInline, missingBody, type MissingValues } from '@/app/components/missing-fields-form';
 
 type Doc = { id: string; documentNo: string; uuid: string; status: string; message: string | null; sentAt: string | null };
-type Missing = { key: string; label: string; href: string };
+type Missing = { key: string; label: string; href: string; suggest?: string };
 type Preview = { configured: boolean; testMode: boolean; missing: Missing[]; canSend: boolean; edocument: Doc | null };
 
 /** e-İrsaliyesi gönderilmiş fişi silerken sorulan onay */

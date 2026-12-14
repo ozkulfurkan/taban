@@ -14,6 +14,7 @@ import { EInvoiceError, getProvider } from './provider';
 import { credentials } from './settings';
 import { isPlate, isTckn, normalizePlate } from './validators';
 import type { Missing } from './send';
+import { isPostalCode, suggestPostalCode } from './postal';
 
 type User = { id: string; companyId: string; name?: string | null };
 type Fail = { ok: false; status: number; error: string; missing?: Missing[] };
@@ -46,6 +47,7 @@ export function missingDespatchFields(d: Loaded): Missing[] {
   if (blank(c.address)) m.push({ key: 'customer.address', label: 'Müşterinin açık adresi (teslimat adresi)', href: cHref });
   if (blank(c.city)) m.push({ key: 'customer.city', label: 'Müşterinin ili', href: cHref });
   if (blank(c.district)) m.push({ key: 'customer.district', label: 'Müşterinin ilçesi', href: cHref });
+  if (!isPostalCode((c.postalCode ?? '').trim())) m.push({ key: 'customer.postalCode', label: 'Müşterinin posta kodu (teslimat adresi, 5 hane)', href: cHref, suggest: suggestPostalCode(c.city) });
   if (!/^\d{10,11}$/.test((co.taxId ?? '').replace(/\s/g, ''))) m.push({ key: 'company.taxId', label: 'Firmanızın VKN / TCKN bilgisi', href: '/settings' });
   if (blank(co.address)) m.push({ key: 'company.address', label: 'Firmanızın açık adresi', href: '/settings' });
   if (blank(co.taxOffice)) m.push({ key: 'company.taxOffice', label: 'Firmanızın vergi dairesi', href: '/settings/efatura?tab=firma' });
@@ -82,11 +84,11 @@ export function despatchInput(d: Loaded, doc: { documentNo: string; uuid: string
     despatchAt: d.date.getTime() > now.getTime() ? d.date : now,
     sender: {
       taxId: (co.taxId ?? '').replace(/\s/g, ''), name: co.name, taxOffice: co.taxOffice, address: co.address,
-      city: co.city, district: co.district, email: co.email, phone: co.phone, website: co.website,
+      city: co.city, district: co.district, postalCode: co.postalCode?.trim() || null, email: co.email, phone: co.phone, website: co.website,
     },
     receiver: {
       taxId: (c.taxId ?? '').replace(/\s/g, ''), name: c.name, taxOffice: c.taxOffice, address: c.address,
-      city: c.city, district: c.district, country: c.country, email: c.email, phone: c.phone,
+      city: c.city, district: c.district, postalCode: (c.postalCode ?? '').trim(), country: c.country, email: c.email, phone: c.phone,
     },
     plate: normalizePlate(d.vehiclePlate ?? ''),
     driver: { name: (d.driverName ?? '').trim().toLocaleUpperCase('tr-TR'), tckn: (d.driverTckn ?? '').replace(/\D/g, '') },

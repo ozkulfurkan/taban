@@ -1,13 +1,14 @@
 // G-37: e-belge gönderiminde eksik çıkan müşteri ve firma bilgileri, sayfa değiştirmeden gönderim ekranından kaydedilir.
 // Yalnız dolu gelen alanlar yazılır; boş alan mevcut değeri silmez.
 import { prisma } from '@/lib/prisma';
+import { isPostalCode } from './postal';
 
-export const CUSTOMER_FIELDS = ['taxId', 'taxOffice', 'address', 'city', 'district'] as const;
-export const COMPANY_FIELDS = ['taxId', 'taxOffice', 'address', 'city', 'district'] as const;
+export const CUSTOMER_FIELDS = ['taxId', 'taxOffice', 'address', 'city', 'district', 'postalCode'] as const;
+export const COMPANY_FIELDS = CUSTOMER_FIELDS;
 type Field = typeof CUSTOMER_FIELDS[number];
 
-const MAX: Record<Field, number> = { taxId: 11, taxOffice: 100, address: 500, city: 60, district: 60 };
-const LABEL: Record<Field, string> = { taxId: 'VKN / TCKN', taxOffice: 'Vergi dairesi', address: 'Adres', city: 'İl', district: 'İlçe' };
+const MAX: Record<Field, number> = { taxId: 11, taxOffice: 100, address: 500, city: 60, district: 60, postalCode: 5 };
+const LABEL: Record<Field, string> = { taxId: 'VKN / TCKN', taxOffice: 'Vergi dairesi', address: 'Adres', city: 'İl', district: 'İlçe', postalCode: 'Posta kodu' };
 
 /** Gelen alanları temizler ve doğrular: { data } ya da { error } */
 export function cleanFields(raw: unknown, who: 'Müşterinin' | 'Firmanızın'): { data: Partial<Record<Field, string>> } | { error: string } {
@@ -17,9 +18,10 @@ export function cleanFields(raw: unknown, who: 'Müşterinin' | 'Firmanızın'):
     const v = (raw as any)[f];
     if (v == null) continue;
     if (typeof v !== 'string') return { error: `${who} ${LABEL[f].toLocaleLowerCase('tr')} geçersiz` };
-    const t = f === 'taxId' ? v.replace(/\s/g, '') : v.trim().replace(/\s+/g, ' ');
+    const t = f === 'taxId' || f === 'postalCode' ? v.replace(/\s/g, '') : v.trim().replace(/\s+/g, ' ');
     if (!t) continue;
     if (f === 'taxId' && !/^\d{10,11}$/.test(t)) return { error: `${who} VKN (10 hane) ya da TCKN (11 hane) bilgisi geçersiz` };
+    if (f === 'postalCode' && !isPostalCode(t)) return { error: `${who} posta kodu 5 haneli olmalı (ör. 34000)` };
     if (t.length > MAX[f]) return { error: `${who} ${LABEL[f].toLocaleLowerCase('tr')} en fazla ${MAX[f]} karakter olabilir` };
     data[f] = t;
   }

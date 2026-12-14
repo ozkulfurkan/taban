@@ -7,6 +7,7 @@ import { useLanguage } from '@/lib/i18n/language-context';
 import { Loader2, Plus } from '@/app/components/icons';
 import BackLink from '@/app/components/back-link';
 import Link from 'next/link';
+import { suggestPostalCode } from '@/lib/einvoice/postal';
 
 const CURRENCIES = ['TRY', 'USD', 'EUR'];
 
@@ -16,7 +17,7 @@ export default function NewCustomerPage() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [showMore, setShowMore] = useState(false);
-  const [form, setForm] = useState({ name: '', taxId: '', taxOffice: '', email: '', phone: '', address: '', city: '', district: '', currency: 'TRY', notes: '' });
+  const [form, setForm] = useState({ name: '', taxId: '', taxOffice: '', email: '', phone: '', address: '', city: '', district: '', postalCode: '', currency: 'TRY', notes: '' });
   const [categoryId, setCategoryId] = useState('');
   const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
   const [showAddCat, setShowAddCat] = useState(false);
@@ -167,6 +168,11 @@ export default function NewCustomerPage() {
             <div>
               <label className="block text-xs font-medium text-ink-600 mb-1" htmlFor="cust-district">İlçe</label>
               <input id="cust-district" value={form.district} onChange={e => set('district', e.target.value)} className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-ink-600 mb-1" htmlFor="cust-postal">Posta Kodu</label>
+              <input id="cust-postal" inputMode="numeric" maxLength={5} placeholder={suggestPostalCode(form.city) || 'ör. 34000'} value={form.postalCode} onChange={e => set('postalCode', e.target.value.replace(/\D/g, ''))} className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" data-testid="cust-postal" />
+              <p className="mt-0.5 text-[11px] text-ink-400">e-İrsaliye teslimat adresi için gerekli.</p>
             </div>
             <div className="sm:col-span-2">
               <label className="block text-xs font-medium text-ink-600 mb-1">{t('customers', 'notes')}</label>

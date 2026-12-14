@@ -8,7 +8,7 @@ import { formatDate, toDateInputValue } from '@/lib/time';
 import MissingFieldsForm, { inlineComplete, isInline, missingBody, type MissingValues } from '@/app/components/missing-fields-form';
 
 type Doc = { id: string; kind: string; profile?: string | null; documentNo: string; uuid: string; status: string; message: string | null; sentAt: string | null; refDocumentNo: string | null; refDate: string | null };
-type Missing = { key: string; label: string; href: string };
+type Missing = { key: string; label: string; href: string; suggest?: string };
 type Preview = {
   configured: boolean; kind: 'EFATURA' | 'EARSIV' | null; missing: Missing[]; needsRef: boolean; canSend: boolean; edocument: Doc | null;
   testMode?: boolean; irsaliyeNo?: string | null; warnNoDespatch?: boolean;

@@ -9,7 +9,7 @@ let B: { companyId: string; owner: APIRequestContext };
 let editor: APIRequestContext;
 let product: string;
 const T = { vehiclePlate: '34 TST 37', driverName: 'Deneme Şoför', driverTckn: '10000000146', carrier: 'Kendi aracımız' };
-const full = { taxOffice: 'Örnek VD', address: 'Örnek Cd. 5', city: 'Ankara', district: 'Çankaya' };
+const full = { taxOffice: 'Örnek VD', address: 'Örnek Cd. 5', city: 'Ankara', district: 'Çankaya', postalCode: '06420' };
 
 test.beforeAll(async () => {
   A = await createCompany('sed');

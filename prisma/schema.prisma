@@ -78,6 +78,8 @@ model Company {
   taxOffice               String?
   city                    String?
   district                String?
+  /// Posta kodu (e-İrsaliye gönderici adresi)
+  postalCode              String?
   email                   String?
   website                 String?
   mersisNo                String?
@@ -386,6 +388,8 @@ model Customer {
   /// e-Fatura alıcı adresi (UBL): il, ilçe, ülke
   city                  String?
   district              String?
+  /// Posta kodu (e-İrsaliye teslimat adresinde zorunlu)
+  postalCode            String?
   country               String                 @default("Türkiye")
   /// e-Fatura mükellef sorgusu önbelleği (null = sorgulanmadı)
   einvoiceUser          Boolean?
