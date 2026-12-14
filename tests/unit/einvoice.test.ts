@@ -73,7 +73,7 @@ test('ekrana dönen ayar: şifre çözülür; kayıt yoksa varsayılanlar; bilgi
   assert.equal(v.integrator.password, 'abc');
   assert.equal(v.integrator.configured, true);
   assert.equal(v.company.taxOffice, 'Deneme VD');
-  assert.deepEqual(credentials(p.settings), { username: DEFAULT_WS_USER, password: 'abc', corporateCode: 'ABCDE12345', serviceUrl: N11FATURAM_URL, despatchUrl: DESPATCH_URL_LIVE });
+  assert.deepEqual(credentials(p.settings), { provider: 'n11faturam', username: DEFAULT_WS_USER, password: 'abc', corporateCode: 'ABCDE12345', serviceUrl: N11FATURAM_URL, despatchUrl: DESPATCH_URL_LIVE });
 
   const empty = toView(null, null);
   assert.equal(empty.integrator.username, DEFAULT_WS_USER);
@@ -104,7 +104,7 @@ test('servis adresleri: Test Modu test adreslerini seçer; özel adres saklanır
   assert.equal(r.settings.invoiceTestUrl, 'https://ozel.test/a.asmx');
   assert.equal(r.settings.despatchTestUrl, null);
   assert.equal(r.settings.despatchUrl, null);
-  assert.deepEqual(credentials(r.settings), { username: DEFAULT_WS_USER, password: 'x', corporateCode: 'OZKUL', serviceUrl: 'https://ozel.test/a.asmx', despatchUrl: DESPATCH_URL_TEST });
+  assert.deepEqual(credentials(r.settings), { provider: 'n11faturam', username: DEFAULT_WS_USER, password: 'x', corporateCode: 'OZKUL', serviceUrl: 'https://ozel.test/a.asmx', despatchUrl: DESPATCH_URL_TEST });
   const v = toView(r.settings, null).integrator;
   assert.deepEqual([v.serviceUrl, v.invoiceTestUrl, v.despatchUrl, v.despatchTestUrl], [N11FATURAM_URL, 'https://ozel.test/a.asmx', DESPATCH_URL_LIVE, DESPATCH_URL_TEST]);
   const bad = parseInput({ integrator: { despatchTestUrl: 'http://duz.test' } });

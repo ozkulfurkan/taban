@@ -9,7 +9,7 @@ import { rateOn } from '@/lib/exchange-rates';
 import { purchaseLineUnit } from '@/lib/material-units';
 import { transportData, type Transport } from '@/lib/dispatch';
 import { buildDespatchUbl, type DespatchInput } from './despatch-doc';
-import { buildInvoiceXml, type DocInput } from './invoice-doc';
+import type { DocInput } from './invoice-doc';
 import { LOCKING_STATUSES } from './lock';
 import { docPrefix, nextDocNo, seqOf, sequenceFloor, seriesFor, trYear } from './numbering';
 import { isPostalCode, suggestPostalCode } from './postal';
@@ -238,8 +238,8 @@ export async function sendReturnInvoice(user: User, purchaseId: string, body: an
 
   let status = 'SENT', code: string | null = null, message: string | null = null;
   try {
-    const xml = buildInvoiceXml(await returnInvoiceInput(p, settings, { kind, documentNo: doc.documentNo, uuid: doc.uuid, alias, refDocumentNo: doc.refDocumentNo, refDate: doc.refDate }));
-    const r = await getProvider(settings).send(kind, xml, { alias });
+    const input = await returnInvoiceInput(p, settings, { kind, documentNo: doc.documentNo, uuid: doc.uuid, alias, refDocumentNo: doc.refDocumentNo, refDate: doc.refDate });
+    const r = await getProvider(settings).send(kind, input, { alias });
     code = r.code ?? null; message = r.message ?? null;
   } catch (e: any) {
     status = 'ERROR';
@@ -370,7 +370,7 @@ export async function sendReturnDespatch(user: User, purchaseId: string, transpo
   };
   let status = 'SENT', code: string | null = null, message: string | null = null, providerNo: string | null = null;
   try {
-    const r = await provider.sendDespatch(buildDespatchUbl(input), alias);
+    const r = await provider.sendDespatch(buildDespatchUbl(input), alias, input.receiver);
     code = r.code ?? null; message = r.message ?? null; providerNo = r.documentNo ?? null;
   } catch (e: any) {
     status = 'ERROR';
