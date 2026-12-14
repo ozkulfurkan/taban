@@ -76,6 +76,9 @@ export default function EInvoiceTypeFields({ tax, setTax, firmNotes }: {
         </label>
       )}
       {type === 'ISTISNA' && <p className="text-xs text-ink-500">Bu tipte KDV %0 uygulanır.</p>}
+      {type === 'SATIS' && (
+        <p className="text-[11px] text-ink-400" data-testid="einvoice-zero-vat-hint">KDV %0 seçerseniz: işlem istisnaysa İstisna tipini seçin; değilse faturaya 351 (İstisna olmayan diğer) kodu yazılır.</p>
+      )}
       {type === 'IHRACKAYITLI' && (
         <p className="text-xs text-ink-500">KDV hesaplanıp faturada gösterilir ama tahsil edilmez: ödenecek tutar ve cari bakiye KDV hariç tutardır.{tax.exemptionCode === '702' ? ' 702 kodunda her kalemin ürün kartında GTİP olmalı.' : ''}</p>
       )}
@@ -109,7 +112,7 @@ export default function EInvoiceTypeFields({ tax, setTax, firmNotes }: {
         </label>
       )}
       {type !== 'SATIS' && (
-        <p className="text-[11px] text-ink-400">Kodu, oranı ve açıklamayı kesmeden önce muhasebecinizle teyit edin.</p>
+        <p className="text-[11px] text-ink-400">Kodlar ve oranlar GİB UBL-TR kod listesine göredir. İşleminize uyan kodu seçtiğinizden emin olun.</p>
       )}
     </div>
   );
