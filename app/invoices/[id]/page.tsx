@@ -13,9 +13,11 @@ import { Loader2, Pencil, X, CreditCard, User, Package, CheckCircle, ChevronDown
 import DecimalInput from '@/app/components/decimal-input';
 import BackLink from '@/app/components/back-link';
 import PrintMenu from '@/app/components/print-menu';
-import EInvoiceCard, { LOCKING_STATUSES, GIB_DELETE_CONFIRM } from '@/app/invoices/einvoice-card';
+import EInvoiceCard, { LOCKING_STATUSES, GIB_DELETE_CONFIRM, type EInvoicePreview } from '@/app/invoices/einvoice-card';
 import SaleDespatchCard from '@/app/invoices/sale-despatch-card';
 import EDespatchModal from '@/app/invoices/edespatch-modal';
+import EInvoiceModal from '@/app/invoices/einvoice-modal';
+import EBelgeMenu from '@/app/invoices/ebelge-menu';
 import { addJsPdfFooter } from '@/lib/pdf-footer';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -51,7 +53,6 @@ export default function InvoiceDetailPage() {
   const [showStokModal, setShowStokModal] = useState(false);
   // G-37: satıştan e-İrsaliye penceresi; ardından e-Fatura gönderim sinyali
   const [despatchOpen, setDespatchOpen] = useState(false);
-  const [invoiceSendSignal, setInvoiceSendSignal] = useState(0);
   const [stokData, setStokData] = useState<any>(null);
   const [stokLoading, setStokLoading] = useState(false);
   const [stokSaving, setStokSaving] = useState(false);
@@ -101,13 +102,34 @@ export default function InvoiceDetailPage() {
 
   useEffect(() => { load(); }, [load]);
 
-  // e-Belge kartı değişince sessiz yenile (yükleniyor ekranı kartı yeniden kurmasın)
+  // e-Belge önizlemesi (tür, eksikler, belge durumu): başlıktaki menü, pencere ve kart bunu kullanır
+  const [ep, setEp] = useState<EInvoicePreview | null>(null);
+  const loadEp = useCallback(async () => {
+    const r = await fetch(`/api/invoices/${params.id}/einvoice`, { cache: 'no-store' }).catch(() => null);
+    const d: EInvoicePreview | null = r?.ok ? await r.json() : null;
+    setEp(d);
+    return d;
+  }, [params?.id]);
+
+  // e-belge değişince sessiz yenile (yükleniyor ekranı kartları yeniden kurmasın)
   const reload = useCallback(() => {
     fetch(`/api/invoices/${params.id}`).then(r => r.json()).then(d => { if (!d?.error) setInvoice(d); }).catch(() => {});
-  }, [params?.id]);
-  // Formda "e-belge olarak gönder" işaretlendiyse (?ebelge=1, iade için refNo/refDate)
+    void loadEp();
+  }, [params?.id, loadEp]);
+  // Formda "e-belge olarak gönder" işaretlendiyse (?ebelge=1, iade için refNo/refDate): pencere açılır, sorulacak bir şey
+  // yoksa onaysız gönderilir
   const sp = useSearchParams();
   const [ebelge] = useState(() => (sp?.get('ebelge') === '1' ? { no: sp.get('refNo') ?? '', date: sp.get('refDate') ?? '' } : null));
+  const [invoiceModal, setInvoiceModal] = useState<null | { auto: boolean }>(null);
+  useEffect(() => {
+    void loadEp().then(d => {
+      if (!ebelge) return;
+      // URL'deki işareti kaldır: sayfa yenilenince yeniden açılmasın
+      window.history.replaceState(null, '', window.location.pathname);
+      if (d?.canSend && d.configured && !d.edocument) setInvoiceModal({ auto: true });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadEp]);
   const LOCKING = LOCKING_STATUSES;
 
   const deleteNow = async (gib: boolean) => {
@@ -183,6 +205,9 @@ export default function InvoiceDetailPage() {
             eLabel={invoice.edocument?.kind === 'EARSIV' ? 'e-Arşiv yazdır' : 'e-Fatura yazdır'}
             extra={despatchPdf(invoice)}
             className="flex items-center gap-2 px-3 py-1.5 bg-ink-100 hover:bg-ink-200 text-ink-700 rounded-lg text-sm font-medium" />
+          <EBelgeMenu preview={ep} isReturn={!!invoice.isReturn} dispatch={invoice.dispatch ?? null}
+            onInvoice={() => setInvoiceModal({ auto: false })} onDespatch={() => setDespatchOpen(true)}
+            className="flex items-center gap-2 px-3 py-1.5 bg-brand-50 hover:bg-brand-100 text-brand-800 border border-brand-200 rounded-lg text-sm font-medium" />
           {invoiceLocked ? (<>
             {!invoice.isReturn && (
               <Link href={`/invoices/return?customerId=${invoice.customerId}&refNo=${encodeURIComponent(invoice.edocument.documentNo)}&refDate=${toDateInputValue(new Date(invoice.date))}`}
@@ -231,15 +256,24 @@ export default function InvoiceDetailPage() {
           )}
         </div>
 
-        <SaleDespatchCard isReturn={!!invoice.isReturn} irsaliyeNo={invoice.irsaliyeNo ?? null} dispatch={invoice.dispatch ?? null} onOpen={() => setDespatchOpen(true)} />
+        <SaleDespatchCard isReturn={!!invoice.isReturn} dispatch={invoice.dispatch ?? null} onRetry={ep?.canSend ? () => setDespatchOpen(true) : undefined} />
 
-        <EInvoiceCard invoiceId={invoice.id} isReturn={!!invoice.isReturn} autoSend={!!ebelge}
-          initialRef={ebelge?.no ? { no: ebelge.no, date: ebelge.date } : undefined} onChange={reload}
-          onDespatch={() => setDespatchOpen(true)} sendSignal={invoiceSendSignal} />
+        <EInvoiceCard preview={ep} onChange={reload} onResend={() => setInvoiceModal({ auto: false })} />
+
+        {invoiceModal && ep && (
+          <EInvoiceModal invoiceId={invoice.id} isReturn={!!invoice.isReturn} preview={ep} autoSend={invoiceModal.auto}
+            initialRef={ebelge?.no ? { no: ebelge.no, date: ebelge.date } : undefined}
+            onClose={() => setInvoiceModal(null)} onChanged={reload}
+            onDespatch={() => { setInvoiceModal(null); setDespatchOpen(true); }} />
+        )}
 
         {despatchOpen && (
           <EDespatchModal invoiceId={invoice.id} onClose={() => setDespatchOpen(false)} onSent={reload}
-            onSendInvoice={() => { setDespatchOpen(false); setInvoiceSendSignal(n => n + 1); }} />
+            onSendInvoice={() => {
+              setDespatchOpen(false);
+              // İrsaliye numarası satışa yeni yazıldı: önizleme yenilenince pencere açılır
+              void loadEp().then(d => { if (d?.canSend && d.configured && (!d.edocument || d.edocument.status === 'ERROR')) setInvoiceModal({ auto: true }); });
+            }} />
         )}
 
         {/* Payment form inline */}
