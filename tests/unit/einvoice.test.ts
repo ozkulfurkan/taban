@@ -47,7 +47,7 @@ test('ayar girdisi: e-posta, plaka, şoför, firma kodu, seri doğrulaması', ()
   assert.deepEqual(ok.settings.drivers, [{ name: 'DENEME ŞOFÖR', tckn: '10000000146' }]);
   assert.equal(ok.company.mersisNo, '0123456789012345');
   assert.equal(decryptSecret(ok.settings.usernameEnc), DEFAULT_WS_USER);
-  assert.equal(decryptSecret(ok.settings.corporateCodeEnc), 'ABCDE12345');
+  assert.equal(decryptSecret(ok.settings.corporateCodeEnc), 'abcde12345');
   assert.equal(ok.settings.serviceUrl, N11FATURAM_URL);
 
   const bad = (b: any) => { const r = parseInput(b); assert.ok('error' in r, JSON.stringify(b)); return r.error; };
@@ -55,7 +55,12 @@ test('ayar girdisi: e-posta, plaka, şoför, firma kodu, seri doğrulaması', ()
   assert.match(bad({ vehiclePlates: ['ABC'] }), /plaka/);
   assert.match(bad({ drivers: [{ name: 'A', tckn: '12345678901' }] }), /TC Kimlik/);
   assert.match(bad({ drivers: [{ name: '', tckn: '10000000146' }] }), /Şoför adı/);
-  assert.match(bad({ integrator: { corporateCode: 'KISA' } }), /10 karakter/);
+  // Firma kodunda biçim kısıtı yok (farklı entegratörler): girildiği gibi, kenar boşlukları atılarak saklanır
+  for (const code of ['OZKUL', 'Firma-Kodu 01']) {
+    const r = parseInput({ integrator: { corporateCode: ` ${code} ` } });
+    assert.ok('settings' in r);
+    if ('settings' in r) assert.equal(decryptSecret(r.settings.corporateCodeEnc), code);
+  }
   assert.match(bad({ integrator: { serviceUrl: 'http://duz.test' } }), /https/);
   assert.match(bad({ integrator: { seriesFatura: 'ABC', seriesArsiv: 'abc' } }), /farklı/);
   assert.match(bad({ company: { mersisNo: '123' } }), /Mersis/);
