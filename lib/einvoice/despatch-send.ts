@@ -9,7 +9,7 @@ import { sizesText } from '@/lib/shipment';
 import type { DispatchLine } from '@/lib/dispatch';
 import { buildDespatchUbl, type DespatchInput } from './despatch-doc';
 import { invoiceLocked, LOCKING_STATUSES } from './lock';
-import { nextDocNo } from './numbering';
+import { docPrefix, nextDocNo, seqOf, sequenceFloor, seriesFor, trYear } from './numbering';
 import { EInvoiceError, getProvider } from './provider';
 import { credentials } from './settings';
 import { isPlate, isTckn, normalizePlate } from './validators';
@@ -95,7 +95,6 @@ export function despatchInput(d: Loaded, doc: { documentNo: string; uuid: string
   };
 }
 
-function trYear(d: Date) { return new Date(d.getTime() + 3 * 3600_000).getUTCFullYear(); }
 
 /** Gönderim öncesi özet; entegratöre belge göndermez */
 export async function previewDespatch(user: User, dispatchId: string) {
@@ -131,18 +130,29 @@ export async function sendDespatchDoc(user: User, dispatchId: string): Promise<{
     return { ok: false, status: 502, error: e instanceof EInvoiceError ? `Mükellef sorgusu yapılamadı: ${e.message}` : 'Mükellef sorgusu yapılamadı' };
   }
 
-  // Belge kaydı: hata almış kayıt aynı numarayla yeniden kuyruğa alınır; reddedilmiş / silinmiş kayıt geçmişte kalır
+  // Sıradaki numara entegratördeki ve elle girilen son numaradan geriye gitmez (portaldan kesilen irsaliyeler, G-36)
   const now = new Date();
+  const series = seriesFor('EIRSALIYE', settings);
+  const year = trYear(now);
+  const prefix = docPrefix(series, year);
+  const floor = await sequenceFloor(provider, settings, 'EIRSALIYE', prefix);
+
+  // Belge kaydı: hata almış kayıt aynı numarayla yeniden kuyruğa alınır (numarası entegratördeki son numaranın gerisinde
+  // kaldıysa yenisini alır); reddedilmiş / silinmiş kayıt geçmişte kalır
   let doc: any;
   try {
     doc = await prisma.$transaction(async (tx) => {
       if (existing?.status === 'ERROR') {
         const n = await tx.eDocument.updateMany({ where: { id: existing.id, status: 'ERROR' }, data: { status: 'QUEUED' } });
         if (!n.count) throw new EInvoiceError('Belge şu an gönderiliyor', 'BUSY');
+        const seq = seqOf(existing.documentNo, prefix);
+        if (seq > 0 && seq <= floor) {
+          return tx.eDocument.update({ where: { id: existing.id }, data: { documentNo: await nextDocNo(tx, user.companyId, series, year, floor) } });
+        }
         return tx.eDocument.findUniqueOrThrow({ where: { id: existing.id } });
       }
       if (existing) await tx.eDocument.update({ where: { id: existing.id }, data: { dispatchId: null } });
-      const documentNo = await nextDocNo(tx, user.companyId, settings?.seriesIrsaliye || 'IRS', trYear(now));
+      const documentNo = await nextDocNo(tx, user.companyId, series, year, floor);
       return tx.eDocument.create({
         data: {
           companyId: user.companyId, kind: 'EIRSALIYE', profile: 'TEMELIRSALIYE', dispatchId: d.id,

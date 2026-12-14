@@ -10,7 +10,7 @@ import { customerBalanceOf } from '@/lib/party-balance';
 import { sizesText } from '@/lib/shipment';
 import { LOCKING_STATUSES } from './lock';
 import { buildInvoiceXml, type DocInput } from './invoice-doc';
-import { nextDocNo } from './numbering';
+import { docPrefix, nextDocNo, seqOf, sequenceFloor, seriesFor, trYear } from './numbering';
 import { EInvoiceError, getProvider, type DocKind } from './provider';
 import { credentials } from './settings';
 import { codeName, forcesZeroVat, hasExemptionCode, legalNote, type EInvoiceType } from './codes';
@@ -148,7 +148,6 @@ export async function docInput(inv: Loaded, settings: any, doc: { kind: DocKind;
   };
 }
 
-function trYear(d: Date) { return new Date(d.getTime() + 3 * 3600_000).getUTCFullYear(); }
 
 export function parseRef(body: any): { documentNo: string | null; date: Date | null } {
   const documentNo = typeof body?.refDocumentNo === 'string' ? body.refDocumentNo.trim().toUpperCase().slice(0, 40) : '';
@@ -205,18 +204,28 @@ export async function sendInvoiceDoc(user: User, invoiceId: string, body: any): 
   const kindMissing = missingFields(inv, ref, kind).filter(x => x.key === 'invoice.einvoiceType' || x.key === 'invoice.einvoiceScenario');
   if (kindMissing.length) return { ok: false, status: 422, error: 'e-Belge için eksik bilgiler var', missing: kindMissing };
 
-  // Belge kaydı: hata almış kayıt aynı numarayla yeniden kuyruğa alınır; red/iptal edilmiş kayıt geçmişte kalır, yeni numara alınır
+  // Sıradaki numara entegratördeki ve elle girilen son numaradan geriye gitmez (portaldan kesilen belgeler, G-36)
+  const series = seriesFor(kind, settings);
+  const year = trYear(inv.date);
+  const floor = await sequenceFloor(getProvider(settings), settings, kind, docPrefix(series, year));
+
+  // Belge kaydı: hata almış kayıt aynı numarayla yeniden kuyruğa alınır (numarası entegratördeki son numaranın gerisinde
+  // kaldıysa yenisini alır); red/iptal edilmiş kayıt geçmişte kalır, yeni numara alınır
   let doc: any;
   try {
     doc = await prisma.$transaction(async (tx) => {
       if (existing?.status === 'ERROR') {
         const n = await tx.eDocument.updateMany({ where: { id: existing.id, status: 'ERROR' }, data: { status: 'QUEUED', refDocumentNo: ref?.documentNo ?? null, refDate: ref?.date ?? null } });
         if (!n.count) throw new EInvoiceError('Belge şu an gönderiliyor', 'BUSY');
+        const behind = existing.kind === kind && seqOf(existing.documentNo, docPrefix(series, year)) > 0
+          && seqOf(existing.documentNo, docPrefix(series, year)) <= floor;
+        if (behind) {
+          return tx.eDocument.update({ where: { id: existing.id }, data: { documentNo: await nextDocNo(tx, user.companyId, series, year, floor) } });
+        }
         return tx.eDocument.findUniqueOrThrow({ where: { id: existing.id } });
       }
       if (existing) await tx.eDocument.update({ where: { id: existing.id }, data: { invoiceId: null } });
-      const series = kind === 'EFATURA' ? settings?.seriesFatura || 'FTR' : settings?.seriesArsiv || 'ARS';
-      const documentNo = await nextDocNo(tx, user.companyId, series, trYear(inv.date));
+      const documentNo = await nextDocNo(tx, user.companyId, series, year, floor);
       return tx.eDocument.create({
         data: {
           companyId: user.companyId, kind, profile: kind === 'EARSIV' ? 'EARSIVFATURA' : inv.einvoiceScenario === 'TICARI' && !inv.isReturn ? 'TICARIFATURA' : 'TEMELFATURA',
