@@ -60,6 +60,12 @@ export default function EDespatchModal({ invoiceId, dispatchId, onClose, onSent,
   });
   // Unvan elle değiştirilmedikçe firma adını izler
   const [titleTouched, setTitleTouched] = useState(false);
+  // Sevk çoğunlukla şoför ve araçla yapılır; taşıyıcı firma alanları istenince açılır
+  const [carrierOpen, setCarrierOpen] = useState(false);
+  const removeCarrier = () => {
+    setCarrierOpen(false); setTitleTouched(false);
+    setT(x => ({ ...x, carrier: '', carrierTaxId: '', carrierTitle: '', carrierCity: '', carrierDistrict: '' }));
+  };
   const [values, setValues] = useState<MissingValues>({});
   const [missing, setMissing] = useState<Missing[]>([]);
   const [busy, setBusy] = useState(false);
@@ -85,7 +91,7 @@ export default function EDespatchModal({ invoiceId, dispatchId, onClose, onSent,
         setT(x => ({
           ...x,
           date: fromDispatch && prev?.date && new Date(prev.date).getTime() > Date.now() ? toLocal(new Date(prev.date)) : x.date,
-          carrier: fill(prev?.carrier, fromDispatch ? '' : last?.carrier),
+          carrier: prev?.carrier ?? '',
           vehiclePlate: fill(prev?.vehiclePlate, last?.vehiclePlate, d.plates[0]),
           driverName: fill(prev?.driverName, last?.driverName, d.drivers[0]?.name),
           driverTckn: fill(prev?.driverTckn, last?.driverTckn, d.drivers[0]?.tckn),
@@ -97,6 +103,7 @@ export default function EDespatchModal({ invoiceId, dispatchId, onClose, onSent,
           invoiceRefDate: prev?.invoiceRefDate ? toDateInputValue(new Date(prev.invoiceRefDate)) : d.invoiceRef?.date ? toDateInputValue(new Date(d.invoiceRef.date)) : '',
         }));
         if (prev?.carrierTitle && prev.carrierTitle !== prev.carrier) setTitleTouched(true);
+        if (prev?.carrier || prev?.carrierTaxId) setCarrierOpen(true);
       })
       .catch(e => setLoadError(e.message));
   }, [endpoint, fromDispatch]);
@@ -148,7 +155,7 @@ export default function EDespatchModal({ invoiceId, dispatchId, onClose, onSent,
       const d = await r.json().catch(() => ({}));
       if (r.status === 422) { setMissing((d.missing ?? []).filter((m: Missing) => !m.key.startsWith('dispatch.'))); setError(d.error || 'Eksik bilgiler var'); return; }
       if (!r.ok && !d?.id) { setError(d.error || 'Gönderilemedi'); return; }
-      try { localStorage.setItem(LAST_KEY, JSON.stringify({ carrier: t.carrier, vehiclePlate: plate, driverName: t.driverName, driverTckn: tckn })); } catch { /* yok */ }
+      try { localStorage.setItem(LAST_KEY, JSON.stringify({ vehiclePlate: plate, driverName: t.driverName, driverTckn: tckn })); } catch { /* yok */ }
       setResult(d);
       onSent();
     } finally { setBusy(false); }
@@ -206,30 +213,6 @@ export default function EDespatchModal({ invoiceId, dispatchId, onClose, onSent,
             </div>
 
             <div className="rounded-xl bg-ink-50/70 border border-ink-100 p-3 grid grid-cols-1 sm:grid-cols-2 gap-3" data-testid="ed-transport">
-              <label className="text-xs text-ink-500">Taşıyıcı firma <span className="text-ink-400">(isteğe bağlı)</span>
-                <input value={t.carrier} maxLength={100} placeholder="Firma adını yazın" className={input} data-testid="ed-carrier"
-                  onChange={e => { const v = e.target.value; setT(x => ({ ...x, carrier: v, carrierTitle: titleTouched ? x.carrierTitle : v })); }} />
-              </label>
-              <label className="text-xs text-ink-500">Taşıyıcı firma vergi no
-                <input inputMode="numeric" maxLength={11} value={t.carrierTaxId} placeholder="isteğe bağlı" onChange={e => setT(x => ({ ...x, carrierTaxId: e.target.value.replace(/\D/g, '') }))}
-                  className={`${input} ${bad('carrierTaxId')}`} data-testid="ed-carrier-vkn" />
-                {err('carrierTaxId')}
-              </label>
-              <label className="text-xs text-ink-500 sm:col-span-2">Taşıyıcı firma unvanı
-                <input value={t.carrierTitle} maxLength={200} placeholder="isteğe bağlı" onChange={e => { setTitleTouched(true); setT(x => ({ ...x, carrierTitle: e.target.value })); }}
-                  className={`${input} ${bad('carrierTitle')}`} data-testid="ed-carrier-title" />
-                {err('carrierTitle')}
-              </label>
-              {t.carrierTaxId && (<>
-                <label className="text-xs text-ink-500">Taşıyıcının ili
-                  <input value={t.carrierCity} maxLength={60} placeholder="ör. İstanbul" onChange={e => setT(x => ({ ...x, carrierCity: e.target.value }))} className={`${input} ${bad('carrierCity')}`} data-testid="ed-carrier-city" />
-                  {err('carrierCity')}
-                </label>
-                <label className="text-xs text-ink-500">Taşıyıcının ilçesi
-                  <input value={t.carrierDistrict} maxLength={60} placeholder="ör. Güngören" onChange={e => setT(x => ({ ...x, carrierDistrict: e.target.value }))} className={`${input} ${bad('carrierDistrict')}`} data-testid="ed-carrier-district" />
-                  {err('carrierDistrict')}
-                </label>
-              </>)}
               <label className="text-xs text-ink-500">Araç plakası
                 <input list="ed-plates" value={t.vehiclePlate} onChange={e => setT(x => ({ ...x, vehiclePlate: e.target.value.toLocaleUpperCase('tr') }))} maxLength={20} placeholder="Seçin ya da yazın"
                   className={`${input} ${bad('vehiclePlate')}`} data-testid="ed-plate" />
@@ -252,6 +235,40 @@ export default function EDespatchModal({ invoiceId, dispatchId, onClose, onSent,
                   className={`${input} ${bad('driverTckn')}`} data-testid="ed-tckn" />
                 {err('driverTckn')}
               </label>
+              {carrierOpen ? (
+                <div className="sm:col-span-2 rounded-lg border border-ink-200 bg-white p-3 grid grid-cols-1 sm:grid-cols-2 gap-3" data-testid="ed-carrier-box">
+                  <div className="sm:col-span-2 flex items-center justify-between">
+                    <span className="text-xs font-semibold text-ink-600">Taşıyıcı firma</span>
+                    <button type="button" onClick={removeCarrier} className="text-xs text-ink-500 hover:text-red-600" data-testid="ed-carrier-remove">Kaldır</button>
+                  </div>
+                <label className="text-xs text-ink-500">Taşıyıcı firma 
+                  <input value={t.carrier} maxLength={100} placeholder="Firma adını yazın" className={input} data-testid="ed-carrier"
+                    onChange={e => { const v = e.target.value; setT(x => ({ ...x, carrier: v, carrierTitle: titleTouched ? x.carrierTitle : v })); }} />
+                </label>
+                <label className="text-xs text-ink-500">Taşıyıcı firma vergi no
+                  <input inputMode="numeric" maxLength={11} value={t.carrierTaxId} placeholder="isteğe bağlı" onChange={e => setT(x => ({ ...x, carrierTaxId: e.target.value.replace(/\D/g, '') }))}
+                    className={`${input} ${bad('carrierTaxId')}`} data-testid="ed-carrier-vkn" />
+                  {err('carrierTaxId')}
+                </label>
+                <label className="text-xs text-ink-500 sm:col-span-2">Taşıyıcı firma unvanı
+                  <input value={t.carrierTitle} maxLength={200} placeholder="isteğe bağlı" onChange={e => { setTitleTouched(true); setT(x => ({ ...x, carrierTitle: e.target.value })); }}
+                    className={`${input} ${bad('carrierTitle')}`} data-testid="ed-carrier-title" />
+                  {err('carrierTitle')}
+                </label>
+                {t.carrierTaxId && (<>
+                  <label className="text-xs text-ink-500">Taşıyıcının ili
+                    <input value={t.carrierCity} maxLength={60} placeholder="ör. İstanbul" onChange={e => setT(x => ({ ...x, carrierCity: e.target.value }))} className={`${input} ${bad('carrierCity')}`} data-testid="ed-carrier-city" />
+                    {err('carrierCity')}
+                  </label>
+                  <label className="text-xs text-ink-500">Taşıyıcının ilçesi
+                    <input value={t.carrierDistrict} maxLength={60} placeholder="ör. Güngören" onChange={e => setT(x => ({ ...x, carrierDistrict: e.target.value }))} className={`${input} ${bad('carrierDistrict')}`} data-testid="ed-carrier-district" />
+                    {err('carrierDistrict')}
+                  </label>
+                </>)}
+                </div>
+              ) : (
+                <button type="button" onClick={() => setCarrierOpen(true)} className="sm:col-span-2 justify-self-start text-sm font-medium text-brand-700 hover:underline" data-testid="ed-carrier-add">+ Taşıyıcı firma ekle</button>
+              )}
               <p className="text-[11px] text-ink-400 sm:col-span-2">Yeni plaka ve şoför gönderimden sonra listeye eklenir; listeyi <Link href="/settings/efatura?tab=irsaliye" className="text-brand-700 hover:underline">E-Fatura Ayarları → E-İrsaliye</Link>&apos;den düzenleyebilirsiniz.</p>
               <label className="text-xs text-ink-500">Sevk tarihi ve saati
                 <input type="datetime-local" value={t.date} onChange={e => setT(x => ({ ...x, date: e.target.value }))} className={input} data-testid="ed-date" />
