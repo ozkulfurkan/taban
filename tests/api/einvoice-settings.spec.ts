@@ -29,7 +29,7 @@ test('kaydedilen ayarlar geri okunur; şifre ve firma kodu veritabanında düz m
   expect(v.notifyEmails).toEqual(['muhasebe@ornek.test']);
   expect(v.vehiclePlates).toEqual(['34TST101', '06TST202']);
   expect(v.drivers).toEqual([{ name: 'DENEME ŞOFÖR', tckn: '10000000146' }]);
-  expect(v.integrator).toMatchObject({ username: 'wsadminuser', password: PASSWORD, corporateCode: 'TSTFIRMA01', configured: true });
+  expect(v.integrator).toMatchObject({ username: 'wsadminuser', password: PASSWORD, corporateCode: 'tstfirma01', configured: true });
   expect(v.showBalance).toBe(true);
   expect(v.showProductCode).toBe(false);
 
@@ -63,7 +63,6 @@ test('geçersiz girdi 400', async () => {
     { notifyEmails: ['olmaz'] },
     { vehiclePlates: ['XYZ'] },
     { drivers: [{ name: 'Ad', tckn: '12345678901' }] },
-    { integrator: { corporateCode: 'KISA' } },
   ]) {
     const r = await A.owner.put('/api/settings/einvoice', { data });
     expect(r.status(), JSON.stringify(data)).toBe(400);
@@ -118,4 +117,14 @@ test('sevk fişinde şoför TCKN: geçerli olan kaydedilir, geçersiz 400', asyn
   expect(ok.status(), await ok.text()).toBeLessThan(300);
   const d = await prisma.dispatch.findUniqueOrThrow({ where: { id: (await ok.json()).id } });
   expect(d.driverTckn).toBe('10000000146');
+});
+
+test('entegratör alanlarında biçim kısıtı yok: firma kodu girildiği gibi saklanır', async () => {
+  for (const code of ['OZKUL', 'Firma-Kodu_01 x', 'abc.def/123']) {
+    const r = await A.owner.put('/api/settings/einvoice', { data: { integrator: { password: 'p@ss w0rd!*', corporateCode: `  ${code} ` } } });
+    expect(r.status(), await r.text()).toBe(200);
+    const v = await r.json();
+    expect(v.integrator.corporateCode).toBe(code);
+    expect(v.integrator.password).toBe('p@ss w0rd!*');
+  }
 });
