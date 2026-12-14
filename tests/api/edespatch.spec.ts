@@ -24,7 +24,7 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => { await editor.dispose(); await cleanup(); });
 
-const full = { taxOffice: 'Örnek VD', address: 'Örnek Cd. 5', city: 'Ankara', district: 'Çankaya' };
+const full = { taxOffice: 'Örnek VD', address: 'Örnek Cd. 5', city: 'Ankara', district: 'Çankaya', postalCode: '06420' };
 async function customer(taxId: string | null, extra: Record<string, unknown> = full) {
   return (await prisma.customer.create({ data: { companyId: A.companyId, name: `ED Müşteri ${RUN} ${Math.random().toString(36).slice(2, 6)}`, currency: 'TRY', taxId, ...extra } })).id;
 }
@@ -61,6 +61,7 @@ test('gönder: numara seri+yıl+sıra, SENT; ikinci gönderim 409; fiş detayı 
   expect(xml).toContain('<cbc:ProfileID>TEMELIRSALIYE</cbc:ProfileID>');
   expect(xml).toContain('<cbc:LicensePlateID schemeID="PLAKA">34TST001</cbc:LicensePlateID>');
   expect(xml).toContain('<cbc:DeliveredQuantity unitCode="PR">24</cbc:DeliveredQuantity>');
+  expect(xml).toContain('<cbc:CityName>Ankara</cbc:CityName><cbc:PostalZone>06420</cbc:PostalZone>');
   expect(xml).not.toMatch(/PriceAmount|LineExtensionAmount/);
 
   // Sıradaki numara bir fazlası
@@ -74,9 +75,13 @@ test('eksik bilgi 422 (plaka, şoför, müşteri adresi); belge kaydı açılmaz
   expect(r.status()).toBe(422);
   const keys = (await r.json()).missing.map((m: any) => m.key);
   expect(keys).toEqual(expect.arrayContaining(['customer.address', 'customer.city', 'customer.district', 'dispatch.vehiclePlate', 'dispatch.driverName', 'dispatch.driverTckn']));
+  // Posta kodu (GİB şematronu: teslimat adresinde zorunlu); il kayıtlıysa önerilir
+  const noPostal = await dispatch(await customer('2222222231', { ...full, postalCode: null }));
+  const np = await (await send(noPostal)).json();
+  expect(np.missing).toEqual([expect.objectContaining({ key: 'customer.postalCode', suggest: '06000' })]);
   const noTax = await dispatch(await customer(null));
   expect((await (await send(noTax)).json()).missing.map((m: any) => m.key)).toContain('customer.taxId');
-  expect(await prisma.eDocument.count({ where: { dispatchId: { in: [d, noTax] } } })).toBe(0);
+  expect(await prisma.eDocument.count({ where: { dispatchId: { in: [d, noTax, noPostal] } } })).toBe(0);
 });
 
 test('hata: ERROR kaydı kilitlemez, düzeltip aynı UUID ve numarayla yeniden gönderilir', async () => {

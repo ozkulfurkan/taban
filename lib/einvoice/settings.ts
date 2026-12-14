@@ -2,6 +2,7 @@
 // yalnız ayar ekranına (yönetici) döner, başka yanıtlara ve işlem kaydına girmez.
 import { decryptSecret, encryptSecret } from './secret';
 import { ALL_TAX_CODES } from './codes';
+import { isPostalCode } from './postal';
 
 
 export const N11FATURAM_URL = 'https://www.n11faturam.com/integrationservicewithoutmtom/IntegrationService.asmx';
@@ -38,7 +39,7 @@ export type EInvoiceSettingsView = {
   despatchEmailBody: string;
   vehiclePlates: string[];
   drivers: Driver[];
-  company: { email: string; phone: string; website: string; mersisNo: string; tradeRegistryNo: string; taxOffice: string; city: string; district: string };
+  company: { email: string; phone: string; website: string; mersisNo: string; tradeRegistryNo: string; taxOffice: string; city: string; district: string; postalCode: string };
   integrator: { username: string; password: string; corporateCode: string; serviceUrl: string; invoiceTestUrl: string; despatchUrl: string; despatchTestUrl: string; testMode: boolean; seriesFatura: string; seriesArsiv: string; seriesIrsaliye: string; autoSend: boolean; configured: boolean };
 };
 
@@ -83,7 +84,7 @@ export function toView(s: any, company: any): EInvoiceSettingsView {
     company: {
       email: company?.email ?? '', phone: company?.phone ?? '', website: company?.website ?? '',
       mersisNo: company?.mersisNo ?? '', tradeRegistryNo: company?.tradeRegistryNo ?? '',
-      taxOffice: company?.taxOffice ?? '', city: company?.city ?? '', district: company?.district ?? '',
+      taxOffice: company?.taxOffice ?? '', city: company?.city ?? '', district: company?.district ?? '', postalCode: company?.postalCode ?? '',
     },
     integrator: {
       username: username ?? DEFAULT_WS_USER, password, corporateCode,
@@ -126,6 +127,9 @@ export function parseInput(b: any): { error: string } | { settings: Record<strin
   if (companyEmail && !EMAIL.test(companyEmail)) return { error: 'Firma e-posta adresi geçersiz' };
   const mersis = str(c.mersisNo, 40).replace(/\s/g, '');
   if (mersis && !/^\d{16}$/.test(mersis)) return { error: 'Mersis No 16 haneli olmalı' };
+
+  const postal = str(c.postalCode, 10).replace(/\s/g, '');
+  if (postal && !isPostalCode(postal)) return { error: 'Posta kodu 5 haneli olmalı (ör. 34000)' };
 
   const i = b?.integrator ?? {};
   // Entegratörden entegratöre biçim değişir: firma kodu girildiği gibi saklanır (yalnız baştaki/sondaki boşluk atılır).
@@ -184,6 +188,7 @@ export function parseInput(b: any): { error: string } | { settings: Record<strin
       taxOffice: str(c.taxOffice, 100) || null,
       city: str(c.city, 60) || null,
       district: str(c.district, 60) || null,
+      postalCode: str(c.postalCode, 10).replace(/\s/g, '') || null,
     },
   };
 }

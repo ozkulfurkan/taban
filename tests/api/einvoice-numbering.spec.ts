@@ -11,7 +11,7 @@ let product: string;
 const YEAR = new Date(Date.now() + 3 * 3600_000).getUTCFullYear();
 const no = (series: string, seq: number) => `${series}${YEAR}${String(seq).padStart(9, '0')}`;
 const DRIVER = { driverName: 'Deneme Şoför', driverTckn: '10000000146', vehiclePlate: '34 TST 001' };
-const full = { taxOffice: 'Örnek VD', address: 'Örnek Cd. 5', city: 'Ankara', district: 'Çankaya' };
+const full = { taxOffice: 'Örnek VD', address: 'Örnek Cd. 5', city: 'Ankara', district: 'Çankaya', postalCode: '06420' };
 
 test.beforeAll(async () => {
   A = await createCompany('enum');

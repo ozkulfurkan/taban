@@ -10,6 +10,10 @@ test('cleanFields: boşlukları toplar, boş alanı atlar, VKN/TCKN ve uzunluğu
   assert.match((cleanFields({ taxId: '123' }, 'Firmanızın') as any).error, /Firmanızın VKN/);
   assert.match((cleanFields({ city: 'x'.repeat(61) }, 'Müşterinin') as any).error, /en fazla 60/);
   assert.match((cleanFields({ city: 5 }, 'Müşterinin') as any).error, /geçersiz/);
+  // Posta kodu: boşluklar atılır, 5 hane ve 01-81 il kodu
+  assert.deepEqual(cleanFields({ postalCode: ' 34 160 ' }, 'Müşterinin'), { data: { postalCode: '34160' } });
+  assert.match((cleanFields({ postalCode: '3416' }, 'Müşterinin') as any).error, /posta kodu 5 haneli/);
+  assert.match((cleanFields({ postalCode: '99000' }, 'Firmanızın') as any).error, /Firmanızın posta kodu/);
   // Bilinmeyen alan yok sayılır
   assert.deepEqual(cleanFields({ name: 'Başka', email: 'a@b.c' }, 'Müşterinin'), { data: {} });
 });

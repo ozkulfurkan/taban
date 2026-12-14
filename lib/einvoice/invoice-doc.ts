@@ -11,6 +11,7 @@ export type DocParty = {
   address?: string | null;
   city?: string | null;
   district?: string | null;
+  postalCode?: string | null;
   country?: string | null;
   email?: string | null;
   phone?: string | null;

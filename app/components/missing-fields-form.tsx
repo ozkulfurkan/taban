@@ -2,20 +2,23 @@
 
 // G-37: e-belge gönderiminde eksik çıkan müşteri ve firma bilgileri, gönderim ekranından ayrılmadan girilir.
 // Müşteri / firma alanı olmayan eksikler (fatura türü, kalemler vb.) ilgili sayfaya bağlantı olarak kalır.
+import { useEffect } from 'react';
 import Link from 'next/link';
+import { suggestPostalCode } from '@/lib/einvoice/postal';
 import { AlertTriangle } from '@/app/components/icons';
 
-export type Missing = { key: string; label: string; href: string };
+export type Missing = { key: string; label: string; href: string; suggest?: string };
 export type MissingValues = Record<string, string>;
 
 /** Ekranda girilebilen eksikler */
 export const INLINE_KEYS = [
-  'customer.taxId', 'customer.taxOffice', 'customer.address', 'customer.city', 'customer.district',
-  'company.taxId', 'company.taxOffice', 'company.address', 'company.city', 'company.district',
+  'customer.taxId', 'customer.taxOffice', 'customer.address', 'customer.city', 'customer.district', 'customer.postalCode',
+  'company.taxId', 'company.taxOffice', 'company.address', 'company.city', 'company.district', 'company.postalCode',
 ];
 const PLACEHOLDER: Record<string, string> = {
-  taxId: '10 ya da 11 hane', taxOffice: 'ör. Güngören', address: 'Cadde, sokak, no', city: 'ör. İstanbul', district: 'ör. Güngören',
+  taxId: '10 ya da 11 hane', taxOffice: 'ör. Güngören', address: 'Cadde, sokak, no', city: 'ör. İstanbul', district: 'ör. Güngören', postalCode: 'ör. 34000',
 };
+const DIGITS: Record<string, number> = { taxId: 11, postalCode: 5 };
 
 export const isInline = (m: Missing) => INLINE_KEYS.includes(m.key);
 
@@ -42,6 +45,22 @@ export default function MissingFieldsForm({ missing, values, onChange, linkFor, 
   linkFor?: (m: Missing) => string;
   testId?: string;
 }) {
+  // Posta kodu boşsa ile göre önerilir (formda yazılan il ya da kayıtlı il); kullanıcı değiştirebilir
+  const cityTyped = values['customer.city'] ?? '';
+  const companyCityTyped = values['company.city'] ?? '';
+  useEffect(() => {
+    const next = { ...values };
+    let changed = false;
+    for (const m of missing) {
+      const [who, f] = m.key.split('.');
+      if (f !== 'postalCode' || (values[m.key] ?? '').trim()) continue;
+      const s = suggestPostalCode(who === 'customer' ? cityTyped : companyCityTyped) || m.suggest || '';
+      if (s) { next[m.key] = s; changed = true; }
+    }
+    if (changed) onChange(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [missing, cityTyped, companyCityTyped]);
+
   if (!missing.length) return null;
   const inline = missing.filter(isInline);
   const other = missing.filter(m => !isInline(m));
@@ -63,9 +82,10 @@ export default function MissingFieldsForm({ missing, values, onChange, linkFor, 
               return (
                 <label key={m.key} className={`text-xs text-amber-900 ${wide ? 'sm:col-span-2' : ''}`}>{m.label}
                   <input value={values[m.key] ?? ''} placeholder={PLACEHOLDER[f] ?? ''}
-                    inputMode={f === 'taxId' ? 'numeric' : undefined} maxLength={f === 'taxId' ? 11 : f === 'address' ? 500 : 100}
-                    onChange={e => onChange({ ...values, [m.key]: f === 'taxId' ? e.target.value.replace(/\D/g, '') : e.target.value })}
+                    inputMode={DIGITS[f] ? 'numeric' : undefined} maxLength={DIGITS[f] ?? (f === 'address' ? 500 : 100)}
+                    onChange={e => onChange({ ...values, [m.key]: DIGITS[f] ? e.target.value.replace(/\D/g, '') : e.target.value })}
                     className={input} data-testid={`${testId}-${m.key}`} />
+                  {f === 'postalCode' && <span className="block mt-0.5 text-[11px] text-amber-800/80">İle göre önerildi; adresin posta kodunu kontrol edin.</span>}
                 </label>
               );
             })}

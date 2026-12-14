@@ -19,7 +19,8 @@ import { codeName, forcesZeroVat, hasExemptionCode, legalNote, type EInvoiceType
 export const REPLACES_DESPATCH_NOTE = 'İrsaliye yerine geçer.';
 /** Test Modu açıkken e-Fatura / e-Arşiv gönderilmez: test adresi tanımlı değil, belge canlıya gider */
 
-export type Missing = { key: string; label: string; href: string };
+/** suggest: ekranda alana önerilen değer (ör. ile göre posta kodu) */
+export type Missing = { key: string; label: string; href: string; suggest?: string };
 type User = { id: string; companyId: string; name?: string | null };
 type Fail = { ok: false; status: number; error: string; missing?: Missing[] };
 
