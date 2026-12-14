@@ -3,7 +3,7 @@ export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthSession } from '@/lib/helpers';
 import { hasFullAccess } from '@/lib/access';
-import { previewDespatch, sendDespatchDoc } from '@/lib/einvoice/despatch-send';
+import { previewDespatch, rememberTransport, sendDespatchDoc } from '@/lib/einvoice/despatch-send';
 import { saveMissingFields } from '@/lib/einvoice/missing-save';
 import { updateDispatchTransport } from '@/lib/dispatch';
 import { prisma } from '@/lib/prisma';
@@ -44,5 +44,12 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   }
   const r = await sendDespatchDoc(user, params.id);
   if (!r.ok) return NextResponse.json({ error: r.error, missing: r.missing }, { status: r.status });
+  if (r.doc.status !== 'ERROR') await rememberSent(user.companyId, params.id);
   return NextResponse.json(r.doc, { status: r.doc.status === 'ERROR' ? 502 : 200 });
+}
+
+/** Gönderilen fişin plaka ve şoförü kayıtlı listelere eklenir */
+async function rememberSent(companyId: string, dispatchId: string) {
+  const d = await prisma.dispatch.findUnique({ where: { id: dispatchId }, select: { vehiclePlate: true, driverName: true, driverTckn: true } });
+  if (d) await rememberTransport(companyId, d.vehiclePlate, { name: d.driverName, tckn: d.driverTckn }).catch(() => {});
 }

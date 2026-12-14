@@ -15,7 +15,7 @@ import type { ShipLine } from '@/lib/shipment';
 import { cleanQuantity } from '@/lib/order-units';
 import { dispatchTotals } from '@/lib/dispatch-print-html';
 import { deleteSaleInvoice } from '@/lib/invoice-delete';
-import { isTckn } from '@/lib/einvoice/validators';
+import { isPlate, isTckn, normalizePlate } from '@/lib/einvoice/validators';
 import { LOCKED_MESSAGE, PORTAL_DELETED, invoiceLocked } from '@/lib/einvoice/lock';
 import { DESPATCH_LOCKED_MESSAGE, despatchLocked } from '@/lib/einvoice/despatch-send';
 import { hasFullAccess } from '@/lib/access';
@@ -430,10 +430,19 @@ async function finish(user: User, id: string, post: boolean) {
 
 export const FROM_INVOICE_EDIT_MESSAGE = 'Bu sevk fişi satış ekranından e-İrsaliye için açıldı; kalemleri satıştan gelir. Değişiklik için satışı düzenleyin.';
 
-export type Transport = { date?: unknown; carrier?: unknown; vehiclePlate?: unknown; driverName?: unknown; driverTckn?: unknown; notes?: unknown };
+export type Transport = {
+  date?: unknown; carrier?: unknown; vehiclePlate?: unknown; driverName?: unknown; driverTckn?: unknown; notes?: unknown;
+  carrierTaxId?: unknown; carrierTitle?: unknown; carrierCity?: unknown; carrierDistrict?: unknown; trailerPlate?: unknown;
+  invoiceRefNo?: unknown; invoiceRefDate?: unknown;
+};
+type TransportFields = {
+  date?: Date; carrier: string | null; vehiclePlate: string | null; driverName: string | null; driverTckn: string | null; notes: string | null;
+  carrierTaxId: string | null; carrierTitle: string | null; carrierCity: string | null; carrierDistrict: string | null; trailerPlate: string | null;
+  invoiceRefNo: string | null; invoiceRefDate: Date | null;
+};
 
 /** Taşıma bilgilerini temizler ve doğrular (tarih verilmediyse date alanı dönmez) */
-export function transportData(t: Transport): { data: { date?: Date; carrier: string | null; vehiclePlate: string | null; driverName: string | null; driverTckn: string | null; notes: string | null } } | { error: string } {
+export function transportData(t: Transport): { data: TransportFields } | { error: string } {
   let date: Date | undefined;
   if (t.date) {
     const d = parseDocDate(t.date as any);
@@ -443,11 +452,37 @@ export function transportData(t: Transport): { data: { date?: Date; carrier: str
   const driverTckn = typeof t.driverTckn === 'string' ? t.driverTckn.replace(/\D/g, '') : '';
   if (driverTckn && !isTckn(driverTckn)) return { error: 'Şoför TC Kimlik No geçersiz' };
   const plate = str(t.vehiclePlate, 20);
+  const trailer = str(t.trailerPlate, 20);
+  if (trailer && !isPlate(normalizePlate(trailer))) return { error: 'Dorse plakası geçersiz (ör. 34 ABC 123)' };
+
+  // Taşıyıcı firma: vergi no verildiyse unvan, il ve ilçe de gerekir (e-İrsaliyede taşıyıcı adresi zorunlu)
+  const carrier = str(t.carrier, 100);
+  const carrierTaxId = typeof t.carrierTaxId === 'string' ? t.carrierTaxId.replace(/\s/g, '') : '';
+  const carrierTitle = str(t.carrierTitle, 200) ?? carrier;
+  const carrierCity = str(t.carrierCity, 60), carrierDistrict = str(t.carrierDistrict, 60);
+  if (carrierTaxId) {
+    if (!/^\d{10,11}$/.test(carrierTaxId)) return { error: 'Taşıyıcı firmanın vergi no\'su 10 (VKN) ya da 11 (TCKN) hane olmalı' };
+    if (!carrierTitle) return { error: 'Taşıyıcı firmanın unvanını yazın' };
+    if (!carrierCity || !carrierDistrict) return { error: 'Taşıyıcı firmanın il ve ilçesini yazın' };
+  }
+
+  // Önceden düzenlenmiş fatura: no ve tarih birlikte
+  const invoiceRefNo = str(t.invoiceRefNo, 40)?.toLocaleUpperCase('tr-TR') ?? null;
+  let invoiceRefDate: Date | null = null;
+  if (t.invoiceRefDate) {
+    invoiceRefDate = parseDocDate(t.invoiceRefDate as any);
+    if (!invoiceRefDate) return { error: 'Fatura tarihi geçersiz' };
+  }
+  if (!!invoiceRefNo !== !!invoiceRefDate) return { error: 'Fatura bilgisi için fatura no ve tarihini birlikte yazın' };
+
   return {
     data: {
       ...(date ? { date } : {}),
-      carrier: str(t.carrier, 100), vehiclePlate: plate ? plate.toLocaleUpperCase('tr-TR') : null, driverName: str(t.driverName, 100),
+      carrier, vehiclePlate: plate ? plate.toLocaleUpperCase('tr-TR') : null, driverName: str(t.driverName, 100),
       driverTckn: driverTckn || null, notes: str(t.notes, 500),
+      carrierTaxId: carrierTaxId || null, carrierTitle: carrierTaxId ? carrierTitle : null,
+      carrierCity: carrierTaxId ? carrierCity : null, carrierDistrict: carrierTaxId ? carrierDistrict : null,
+      trailerPlate: trailer ? normalizePlate(trailer) : null, invoiceRefNo, invoiceRefDate,
     },
   };
 }

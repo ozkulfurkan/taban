@@ -143,3 +143,23 @@ test('posta kodu önerisi ve doğrulama', () => {
   assert.ok(isPostalCode('34000') && isPostalCode('81950'));
   assert.ok(!isPostalCode('3400') && !isPostalCode('00100') && !isPostalCode('99000') && !isPostalCode('34a00'));
 });
+
+test('UBL: taşıyıcı firma (CarrierParty) teslimat adresinden sonra, fatura bilgisi belge referansı olarak', () => {
+  const x = buildDespatchUbl({
+    ...base,
+    carrier: { taxId: '9876543210', name: 'Deneme Lojistik Ltd.', city: 'İstanbul', district: 'Bağcılar' },
+    invoiceRef: { no: 'FTR2026000000012', date: new Date('2026-12-12T21:30:00Z') },
+  });
+  const at = (s: string) => x.indexOf(s);
+  assert.ok(x.includes('<cac:CarrierParty><cac:PartyIdentification><cbc:ID schemeID="VKN">9876543210</cbc:ID></cac:PartyIdentification><cac:PartyName><cbc:Name>Deneme Lojistik Ltd.</cbc:Name></cac:PartyName><cac:PostalAddress><cbc:CitySubdivisionName>Bağcılar</cbc:CitySubdivisionName><cbc:CityName>İstanbul</cbc:CityName><cac:Country><cbc:Name>Türkiye</cbc:Name></cac:Country></cac:PostalAddress></cac:CarrierParty>'));
+  // Şema sırası: DeliveryAddress → CarrierParty → Despatch
+  assert.ok(at('<cac:DeliveryAddress>') < at('<cac:CarrierParty>') && at('<cac:CarrierParty>') < at('<cac:Despatch>'));
+  // Belge referansı: OrderReference'tan sonra, Signature'dan önce; tarih Türkiye günü
+  assert.ok(x.includes('<cac:AdditionalDocumentReference><cbc:ID>FTR2026000000012</cbc:ID><cbc:IssueDate>2026-12-13</cbc:IssueDate><cbc:DocumentType>FATURA</cbc:DocumentType></cac:AdditionalDocumentReference>'));
+  assert.ok(at('<cac:AdditionalDocumentReference>') < at('<cac:Signature>'));
+  // TCKN'li taşıyıcı
+  assert.ok(buildDespatchUbl({ ...base, carrier: { taxId: '10000000146', name: 'Ali Nakliye', city: 'Ankara', district: 'Çankaya' } }).includes('<cbc:ID schemeID="TCKN">10000000146</cbc:ID></cac:PartyIdentification><cac:PartyName><cbc:Name>Ali Nakliye'));
+  // Verilmezse yazılmaz
+  const y = buildDespatchUbl(base);
+  assert.ok(!y.includes('CarrierParty') && !y.includes('AdditionalDocumentReference'));
+});

@@ -91,12 +91,54 @@ export function despatchInput(d: Loaded, doc: { documentNo: string; uuid: string
       city: c.city, district: c.district, postalCode: (c.postalCode ?? '').trim(), country: c.country, email: c.email, phone: c.phone,
     },
     plate: normalizePlate(d.vehiclePlate ?? ''),
+    trailerPlate: d.trailerPlate ? normalizePlate(d.trailerPlate) : null,
+    // Taşıyıcı yalnız kimliği, unvanı, ili ve ilçesi tamsa yazılır (UBL-TR adres zorunlu)
+    carrier: d.carrierTaxId && (d.carrierTitle || d.carrier) && d.carrierCity && d.carrierDistrict
+      ? { taxId: d.carrierTaxId, name: (d.carrierTitle || d.carrier)!, city: d.carrierCity, district: d.carrierDistrict } : null,
+    invoiceRef: d.invoiceRefNo && d.invoiceRefDate ? { no: d.invoiceRefNo, date: d.invoiceRefDate } : null,
     driver: { name: (d.driverName ?? '').trim().toLocaleUpperCase('tr-TR'), tckn: (d.driverTckn ?? '').replace(/\D/g, '') },
     lines,
     notes: [`Sevk fişi ${d.no}`, d.carrier ? `Taşıyan: ${d.carrier}` : '', d.notes ?? ''].filter(Boolean),
   };
 }
 
+
+/** Fişin ek taşıma bilgileri (pencereye) */
+export function transportExtras(d: { carrierTaxId: string | null; carrierTitle: string | null; carrierCity: string | null; carrierDistrict: string | null; trailerPlate: string | null; invoiceRefNo: string | null; invoiceRefDate: Date | null }) {
+  return {
+    carrierTaxId: d.carrierTaxId, carrierTitle: d.carrierTitle, carrierCity: d.carrierCity, carrierDistrict: d.carrierDistrict,
+    trailerPlate: d.trailerPlate, invoiceRefNo: d.invoiceRefNo, invoiceRefDate: d.invoiceRefDate,
+  };
+}
+
+/** Satışın e-Faturası gönderildiyse numarası ve tarihi (pencerede "fatura bilgileri" önerisi) */
+export async function invoiceRefFor(invoiceId: string | null) {
+  if (!invoiceId) return null;
+  const doc = await prisma.eDocument.findUnique({ where: { invoiceId }, select: { documentNo: true, status: true, sentAt: true, invoice: { select: { date: true } } } });
+  if (!doc || !(LOCKING_STATUSES as readonly string[]).includes(doc.status)) return null;
+  return { no: doc.documentNo, date: doc.invoice?.date ?? doc.sentAt };
+}
+
+/** Gönderilen e-İrsaliyedeki yeni plaka ve şoför kayıtlı listelere eklenir (sonraki gönderimde seçilir) */
+export async function rememberTransport(companyId: string, plate: string | null, driver: { name: string | null; tckn: string | null }) {
+  const s = await prisma.eInvoiceSettings.findUnique({ where: { companyId }, select: { vehiclePlates: true, drivers: true } });
+  if (!s) return;
+  const plates = s.vehiclePlates ?? [];
+  const drivers = (Array.isArray(s.drivers) ? s.drivers : []) as { name: string; tckn: string }[];
+  const p = plate ? normalizePlate(plate) : '';
+  const tckn = (driver.tckn ?? '').replace(/\D/g, '');
+  const name = (driver.name ?? '').trim().toLocaleUpperCase('tr-TR');
+  const addPlate = isPlate(p) && !plates.includes(p) && plates.length < 50;
+  const addDriver = name && isTckn(tckn) && !drivers.some(x => x.tckn === tckn) && drivers.length < 50;
+  if (!addPlate && !addDriver) return;
+  await prisma.eInvoiceSettings.update({
+    where: { companyId },
+    data: {
+      ...(addPlate ? { vehiclePlates: [...plates, p] } : {}),
+      ...(addDriver ? { drivers: [...drivers, { name, tckn }] as any } : {}),
+    },
+  });
+}
 
 /** Gönderim öncesi özet; entegratöre belge göndermez */
 export async function previewDespatch(user: User, dispatchId: string) {
@@ -111,8 +153,9 @@ export async function previewDespatch(user: User, dispatchId: string) {
     // e-İrsaliye penceresi için: fiş bilgileri, kalemler, kayıtlı plaka ve şoförler
     dispatch: {
       id: d.id, no: d.no, status: d.status, invoiceId: d.invoiceId, date: d.date, carrier: d.carrier, vehiclePlate: d.vehiclePlate,
-      driverName: d.driverName, driverTckn: d.driverTckn, notes: d.notes,
+      driverName: d.driverName, driverTckn: d.driverTckn, notes: d.notes, ...transportExtras(d),
     },
+    invoiceRef: await invoiceRefFor(d.invoiceId),
     lines: linesOf(d).filter((l) => Number(l.qty) > 0).map((l) => ({ name: [l.code, l.name].filter(Boolean).join(' · '), quantity: Number(l.qty), unit: l.unit ?? 'çift' })),
     plates: settings?.vehiclePlates ?? [],
     drivers: Array.isArray(settings?.drivers) ? settings!.drivers : [],
