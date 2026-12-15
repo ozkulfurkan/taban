@@ -158,3 +158,28 @@ test('ReturnValue (base64) dosyaya çevrilir', () => {
   assert.equal(b.toString(), ubl);
   assert.throws(() => returnValue(env('<R><ServiceResult>Successful</ServiceResult></R>'), 'XML'), /XML döndürmedi/);
 });
+
+test('tutar yazıyla: biçim ve uç durumlar', async () => {
+  const { amountInWords, numberToTurkishWords } = await import('../../lib/einvoice/amount-words');
+  assert.equal(amountInWords(484018.98, 'TRY'), 'YALNIZ DörtYüzSeksenDörtBinOnSekizTL,DoksanSekizKr.');
+  assert.equal(amountInWords(0), 'YALNIZ SıfırTL.');
+  assert.equal(amountInWords(1), 'YALNIZ BirTL.');
+  assert.equal(amountInWords(100), 'YALNIZ YüzTL.');
+  assert.equal(amountInWords(1000), 'YALNIZ BinTL.');
+  assert.equal(amountInWords(1000000), 'YALNIZ BirMilyonTL.');
+  assert.equal(amountInWords(2001100.05), 'YALNIZ İkiMilyonBinYüzTL,BeşKr.');
+  assert.equal(amountInWords(10.1, 'USD'), 'YALNIZ OnUSD,OnCent.');
+  assert.equal(numberToTurkishWords(111111), 'YüzOnBirBinYüzOnBir');
+  assert.equal(numberToTurkishWords(1001001), 'BirMilyonBinBir');
+});
+
+test('XML: ilk not ödenecek tutarın yazısı (tevkifatta tevkifat sonrası)', async () => {
+  const { amountInWords } = await import('../../lib/einvoice/amount-words');
+  const t = computeTotals(base.lines, 20);
+  const notes = tag(buildInvoiceXml({ ...base, notes: ['Banka: Deneme'] }), 'Note').filter((n) => n.startsWith('YALNIZ') || n === 'Banka: Deneme');
+  assert.deepEqual(notes, [amountInWords(t.payable), 'Banka: Deneme']);
+  const wx = buildInvoiceXml({ ...base, kind: 'EFATURA', type: 'TEVKIFAT', withholding: { code: '601', rate: 4 } } as any);
+  const payable = wx.match(/<PayableAmount><Currency>TRY<\/Currency><Amount>([\d.]+)<\/Amount>/)![1];
+  assert.ok(wx.includes(`<Note>${amountInWords(Number(payable))}</Note>`));
+  assert.notEqual(Number(payable), t.total);
+});

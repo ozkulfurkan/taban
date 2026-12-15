@@ -3,6 +3,7 @@
 // aynı tutar hesabı (computeTotals) kullanılır. Eleman sırası UBL 2.1 Invoice şemasıyla aynıdır. İmzayı entegratör atar.
 import { round2 } from '@/lib/money';
 import { NON_EXEMPT_ZERO_VAT, codeName, forcesZeroVat, hasExemptionCode, vatNotCollected, type EInvoiceType } from './codes';
+import { amountInWords } from './amount-words';
 import { computeTotals, splitPersonName, unitCode, type DocInput, type DocParty } from './invoice-doc';
 
 export const UBL_NS = {
@@ -127,7 +128,8 @@ export function invoiceUblContent(d: DocInput): string {
     + el('cbc:IssueDate', trDay(d.issuedAt))
     + el('cbc:IssueTime', trTime(d.issuedAt))
     + el('cbc:InvoiceTypeCode', typeCode)
-    + (d.notes ?? []).filter(Boolean).map((n) => el('cbc:Note', n)).join('')
+    // İlk not: ödenecek tutar yazıyla
+    + [amountInWords(t.payable, cur), ...(d.notes ?? []).filter(Boolean)].map((n) => el('cbc:Note', n)).join('')
     + el('cbc:DocumentCurrencyCode', cur)
     + (cur !== 'TRY' ? el('cbc:PricingCurrencyCode', cur) : '')
     + el('cbc:LineCountNumeric', d.lines.length)
