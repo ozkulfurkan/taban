@@ -85,7 +85,8 @@ async function create(req: NextRequest) {
     const n = parseAmount(total);
     computedTotal = round2(Number.isFinite(n) ? n : 0);
   }
-  if (!(computedTotal > 0)) return NextResponse.json({ error: 'Alış toplamı 0 olamaz' }, { status: 400 });
+  // 0 tutarlı alış kaydedilebilir; yalnız negatif / geçersiz toplam reddedilir
+  if (!(computedTotal >= 0)) return NextResponse.json({ error: 'Alış toplamı geçersiz' }, { status: 400 });
 
   // Alış ALF-, alış iadesi ALI- ile numaralanır
   const alfPrefix = `${isReturn ? 'ALI' : 'ALF'}-${documentYear(parseDateInput(date) ?? new Date())}-`;

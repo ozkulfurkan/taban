@@ -124,7 +124,7 @@ test('alış kalem doğrulaması ve firma ayrımı', async () => {
   const s = await supplier();
   const m = await material();
   const purchase = await (await A.owner.post('/api/purchases', { data: { supplierId: s, items: [{ materialId: m, qty: 1, unitPrice: 1 }] } })).json();
-  for (const items of [[], [{ qty: 1, unitPrice: 1 }], [{ materialId: m, qty: 0, unitPrice: 1 }], [{ materialId: m, qty: 1, unitPrice: 0 }]]) {
+  for (const items of [[], [{ qty: 1, unitPrice: 1 }], [{ materialId: m, qty: 0, unitPrice: 1 }], [{ materialId: m, qty: 1, unitPrice: -1 }]]) {
     const r = await A.owner.put(`/api/purchases/${purchase.id}`, { data: { items } });
     expect(r.status(), JSON.stringify(items)).toBe(400);
   }
