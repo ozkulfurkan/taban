@@ -5,7 +5,7 @@ process.env.EINVOICE_SECRET_KEY ??= 'unit-test-key';
 import assert from 'node:assert/strict';
 import { buildInvoiceUbl, invoiceUblContent } from '../../lib/einvoice/invoice-ubl';
 import { computeTotals, type DocInput } from '../../lib/einvoice/invoice-doc';
-import { UyumsoftProvider, uyumEnvelope, mapInvoiceStatus, mapDespatchStatusEnum, embedUbl, attrs, listValues } from '../../lib/einvoice/uyumsoft';
+import { UyumsoftProvider, uyumEnvelope, mapInvoiceStatus, mapDespatchStatusEnum, embedUbl, attrs, listValues, parseInboxInvoice, parseInboxDespatch, despatchLines } from '../../lib/einvoice/uyumsoft';
 import { EInvoiceError } from '../../lib/einvoice/provider';
 import { credentials, parseInput, toView, UYUMSOFT_INVOICE_URL, UYUMSOFT_INVOICE_URL_TEST, UYUMSOFT_DESPATCH_URL_TEST, N11FATURAM_URL } from '../../lib/einvoice/settings';
 import { encryptSecret } from '../../lib/einvoice/secret';
@@ -208,3 +208,64 @@ test('Ayarlar: Uyumsoft firma kodu istemez, kullanıcı adı ister; varsayılan 
   const n11 = parseInput({ integrator: {} });
   assert.ok(!('error' in n11) && n11.settings.provider === 'n11faturam');
 });
+
+// ── Gelen belgeler ──
+const INBOX_ITEM = '<Items><InvoiceId>DNM2026000000005</InvoiceId><DocumentId>AAF47E2F-864E-5958-9AE3-EBE9C5B167C1</DocumentId><Type>ComercialInvoice</Type>'
+  + '<TargetTcknVkn>3333333330</TargetTcknVkn><TargetTitle>Deneme Hammadde A.Ş.</TargetTitle><Status>WaitingForAprovement</Status>'
+  + '<ExecutionDate>2026-12-07T10:30:00</ExecutionDate><PayableAmount>180.6000</PayableAmount><TaxTotal>30.1000</TaxTotal>'
+  + '<DocumentCurrencyCode>TRY</DocumentCurrencyCode><InvoiceTipType>Return</InvoiceTipType></Items>';
+
+test('gelen fatura liste kalemi: ETTN küçük harf, gönderen, tutar, profil ve tip kodları, Türkiye saati', () => {
+  assert.deepEqual(parseInboxInvoice(INBOX_ITEM), {
+    uuid: 'aaf47e2f-864e-5958-9ae3-ebe9c5b167c1', documentNo: 'DNM2026000000005', issueDate: new Date('2026-12-07T07:30:00Z'),
+    senderTaxId: '3333333330', senderName: 'Deneme Hammadde A.Ş.', currency: 'TRY', payable: 180.6, taxTotal: 30.1,
+    profile: 'TICARIFATURA', typeCode: 'IADE',
+  });
+  assert.equal(parseInboxInvoice('<Items><InvoiceId>X</InvoiceId></Items>'), null);
+});
+
+test('gelen irsaliye liste kalemi ve UBL kalemleri', () => {
+  const d = parseInboxDespatch('<Items><DespatchId>01A26BF3-0000-4000-8000-000000000001</DespatchId><DespatchNumber>DRP2026000000282</DespatchNumber>'
+    + '<IssueDate>2026-12-12T23:30:36</IssueDate><TargetTcknVkn>3333333330</TargetTcknVkn><TargetTitle>Deneme A.Ş.</TargetTitle><ProfileTypeEnum>Base</ProfileTypeEnum>'
+    + '<Lines><InboxDespatchListItemLine><DespatchId>yanlis</DespatchId></InboxDespatchListItemLine></Lines></Items>');
+  assert.equal(d?.uuid, '01a26bf3-0000-4000-8000-000000000001');
+  assert.equal(d?.documentNo, 'DRP2026000000282');
+  assert.equal(d?.profile, 'TEMELIRSALIYE');
+  assert.equal(d?.issueDate?.toISOString(), '2026-12-12T20:30:36.000Z');
+  assert.deepEqual(despatchLines('<cac:DespatchLine><cbc:ID>1</cbc:ID><cbc:DeliveredQuantity unitCode="PR">120</cbc:DeliveredQuantity></cac:DespatchLine>'
+    + '<cac:DespatchLine><cbc:ID>2</cbc:ID><cbc:DeliveredQuantity unitCode="KGM">2.5</cbc:DeliveredQuantity></cac:DespatchLine>'), [{ id: '1', qty: 120 }, { id: '2', qty: 2.5 }]);
+});
+
+test('incoming: tarih aralığı yerel saat, durum filtresi yok, sayfalar dolaşılır', withFetch([
+  `<GetInboxInvoiceListResponse xmlns="http://tempuri.org/"><GetInboxInvoiceListResult IsSucceded="true"><Value PageIndex="0" PageSize="100" TotalCount="2" TotalPages="2">${INBOX_ITEM}</Value></GetInboxInvoiceListResult></GetInboxInvoiceListResponse>`,
+  `<GetInboxInvoiceListResponse xmlns="http://tempuri.org/"><GetInboxInvoiceListResult IsSucceded="true"><Value PageIndex="1" PageSize="100" TotalCount="2" TotalPages="2">${INBOX_ITEM.replace('DNM2026000000005', 'DNM2026000000006')}</Value></GetInboxInvoiceListResult></GetInboxInvoiceListResponse>`,
+], async (calls) => {
+  const l = await prov().incoming(new Date('2026-12-01T00:00:00Z'), new Date('2026-12-15T00:00:00Z'));
+  assert.deepEqual(l.map(x => x.documentNo), ['DNM2026000000005', 'DNM2026000000006']);
+  assert.equal(calls.length, 2);
+  assert.ok(calls[0].body.includes('<ExecutionStartDate>2026-12-01T03:00:00</ExecutionStartDate><ExecutionEndDate>2026-12-15T03:00:00</ExecutionEndDate>'));
+  assert.ok(!calls[0].body.includes('<Status>'));
+  assert.ok(calls[1].body.includes('PageIndex="1"'));
+}));
+
+test('respond: ticari faturaya kabul / red', withFetch([
+  '<SendDocumentResponseResponse xmlns="http://tempuri.org/"><SendDocumentResponseResult IsSucceded="true" Value="true"/></SendDocumentResponseResponse>',
+  '<SendDocumentResponseResponse xmlns="http://tempuri.org/"><SendDocumentResponseResult IsSucceded="true" Value="true"/></SendDocumentResponseResponse>',
+], async (calls) => {
+  await prov().respond('u1', true);
+  await prov().respond('u2', false, 'Fiyat hatalı <!>');
+  assert.ok(calls[0].body.includes('<InvoiceId>u1</InvoiceId><ResponseStatus>Approved</ResponseStatus></DocumentResponseInfo>'));
+  assert.ok(calls[1].body.includes('<ResponseStatus>Declined</ResponseStatus><Reason>Fiyat hatalı &lt;!&gt;</Reason>'));
+}));
+
+test('respondDespatch: irsaliye kalemleriyle teslim alındı belgesi (red: tümü reddedildi)', withFetch([
+  `<GetInboxDespatchesDataResponse xmlns="http://tempuri.org/"><GetInboxDespatchesDataResult IsSucceded="true"><Value><Items><Data>${Buffer.from('<DespatchAdvice><cac:DespatchLine><cbc:ID>1</cbc:ID><cbc:DeliveredQuantity unitCode="PR">12</cbc:DeliveredQuantity></cac:DespatchLine></DespatchAdvice>').toString('base64')}</Data></Items></Value></GetInboxDespatchesDataResult></GetInboxDespatchesDataResponse>`,
+  '<SendReceiptAdviceResponse xmlns="http://tempuri.org/"><SendReceiptAdviceResult IsSucceded="true" Value="true"/></SendReceiptAdviceResponse>',
+], async (calls) => {
+  await prov().respondDespatch('d1', false, 'Eksik geldi');
+  assert.ok(calls[0].body.includes('<DespatchIds>d1</DespatchIds>'));
+  const b = calls[1].body;
+  assert.equal(calls[1].action, '"http://tempuri.org/IDespatchIntegration/SendReceiptAdvice"');
+  assert.ok(b.includes('<InboxDespatchId>d1</InboxDespatchId><Note>Eksik geldi</Note>'));
+  assert.ok(b.includes('<LineId>1</LineId><ReceivedQuantity>0</ReceivedQuantity><RejectedQuantity>12</RejectedQuantity><RejectReason>Eksik geldi</RejectReason>'));
+}));
