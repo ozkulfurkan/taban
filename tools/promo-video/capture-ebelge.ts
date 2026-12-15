@@ -30,6 +30,7 @@ async function main() {
   await prisma.company.update({ where: { id: companyId }, data: { taxId: '1234567890', taxOffice: 'Merter', city: 'İstanbul', district: 'Güngören', address: company.address || 'Deneme Sk. No:1' } });
   await prisma.customer.update({ where: { id: sale.customerId }, data: { taxId: '5544332210', taxOffice: 'Bayrampaşa', city: 'İstanbul', district: 'Bayrampaşa', postalCode: '34030', address: sale.customer.address || 'Örnek Cd. No:5' } });
 
+  let cekDates: { id: string; vadesi: Date }[] = [];
   const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM_PATH || '/opt/pw-browsers/chromium', args: ['--lang=tr-TR'], env: { ...process.env, LANG: 'tr_TR.UTF-8', LANGUAGE: 'tr_TR' } });
   try {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, baseURL: WEB, locale: 'tr-TR' });
@@ -118,6 +119,10 @@ async function main() {
     });
     await page('i-siparisler', '/orders');
     await page('i-cari', '/customers/cust-1');
+    // Portföydeki çekler 4–5 ay vadeli görünsün (vadesi geçmiş çek göstermeyelim); finally'de eski tarihler geri yazılır
+    const ceks = await prisma.cek.findMany({ where: { companyId, durum: 'PORTFOY' }, orderBy: { vadesi: 'asc' }, select: { id: true, vadesi: true } });
+    cekDates = ceks;
+    for (let i = 0; i < ceks.length; i++) await prisma.cek.update({ where: { id: ceks[i].id }, data: { vadesi: new Date(Date.now() + (122 + i * 2) * 86400000) } });
     await page('i-cekler', '/cek-portfolyo');
     await page('i-hammadde', '/materials');
     await page('i-sevkiyat', '/sevkiyat');
@@ -126,6 +131,7 @@ async function main() {
     // Vergi bilgileri eski hâline döner; kesilen sahte belgeler için demo yedeği geri yüklenir (dosya başındaki not)
     await prisma.company.update({ where: { id: companyId }, data: keep.company });
     await prisma.customer.update({ where: { id: sale.customerId }, data: keep.customer });
+    for (const c of cekDates) await prisma.cek.update({ where: { id: c.id }, data: { vadesi: c.vadesi } });
     await prisma.$disconnect();
   }
 }
