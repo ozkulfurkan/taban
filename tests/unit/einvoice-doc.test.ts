@@ -79,7 +79,20 @@ test('TCKN alıcı: kişi adı/soyadı ayrılır, kimlik türü TCKN', () => {
   const xml = buildInvoiceXml({ ...base, receiver: { ...base.receiver, taxId: '10000000146', name: 'Ali Veli Deneme' } });
   assert.ok(xml.includes('<Identification><Attribute>TCKN</Attribute><Value>10000000146</Value></Identification>'));
   assert.ok(xml.includes('<Person><FirstName>Ali Veli</FirstName><FamilyName>Deneme</FamilyName></Person>'));
+  // TCKN alıcıda PartyName yazılmaz (yazılırsa entegratör Person'ı düşürüyor → GİB şematron hatası)
+  const rec = xml.match(/<ReceipentInfo>[\s\S]*?<\/ReceipentInfo>/)![0];
+  assert.ok(!rec.includes('<PartyName>'));
+  assert.ok(rec.includes('</Identifications><Person>'));
   assert.deepEqual(splitPersonName('Tek'), { first: 'Tek', family: 'Tek' });
+});
+
+test('TCKN gönderici (şahıs firması): PartyName yok, Person var; VKN tarafta PartyName kalır', () => {
+  const xml = buildInvoiceXml({ ...base, sender: { ...base.sender, taxId: '10000000146', name: 'Ayşe Yılmaz' } });
+  const snd = xml.match(/<SenderInfo>[\s\S]*?<\/SenderInfo>/)![0];
+  assert.ok(!snd.includes('<PartyName>'));
+  assert.ok(snd.includes('<Person><FirstName>Ayşe</FirstName><FamilyName>Yılmaz</FamilyName></Person>'));
+  const rec = xml.match(/<ReceipentInfo>[\s\S]*?<\/ReceipentInfo>/)![0];
+  assert.ok(rec.includes('<PartyName>Örnek Ayakkabı Ltd.</PartyName>'));
 });
 
 test('iade: IADE tipi ve iade edilen belge referansı', () => {
