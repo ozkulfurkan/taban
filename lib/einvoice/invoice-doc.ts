@@ -3,7 +3,7 @@
 // Tutarlar lib/money.ts kuralıyla: her kalem ayrı yuvarlanır, KDV ara toplam üzerinden bir kez hesaplanır.
 import { lineTotal, round2 } from '@/lib/money';
 import { amountInWords } from './amount-words';
-import { NON_EXEMPT_ZERO_VAT, codeName, forcesZeroVat, hasExemptionCode, vatNotCollected, withholdingAmount, type EInvoiceScenario, type EInvoiceType } from './codes';
+import { NON_EXEMPT_ZERO_VAT, codeName, forcesZeroVat, hasExemptionCode, vatNotCollected, withholdingAmount, type EInvoiceScenario, type EInvoiceType, type ExportInfo } from './codes';
 
 export type DocParty = {
   taxId: string;
@@ -27,7 +27,7 @@ export type DocLine = {
   unitPrice: number;
   discount?: number | null;
   note?: string | null;
-  /** GTİP (ihraç kayıtlı) */
+  /** GTİP (ihraç kayıtlı, ihracat) */
   gtip?: string | null;
 };
 
@@ -60,6 +60,10 @@ export type DocInput = {
   exemption?: { code: string; reason: string } | null;
   /** Tevkifat kodu ve oranı (pay/10) */
   withholding?: { code: string; rate: number } | null;
+  /** İHRACAT: yabancı alıcı (BuyerCustomerParty; taxId = alıcının kendi vergi / şirket no'su, boş olabilir). receiver Gümrük'tür. */
+  buyer?: DocParty | null;
+  /** İHRACAT: teslim şartı, taşıma şekli, kap cinsi ve adedi (her kalemin Delivery'sine yazılır) */
+  exportInfo?: ExportInfo | null;
 };
 
 // Birim → UN/ECE Rec 20 kodu (GİB birim kod listesi)

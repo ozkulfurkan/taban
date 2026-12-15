@@ -119,6 +119,7 @@ test('Digital Planet yardımcıları: durum eşleme ve PDF base64', () => {
   assert.equal(mapStatus('İşleniyor'), 'SENT');
   assert.equal(mapStatus('Kredi kartı bilgisi işlendi'), 'SENT');
   assert.equal(mapStatus('RED'), 'REJECTED');
+  assert.equal(mapStatus('GÖNDERİM ONAYI BEKLENİYOR'), 'SENT');
   assert.equal(mapStatus(''), null);
   const b64 = Buffer.from('%PDF-1.4 ' + 'x'.repeat(300)).toString('base64');
   assert.equal(largestBase64(`<a>kisa</a><ReturnValue>${b64}</ReturnValue>`), b64);

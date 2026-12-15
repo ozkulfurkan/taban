@@ -11,6 +11,8 @@ type Invoice = {
   subtotal: number; vatRate: number; vatAmount: number; total: number; notes: string | null;
   einvoiceScenario?: string; einvoiceType?: string; exemptionCode?: string | null;
   withholdingCode?: string | null; withholdingRate?: number | null; withholdingAmount?: number;
+  /** İhracat: teslim şartı (Incoterms) ve kap */
+  exportDeliveryTerms?: string | null; exportPackageCount?: number | null;
   customer: { id: string; name: string; currency?: string | null };
   /** Müşterinin güncel cari bakiyesi (tahsilatlar faturaya bağlanmaz, G-11) */
   customerBalance?: number | null;
@@ -86,9 +88,10 @@ const TYPE_NAMES: Record<string, string> = { ISTISNA: 'İstisna', IHRACKAYITLI: 
 function typeLabel(inv: Invoice): string | null {
   if (inv.isReturn) return null;
   const parts = [
-    inv.einvoiceScenario === 'TICARI' ? 'Ticari fatura' : '',
+    inv.einvoiceScenario === 'TICARI' ? 'Ticari fatura' : inv.einvoiceScenario === 'IHRACAT' ? 'İhracat' : '',
     inv.einvoiceType ? TYPE_NAMES[inv.einvoiceType] ?? '' : '',
     inv.exemptionCode ?? '', inv.withholdingCode ? `${inv.withholdingCode} (${inv.withholdingRate}/10)` : '',
+    inv.einvoiceScenario === 'IHRACAT' && inv.exportDeliveryTerms ? `Teslim ${inv.exportDeliveryTerms}${inv.exportPackageCount ? `, ${inv.exportPackageCount} kap` : ''}` : '',
   ].filter(Boolean);
   return parts.length ? parts.join(' · ') : null;
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { TYPE_LABELS, SCENARIO_LABELS, codeName, legalNote } from '@/lib/einvoice/codes';
+import { TYPE_LABELS, SCENARIO_LABELS, PACKAGE_TYPES, TRANSPORT_MODES, codeName, legalNote } from '@/lib/einvoice/codes';
 import { useEffect, useState, useCallback } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -325,7 +325,7 @@ export default function InvoiceDetailPage() {
             <div className="bg-brand-800 rounded-xl px-4 py-3 flex items-center justify-between">
               <div>
                 <p className="text-white font-bold text-sm">{invoice.customer?.name}</p>
-                {invoice.customer?.taxId && <p className="text-brand-200 text-xs mt-0.5">VKN: {invoice.customer.taxId}</p>}
+                {invoice.customer?.taxId && <p className="text-brand-200 text-xs mt-0.5">{invoice.customer.isForeign ? `Tax No: ${invoice.customer.taxId} · ${invoice.customer.country ?? ""}` : `VKN: ${invoice.customer.taxId}`}</p>}
               </div>
               <User className="w-5 h-5 text-brand-300" />
             </div>
@@ -344,6 +344,11 @@ export default function InvoiceDetailPage() {
                     value: [SCENARIO_LABELS[invoice.einvoiceScenario as 'TEMEL'] ?? '', TYPE_LABELS[invoice.einvoiceType as 'SATIS'] ?? '',
                       invoice.exemptionCode ? `${invoice.exemptionCode} ${codeName(invoice.einvoiceType, invoice.exemptionCode) ?? ''}` : '',
                       invoice.withholdingCode ? `${invoice.withholdingCode} (${invoice.withholdingRate}/10)` : ''].filter(Boolean).join(' · '),
+                  }] : []),
+                  ...(!invoice.isReturn && invoice.einvoiceScenario === 'IHRACAT' && invoice.exportDeliveryTerms ? [{
+                    label: 'Teslim', field: 'exportDeliveryTerms', type: 'readonly',
+                    value: [invoice.exportDeliveryTerms, TRANSPORT_MODES.find(x => x.code === invoice.exportTransportMode)?.name,
+                      invoice.exportPackageCount ? `${invoice.exportPackageCount} ${PACKAGE_TYPES.find(x => x.code === invoice.exportPackageType)?.name ?? invoice.exportPackageType ?? 'kap'}` : ''].filter(Boolean).join(' · '),
                   }] : []),
                   ...(invoice.irsaliyeNo ? [{ label: 'İrsaliye No', field: 'irsaliyeNo', type: 'text', value: invoice.irsaliyeNo }] : []),
                   ...(invoice.sevkTarihi ? [{ label: 'Sevk Tarihi', field: 'sevkTarihi', type: 'date', value: fmtDate(invoice.sevkTarihi) }] : []),
