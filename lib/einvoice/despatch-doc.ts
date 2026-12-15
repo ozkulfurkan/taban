@@ -1,6 +1,7 @@
 // Sevk fişinden UBL-TR e-İrsaliye (DespatchAdvice-2) XML'i. Saf fonksiyon: veritabanına dokunmaz, birim testli.
 // Fiyat yazılmaz (kullanıcı kararı: fiyatsız irsaliye). İmzayı entegratör (Digital Planet) atar; cac:Signature
 // yalnız imzalayan tarafı bildirir. Eleman sırası UBL 2.1 DespatchAdvice şemasıyla aynıdır.
+import { countryCode } from '@/lib/countries';
 import { splitPersonName, unitCode, type DocParty } from './invoice-doc';
 
 export type DespatchLineInput = { name: string; code?: string | null; quantity: number; unit?: string | null; note?: string | null };
@@ -54,7 +55,7 @@ function address(p: DocParty) {
     el('cbc:CitySubdivisionName', p.district),
     el('cbc:CityName', p.city),
     el('cbc:PostalZone', p.postalCode),
-    wrap('cac:Country', el('cbc:Name', p.country || 'Türkiye')),
+    wrap('cac:Country', el('cbc:IdentificationCode', countryCode(p.country) ?? 'TR'), el('cbc:Name', p.country || 'Türkiye')),
   );
 }
 
@@ -143,7 +144,7 @@ export function buildDespatchUbl(d: DespatchInput): string {
           el('cbc:CityName', d.receiver.city),
           // GİB şematronu: teslimat adresinde posta kodu zorunlu
           el('cbc:PostalZone', d.receiver.postalCode),
-          wrap('cac:Country', el('cbc:Name', d.receiver.country || 'Türkiye')),
+          wrap('cac:Country', el('cbc:IdentificationCode', countryCode(d.receiver.country) ?? 'TR'), el('cbc:Name', d.receiver.country || 'Türkiye')),
         ),
         d.carrier ? carrierParty(d.carrier) : '',
         wrap('cac:Despatch',

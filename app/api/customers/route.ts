@@ -7,6 +7,7 @@ import { logAction, getIp } from '@/lib/audit-logger';
 import { rejectForeignRefs } from '@/lib/tenant';
 import { customerBalance } from '@/lib/money';
 import { partyInputError } from '@/lib/party-input';
+import { countryName } from '@/lib/countries';
 import { idsMatching, findSameName } from '@/lib/search-db';
 
 const LIMIT = 50;
@@ -145,14 +146,16 @@ export async function POST(req: NextRequest) {
       data: {
         companyId: user.companyId,
         name: body.name,
-        taxId: typeof body.taxId === 'string' && body.taxId.trim() ? body.taxId.replace(/\s/g, '') : null,
+        taxId: typeof body.taxId === 'string' && body.taxId.trim() ? (body.isForeign === true ? body.taxId.trim() : body.taxId.replace(/\s/g, '')) : null,
         taxOffice: body.taxOffice || null,
         email: body.email || null,
         phone: body.phone || null,
         address: body.address || null,
         ...(body.city !== undefined ? { city: typeof body.city === 'string' && body.city.trim() ? body.city.trim().slice(0, 60) : null } : {}),
         ...(body.district !== undefined ? { district: typeof body.district === 'string' && body.district.trim() ? body.district.trim().slice(0, 60) : null } : {}),
-        ...(body.postalCode !== undefined ? { postalCode: typeof body.postalCode === 'string' && body.postalCode.replace(/\s/g, '') ? body.postalCode.replace(/\s/g, '') : null } : {}),
+        ...(body.postalCode !== undefined ? { postalCode: typeof body.postalCode === 'string' && body.postalCode.trim() ? (body.isForeign === true ? body.postalCode.trim() : body.postalCode.replace(/\s/g, '')) : null } : {}),
+        ...(body.isForeign !== undefined ? { isForeign: body.isForeign === true, country: body.isForeign === true ? countryName(body.country) : 'Türkiye' } : {}),
+        ...(body.isForeign === true ? { taxOffice: null } : {}),
         currency: body.currency || 'TRY',
         notes: body.notes || null,
         categoryId: body.categoryId || null,

@@ -1,6 +1,7 @@
 // Sevk fişini e-İrsaliye olarak entegratöre gönderir (fiyatsız, elle düğmeyle).
 // Akış: eksik kontrolü → alıcı posta kutusu (mükellef değilse entegratör sanal kullanıcıya iletir) → EDocument (QUEUED)
 // → sağlayıcı → SENT ya da ERROR. Hata alan belge aynı UUID ve numarayla yeniden denenir.
+import { FOREIGN_BUYER_VKN, isTurkey } from '@/lib/countries';
 import { randomUUID } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
@@ -43,11 +44,18 @@ export function missingDespatchFields(d: Loaded): Missing[] {
   const c = d.customer, co = d.company;
   const cHref = `/customers/${c.id}`;
   const dHref = `/sevkiyat/${d.id}`;
+  if (c.isForeign) {
+    // Yurt dışı alıcı: VKN yerine 2222222222; il/ilçe/5 haneli posta kodu yerine şehir ve ülke
+    if (isTurkey(c.country)) m.push({ key: 'customer.country', label: 'Yurt dışı müşterinin ülkesi', href: cHref });
+    if (blank(c.address)) m.push({ key: 'customer.address', label: 'Müşterinin açık adresi (teslimat adresi)', href: cHref });
+    if (blank(c.city)) m.push({ key: 'customer.city', label: 'Müşterinin şehri', href: cHref });
+  } else {
   if (!/^\d{10,11}$/.test((c.taxId ?? '').replace(/\s/g, ''))) m.push({ key: 'customer.taxId', label: 'Müşterinin VKN (10 hane) ya da TCKN (11 hane) bilgisi', href: cHref });
   if (blank(c.address)) m.push({ key: 'customer.address', label: 'Müşterinin açık adresi (teslimat adresi)', href: cHref });
   if (blank(c.city)) m.push({ key: 'customer.city', label: 'Müşterinin ili', href: cHref });
   if (blank(c.district)) m.push({ key: 'customer.district', label: 'Müşterinin ilçesi', href: cHref });
   if (!isPostalCode((c.postalCode ?? '').trim())) m.push({ key: 'customer.postalCode', label: 'Müşterinin posta kodu (teslimat adresi, 5 hane)', href: cHref, suggest: suggestPostalCode(c.city) });
+  }
   if (!/^\d{10,11}$/.test((co.taxId ?? '').replace(/\s/g, ''))) m.push({ key: 'company.taxId', label: 'Firmanızın VKN / TCKN bilgisi', href: '/settings' });
   if (blank(co.address)) m.push({ key: 'company.address', label: 'Firmanızın açık adresi', href: '/settings' });
   if (blank(co.taxOffice)) m.push({ key: 'company.taxOffice', label: 'Firmanızın vergi dairesi', href: '/settings/efatura?tab=firma' });
@@ -87,8 +95,8 @@ export function despatchInput(d: Loaded, doc: { documentNo: string; uuid: string
       city: co.city, district: co.district, postalCode: co.postalCode?.trim() || null, email: co.email, phone: co.phone, website: co.website,
     },
     receiver: {
-      taxId: (c.taxId ?? '').replace(/\s/g, ''), name: c.name, taxOffice: c.taxOffice, address: c.address,
-      city: c.city, district: c.district, postalCode: (c.postalCode ?? '').trim(), country: c.country, email: c.email, phone: c.phone,
+      taxId: c.isForeign ? FOREIGN_BUYER_VKN : (c.taxId ?? '').replace(/\s/g, ''), name: c.name, taxOffice: c.isForeign ? null : c.taxOffice, address: c.address,
+      city: c.city, district: c.district || (c.isForeign ? c.city : null), postalCode: (c.postalCode ?? '').trim(), country: c.country, email: c.email, phone: c.phone,
     },
     plate: normalizePlate(d.vehiclePlate ?? ''),
     trailerPlate: d.trailerPlate ? normalizePlate(d.trailerPlate) : null,
@@ -177,8 +185,11 @@ export async function sendDespatchDoc(user: User, dispatchId: string): Promise<{
   const provider = getProvider(settings);
   let alias: string | null;
   try {
-    const r = await provider.despatchCheckUser((d.customer.taxId ?? '').replace(/\s/g, ''));
-    alias = r.isUser ? r.alias ?? null : null;
+    if (d.customer.isForeign) alias = null;
+    else {
+      const r = await provider.despatchCheckUser((d.customer.taxId ?? '').replace(/\s/g, ''));
+      alias = r.isUser ? r.alias ?? null : null;
+    }
   } catch (e: any) {
     return { ok: false, status: 502, error: e instanceof EInvoiceError ? `Mükellef sorgusu yapılamadı: ${e.message}` : 'Mükellef sorgusu yapılamadı' };
   }
