@@ -43,7 +43,6 @@ export function validatePurchaseLines(items: unknown): ValidatedLines {
     lines.push({ productId, materialId, subcontractorId: materialId ? i.subcontractorId || null : null, qty, unitPrice });
   }
   const total = round2(lines.reduce((s, l) => s + round2(l.qty * l.unitPrice), 0));
-  if (!(total > 0)) return { ok: false, error: 'Alış toplamı 0 olamaz' };
   return { ok: true, lines, total };
 }
 
