@@ -115,7 +115,9 @@ function party(p: DocParty) {
   const person = isPerson ? splitPersonName(p.name) : null;
   return {
     Identifications: { Identification: { Attribute: isPerson ? 'TCKN' : 'VKN', Value: p.taxId } },
-    PartyName: p.name,
+    // TCKN'de PartyName yazılmaz: Digital Planet ikisi birlikte gelince UBL'e Person'ı koymuyor ve GİB şematronu
+    // "TCKN ise cac:Person bulunmalıdır" hatası veriyor (n11faturam test ortamında denendi).
+    PartyName: person ? null : p.name,
     Person: person ? { FirstName: person.first, FamilyName: person.family } : null,
     WebURL: p.website,
     Address: {
