@@ -1,6 +1,7 @@
 // Satış faturasını e-Fatura / e-Arşiv olarak entegratöre gönderir.
 // Akış: eksik kontrolü → tür seçimi (mükellef → e-Fatura, değil → e-Arşiv) → EDocument (QUEUED) → sağlayıcı → SENT ya da ERROR.
 // Hata alan belge aynı UUID ve numarayla yeniden denenir (entegratöre ulaşmışsa aynı UUID mükerrer kaydı önler).
+import { FOREIGN_BUYER_VKN, isTurkey } from '@/lib/countries';
 import { randomUUID } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
@@ -48,11 +49,18 @@ export function missingFields(inv: Loaded, ref?: { documentNo?: string | null; d
   const c = inv.customer, co = inv.company;
   const cHref = `/customers/${c.id}`;
   const taxId = (c.taxId ?? '').replace(/\s/g, '');
-  if (!/^\d{10,11}$/.test(taxId)) m.push({ key: 'customer.taxId', label: 'Müşterinin VKN (10 hane) ya da TCKN (11 hane) bilgisi', href: cHref });
-  if (/^\d{10}$/.test(taxId) && blank(c.taxOffice)) m.push({ key: 'customer.taxOffice', label: 'Müşterinin vergi dairesi', href: cHref });
-  if (blank(c.address)) m.push({ key: 'customer.address', label: 'Müşterinin açık adresi', href: cHref });
-  if (blank(c.city)) m.push({ key: 'customer.city', label: 'Müşterinin ili', href: cHref });
-  if (blank(c.district)) m.push({ key: 'customer.district', label: 'Müşterinin ilçesi', href: cHref });
+  if (c.isForeign) {
+    // Yurt dışı alıcı: Türk VKN/vergi dairesi yok (belgede GİB'in yabancı alıcı numarası 2222222222 kullanılır)
+    if (isTurkey(c.country)) m.push({ key: 'customer.country', label: 'Yurt dışı müşterinin ülkesi', href: cHref });
+    if (blank(c.address)) m.push({ key: 'customer.address', label: 'Müşterinin açık adresi', href: cHref });
+    if (blank(c.city)) m.push({ key: 'customer.city', label: 'Müşterinin şehri', href: cHref });
+  } else {
+    if (!/^\d{10,11}$/.test(taxId)) m.push({ key: 'customer.taxId', label: 'Müşterinin VKN (10 hane) ya da TCKN (11 hane) bilgisi', href: cHref });
+    if (/^\d{10}$/.test(taxId) && blank(c.taxOffice)) m.push({ key: 'customer.taxOffice', label: 'Müşterinin vergi dairesi', href: cHref });
+    if (blank(c.address)) m.push({ key: 'customer.address', label: 'Müşterinin açık adresi', href: cHref });
+    if (blank(c.city)) m.push({ key: 'customer.city', label: 'Müşterinin ili', href: cHref });
+    if (blank(c.district)) m.push({ key: 'customer.district', label: 'Müşterinin ilçesi', href: cHref });
+  }
   if (!/^\d{10,11}$/.test((co.taxId ?? '').replace(/\s/g, ''))) m.push({ key: 'company.taxId', label: 'Firmanızın VKN / TCKN bilgisi', href: '/settings' });
   if (blank(co.address)) m.push({ key: 'company.address', label: 'Firmanızın açık adresi', href: '/settings' });
   if (blank(co.taxOffice)) m.push({ key: 'company.taxOffice', label: 'Firmanızın vergi dairesi', href: '/settings/efatura?tab=firma' });
@@ -83,6 +91,8 @@ export function missingFields(inv: Loaded, ref?: { documentNo?: string | null; d
 /** Müşteri e-Fatura mükellefi mi (30 günlük önbellek; eskiyse entegratöre sorulur) */
 async function resolveKind(inv: Loaded, settings: any): Promise<{ kind: DocKind; alias: string | null }> {
   const c = inv.customer;
+  // Yurt dışı alıcı e-Fatura mükellefi olamaz: e-Arşiv (yabancı alıcı)
+  if (c.isForeign) return { kind: 'EARSIV', alias: null };
   const taxId = (c.taxId ?? '').replace(/\s/g, '');
   const fresh = c.einvoiceCheckedAt && Date.now() - c.einvoiceCheckedAt.getTime() < CHECK_TTL && c.einvoiceUser !== null;
   let isUser = !!c.einvoiceUser, alias = c.einvoiceAlias;
@@ -114,6 +124,7 @@ export async function docInput(inv: Loaded, settings: any, doc: { kind: DocKind;
     notes.push(`Güncel bakiye: ${bal.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${c.currency}`);
   }
   if ((settings?.showBankInfo ?? true) && co.bankInfo) notes.push(co.bankInfo);
+  if (c.isForeign) notes.push(`Alıcı: ${c.name}${c.taxId ? ` · Tax No: ${c.taxId}` : ''} · ${[c.city, c.country].filter(Boolean).join(' / ')}`);
   // Yasal açıklama (istisna / ihraç kayıtlı / tevkifat) notların başına
   const type = (inv.isReturn ? 'SATIS' : inv.einvoiceType) as EInvoiceType;
   const legal = legalNote({ ...inv, einvoiceType: type }, settings?.exemptionNotes as any);
@@ -140,7 +151,11 @@ export async function docInput(inv: Loaded, settings: any, doc: { kind: DocKind;
       taxId: (co.taxId ?? '').replace(/\s/g, ''), name: co.name, taxOffice: co.taxOffice, address: co.address,
       city: co.city, district: co.district, email: co.email, phone: co.phone, website: co.website,
     },
-    receiver: {
+    receiver: c.isForeign ? {
+      // GİB: Türk vergi numarası olmayan yabancı alıcı
+      taxId: FOREIGN_BUYER_VKN, name: c.name, taxOffice: null, address: c.address,
+      city: c.city, district: c.district || c.city, postalCode: c.postalCode, country: c.country, email: c.email, phone: c.phone,
+    } : {
       taxId: (c.taxId ?? '').replace(/\s/g, ''), name: c.name, taxOffice: c.taxOffice, address: c.address,
       city: c.city, district: c.district, country: c.country, email: c.email, phone: c.phone,
     },
@@ -211,7 +226,7 @@ export async function previewSend(user: User, invoiceId: string) {
   if (!inv) return null;
   const settings = await prisma.eInvoiceSettings.findUnique({ where: { companyId: user.companyId } });
   const c = inv.customer;
-  const kind: DocKind | null = c.einvoiceUser === true ? 'EFATURA' : c.einvoiceUser === false ? 'EARSIV' : null;
+  const kind: DocKind | null = c.isForeign ? 'EARSIV' : c.einvoiceUser === true ? 'EFATURA' : c.einvoiceUser === false ? 'EARSIV' : null;
   return {
     configured: process.env.EINVOICE_MOCK === '1' ? !!settings : !!credentials(settings),
     customerId: c.id,
@@ -245,7 +260,7 @@ export async function sendInvoiceDoc(user: User, invoiceId: string, body: any): 
   // Pencerede seçilen fatura türü önce satışa yazılır (tutarlar yeniden hesaplanır)
   if (!inv.isReturn && body?.tax && typeof body.tax === 'object') {
     // e-Arşiv alıcısına uymayan tür satışa yazılmadan reddedilir
-    const knownKind = existing?.status === 'ERROR' ? existing.kind : inv.customer.einvoiceUser === false ? 'EARSIV' : null;
+    const knownKind = existing?.status === 'ERROR' ? existing.kind : (inv.customer.isForeign || inv.customer.einvoiceUser === false) ? 'EARSIV' : null;
     if (knownKind === 'EARSIV' && (body.tax.einvoiceScenario === 'TICARI' || body.tax.einvoiceType === 'IHRACKAYITLI')) {
       return { ok: false, status: 422, error: body.tax.einvoiceType === 'IHRACKAYITLI' ? 'İhraç kayıtlı fatura e-Arşiv olarak kesilemez' : 'Ticari fatura yalnız e-Fatura mükellefine kesilir' };
     }

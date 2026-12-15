@@ -391,6 +391,8 @@ model Customer {
   /// Posta kodu (e-İrsaliye teslimat adresinde zorunlu)
   postalCode            String?
   country               String                 @default("Türkiye")
+  /// Yurt dışı müşteri: VKN/vergi dairesi/5 haneli posta kodu aranmaz; e-belgede alıcı VKN 2222222222, ihracatta İHRACAT senaryosu
+  isForeign             Boolean                @default(false)
   /// e-Fatura mükellef sorgusu önbelleği (null = sorgulanmadı)
   einvoiceUser          Boolean?
   einvoiceAlias         String?

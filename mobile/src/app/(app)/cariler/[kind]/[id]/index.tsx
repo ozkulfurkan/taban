@@ -22,6 +22,7 @@ type Payment = { id: string; date: string; amount: number; method?: string | nul
 // Cari detay API'si: müşteride satışlar (invoices) ve iadeler (returns) ayrı, tedarikçide alışlar iadeleriyle birlikte (purchases)
 type Party = {
   id: string; name: string; currency: string; phone?: string | null; email?: string | null; address?: string | null; balance: number;
+  isForeign?: boolean; country?: string | null; city?: string | null;
   invoices?: Doc[]; returns?: Doc[]; purchases?: Doc[]; payments?: Payment[];
   /** Müşteriden alınan çekler (yalnız müşteride) */
   cekler?: PartyCekInput[];
@@ -210,12 +211,13 @@ export default function PartyDetail() {
           ) : null
         ) : null}
 
-        {(p.phone || p.email || p.address) ? (
+        {(p.phone || p.email || p.address || p.isForeign) ? (
           <Section title="İletişim">
             <Card style={{ padding: 0, gap: 0 }}>
               {p.phone ? <ListRow title={p.phone} subtitle="Telefon" onPress={() => Linking.openURL(`tel:${p.phone!.replace(/\s/g, '')}`)} /> : null}
               {p.email ? <ListRow title={p.email} subtitle="E-posta" onPress={() => Linking.openURL(`mailto:${p.email}`)} /> : null}
               {p.address ? <ListRow title={p.address} subtitle="Adres" /> : null}
+              {p.isForeign ? <ListRow title={[p.city, p.country].filter(Boolean).join(' / ') || '—'} subtitle="Yurt dışı müşteri (ihracat)" testID="party-foreign" /> : null}
             </Card>
           </Section>
         ) : null}

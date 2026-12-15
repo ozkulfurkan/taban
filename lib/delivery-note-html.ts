@@ -7,7 +7,7 @@ import { SOLECOST_FOOTER_TEXT } from './pdf-footer';
 export type DeliveryNoteLine = { productCode?: string | null; productName?: string | null; unit?: string | null; ordered?: number | null; shipped: number; sentSizes?: Record<string, number> | null };
 export type DeliveryNoteInput = {
   company: { name: string; phone?: string | null; address?: string | null; taxId?: string | null; logoUrl?: string | null };
-  customer: { name: string; address?: string | null; taxId?: string | null };
+  customer: { name: string; address?: string | null; taxId?: string | null; taxLabel?: string };
   orderNo: string;
   shipment: { shipmentDate: string | Date; deliveryNoteNo?: string | null; carrier?: string | null; trackingNo?: string | null; notes?: string | null };
   lines: DeliveryNoteLine[];
@@ -64,7 +64,7 @@ footer { margin-top: 24px; font-size: 8pt; color: #9A9086; text-align: center; }
   </div>
 </header>
 <div class="grid">
-  <div class="box"><h2>Alıcı</h2><b>${esc(d.customer.name)}</b>${d.customer.address ? `<div style="font-size:10pt;margin-top:3px">${esc(d.customer.address)}</div>` : ''}${info('VKN', d.customer.taxId)}</div>
+  <div class="box"><h2>Alıcı</h2><b>${esc(d.customer.name)}</b>${d.customer.address ? `<div style="font-size:10pt;margin-top:3px">${esc(d.customer.address)}</div>` : ''}${info(d.customer.taxLabel || 'VKN', d.customer.taxId)}</div>
   <div class="box"><h2>Sevkiyat</h2>${info('Sipariş no', d.orderNo)}${info('Taşıyıcı', d.shipment.carrier)}${info('Takip no', d.shipment.trackingNo)}</div>
 </div>
 <table><thead><tr><th>#</th><th>Ürün</th><th class="r">Sipariş</th><th class="r">Sevk edilen</th></tr></thead>

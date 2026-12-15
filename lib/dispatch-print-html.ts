@@ -3,6 +3,7 @@
 // İki biçim: "full" (boş kâğıda başlık, tablo ve imza alanlarıyla tam fiş) ve "preprinted" (matbu forma yalnızca değerler,
 // alan konumları ayarlardan). Kâğıt boyu: A4, A5, sürekli form 240×140 / 240×280 ya da özel.
 import { formatQty } from './order-units';
+import { printCustomer } from './countries';
 import { sizesText } from './shipment';
 import { SOLECOST_FOOTER_TEXT } from './pdf-footer';
 
@@ -72,7 +73,7 @@ const nameColor = (l: DispatchPrintLine) => (l.color ? `${l.name} · ${l.color}`
 const lineName = (l: DispatchPrintLine) => { const z = sizesText(l.sizes); return z ? `${nameColor(l)} (${z})` : nameColor(l); };
 export type DispatchPrintInput = {
   company: { name: string; address?: string | null; phone?: string | null; taxId?: string | null };
-  customer: { name: string; address?: string | null; taxId?: string | null };
+  customer: { name: string; address?: string | null; taxId?: string | null; taxLabel?: string };
   no: string; date: string | Date;
   carrier?: string | null; vehiclePlate?: string | null; driverName?: string | null; notes?: string | null;
   lines: DispatchPrintLine[];
@@ -84,7 +85,7 @@ export type DispatchPrintInput = {
 /** API'deki sevk fişinden (GET /api/dispatches/:id) yazdırma girdisi; numara dağılımı (sizes) korunur */
 export function dispatchPrintInput(d: any): DispatchPrintInput {
   return {
-    company: d.company, customer: d.customer, no: d.no, date: d.date,
+    company: d.company, customer: printCustomer(d.customer), no: d.no, date: d.date,
     carrier: d.carrier, vehiclePlate: d.vehiclePlate, driverName: d.driverName, notes: d.notes,
     currency: d.currency, vatRate: d.vatRate,
     left: Array.isArray(d.left) ? d.left : undefined,
@@ -195,7 +196,7 @@ function fullPage(d: DispatchPrintInput, c: PrintConfig, rows: DispatchPrintLine
   <table class="hd" style="width:100%"><tr><td style="vertical-align:top"><b style="font-size:1.25em">${esc(d.company.name)}</b>
     ${d.company.address ? `<br>${esc(d.company.address)}` : ''}${d.company.phone || d.company.taxId ? `<br>${esc([d.company.phone, d.company.taxId ? `VKN: ${d.company.taxId}` : ''].filter(Boolean).join('  '))}` : ''}</td>
     <td class="r" style="vertical-align:top"><b style="font-size:1.4em">SEVK FİŞİ</b><br>No: ${esc(d.no)}<br>Tarih: ${day(d.date)}${pageCount > 1 ? `<br>Sayfa ${pageNo}/${pageCount}` : ''}</td></tr></table>
-  <div style="margin-top:3mm;border-top:0.4mm solid #000;padding-top:2mm">Sayın: <b>${esc(d.customer.name)}</b>${d.customer.address ? `<br>${esc(d.customer.address)}` : ''}${d.customer.taxId ? `<br>VKN: ${esc(d.customer.taxId)}` : ''}</div>
+  <div style="margin-top:3mm;border-top:0.4mm solid #000;padding-top:2mm">Sayın: <b>${esc(d.customer.name)}</b>${d.customer.address ? `<br>${esc(d.customer.address)}` : ''}${d.customer.taxId ? `<br>${esc(d.customer.taxLabel || 'VKN')}: ${esc(d.customer.taxId)}` : ''}</div>
   ${transport ? `<div style="margin-top:1.5mm">${transport}</div>` : ''}
   <table style="width:100%;border-collapse:collapse;margin-top:3mm">
     <thead><tr style="border-top:0.4mm solid #000;border-bottom:0.4mm solid #000"><th style="text-align:left;width:7%">#</th><th style="text-align:left;width:16%">Kod</th><th style="text-align:left">Ürün</th>
@@ -223,7 +224,7 @@ function preprintedPage(d: DispatchPrintInput, c: PrintConfig, rows: DispatchPri
   const out: string[] = [
     at(F.customer, esc(d.customer.name)),
     d.customer.address ? at(F.address, esc(d.customer.address)) : '',
-    d.customer.taxId ? at(F.taxId, esc(d.customer.taxId)) : '',
+    d.customer.taxId ? at(F.taxId, esc(d.customer.taxLabel && d.customer.taxLabel !== 'VKN' ? `${d.customer.taxLabel}: ${d.customer.taxId}` : d.customer.taxId)) : '',
     at(F.date, day(d.date)),
     at(F.no, esc(d.no)),
     [d.carrier, d.vehiclePlate, d.driverName].some(Boolean) ? at(F.transport, esc([d.carrier, d.vehiclePlate, d.driverName].filter(Boolean).join(' · '))) : '',

@@ -1,6 +1,7 @@
 // Satış / iade faturasından UBL-TR 1.2 Invoice (Invoice-2). Saf fonksiyon: veritabanına dokunmaz, birim testli.
 // Uyumsoft gibi UBL alan entegratörler için (n11faturam kendi "Invoices" biçimini alır: invoice-doc.ts). Aynı DocInput ve
 // aynı tutar hesabı (computeTotals) kullanılır. Eleman sırası UBL 2.1 Invoice şemasıyla aynıdır. İmzayı entegratör atar.
+import { countryCode } from '@/lib/countries';
 import { round2 } from '@/lib/money';
 import { NON_EXEMPT_ZERO_VAT, codeName, forcesZeroVat, hasExemptionCode, vatNotCollected, type EInvoiceType } from './codes';
 import { amountInWords } from './amount-words';
@@ -39,7 +40,7 @@ function address(p: DocParty) {
     el('cbc:CitySubdivisionName', p.district),
     el('cbc:CityName', p.city),
     el('cbc:PostalZone', p.postalCode),
-    wrap('cac:Country', el('cbc:Name', p.country || 'Türkiye')),
+    wrap('cac:Country', el('cbc:IdentificationCode', countryCode(p.country) ?? 'TR'), el('cbc:Name', p.country || 'Türkiye')),
   );
 }
 
