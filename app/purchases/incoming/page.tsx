@@ -1,6 +1,6 @@
 'use client';
 
-// Gelen e-Belgeler: firmaya kesilen e-faturalar ve e-irsaliyeler entegratörden (n11faturam) çekilir; Uyumsoft firmalarında gelen belgeler henüz desteklenmiyor.
+// Gelen e-Belgeler: firmaya kesilen e-faturalar ve e-irsaliyeler entegratörden (n11faturam ya da Uyumsoft) çekilir.
 // Faturalar alış olarak kaydedilir (cari); irsaliyeler kendi sayfasında kaydedilir (mal kabul: stok girer).
 // Faturayı kaydederken o tedarikçinin bağlanmamış irsaliyesi varsa irsaliye seçme penceresi açılır.
 // Gönderen VKN kayıtlı değilse "Tedarikçi oluştur" faturanın dövizinde tedarikçi açıp alışı oraya kaydeder.
