@@ -254,16 +254,143 @@ export class UyumsoftProvider implements EInvoiceProvider {
     return { code: null, message: attrs(res, 'SendDespatchResult')?.Message || 'Kuyruğa alındı', documentNo: id?.Number || null };
   }
 
-  // ── Gelen belgeler: sonraki adımda. Listeler boş döner (eşitleme hata vermesin), diğer işlemler desteklenmiyor. ──
-  private notYet(): never {
-    throw new EInvoiceError('Uyumsoft için gelen belgeler henüz desteklenmiyor', 'NOT_SUPPORTED');
+  // ── Gelen belgeler ──
+  // Liste: düzenleme (Execution) tarihine göre, durum filtresi verilmez (tüm durumlar), 100'erli sayfalar.
+
+  private async inboxPages(op: string, despatch: boolean, query: (page: number) => string, tag: string): Promise<string[]> {
+    const items: string[] = [];
+    for (let page = 0; page < 50; page++) {
+      const xml = await this.call(op, `<${op} xmlns="${TNS}">${query(page)}</${op}>`, despatch);
+      items.push(...(xml.match(new RegExp(`<(?:\\w+:)?${tag}>[\\s\\S]*?</(?:\\w+:)?${tag}>`, 'g')) ?? []));
+      const pages = Number(attrs(xml.replace(new RegExp(`<${op}Result[^>]*>`), ''), 'Value')?.TotalPages ?? 0);
+      if (page + 1 >= pages) break;
+    }
+    return items;
   }
-  async incoming(_s: Date, _e: Date): Promise<IncomingInvoice[]> { return []; }
-  async incomingPdf(_u: string): Promise<Buffer> { return this.notYet(); }
-  async incomingXml(_u: string): Promise<Buffer> { return this.notYet(); }
-  async respond(_u: string, _a: boolean): Promise<void> { return this.notYet(); }
-  async incomingDespatches(_s: Date, _e: Date): Promise<IncomingDespatch[]> { return []; }
-  async incomingDespatchPdf(_u: string): Promise<Buffer> { return this.notYet(); }
-  async incomingDespatchXml(_u: string): Promise<Buffer> { return this.notYet(); }
-  async respondDespatch(_u: string, _a: boolean): Promise<void> { return this.notYet(); }
+
+  async incoming(start: Date, end: Date): Promise<IncomingInvoice[]> {
+    const items = await this.inboxPages('GetInboxInvoiceList', false, (page) => `<query PageIndex="${page}" PageSize="100" OnlyNewestInvoices="false">`
+      + `<ExecutionStartDate>${trIso(start)}</ExecutionStartDate><ExecutionEndDate>${trIso(end)}</ExecutionEndDate>`
+      + `<CreateStartDate>${NONE}</CreateStartDate><CreateEndDate>${NONE}</CreateEndDate>`
+      + '<SortColumn>Id</SortColumn><SortMode>Descending</SortMode><IsArchived>false</IsArchived><IncludeTagList>false</IncludeTagList></query>', 'Items');
+    return items.map(parseInboxInvoice).filter((x): x is IncomingInvoice => !!x);
+  }
+  async incomingPdf(uuid: string): Promise<Buffer> {
+    return this.data(await this.call('GetInboxInvoicePdf', `<GetInboxInvoicePdf xmlns="${TNS}"><invoiceId>${esc(uuid)}</invoiceId></GetInboxInvoicePdf>`), 'PDF');
+  }
+  async incomingXml(uuid: string): Promise<Buffer> {
+    return this.data(await this.call('GetInboxInvoiceData', `<GetInboxInvoiceData xmlns="${TNS}"><invoiceId>${esc(uuid)}</invoiceId></GetInboxInvoiceData>`), 'XML');
+  }
+  /** Ticari faturaya kabul / red (uygulama yanıtı) */
+  async respond(uuid: string, accept: boolean, note?: string) {
+    await this.call('SendDocumentResponse', `<SendDocumentResponse xmlns="${TNS}"><responses><DocumentResponseInfo>`
+      + `<InvoiceId>${esc(uuid)}</InvoiceId><ResponseStatus>${accept ? 'Approved' : 'Declined'}</ResponseStatus>`
+      + (accept ? '' : `<Reason>${esc(note || 'Reddedildi')}</Reason>`)
+      + '</DocumentResponseInfo></responses></SendDocumentResponse>');
+  }
+
+  async incomingDespatches(start: Date, end: Date): Promise<IncomingDespatch[]> {
+    const items = await this.inboxPages('GetInboxDespatchList', true, (page) => `<query PageIndex="${page}" PageSize="100" OnlyNewestDespatches="false">`
+      + `<ExecutionStartDate>${trIso(start)}</ExecutionStartDate><ExecutionEndDate>${trIso(end)}</ExecutionEndDate>`
+      + `<ActualDespatchStartDate>${NONE}</ActualDespatchStartDate><ActualDespatchEndDate>${NONE}</ActualDespatchEndDate>`
+      + `<CreateStartDate>${NONE}</CreateStartDate><CreateEndDate>${NONE}</CreateEndDate>`
+      + '<SortColumn>Id</SortColumn><SortMode>Descending</SortMode><IsArchived>false</IsArchived></query>', 'Items');
+    return items.map(parseInboxDespatch).filter((x): x is IncomingDespatch => !!x);
+  }
+  async incomingDespatchPdf(uuid: string): Promise<Buffer> {
+    return this.data(await this.call('GetInboxDespatchPdf', `<GetInboxDespatchPdf xmlns="${TNS}"><despatchId>${esc(uuid)}</despatchId></GetInboxDespatchPdf>`, true), 'PDF');
+  }
+  async incomingDespatchXml(uuid: string): Promise<Buffer> {
+    const query = despatchDates({}) + `<DespatchIds>${esc(uuid)}</DespatchIds>`;
+    return this.data(await this.call('GetInboxDespatchesData', `<GetInboxDespatchesData xmlns="${TNS}"><query PageIndex="0" PageSize="1" SetTaken="false" OnlyNewestDespatches="false">${query}</query></GetInboxDespatchesData>`, true), 'XML');
+  }
+  /**
+   * İrsaliye yanıtı (Teslim Alındı belgesi): kabulde tüm kalemler teslim alındı, redde tümü reddedildi.
+   * Kalem numarası ve miktar irsaliyenin UBL'inden okunur; belge numarasını Uyumsoft verir.
+   */
+  async respondDespatch(uuid: string, accept: boolean, note?: string) {
+    const ubl = (await this.incomingDespatchXml(uuid)).toString('utf8');
+    const lines = despatchLines(ubl);
+    if (!lines.length) throw new EInvoiceError('İrsaliye kalemleri okunamadı', 'BAD_DESPATCH');
+    const now = trIso(new Date());
+    const reason = note || (accept ? '' : 'İrsaliye reddedildi');
+    const body = '<ReceiptAdviceInfo>'
+      + `<InboxDespatchId>${esc(uuid)}</InboxDespatchId>`
+      + (reason ? `<Note>${esc(reason)}</Note>` : '')
+      + `<ActualDeliveryDate>${now}</ActualDeliveryDate>`
+      + lines.map((l) => '<ReceiptAdviceLineInfos>'
+        + `<LineId>${esc(l.id)}</LineId>`
+        + `<ReceivedQuantity>${accept ? l.qty : 0}</ReceivedQuantity><RejectedQuantity>${accept ? 0 : l.qty}</RejectedQuantity>`
+        + (accept ? '' : `<RejectReason>${esc(reason)}</RejectReason>`)
+        + '<ShortQuantity>0</ShortQuantity><OversupplyQuantity>0</OversupplyQuantity></ReceiptAdviceLineInfos>').join('')
+      + `<IssueDate>${now}</IssueDate></ReceiptAdviceInfo>`;
+    await this.call('SendReceiptAdvice', `<SendReceiptAdvice xmlns="${TNS}"><receiptAdvices>${body}</receiptAdvices></SendReceiptAdvice>`, true);
+  }
+}
+
+/** Türkiye saatiyle yerel tarih-saat (Uyumsoft sorgu tarihleri yerel saattir) */
+const trIso = (d: Date) => iso(new Date(d.getTime() + 3 * 3600_000));
+/** Uyumsoft'un yerel (Türkiye) tarih-saati → Date */
+function trDate(v: string | null): Date | null {
+  if (!v) return null;
+  const d = new Date(/[zZ]|[+-]\d\d:\d\d$/.test(v) ? v : `${v}+03:00`);
+  return isNaN(d.getTime()) ? null : d;
+}
+const num = (v: string | null) => (v && !isNaN(Number(v)) ? Number(v) : 0);
+
+const PROFILE: Record<string, string> = {
+  BaseInvoice: 'TEMELFATURA', ComercialInvoice: 'TICARIFATURA', InvoiceWithPassanger: 'YOLCUBERABERFATURA', Export: 'IHRACAT',
+  eArchive: 'EARSIVFATURA', Hks: 'HKS', PublicAdministration: 'KAMU', Energy: 'ENERJI', MedicineAndMedicalDevices: 'ILAC_TIBBICIHAZ',
+  InvestmentIncentive: 'YATIRIMTESVIK', IdisSystem: 'IDIS',
+};
+const TYPE_CODE: Record<string, string> = {
+  Sales: 'SATIS', Return: 'IADE', Tax: 'TEVKIFAT', Exception: 'ISTISNA', TaxBase: 'MATRAHFARKI', ExportSaved: 'IHRACKAYITLI',
+  Sgk: 'SGK', Broker: 'KOMISYONCU', HksSales: 'HKSSATIS', HksBroker: 'HKSKOMISYONCU', WithholdingReturn: 'TEVKIFATIADE',
+  Accomodation: 'KONAKLAMAVERGISI', Charge: 'SARJ', ChargeInstant: 'SARJANLIK', TechSupport: 'TEKNOLOJIDESTEK',
+  InvestmentIncentiveSales: 'SATIS', InvestmentIncentiveException: 'ISTISNA', InvestmentIncentiveReturn: 'IADE',
+  InvestmentIncentiveWitholding: 'TEVKIFAT', InvestmentIncentiveWitholdingReturn: 'TEVKIFATIADE',
+};
+
+/** Gelen fatura liste kalemi (Items) → IncomingInvoice. Gelen kutusunda Target* gönderen firmadır. */
+export function parseInboxInvoice(x: string): IncomingInvoice | null {
+  const uuid = text(x, 'DocumentId'), documentNo = text(x, 'InvoiceId');
+  if (!uuid || !documentNo) return null;
+  return {
+    uuid: uuid.toLowerCase(),
+    documentNo,
+    issueDate: trDate(text(x, 'ExecutionDate')),
+    senderTaxId: text(x, 'TargetTcknVkn'),
+    senderName: text(x, 'TargetTitle'),
+    currency: (text(x, 'DocumentCurrencyCode') || 'TRY').toUpperCase().replace(/^TL$/, 'TRY'),
+    payable: num(text(x, 'PayableAmount')),
+    taxTotal: num(text(x, 'TaxTotal')),
+    profile: PROFILE[text(x, 'Type') ?? ''] ?? text(x, 'Type'),
+    typeCode: TYPE_CODE[text(x, 'InvoiceTipType') ?? ''] ?? text(x, 'InvoiceTipType'),
+  };
+}
+
+/** Gelen irsaliye liste kalemi → IncomingDespatch (listede tutar yok) */
+export function parseInboxDespatch(x: string): IncomingDespatch | null {
+  const head = x.replace(/<(?:\w+:)?Lines>[\s\S]*?<\/(?:\w+:)?Lines>/g, '');
+  const uuid = text(head, 'DespatchId'), documentNo = text(head, 'DespatchNumber');
+  if (!uuid || !documentNo) return null;
+  return {
+    uuid: uuid.toLowerCase(),
+    documentNo,
+    issueDate: trDate(text(head, 'IssueDate')),
+    senderTaxId: text(head, 'TargetTcknVkn'),
+    senderName: text(head, 'TargetTitle'),
+    currency: 'TRY',
+    total: 0,
+    profile: text(head, 'ProfileTypeEnum') === 'Base' ? 'TEMELIRSALIYE' : text(head, 'ProfileTypeEnum'),
+    typeCode: 'SEVK',
+  };
+}
+
+/** UBL DespatchAdvice kalemleri: numara ve gönderilen miktar */
+export function despatchLines(ubl: string): { id: string; qty: number }[] {
+  return (ubl.match(/<cac:DespatchLine>[\s\S]*?<\/cac:DespatchLine>/g) ?? []).map((l) => ({
+    id: l.match(/<cbc:ID>([^<]+)<\/cbc:ID>/)?.[1] ?? '',
+    qty: Number(l.match(/<cbc:DeliveredQuantity[^>]*>([^<]+)</)?.[1] ?? 0),
+  })).filter((l) => l.id);
 }
