@@ -8,12 +8,65 @@
 // Saf modül: istemci ve sunucuda kullanılır.
 import { round2 } from '@/lib/money';
 
-export const EINVOICE_SCENARIOS = ['TEMEL', 'TICARI'] as const;
+export const EINVOICE_SCENARIOS = ['TEMEL', 'TICARI', 'IHRACAT'] as const;
 export type EInvoiceScenario = (typeof EINVOICE_SCENARIOS)[number];
 export const EINVOICE_TYPES = ['SATIS', 'ISTISNA', 'IHRACKAYITLI', 'TEVKIFAT'] as const;
 export type EInvoiceType = (typeof EINVOICE_TYPES)[number];
 
-export const SCENARIO_LABELS: Record<EInvoiceScenario, string> = { TEMEL: 'Temel fatura', TICARI: 'Ticari fatura' };
+export const SCENARIO_LABELS: Record<EInvoiceScenario, string> = { TEMEL: 'Temel fatura', TICARI: 'Ticari fatura', IHRACAT: 'İhracat' };
+
+// İHRACAT senaryosu (GİB e-Fatura İhracat Kılavuzu): fatura Gümrük'e (Ticaret Bakanlığı) gider, yabancı alıcı
+// BuyerCustomerParty'de yazılır; tür ISTISNA, kod 301 (mal ihracatı), KDV %0. Kalemde teslim şartı, GTİP, kap ve taşıma.
+export const CUSTOMS_PARTY = {
+  taxId: '1460415308',
+  // Ad ve adres GİB İhracat Kılavuzu örneğindeki gibi
+  name: 'Gümrük ve Ticaret Bakanlığı Gümrükler Genel Müdürlüğü- Bilgi İşlem Dairesi Başkanlığı',
+  taxOffice: 'Ulus', district: 'Ulus', city: 'Ankara', country: 'Türkiye',
+} as const;
+export const CUSTOMS_ALIAS = 'urn:mail:ihracatpk@gtb.gov.tr';
+export const EXPORT_EXEMPTION_CODE = '301';
+
+/** Teslim şartları (Incoterms 2020) */
+export const INCOTERMS: Array<{ code: string; name: string }> = [
+  { code: 'EXW', name: 'Fabrikada teslim' }, { code: 'FCA', name: 'Taşıyıcıya teslim' },
+  { code: 'FAS', name: 'Gemi doğrultusunda teslim' }, { code: 'FOB', name: 'Gemide teslim' },
+  { code: 'CFR', name: 'Masraflar ve navlun' }, { code: 'CIF', name: 'Masraflar, sigorta ve navlun' },
+  { code: 'CPT', name: 'Taşıma ödenmiş' }, { code: 'CIP', name: 'Taşıma ve sigorta ödenmiş' },
+  { code: 'DAP', name: 'Belirtilen yerde teslim' }, { code: 'DPU', name: 'Boşaltılmış olarak teslim' },
+  { code: 'DDP', name: 'Gümrük vergileri ödenmiş teslim' },
+];
+/** Taşıma şekli (UN/ECE Rec 19, GİB TransportModeCode) */
+export const TRANSPORT_MODES: Array<{ code: string; name: string }> = [
+  { code: '3', name: 'Karayolu' }, { code: '1', name: 'Denizyolu' }, { code: '4', name: 'Havayolu' },
+  { code: '2', name: 'Demiryolu' }, { code: '5', name: 'Posta' }, { code: '8', name: 'İç su yolu' },
+  { code: '7', name: 'Sabit taşıma tesisleri' }, { code: '9', name: 'Kendi gücüyle' },
+];
+/** Kap cinsi (UN/ECE Rec 21, GİB PackagingTypeCode) */
+export const PACKAGE_TYPES: Array<{ code: string; name: string }> = [
+  { code: 'CT', name: 'Karton koli' }, { code: 'BX', name: 'Kutu' }, { code: 'PK', name: 'Paket' },
+  { code: 'PX', name: 'Palet' }, { code: 'BG', name: 'Torba / çuval' }, { code: 'CR', name: 'Kasa' },
+  { code: 'BL', name: 'Balya' }, { code: 'RL', name: 'Rulo' },
+];
+
+export type ExportInfo = { deliveryTerms: string | null; transportMode: string | null; packageType: string | null; packageCount: number | null };
+export const EMPTY_EXPORT: ExportInfo = { deliveryTerms: null, transportMode: null, packageType: null, packageCount: null };
+
+/** Gövdedeki ihracat alanları (exportDeliveryTerms…); yoksa fallback. Boş alan null (eksik kontrolü send.ts'te). */
+export function parseExportInfo(body: any, fallback: Partial<Record<'exportDeliveryTerms' | 'exportTransportMode' | 'exportPackageType' | 'exportPackageCount', unknown>> = {}):
+  { ok: true; info: ExportInfo } | { ok: false; error: string } {
+  const pick = (k: keyof typeof fallback): any => (body && body[k] !== undefined ? body[k] : fallback[k]);
+  const code = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().toUpperCase() : null);
+  const terms = code(pick('exportDeliveryTerms'));
+  if (terms && !INCOTERMS.some(x => x.code === terms)) return { ok: false, error: 'Teslim şartı geçersiz' };
+  const mode = code(pick('exportTransportMode'));
+  if (mode && !TRANSPORT_MODES.some(x => x.code === mode)) return { ok: false, error: 'Taşıma şekli geçersiz' };
+  const pkg = code(pick('exportPackageType'));
+  if (pkg && !PACKAGE_TYPES.some(x => x.code === pkg)) return { ok: false, error: 'Kap cinsi geçersiz' };
+  const raw = pick('exportPackageCount');
+  const count = raw === null || raw === undefined || raw === '' ? null : Number(raw);
+  if (count !== null && (!Number.isInteger(count) || count < 1 || count > 1_000_000)) return { ok: false, error: 'Kap adedi 1 veya daha büyük tam sayı olmalı' };
+  return { ok: true, info: { deliveryTerms: terms, transportMode: mode, packageType: pkg, packageCount: count } };
+}
 export const TYPE_LABELS: Record<EInvoiceType, string> = {
   SATIS: 'Satış', ISTISNA: 'İstisna (%0 KDV)', IHRACKAYITLI: 'İhraç kayıtlı (KDV tahsil edilmez)', TEVKIFAT: 'Tevkifatlı',
 };
@@ -213,6 +266,14 @@ export function parseEInvoiceTax(body: any, fallback: Partial<EInvoiceTax> = {},
   if (!(EINVOICE_TYPES as readonly string[]).includes(type)) return { ok: false, error: 'Fatura tipi geçersiz' };
   const str = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
   const tax: EInvoiceTax = { ...DEFAULT_TAX, einvoiceScenario: scenario, einvoiceType: type };
+  if (scenario === 'IHRACAT') {
+    // İhracat: tür ISTISNA ve 301 zorunlu (iade faturası ihracat senaryosuyla kesilmez)
+    if (isReturn) return { ok: false, error: 'İade faturası ihracat senaryosuyla kesilemez' };
+    tax.einvoiceType = 'ISTISNA';
+    tax.exemptionCode = EXPORT_EXEMPTION_CODE;
+    tax.exemptionNote = str(pick('exemptionNote'), 1000);
+    return { ok: true, tax };
+  }
   if (hasExemptionCode(type)) {
     const code = str(pick('exemptionCode'), 10);
     if (code && !exemptionCodesFor(type).some(c => c.code === code)) return { ok: false, error: `${code} bu fatura tipi için geçerli bir istisna kodu değil` };

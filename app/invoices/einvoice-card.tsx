@@ -18,7 +18,12 @@ export type EInvoicePreview = {
     subtotal: number; vatRate: number; vatAmount: number; total: number; currency: string;
     einvoiceScenario: string | null; einvoiceType: string | null; exemptionCode: string | null;
     withholdingCode: string | null; withholdingRate: number | null; exemptionNote: string | null;
+    exportDeliveryTerms?: string | null; exportTransportMode?: string | null; exportPackageType?: string | null; exportPackageCount?: number | null;
   };
+  /** Yurt dışı müşteri: pencerede İhracat (Gümrük'e e-Fatura) ya da e-Arşiv seçilir */
+  isForeign?: boolean;
+  /** Satış kalemleri (İhracat'ta GTİP kontrolü) */
+  items?: Array<{ id: string; description: string; productId: string | null; gtip: string | null }>;
   /** Dövizli satışta kur açıklaması önerisi */
   rateNote?: string | null;
   exemptionNotes?: Record<string, string> | null;

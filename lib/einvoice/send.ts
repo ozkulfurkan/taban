@@ -14,7 +14,7 @@ import type { DocInput } from './invoice-doc';
 import { docPrefix, nextDocNo, seqOf, sequenceFloor, seriesFor, trYear } from './numbering';
 import { EInvoiceError, getProvider, type DocKind } from './provider';
 import { credentials } from './settings';
-import { codeName, forcesZeroVat, hasExemptionCode, legalNote, type EInvoiceType } from './codes';
+import { CUSTOMS_ALIAS, CUSTOMS_PARTY, codeName, forcesZeroVat, hasExemptionCode, legalNote, parseExportInfo, type EInvoiceType } from './codes';
 import { validateInvoiceInput } from '@/lib/invoice-input';
 
 /** Mal faturayla teslim edildiğinde faturaya yazılan ibare (irsaliye kesilmedi) */
@@ -83,6 +83,17 @@ export function missingFields(inv: Loaded, ref?: { documentNo?: string | null; d
   }
   if (kind === 'EARSIV' && type === 'IHRACKAYITLI') m.push({ key: 'invoice.einvoiceType', label: 'İhraç kayıtlı fatura yalnız e-Fatura mükellefi alıcıya kesilir (müşteri e-Arşiv kapsamında)', href: iHref });
   if (kind === 'EARSIV' && inv.einvoiceScenario === 'TICARI' && !inv.isReturn) m.push({ key: 'invoice.einvoiceScenario', label: 'Ticari fatura yalnız e-Fatura mükellefi alıcıya kesilir; senaryoyu "Temel" seçin', href: iHref });
+  if (inv.einvoiceScenario === 'IHRACAT' && !inv.isReturn) {
+    // İhracat (GİB İhracat Kılavuzu): Gümrük'e e-Fatura; yabancı alıcı, kalemde 12 haneli GTİP, teslim, taşıma ve kap bilgisi
+    if (!c.isForeign) m.push({ key: 'invoice.einvoiceScenario', label: 'İhracat faturası yalnız yurt dışı müşteriye kesilir (müşteri kartında "Yurt dışı müşteri" işaretli olmalı)', href: cHref });
+    if (kind === 'EARSIV') m.push({ key: 'invoice.einvoiceScenario', label: 'İhracat faturası e-Arşiv olarak kesilemez', href: iHref });
+    const noGtip = inv.items.filter(it => !/^\d{12}$/.test(it.gtip ?? ''));
+    if (noGtip.length) m.push({ key: 'items.gtip', label: `12 haneli GTİP (gümrük tarife no) eksik kalemler: ${noGtip.map(it => it.description).slice(0, 5).join(', ')}. Ürün kartına GTİP girip satışı yeniden kaydedin`, href: noGtip[0].productId ? `/products/${noGtip[0].productId}` : iHref });
+    if (!inv.exportDeliveryTerms) m.push({ key: 'invoice.exportDeliveryTerms', label: 'Teslim şartı (ör. FOB, CIF, EXW)', href: iHref });
+    if (!inv.exportTransportMode) m.push({ key: 'invoice.exportTransportMode', label: 'Taşıma şekli (karayolu, denizyolu…)', href: iHref });
+    if (!inv.exportPackageType) m.push({ key: 'invoice.exportPackageType', label: 'Kap cinsi (koli, palet…)', href: iHref });
+    if (!inv.exportPackageCount) m.push({ key: 'invoice.exportPackageCount', label: 'Kap adedi', href: iHref });
+  }
   if (inv.date.getTime() > Date.now() + 24 * 3600_000) m.push({ key: 'invoice.date', label: 'Fatura tarihi ileri bir tarih olamaz', href: `/invoices/${inv.id}` });
   if (inv.isReturn && (!ref?.documentNo || !ref?.date)) m.push({ key: 'ref', label: 'İade edilen faturanın numarası ve tarihi', href: `/invoices/${inv.id}` });
   return m;
@@ -91,6 +102,8 @@ export function missingFields(inv: Loaded, ref?: { documentNo?: string | null; d
 /** Müşteri e-Fatura mükellefi mi (30 günlük önbellek; eskiyse entegratöre sorulur) */
 async function resolveKind(inv: Loaded, settings: any): Promise<{ kind: DocKind; alias: string | null }> {
   const c = inv.customer;
+  // İhracat: Gümrük'ün posta kutusuna e-Fatura (mükellef sorgusu yok)
+  if (c.isForeign && inv.einvoiceScenario === 'IHRACAT' && !inv.isReturn) return { kind: 'EFATURA', alias: CUSTOMS_ALIAS };
   // Yurt dışı alıcı e-Fatura mükellefi olamaz: e-Arşiv (yabancı alıcı)
   if (c.isForeign) return { kind: 'EARSIV', alias: null };
   const taxId = (c.taxId ?? '').replace(/\s/g, '');
@@ -124,7 +137,8 @@ export async function docInput(inv: Loaded, settings: any, doc: { kind: DocKind;
     notes.push(`Güncel bakiye: ${bal.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${c.currency}`);
   }
   if ((settings?.showBankInfo ?? true) && co.bankInfo) notes.push(co.bankInfo);
-  if (c.isForeign) notes.push(`Alıcı: ${c.name}${c.taxId ? ` · Tax No: ${c.taxId}` : ''} · ${[c.city, c.country].filter(Boolean).join(' / ')}`);
+  const exportDoc = doc.kind === 'EFATURA' && c.isForeign && inv.einvoiceScenario === 'IHRACAT' && !inv.isReturn;
+  if (c.isForeign && !exportDoc) notes.push(`Alıcı: ${c.name}${c.taxId ? ` · Tax No: ${c.taxId}` : ''} · ${[c.city, c.country].filter(Boolean).join(' / ')}`);
   // Yasal açıklama (istisna / ihraç kayıtlı / tevkifat) notların başına
   const type = (inv.isReturn ? 'SATIS' : inv.einvoiceType) as EInvoiceType;
   const legal = legalNote({ ...inv, einvoiceType: type }, settings?.exemptionNotes as any);
@@ -141,7 +155,7 @@ export async function docInput(inv: Loaded, settings: any, doc: { kind: DocKind;
     exchangeRate,
     vatRate: inv.vatRate,
     alias: doc.alias,
-    scenario: inv.einvoiceScenario === 'TICARI' ? 'TICARI' : 'TEMEL',
+    scenario: inv.einvoiceScenario === 'TICARI' ? 'TICARI' : exportDoc ? 'IHRACAT' : 'TEMEL',
     type,
     exemption: hasExemptionCode(type) && inv.exemptionCode
       ? { code: inv.exemptionCode, reason: legal || codeName(type, inv.exemptionCode) || inv.exemptionCode } : null,
@@ -151,7 +165,8 @@ export async function docInput(inv: Loaded, settings: any, doc: { kind: DocKind;
       taxId: (co.taxId ?? '').replace(/\s/g, ''), name: co.name, taxOffice: co.taxOffice, address: co.address,
       city: co.city, district: co.district, email: co.email, phone: co.phone, website: co.website,
     },
-    receiver: c.isForeign ? {
+    // İhracat: alıcı tarafı Gümrük, yabancı alıcı BuyerCustomerParty
+    receiver: exportDoc ? { ...CUSTOMS_PARTY } : c.isForeign ? {
       // GİB: Türk vergi numarası olmayan yabancı alıcı
       taxId: FOREIGN_BUYER_VKN, name: c.name, taxOffice: null, address: c.address,
       city: c.city, district: c.district || c.city, postalCode: c.postalCode, country: c.country, email: c.email, phone: c.phone,
@@ -167,6 +182,14 @@ export async function docInput(inv: Loaded, settings: any, doc: { kind: DocKind;
         quantity: it.quantity, unit: it.unit, unitPrice: it.unitPrice, discount: it.discount, note: note || null, gtip: it.gtip,
       };
     }),
+    buyer: exportDoc ? {
+      taxId: (c.taxId ?? '').trim(), name: c.name, address: c.address, city: c.city, district: c.district || c.city,
+      postalCode: c.postalCode, country: c.country, email: c.email, phone: c.phone,
+    } : null,
+    exportInfo: exportDoc ? {
+      deliveryTerms: inv.exportDeliveryTerms, transportMode: inv.exportTransportMode,
+      packageType: inv.exportPackageType, packageCount: inv.exportPackageCount,
+    } : null,
     notes,
     ref: inv.isReturn && doc.refDocumentNo && doc.refDate ? { documentNo: doc.refDocumentNo, date: doc.refDate } : null,
     despatch: inv.irsaliyeNo ? { no: inv.irsaliyeNo, date: inv.sevkTarihi ?? inv.date } : null,
@@ -208,9 +231,15 @@ export async function applySaleTax(inv: Loaded, body: any): Promise<{ ok: true }
   // Kodsuz tip satışa yazılmaz (yoksa gönderim eksik bilgiyle durur, satış yarım kalır)
   if (hasExemptionCode(tax.einvoiceType) && !tax.exemptionCode) return { ok: false, error: tax.einvoiceType === 'IHRACKAYITLI' ? 'İhraç kayıtlı satış kodunu seçin' : 'İstisna kodunu seçin' };
   if (tax.einvoiceType === 'TEVKIFAT' && (!tax.withholdingCode || !tax.withholdingRate)) return { ok: false, error: 'Tevkifat kodunu ve oranını seçin' };
+  // İhracat: teslim şartı, taşıma şekli, kap cinsi ve adedi (diğer senaryolarda temizlenir)
+  const ex = parseExportInfo(t, inv);
+  if (!ex.ok) return ex;
+  const exportData = tax.einvoiceScenario === 'IHRACAT'
+    ? { exportDeliveryTerms: ex.info.deliveryTerms, exportTransportMode: ex.info.transportMode, exportPackageType: ex.info.packageType, exportPackageCount: ex.info.packageCount }
+    : { exportDeliveryTerms: null, exportTransportMode: null, exportPackageType: null, exportPackageCount: null };
   const paid = inv.paidAmount;
   const status = ['CANCELLED', 'DRAFT'].includes(inv.status) ? inv.status : paid <= 0 ? 'PENDING' : paid < total - 0.005 ? 'PARTIAL' : 'PAID';
-  await prisma.invoice.update({ where: { id: inv.id }, data: { subtotal, vatRate, vatAmount, total, ...tax, status: status as any } });
+  await prisma.invoice.update({ where: { id: inv.id }, data: { subtotal, vatRate, vatAmount, total, ...tax, ...exportData, status: status as any } });
   return { ok: true };
 }
 
@@ -226,7 +255,7 @@ export async function previewSend(user: User, invoiceId: string) {
   if (!inv) return null;
   const settings = await prisma.eInvoiceSettings.findUnique({ where: { companyId: user.companyId } });
   const c = inv.customer;
-  const kind: DocKind | null = c.isForeign ? 'EARSIV' : c.einvoiceUser === true ? 'EFATURA' : c.einvoiceUser === false ? 'EARSIV' : null;
+  const kind: DocKind | null = c.isForeign ? (inv.einvoiceScenario === 'IHRACAT' && !inv.isReturn ? 'EFATURA' : 'EARSIV') : c.einvoiceUser === true ? 'EFATURA' : c.einvoiceUser === false ? 'EARSIV' : null;
   return {
     configured: process.env.EINVOICE_MOCK === '1' ? !!settings : !!credentials(settings),
     customerId: c.id,
@@ -235,7 +264,12 @@ export async function previewSend(user: User, invoiceId: string) {
       subtotal: inv.subtotal, vatRate: inv.vatRate, vatAmount: inv.vatAmount, total: inv.total, currency: inv.currency,
       einvoiceScenario: inv.einvoiceScenario, einvoiceType: inv.einvoiceType, exemptionCode: inv.exemptionCode,
       withholdingCode: inv.withholdingCode, withholdingRate: inv.withholdingRate, exemptionNote: inv.exemptionNote,
+      exportDeliveryTerms: inv.exportDeliveryTerms, exportTransportMode: inv.exportTransportMode,
+      exportPackageType: inv.exportPackageType, exportPackageCount: inv.exportPackageCount,
     },
+    // Yurt dışı müşteri: pencerede İhracat / e-Arşiv seçimi; GTİP'i eksik kalemler
+    isForeign: c.isForeign,
+    items: inv.items.map(it => ({ id: it.id, description: it.description, productId: it.productId, gtip: it.gtip })),
     rateNote: await rateNoteFor(inv),
     exemptionNotes: settings?.exemptionNotes ?? null,
     kind,
@@ -260,7 +294,10 @@ export async function sendInvoiceDoc(user: User, invoiceId: string, body: any): 
   // Pencerede seçilen fatura türü önce satışa yazılır (tutarlar yeniden hesaplanır)
   if (!inv.isReturn && body?.tax && typeof body.tax === 'object') {
     // e-Arşiv alıcısına uymayan tür satışa yazılmadan reddedilir
-    const knownKind = existing?.status === 'ERROR' ? existing.kind : (inv.customer.isForeign || inv.customer.einvoiceUser === false) ? 'EARSIV' : null;
+    const toExport = body.tax.einvoiceScenario === 'IHRACAT';
+    if (toExport && !inv.customer.isForeign) return { ok: false, status: 422, error: 'İhracat faturası yalnız yurt dışı müşteriye kesilir' };
+    if (toExport && existing?.status === 'ERROR' && existing.kind === 'EARSIV') return { ok: false, status: 422, error: 'Bu satışın hata almış e-Arşiv belgesi var; ihracat faturası olarak gönderilemez' };
+    const knownKind = existing?.status === 'ERROR' ? existing.kind : toExport ? 'EFATURA' : (inv.customer.isForeign || inv.customer.einvoiceUser === false) ? 'EARSIV' : null;
     if (knownKind === 'EARSIV' && (body.tax.einvoiceScenario === 'TICARI' || body.tax.einvoiceType === 'IHRACKAYITLI')) {
       return { ok: false, status: 422, error: body.tax.einvoiceType === 'IHRACKAYITLI' ? 'İhraç kayıtlı fatura e-Arşiv olarak kesilemez' : 'Ticari fatura yalnız e-Fatura mükellefine kesilir' };
     }
@@ -318,7 +355,7 @@ export async function sendInvoiceDoc(user: User, invoiceId: string, body: any): 
       const documentNo = await nextDocNo(tx, user.companyId, series, year, floor);
       return tx.eDocument.create({
         data: {
-          companyId: user.companyId, kind, profile: kind === 'EARSIV' ? 'EARSIVFATURA' : sale.einvoiceScenario === 'TICARI' && !sale.isReturn ? 'TICARIFATURA' : 'TEMELFATURA',
+          companyId: user.companyId, kind, profile: kind === 'EARSIV' ? 'EARSIVFATURA' : sale.isReturn ? 'TEMELFATURA' : sale.einvoiceScenario === 'TICARI' ? 'TICARIFATURA' : sale.einvoiceScenario === 'IHRACAT' ? 'IHRACAT' : 'TEMELFATURA',
           invoiceId: sale.id, uuid: randomUUID(), documentNo, status: 'QUEUED', createdById: user.id,
           refDocumentNo: ref?.documentNo ?? null, refDate: ref?.date ?? null,
         },
