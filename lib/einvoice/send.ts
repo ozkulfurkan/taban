@@ -9,7 +9,7 @@ import { rateOn } from '@/lib/exchange-rates';
 import { customerBalanceOf } from '@/lib/party-balance';
 import { sizesText } from '@/lib/shipment';
 import { LOCKING_STATUSES } from './lock';
-import { buildInvoiceXml, type DocInput } from './invoice-doc';
+import type { DocInput } from './invoice-doc';
 import { docPrefix, nextDocNo, seqOf, sequenceFloor, seriesFor, trYear } from './numbering';
 import { EInvoiceError, getProvider, type DocKind } from './provider';
 import { credentials } from './settings';
@@ -321,8 +321,8 @@ export async function sendInvoiceDoc(user: User, invoiceId: string, body: any): 
 
   let status = 'SENT', code: string | null = null, message: string | null = null;
   try {
-    const xml = buildInvoiceXml(await docInput(inv, settings, { kind, documentNo: doc.documentNo, uuid: doc.uuid, alias, refDocumentNo: doc.refDocumentNo, refDate: doc.refDate }, { replacesDespatch: body?.despatchNote === 'REPLACES', rateNote: parseRateNote(body) }));
-    const r = await getProvider(settings).send(kind, xml, { alias });
+    const input = await docInput(inv, settings, { kind, documentNo: doc.documentNo, uuid: doc.uuid, alias, refDocumentNo: doc.refDocumentNo, refDate: doc.refDate }, { replacesDespatch: body?.despatchNote === 'REPLACES', rateNote: parseRateNote(body) });
+    const r = await getProvider(settings).send(kind, input, { alias });
     code = r.code ?? null; message = r.message ?? null;
   } catch (e: any) {
     status = 'ERROR';

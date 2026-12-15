@@ -225,7 +225,7 @@ export async function sendDespatchDoc(user: User, dispatchId: string): Promise<{
   const input = despatchInput(d, doc, now);
   let status = 'SENT', code: string | null = null, message: string | null = null, providerNo: string | null = null;
   try {
-    const r = await provider.sendDespatch(buildDespatchUbl(input), alias);
+    const r = await provider.sendDespatch(buildDespatchUbl(input), alias, input.receiver);
     code = r.code ?? null; message = r.message ?? null; providerNo = r.documentNo ?? null;
   } catch (e: any) {
     status = 'ERROR';

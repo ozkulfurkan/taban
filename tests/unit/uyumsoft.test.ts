@@ -1,0 +1,210 @@
+// Uyumsoft bağdaştırıcısı ve UBL-TR fatura üreticisi. Çalıştırma: npm run test:unit
+// Dış servise istek gitmez: fetch taklit edilir. Yanıt örnekleri Uyumsoft test ortamının gerçek yanıt biçimindedir.
+import { test } from 'node:test';
+process.env.EINVOICE_SECRET_KEY ??= 'unit-test-key';
+import assert from 'node:assert/strict';
+import { buildInvoiceUbl, invoiceUblContent } from '../../lib/einvoice/invoice-ubl';
+import { computeTotals, type DocInput } from '../../lib/einvoice/invoice-doc';
+import { UyumsoftProvider, uyumEnvelope, mapInvoiceStatus, mapDespatchStatusEnum, embedUbl, attrs, listValues } from '../../lib/einvoice/uyumsoft';
+import { EInvoiceError } from '../../lib/einvoice/provider';
+import { credentials, parseInput, toView, UYUMSOFT_INVOICE_URL, UYUMSOFT_INVOICE_URL_TEST, UYUMSOFT_DESPATCH_URL_TEST, N11FATURAM_URL } from '../../lib/einvoice/settings';
+import { encryptSecret } from '../../lib/einvoice/secret';
+
+// Sahte firma ve müşteri (gerçek kişi/kurum değildir)
+const base: DocInput = {
+  documentNo: 'FTR2026000000007',
+  uuid: '0f0e0d0c-1111-4222-8333-444455556666',
+  kind: 'EFATURA',
+  isReturn: false,
+  issuedAt: new Date('2026-12-10T08:30:00.000Z'),
+  currency: 'TRY',
+  vatRate: 20,
+  sender: { taxId: '1234567890', name: 'Deneme Taban A.Ş.', taxOffice: 'Merter', address: 'Deneme Sk. 1', city: 'İstanbul', district: 'Güngören' },
+  receiver: { taxId: '1234567891', name: 'Örnek & Ayakkabı <Ltd>', taxOffice: 'Bayrampaşa', address: 'Örnek Cd. 5', city: 'İstanbul', district: 'Bayrampaşa' },
+  lines: [
+    { name: 'Kauçuk taban', code: 'TB-01', quantity: 120, unit: 'çift', unitPrice: 33.33, discount: 5 },
+    { name: 'Termo taban', quantity: 7, unit: 'adet', unitPrice: 10.1 },
+  ],
+};
+const at = (x: string, s: string) => x.indexOf(s);
+
+test('UBL: başlık, sıra, profil ve tutarlar computeTotals ile aynı', () => {
+  const x = buildInvoiceUbl(base);
+  const t = computeTotals(base.lines, 20);
+  assert.ok(x.startsWith('<?xml version="1.0" encoding="UTF-8"?><Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"'));
+  for (const s of ['<cbc:UBLVersionID>2.1</cbc:UBLVersionID>', '<cbc:CustomizationID>TR1.2</cbc:CustomizationID>', '<cbc:ProfileID>TEMELFATURA</cbc:ProfileID>',
+    '<cbc:ID>FTR2026000000007</cbc:ID>', '<cbc:UUID>0F0E0D0C-1111-4222-8333-444455556666</cbc:UUID>', '<cbc:IssueDate>2026-12-10</cbc:IssueDate>',
+    '<cbc:IssueTime>11:30:00</cbc:IssueTime>', '<cbc:InvoiceTypeCode>SATIS</cbc:InvoiceTypeCode>', '<cbc:LineCountNumeric>2</cbc:LineCountNumeric>',
+    `<cbc:PayableAmount currencyID="TRY">${t.total.toFixed(2)}</cbc:PayableAmount>`, `<cbc:TaxAmount currencyID="TRY">${t.vat.toFixed(2)}</cbc:TaxAmount>`,
+    '<cbc:TaxTypeCode>0015</cbc:TaxTypeCode>', '<cbc:InvoicedQuantity unitCode="PR">120</cbc:InvoicedQuantity>']) {
+    assert.ok(x.includes(s), s);
+  }
+  // Şema sırası: ID → UUID → Signature → Supplier → Customer → TaxTotal → LegalMonetaryTotal → InvoiceLine
+  assert.ok(at(x, '<cbc:ID>FTR') < at(x, '<cbc:UUID>'));
+  assert.ok(at(x, '<cac:Signature>') < at(x, '<cac:AccountingSupplierParty>'));
+  assert.ok(at(x, '<cac:AccountingSupplierParty>') < at(x, '<cac:AccountingCustomerParty>'));
+  assert.ok(at(x, '<cac:AccountingCustomerParty>') < at(x, '<cac:TaxTotal>'));
+  assert.ok(at(x, '<cac:LegalMonetaryTotal>') < at(x, '<cac:InvoiceLine>'));
+  // Kaçış karakterleri
+  assert.ok(x.includes('Örnek &amp; Ayakkabı &lt;Ltd&gt;'));
+});
+
+test('UBL: e-Arşiv profili, TCKN alıcıda kişi adı, iade referansı', () => {
+  const x = buildInvoiceUbl({ ...base, kind: 'EARSIV', isReturn: true, ref: { documentNo: 'ARS2026000000003', date: new Date('2026-12-01T10:00:00Z') },
+    receiver: { taxId: '10000000146', name: 'Ali Veli Deneme', address: 'X Sk.', city: 'Ankara', district: 'Çankaya' } });
+  assert.ok(x.includes('<cbc:ProfileID>EARSIVFATURA</cbc:ProfileID>'));
+  assert.ok(x.includes('<cbc:InvoiceTypeCode>IADE</cbc:InvoiceTypeCode>'));
+  assert.ok(x.includes('<cbc:ID schemeID="TCKN">10000000146</cbc:ID>'));
+  assert.ok(x.includes('<cbc:FirstName>Ali Veli</cbc:FirstName><cbc:FamilyName>Deneme</cbc:FamilyName>'));
+  assert.ok(x.includes('<cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>ARS2026000000003</cbc:ID>'));
+});
+
+test('UBL: tevkifat, istisna, döviz', () => {
+  const tev = buildInvoiceUbl({ ...base, scenario: 'TICARI', type: 'TEVKIFAT', withholding: { code: '609', rate: 7 } });
+  assert.ok(tev.includes('<cbc:ProfileID>TICARIFATURA</cbc:ProfileID>'));
+  assert.ok(tev.includes('<cbc:InvoiceTypeCode>TEVKIFAT</cbc:InvoiceTypeCode>'));
+  assert.ok(tev.includes('<cac:WithholdingTaxTotal>') && tev.includes('<cbc:TaxTypeCode>609</cbc:TaxTypeCode>') && tev.includes('<cbc:Percent>70</cbc:Percent>'));
+  const ist = buildInvoiceUbl({ ...base, type: 'ISTISNA', exemption: { code: '301', reason: 'Mal ihracatı istisnası' } });
+  assert.ok(ist.includes('<cbc:TaxExemptionReasonCode>301</cbc:TaxExemptionReasonCode>'));
+  assert.ok(ist.includes('<cbc:TaxAmount currencyID="TRY">0.00</cbc:TaxAmount>'));
+  const usd = buildInvoiceUbl({ ...base, currency: 'USD', exchangeRate: 42.1234 });
+  assert.ok(usd.includes('<cbc:DocumentCurrencyCode>USD</cbc:DocumentCurrencyCode>'));
+  assert.ok(usd.includes('<cac:PricingExchangeRate>') && usd.includes('<cbc:CalculationRate>42.1234</cbc:CalculationRate>'));
+  assert.ok(usd.includes('currencyID="USD"'));
+});
+
+test('Zarf: WS-Security kullanıcı adı / şifre ve zaman damgası, kaçış', () => {
+  const e = uyumEnvelope('kullanici', 'p<&>"', '<X/>', new Date('2026-12-10T08:00:00.000Z'));
+  assert.ok(e.includes('<o:Username>kullanici</o:Username>'));
+  assert.ok(e.includes('#PasswordText">p&lt;&amp;&gt;&quot;</o:Password>'));
+  assert.ok(e.includes('<u:Created>2026-12-10T08:00:00.000Z</u:Created><u:Expires>2026-12-10T08:05:00.000Z</u:Expires>'));
+  assert.ok(e.includes('<s:Body><X/></s:Body>'));
+});
+
+test('Durum eşlemesi', () => {
+  assert.equal(mapInvoiceStatus('Queued'), 'SENT');
+  assert.equal(mapInvoiceStatus('WaitingForAprovement'), 'SENT');
+  assert.equal(mapInvoiceStatus('Approved'), 'ACCEPTED');
+  assert.equal(mapInvoiceStatus('Declined'), 'REJECTED');
+  assert.equal(mapInvoiceStatus('EArchivedCanceled'), 'CANCELLED');
+  assert.equal(mapInvoiceStatus('Error'), 'ERROR');
+  assert.equal(mapInvoiceStatus('Draft'), null);
+  assert.equal(mapDespatchStatusEnum('PartialApproved'), 'ACCEPTED');
+  assert.equal(mapDespatchStatusEnum('WaitingForApprovement'), 'SENT');
+});
+
+test('Yardımcılar: öznitelik, liste değerleri, UBL gömme', () => {
+  assert.deepEqual(attrs('<a:Value Id="x" Number="TST&amp;1"/>', 'Value'), { Id: 'x', Number: 'TST&1' });
+  assert.deepEqual(listValues('<Items><InvoiceId>abc2026000000001</InvoiceId></Items><Items><InvoiceId>X</InvoiceId></Items>', 'InvoiceId'), ['ABC2026000000001', 'X']);
+  assert.equal(embedUbl('<?xml version="1.0" encoding="UTF-8"?><D><ext:UBLExtensions><ext:UBLExtension/></ext:UBLExtensions><cbc:ID>1</cbc:ID></D>'), '<D><cbc:ID>1</cbc:ID></D>');
+});
+
+// ── Bağdaştırıcı: fetch taklidi ──
+type Call = { url: string; action: string; body: string };
+function withFetch(responses: string[], fn: (calls: Call[]) => Promise<void>) {
+  return async () => {
+    const calls: Call[] = [];
+    const orig = globalThis.fetch;
+    globalThis.fetch = (async (url: any, init: any) => {
+      calls.push({ url: String(url), action: init.headers.SOAPAction, body: init.body });
+      const body = responses.shift() ?? '';
+      const status = body.includes('<s:Fault>') ? 500 : 200;
+      return new Response(`<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body>${body}</s:Body></s:Envelope>`, { status });
+    }) as any;
+    try { await fn(calls); } finally { globalThis.fetch = orig; }
+  };
+}
+const prov = () => new UyumsoftProvider({ username: 'deneme', password: 'gizli', serviceUrl: 'https://fatura.test/Integration', despatchUrl: 'https://fatura.test/DespatchIntegration' });
+
+test('send: UBL içerik, alıcı, senaryo; numara yanıttan', withFetch([
+  '<SendInvoiceResponse xmlns="http://tempuri.org/"><SendInvoiceResult IsSucceded="true" Message=""><Value Id="0f0e0d0c-1111-4222-8333-444455556666" Number="FTR2026000000007" InvoiceScenario="eInvoice"/></SendInvoiceResult></SendInvoiceResponse>',
+], async (calls) => {
+  const r = await prov().send('EFATURA', base, { alias: 'urn:mail:defaultpk@ornek.test' });
+  assert.equal(r.documentNo, 'FTR2026000000007');
+  const c = calls[0];
+  assert.equal(c.url, 'https://fatura.test/Integration');
+  assert.equal(c.action, '"http://tempuri.org/IIntegration/SendInvoice"');
+  assert.ok(c.body.includes('<InvoiceInfo LocalDocumentId="0f0e0d0c-1111-4222-8333-444455556666"><Invoice xmlns:cac='));
+  assert.ok(c.body.includes(invoiceUblContent(base)));
+  assert.ok(c.body.includes('<TargetCustomer VknTckn="1234567891" Alias="urn:mail:defaultpk@ornek.test" Title="Örnek &amp; Ayakkabı &lt;Ltd&gt;"/>'));
+  assert.ok(c.body.includes('<Scenario>eInvoice</Scenario>'));
+  assert.ok(!c.body.includes('EArchiveInvoiceInfo'));
+}));
+
+test('send e-Arşiv: elektronik teslim, etiketsiz alıcı', withFetch([
+  '<SendInvoiceResponse xmlns="http://tempuri.org/"><SendInvoiceResult IsSucceded="true"><Value Id="u" Number="ARS2026000000001"/></SendInvoiceResult></SendInvoiceResponse>',
+], async (calls) => {
+  await prov().send('EARSIV', { ...base, kind: 'EARSIV' }, { alias: 'x' });
+  assert.ok(calls[0].body.includes('<EArchiveInvoiceInfo DeliveryType="Electronic"/><Scenario>eArchive</Scenario>'));
+  assert.ok(calls[0].body.includes('<TargetCustomer VknTckn="1234567891" Title='));
+}));
+
+test('IsSucceded=false ve SOAP hatası EInvoiceError olur', withFetch([
+  '<SendInvoiceResponse xmlns="http://tempuri.org/"><SendInvoiceResult IsSucceded="false" Message="Fatura numarası daha önce kullanılmış"/></SendInvoiceResponse>',
+  '<s:Fault><faultcode>s:Security</faultcode><faultstring>An error occurred when verifying security for the message.</faultstring></s:Fault>',
+], async () => {
+  await assert.rejects(prov().send('EFATURA', base, {}), (e: any) => e instanceof EInvoiceError && /daha önce kullanılmış/.test(e.message));
+  await assert.rejects(prov().ping(), (e: any) => e instanceof EInvoiceError && e.code === 'AUTH');
+}));
+
+test('checkUser: alıcı posta kutusu etiketi, irsaliye servisi', withFetch([
+  '<GetUserAliassesResponse xmlns="http://tempuri.org/"><GetUserAliassesResult IsSucceded="true"><Value><Definition Identifier="1234567891" Title="ÖRNEK A.Ş."/><ReceiverboxAliases Alias="urn:mail:defaultpk@ornek.test" Enabled="true"/><SenderboxAliases Alias="urn:mail:defaultgb@ornek.test"/></Value></GetUserAliassesResult></GetUserAliassesResponse>',
+  '<GetUserAliassesResponse xmlns="http://tempuri.org/"><GetUserAliassesResult IsSucceded="true"><Value><Definition Identifier="9" Title="T"/></Value></GetUserAliassesResult></GetUserAliassesResponse>',
+], async (calls) => {
+  assert.deepEqual(await prov().checkUser('1234567891'), { isUser: true, alias: 'urn:mail:defaultpk@ornek.test', title: 'ÖRNEK A.Ş.' });
+  assert.deepEqual(await prov().despatchCheckUser('9'), { isUser: false, alias: null, title: 'T' });
+  assert.equal(calls[1].url, 'https://fatura.test/DespatchIntegration');
+  assert.equal(calls[1].action, '"http://tempuri.org/IDespatchIntegration/GetUserAliasses"');
+}));
+
+test('status, pdf, iptal (ETTN ile)', withFetch([
+  '<QueryOutboxInvoiceStatusResponse xmlns="http://tempuri.org/"><QueryOutboxInvoiceStatusResult IsSucceded="true"><Value InvoiceId="u" Status="WaitingForAprovement" StatusCode="1100" Message=""/></QueryOutboxInvoiceStatusResult></QueryOutboxInvoiceStatusResponse>',
+  `<GetOutboxInvoicePdfResponse xmlns="http://tempuri.org/"><GetOutboxInvoicePdfResult IsSucceded="true"><Value><Data>${Buffer.from('%PDF-1.4').toString('base64')}</Data></Value></GetOutboxInvoicePdfResult></GetOutboxInvoicePdfResponse>`,
+  '<CancelEArchiveInvoiceResponse xmlns="http://tempuri.org/"><CancelEArchiveInvoiceResult IsSucceded="true" Value="true"/></CancelEArchiveInvoiceResponse>',
+], async (calls) => {
+  assert.deepEqual(await prov().status('EFATURA', 'u', 'X'), { status: 'SENT', code: '1100', message: 'Alıcı yanıtı bekleniyor' });
+  assert.equal((await prov().pdf('EFATURA', 'u', 'X')).toString(), '%PDF-1.4');
+  await prov().cancelArchive('ARS2026000000001', 10, 'u-ettn');
+  assert.ok(calls[2].body.includes('<request InvoiceId="u-ettn" CancelDate="'));
+}));
+
+test('lastDocNo: her durum sorgulanır, ön eke uyan en büyük numara', withFetch(
+  Array.from({ length: 10 }, (_, i) => `<GetOutboxInvoiceListResponse xmlns="http://tempuri.org/"><GetOutboxInvoiceListResult IsSucceded="true"><Value TotalCount="2">`
+    + `<Items><InvoiceId>ARS2026${String(100 + i).padStart(9, '0')}</InvoiceId></Items><Items><InvoiceId>XYZ2026999999999</InvoiceId></Items></Value></GetOutboxInvoiceListResult></GetOutboxInvoiceListResponse>`),
+  async (calls) => {
+    assert.equal(await prov().lastDocNo('EARSIV', 'ARS2026'), 'ARS2026000000109');
+    assert.equal(calls.length, 10);
+    assert.ok(calls[0].body.includes('<CreateStartDate>2025-12-31T21:00:00</CreateStartDate>') && calls[0].body.includes('<Scenario>eArchive</Scenario>'));
+  }));
+
+test('sendDespatch: UBL kökü gömülür, alıcı bilgisi', withFetch([
+  '<SendDespatchResponse xmlns="http://tempuri.org/"><SendDespatchResult IsSucceded="true"><Value Id="d" Number="IRS2026000000001"/></SendDespatchResult></SendDespatchResponse>',
+], async (calls) => {
+  const xml = '<?xml version="1.0" encoding="UTF-8"?><DespatchAdvice xmlns="urn:oasis:names:specification:ubl:schema:xsd:DespatchAdvice-2"><ext:UBLExtensions><ext:UBLExtension/></ext:UBLExtensions><cbc:UUID>d-uuid</cbc:UUID></DespatchAdvice>';
+  const r = await prov().sendDespatch(xml, 'urn:mail:irsaliyepk@ornek.test', { taxId: '1234567891', name: 'A & B' });
+  assert.equal(r.documentNo, 'IRS2026000000001');
+  assert.ok(calls[0].body.includes('<DespatchInfo LocalDocumentId="d-uuid"><DespatchAdvice xmlns="urn:oasis:names:specification:ubl:schema:xsd:DespatchAdvice-2"><cbc:UUID>'));
+  assert.ok(calls[0].body.includes('<TargetCustomer VknTckn="1234567891" Alias="urn:mail:irsaliyepk@ornek.test" Title="A &amp; B"/></DespatchInfo>'));
+}));
+
+test('Ayarlar: Uyumsoft firma kodu istemez, kullanıcı adı ister; varsayılan adresler', () => {
+  const s = { provider: 'uyumsoft', usernameEnc: encryptSecret('deneme'), passwordEnc: encryptSecret('x'), testMode: true };
+  assert.deepEqual(credentials(s), { provider: 'uyumsoft', username: 'deneme', password: 'x', corporateCode: '', serviceUrl: UYUMSOFT_INVOICE_URL_TEST, despatchUrl: UYUMSOFT_DESPATCH_URL_TEST });
+  assert.equal(credentials({ ...s, usernameEnc: null }), null);
+  assert.equal(credentials({ ...s, testMode: false })?.serviceUrl, UYUMSOFT_INVOICE_URL);
+  const v = toView(s, {});
+  assert.equal(v.integrator.provider, 'uyumsoft');
+  assert.equal(v.integrator.configured, true);
+
+  const ok = parseInput({ integrator: { provider: 'uyumsoft', username: 'deneme', password: 'x', serviceUrl: UYUMSOFT_INVOICE_URL, invoiceTestUrl: N11FATURAM_URL } });
+  assert.ok(!('error' in ok));
+  if (!('error' in ok)) {
+    assert.equal(ok.settings.provider, 'uyumsoft');
+    // Varsayılan (ya da diğer entegratörün varsayılanı) saklanmaz
+    assert.equal(ok.settings.serviceUrl, null);
+    assert.equal(ok.settings.invoiceTestUrl, null);
+  }
+  assert.deepEqual(parseInput({ integrator: { provider: 'uyumsoft', password: 'x' } }), { error: 'Uyumsoft için web servis kullanıcı adı gerekli' });
+  const n11 = parseInput({ integrator: {} });
+  assert.ok(!('error' in n11) && n11.settings.provider === 'n11faturam');
+});

@@ -20,7 +20,7 @@ export async function POST(_req: NextRequest, { params }: { params: { docId: str
     : doc.purchaseId ? await prisma.purchase.findUnique({ where: { id: doc.purchaseId }, select: { total: true } }) : null;
   if (!inv) return NextResponse.json({ error: 'Belgenin satışı bulunamadı' }, { status: 400 });
   try {
-    await getProvider(settings).cancelArchive(doc.documentNo, inv.total);
+    await getProvider(settings).cancelArchive(doc.documentNo, inv.total, doc.uuid);
   } catch (e: any) {
     if (!(e instanceof EInvoiceError)) console.error('einvoice cancel', e);
     return NextResponse.json({ error: e instanceof EInvoiceError ? `İptal edilemedi: ${e.message}` : 'İptal edilemedi' }, { status: 502 });

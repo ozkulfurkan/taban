@@ -5,13 +5,9 @@ import { ALL_TAX_CODES } from './codes';
 import { isPostalCode } from './postal';
 
 
-export const N11FATURAM_URL = 'https://www.n11faturam.com/integrationservicewithoutmtom/IntegrationService.asmx';
-export const DEFAULT_WS_USER = 'wsadminuser';
-// e-İrsaliye ayrı bir servis adresindedir (aynı kullanıcı ve şifre). "withoutmtom" uçları düz SOAP 1.1 kabul eder.
-export const DESPATCH_URL_LIVE = 'https://netdespatchintegrationservicewithoutmtom.n11faturam.com/IntegrationService.asmx';
-export const DESPATCH_URL_TEST = 'https://www.n11faturam.com/n11netdespatchintegrationwithoutmtomtest/IntegrationService.asmx';
-// e-Fatura / e-Arşiv test ortamı (n11faturam, Digital Planet)
-export const INVOICE_URL_TEST = 'https://n11integrationwithoutmtomtest.digitalplanet.com.tr/IntegrationService.asmx';
+export { N11FATURAM_URL, DEFAULT_WS_USER, DESPATCH_URL_LIVE, DESPATCH_URL_TEST, INVOICE_URL_TEST, UYUMSOFT_INVOICE_URL, UYUMSOFT_DESPATCH_URL,
+  UYUMSOFT_INVOICE_URL_TEST, UYUMSOFT_DESPATCH_URL_TEST, INTEGRATORS, integratorOf, defaultUrls, type Integrator } from './integrators';
+import { DEFAULT_WS_USER, defaultUrls, integratorOf, type Integrator } from './integrators';
 
 export const DEFAULTS = {
   invoiceEmailSubject: 'Elektronik faturanız',
@@ -40,7 +36,7 @@ export type EInvoiceSettingsView = {
   vehiclePlates: string[];
   drivers: Driver[];
   company: { email: string; phone: string; website: string; mersisNo: string; tradeRegistryNo: string; taxOffice: string; city: string; district: string; postalCode: string };
-  integrator: { username: string; password: string; corporateCode: string; serviceUrl: string; invoiceTestUrl: string; despatchUrl: string; despatchTestUrl: string; testMode: boolean; seriesFatura: string; seriesArsiv: string; seriesIrsaliye: string; autoSend: boolean; configured: boolean };
+  integrator: { provider: Integrator; username: string; password: string; corporateCode: string; serviceUrl: string; invoiceTestUrl: string; despatchUrl: string; despatchTestUrl: string; testMode: boolean; seriesFatura: string; seriesArsiv: string; seriesIrsaliye: string; autoSend: boolean; configured: boolean };
 };
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -65,6 +61,8 @@ export function toView(s: any, company: any): EInvoiceSettingsView {
   const username = decryptSecret(s?.usernameEnc);
   const password = decryptSecret(s?.passwordEnc) ?? '';
   const corporateCode = decryptSecret(s?.corporateCodeEnc) ?? '';
+  const provider = integratorOf(s);
+  const def = defaultUrls(provider);
   return {
     invoiceFooterText: s?.invoiceFooterText ?? '',
     notifyEmails: s?.notifyEmails ?? [],
@@ -87,13 +85,14 @@ export function toView(s: any, company: any): EInvoiceSettingsView {
       taxOffice: company?.taxOffice ?? '', city: company?.city ?? '', district: company?.district ?? '', postalCode: company?.postalCode ?? '',
     },
     integrator: {
-      username: username ?? DEFAULT_WS_USER, password, corporateCode,
-      serviceUrl: s?.serviceUrl || N11FATURAM_URL, invoiceTestUrl: s?.invoiceTestUrl || INVOICE_URL_TEST,
-      despatchUrl: s?.despatchUrl || DESPATCH_URL_LIVE, despatchTestUrl: s?.despatchTestUrl || DESPATCH_URL_TEST,
+      provider,
+      username: username ?? (provider === 'uyumsoft' ? '' : DEFAULT_WS_USER), password, corporateCode,
+      serviceUrl: s?.serviceUrl || def.serviceUrl, invoiceTestUrl: s?.invoiceTestUrl || def.invoiceTestUrl,
+      despatchUrl: s?.despatchUrl || def.despatchUrl, despatchTestUrl: s?.despatchTestUrl || def.despatchTestUrl,
       testMode: s?.testMode ?? false,
       seriesFatura: s?.seriesFatura ?? 'FTR', seriesArsiv: s?.seriesArsiv ?? 'ARS', seriesIrsaliye: s?.seriesIrsaliye ?? 'IRS',
       autoSend: s?.autoSend ?? false,
-      configured: !!(password && corporateCode),
+      configured: provider === 'uyumsoft' ? !!(password && username) : !!(password && corporateCode),
     },
   };
 }
@@ -132,19 +131,23 @@ export function parseInput(b: any): { error: string } | { settings: Record<strin
   if (postal && !isPostalCode(postal)) return { error: 'Posta kodu 5 haneli olmalı (ör. 34000)' };
 
   const i = b?.integrator ?? {};
+  const provider: Integrator = i.provider === 'uyumsoft' ? 'uyumsoft' : 'n11faturam';
+  const def = defaultUrls(provider);
   // Entegratörden entegratöre biçim değişir: firma kodu girildiği gibi saklanır (yalnız baştaki/sondaki boşluk atılır).
   const corporateCode = str(i.corporateCode, 200);
   // Servis adresleri: boş ya da varsayılanla aynıysa null saklanır (varsayılan değişirse kendiliğinden güncellenir)
   const urls: Record<string, string | null> = {};
-  for (const [k, def, label] of [
-    ['serviceUrl', N11FATURAM_URL, 'e-Fatura servis adresi'],
-    ['invoiceTestUrl', INVOICE_URL_TEST, 'e-Fatura test adresi'],
-    ['despatchUrl', DESPATCH_URL_LIVE, 'e-İrsaliye servis adresi'],
-    ['despatchTestUrl', DESPATCH_URL_TEST, 'e-İrsaliye test adresi'],
+  for (const [k, dflt, label] of [
+    ['serviceUrl', def.serviceUrl, 'e-Fatura servis adresi'],
+    ['invoiceTestUrl', def.invoiceTestUrl, 'e-Fatura test adresi'],
+    ['despatchUrl', def.despatchUrl, 'e-İrsaliye servis adresi'],
+    ['despatchTestUrl', def.despatchTestUrl, 'e-İrsaliye test adresi'],
   ] as const) {
     const v = str(i[k], 300);
     if (v && !/^https:\/\/[^\s]+$/.test(v)) return { error: `${label} https:// ile başlamalı` };
-    urls[k] = v && v !== def ? v : null;
+    // Başka entegratörün varsayılan adresi de saklanmaz (entegratör değiştirilince eski adres kalmasın)
+    const otherDefaults = Object.values(defaultUrls(provider === 'uyumsoft' ? 'n11faturam' : 'uyumsoft')) as string[];
+    urls[k] = v && v !== dflt && !otherDefaults.includes(v) ? v : null;
   }
   const series = (v: unknown, d: string) => (str(v, 3).toLocaleUpperCase('en-US') || d);
   const sf = series(i.seriesFatura, 'FTR'), sa = series(i.seriesArsiv, 'ARS'), si = series(i.seriesIrsaliye, 'IRS');
@@ -152,7 +155,8 @@ export function parseInput(b: any): { error: string } | { settings: Record<strin
   if (new Set([sf, sa]).size < 2) return { error: 'e-Fatura ve e-Arşiv seri önekleri farklı olmalı' };
 
   const bool = (v: unknown, d: boolean) => (typeof v === 'boolean' ? v : d);
-  const username = str(i.username, 200) || DEFAULT_WS_USER;
+  const username = str(i.username, 200) || (provider === 'uyumsoft' ? '' : DEFAULT_WS_USER);
+  if (provider === 'uyumsoft' && i.password && !username) return { error: 'Uyumsoft için web servis kullanıcı adı gerekli' };
   const password = typeof i.password === 'string' ? i.password.slice(0, 500) : '';
   return {
     settings: {
@@ -175,7 +179,8 @@ export function parseInput(b: any): { error: string } | { settings: Record<strin
       testMode: bool(i.testMode, false),
       autoSend: bool(i.autoSend, false),
       seriesFatura: sf, seriesArsiv: sa, seriesIrsaliye: si,
-      usernameEnc: encryptSecret(username),
+      provider,
+      usernameEnc: username ? encryptSecret(username) : null,
       passwordEnc: password ? encryptSecret(password) : null,
       corporateCodeEnc: corporateCode ? encryptSecret(corporateCode) : null,
     },
@@ -194,22 +199,33 @@ export function parseInput(b: any): { error: string } | { settings: Record<strin
 }
 
 /** Gönderim için çözülmüş entegratör bilgileri (yoksa null) */
-export function credentials(s: any): { username: string; password: string; corporateCode: string; serviceUrl: string; despatchUrl: string } | null {
+export type Credentials = { provider: Integrator; username: string; password: string; corporateCode: string; serviceUrl: string; despatchUrl: string };
+
+/** Gönderim için çözülmüş entegratör bilgileri (yoksa null). n11faturam firma kodu, Uyumsoft kullanıcı adı ister. */
+export function credentials(s: any): Credentials | null {
+  const provider = integratorOf(s);
   const password = decryptSecret(s?.passwordEnc);
+  const username = decryptSecret(s?.usernameEnc);
+  if (provider === 'uyumsoft') {
+    if (!password || !username) return null;
+    return { provider, username, password, corporateCode: '', serviceUrl: invoiceServiceUrl(s), despatchUrl: despatchServiceUrl(s) };
+  }
   const corporateCode = decryptSecret(s?.corporateCodeEnc);
   if (!password || !corporateCode) return null;
   return {
-    username: decryptSecret(s?.usernameEnc) || DEFAULT_WS_USER, password, corporateCode, serviceUrl: invoiceServiceUrl(s),
+    provider, username: username || DEFAULT_WS_USER, password, corporateCode, serviceUrl: invoiceServiceUrl(s),
     despatchUrl: despatchServiceUrl(s),
   };
 }
 
 /** e-Fatura / e-Arşiv servis adresi: Test Modu açıksa test adresi, değilse canlı adres (ayarlarda değiştirilebilir) */
 export function invoiceServiceUrl(s: any): string {
-  return s?.testMode ? (s?.invoiceTestUrl || INVOICE_URL_TEST) : (s?.serviceUrl || N11FATURAM_URL);
+  const d = defaultUrls(integratorOf(s));
+  return s?.testMode ? (s?.invoiceTestUrl || d.invoiceTestUrl) : (s?.serviceUrl || d.serviceUrl);
 }
 
 /** e-İrsaliye servis adresi: Test Modu açıksa test adresi, değilse canlı adres (ayarlarda değiştirilebilir) */
 export function despatchServiceUrl(s: any): string {
-  return s?.testMode ? (s?.despatchTestUrl || DESPATCH_URL_TEST) : (s?.despatchUrl || DESPATCH_URL_LIVE);
+  const d = defaultUrls(integratorOf(s));
+  return s?.testMode ? (s?.despatchTestUrl || d.despatchTestUrl) : (s?.despatchUrl || d.despatchUrl);
 }
