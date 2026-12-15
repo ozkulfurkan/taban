@@ -51,16 +51,13 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-1 | Dil seçimi (Türkçe / İngilizce) | Çeviri altyapısı, Ayarlar → Dil | L | Bekliyor |
 | G-7 | Koli etiketi, 2. aşama | Siparişten koli etiketi, barkod okutma | M | Bekliyor |
 | G-8 | Müşteri portalı geliştirmeleri | İptal/talep, mesajlaşma, fiyat, irsaliye PDF, kısmi sevk | L | Bekliyor (web tamam) |
-| G-9 | Sevk fişi | Fiş oluşturma, düzenleme/silme, PDF/yazdırma; fişte toplam satırı ve "Siparişte kalan" (yalnız `showLeft` açıksa) | M | Birleşti ([#139](https://github.com/ozkulfurkan/taban/pull/139)), iOS 1.0.4 ile TestFlight'a gönderildi |
 | G-16 | Raporlar: Satış ve Alış | Raporlar → Satış ve Alış ekranı, PDF paylaşma | M | Bekliyor (plan hazır) |
-| G-21 | Numara bazında kısmi sevkiyat ve kalan sipariş | Sevkiyat penceresinde numara girişi; portalda gönderilen ve kalan | M | Birleşti ([#139](https://github.com/ozkulfurkan/taban/pull/139), [#140](https://github.com/ozkulfurkan/taban/pull/140)), iOS 1.0.4 ile TestFlight'a gönderildi |
-| G-27 (PR-1) | Sevkiyatta numara girişi ve özet | Mobil sevkiyatta numara numara giriş (boş = gönderilmez, Kalanın hepsi), kaydetmeden önce özet, cariye işlenmeyecek uyarısı | M | Birleşti ([#139](https://github.com/ozkulfurkan/taban/pull/139)), iOS 1.0.4 ile TestFlight'a gönderildi |
-| G-27 (PR-2) | Hızlı sipariş girişi | Mobil yeni siparişte ürün renkleri düğme olarak, son siparişi kopyala, birden çok kalem, numara kartı (+/-) ve aralık doldurma, yarım formu saklama, ürün kartında Renkler düzenleme | M | Birleşti ([#141](https://github.com/ozkulfurkan/taban/pull/141)), iOS 1.0.4 ile TestFlight'a gönderildi |
-| G-27 (PR-3) | Sipariş durum çizgisi ve sevkiyat silme | Mobil sipariş ekranında durum çizgisi + sıradaki adım düğmesi, sevkiyat silme (DELETE /api/orders/:id/shipments/:sid), "Eksik kapandı" etiketi, firma içi siparişte onay kartı gizli | M | Birleşti ([#140](https://github.com/ozkulfurkan/taban/pull/140)), iOS 1.0.4 ile TestFlight'a gönderildi |
 
 ### Birleşti, mobil derleme bekliyor
 
-> **13.12.2026:** bu tablodaki işlerin hepsi sürüm **1.0.3** derlemesine girdi. iOS: EAS b85f4c91, TestFlight'a otomatik gönderim. Android: EAS aa19e23f, AAB üretildi; Google Play'e ilk yükleme elle yapılacak. Mağazada onaylanınca satırlar "Tamamlandı"ya taşınır.
+> **15.12.2026:** "iOS 1.0.4 ile TestFlight'a gönderildi" yazan satırlar 1.0.4 (yapı 25) derlemesinde; "sonraki Expo derlemesi" yazanlar henüz derlenmedi.
+>
+> **13.12.2026:** bu tablodaki (o tarihteki) işlerin hepsi sürüm **1.0.3** derlemesine girdi. iOS: EAS b85f4c91, TestFlight'a otomatik gönderim. Android: EAS aa19e23f, AAB üretildi; Google Play'e ilk yükleme elle yapılacak. Mağazada onaylanınca satırlar "Tamamlandı"ya taşınır.
 
 | No | Başlık | Mobil kapsamı | Büyüklük | Durum |
 | --- | --- | --- | --- | --- |
@@ -88,6 +85,15 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-15 | Firma ağı / firma kodu yalnız sahipte | Firma kodu, Firma Ağı kutucuğu, cari formunda kod alanı ve "Firma koduyla bağla" yalnız yöneticide | S | Birleşti ([#131](https://github.com/ozkulfurkan/taban/pull/131)), sonraki Expo derlemesi |
 | G-31 | Gelen e-fatura kalemleri | Alış detayında e-Fatura kalemleri salt okunur, "Stoğa işlendi / Eşleştirilmedi" rozeti (eşleştirme web'de) | S | Birleşti ([#132](https://github.com/ozkulfurkan/taban/pull/132)), sonraki Expo derlemesi |
 | G-28c | e-İrsaliye durumu | Gelen sipariş detayında her sevkiyatın e-İrsaliye kartı (no, durum, PDF paylaşımı); gönderim web'de. Gelen faturalar ekranı yalnız e-faturaları gösterir | S | Birleşti ([#138](https://github.com/ozkulfurkan/taban/pull/138)), iOS 1.0.4 ile TestFlight'a gönderildi |
+| G-9 | Sevk fişi | Fiş oluşturma, düzenleme/silme, PDF/yazdırma; fişte toplam satırı ve "Siparişte kalan" (yalnız `showLeft` açıksa) | M | Birleşti ([#139](https://github.com/ozkulfurkan/taban/pull/139)), iOS 1.0.4 ile TestFlight'a gönderildi |
+| G-21 | Numara bazında kısmi sevkiyat ve kalan sipariş | Sevkiyat penceresinde numara girişi; portalda gönderilen ve kalan | M | Birleşti ([#139](https://github.com/ozkulfurkan/taban/pull/139), [#140](https://github.com/ozkulfurkan/taban/pull/140)), iOS 1.0.4 ile TestFlight'a gönderildi |
+| G-27 (PR-1) | Sevkiyatta numara girişi ve özet | Mobil sevkiyatta numara numara giriş (boş = gönderilmez, Kalanın hepsi), kaydetmeden önce özet, cariye işlenmeyecek uyarısı | M | Birleşti ([#139](https://github.com/ozkulfurkan/taban/pull/139)), iOS 1.0.4 ile TestFlight'a gönderildi |
+| G-27 (PR-2) | Hızlı sipariş girişi | Mobil yeni siparişte ürün renkleri düğme olarak, son siparişi kopyala, birden çok kalem, numara kartı (+/-) ve aralık doldurma, yarım formu saklama, ürün kartında Renkler düzenleme | M | Birleşti ([#141](https://github.com/ozkulfurkan/taban/pull/141)), iOS 1.0.4 ile TestFlight'a gönderildi |
+| G-27 (PR-3) | Sipariş durum çizgisi ve sevkiyat silme | Mobil sipariş ekranında durum çizgisi + sıradaki adım düğmesi, sevkiyat silme (DELETE /api/orders/:id/shipments/:sid), "Eksik kapandı" etiketi, firma içi siparişte onay kartı gizli | M | Birleşti ([#140](https://github.com/ozkulfurkan/taban/pull/140)), iOS 1.0.4 ile TestFlight'a gönderildi |
+| PDF alt yazısı | Satış belgesi, ekstre, sevk fişi, sipariş föyü ve katalog PDF'lerinde "Bu belge SoleCost ile hazırlandı · solecost.com" | S | Birleşti ([#143](https://github.com/ozkulfurkan/taban/pull/143)), sonraki Expo derlemesi |
+| G-33 | e-Fatura türleri | Satış detayında fatura türü (ticari, istisna, ihraç kayıtlı, tevkifat) ve tevkifat satırı | S | Birleşti ([#147](https://github.com/ozkulfurkan/taban/pull/147)), sonraki Expo derlemesi |
+| G-34 | e-İrsaliye PDF | Satış detayında sevk fişinin e-irsaliye kartı; alış detayında gelen e-fatura ve bağlı e-irsaliye PDF'i | S | Birleşti ([#148](https://github.com/ozkulfurkan/taban/pull/148)), sonraki Expo derlemesi |
+| G-48 | 0 tutarlı alış | Mobil alış formunda "Alış toplamı 0 olamaz" kontrolü kaldırıldı | S | dev'de ([#170](https://github.com/ozkulfurkan/taban/pull/170)); production'a alınınca sonraki Expo derlemesi |
 
 ## Tamamlananlar
 
