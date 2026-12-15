@@ -269,3 +269,10 @@ test('respondDespatch: irsaliye kalemleriyle teslim alındı belgesi (red: tüm�
   assert.ok(b.includes('<InboxDespatchId>d1</InboxDespatchId><Note>Eksik geldi</Note>'));
   assert.ok(b.includes('<LineId>1</LineId><ReceivedQuantity>0</ReceivedQuantity><RejectedQuantity>12</RejectedQuantity><RejectReason>Eksik geldi</RejectReason>'));
 }));
+
+test('UBL: ilk cbc:Note ödenecek tutarın yazısı, belge notları ardından', async () => {
+  const { amountInWords } = await import('../../lib/einvoice/amount-words');
+  const x = invoiceUblContent({ ...base, notes: ['Banka: Deneme'] });
+  const t = computeTotals(base.lines, 20);
+  assert.ok(x.includes(`<cbc:InvoiceTypeCode>SATIS</cbc:InvoiceTypeCode><cbc:Note>${amountInWords(t.payable)}</cbc:Note><cbc:Note>Banka: Deneme</cbc:Note><cbc:DocumentCurrencyCode>`));
+});

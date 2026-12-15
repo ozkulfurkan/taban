@@ -2,6 +2,7 @@
 // Alan sırası Digital Planet örneğiyle aynıdır (sportakal/digitalplanet SDK static/xmls/invoice.xml).
 // Tutarlar lib/money.ts kuralıyla: her kalem ayrı yuvarlanır, KDV ara toplam üzerinden bir kez hesaplanır.
 import { lineTotal, round2 } from '@/lib/money';
+import { amountInWords } from './amount-words';
 import { NON_EXEMPT_ZERO_VAT, codeName, forcesZeroVat, hasExemptionCode, vatNotCollected, withholdingAmount, type EInvoiceScenario, type EInvoiceType } from './codes';
 
 export type DocParty = {
@@ -265,7 +266,8 @@ export function buildInvoiceXml(d: DocInput): string {
       Type: 'TaxExchangeRate', SourceCurrencyCode: cur, TargetCurrencyCode: 'TRY',
       CalculationRate: String(d.exchangeRate), Date: trDay(d.issuedAt),
     } : null,
-    Notes: (d.notes || []).filter(Boolean).length ? (d.notes || []).filter(Boolean).map((n) => ({ Note: n })) : null,
+    // İlk not: ödenecek tutar yazıyla
+    Notes: [amountInWords(t.payable, cur), ...(d.notes || []).filter(Boolean)].map((n) => ({ Note: n })),
   };
 
   // DocumentReference birden fazla olabilir: aynı seviyede tekrar eden etiket
