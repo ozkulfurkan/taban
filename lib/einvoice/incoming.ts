@@ -105,7 +105,8 @@ export async function linkToPurchase(companyId: string, docId: string, input: Li
     if (doc.kind !== 'EFATURA') throw new IncomingError('İrsaliye alış olarak kaydedilmez; alışı tedarikçinin faturasından kaydedin', 400);
     if (doc.purchaseId) throw new IncomingError('Bu fatura zaten alış olarak kayıtlı', 409);
     if (doc.response === 'REJECTED') throw new IncomingError('Reddedilen fatura alışa kaydedilemez', 409);
-    if (!(doc.payable > 0)) throw new IncomingError('Fatura tutarı 0; alış oluşturulamaz', 422);
+    // 0 tutarlı fatura da alışa kaydedilir (bedelsiz gönderim vb.); yalnız geçersiz tutar reddedilir
+    if (!(doc.payable >= 0)) throw new IncomingError('Fatura tutarı geçersiz; alış oluşturulamaz', 422);
 
     let supplier = await findSupplierByTaxId(tx, companyId, doc.senderTaxId);
     let supplierCreated = false;

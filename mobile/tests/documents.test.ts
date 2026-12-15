@@ -47,6 +47,6 @@ test('kaydetmeden önce kalem kontrolleri', () => {
   assert.match(validateLines('sale', [line({ description: ' ' })])!, /açıklama/);
   assert.match(validateLines('sale', [line({ quantity: '1', discount: '120' })])!, /iskonto/);
   assert.match(validateLines('purchase', [line({ type: 'free', productId: undefined })])!, /ürün ya da hammadde/);
-  assert.equal(validateLines('purchase', [line({ unitPrice: '0' })]), 'Alış toplamı 0 olamaz.');
+  assert.equal(validateLines('purchase', [line({ unitPrice: '0' })]), null); // 0 tutarlı alış kaydedilebilir (bedelsiz gönderim)
   assert.equal(validateLines('sale', [line({ unitPrice: '0' })]), null); // ücretsiz satış kalemi olabilir
 });

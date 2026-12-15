@@ -37,6 +37,20 @@ Kullanılabilecek yardımcılar:
 
 `SQ` değişkeni kare formatta `true` olur; yerleşimi buna göre ayarlayın. Story'de üst ve alt 250 px'i boş bırakın, çünkü Instagram arayüzü bu alanları örter.
 
+## Instagram görselleri (durağan)
+12 görsellik tanıtım seti; genel özellikler ve e-Fatura / e-İrsaliye / gelen e-belgeler. Üç biçimde çıkar: gönderi 4:5 (1080×1350), kare (1080×1080), story (1080×1920).
+
+1. **Demo veritabanının yedeğini alın** (betik demo verisine e-belge kaydı ekler):
+   `PGPASSWORD=postgres pg_dump -Fc -h localhost -U postgres taban_demo > demo-before.dump`
+2. **Web uygulamasını sahte entegratörle başlatın.** `EINVOICE_MOCK=1` ile hiçbir belge dışarı gitmez:
+   `DATABASE_URL=…/taban_demo EINVOICE_MOCK=1 NEXTAUTH_URL=http://localhost:3001 npx next start -p 3001`
+3. **e-Belge ve web ekran görüntüleri:** `npx tsx tools/promo-video/capture-ebelge.ts` (`b-*.png`, `i-*.png`). Mobil ve portal görüntüleri (`m-*`, `em-*`, `p-*`) önceki betiklerden gelir.
+4. **Görseller:** `node tools/promo-video/instagram.mjs [4x5,1x1,story] [slayt no'ları]`. Çıktı `out/instagram/{4x5,1x1,story}/NN-ad.png`.
+   - Tek slayt önizleme: `instagram.html?fmt=4x5&slide=7`.
+   - Slaytlar `instagram.html` içindeki `SLIDES` listesindedir. `WEB(ad, [x0,x1,y0,y1])` ekran görüntüsünü oranlarla kırpar; `phone` telefon çerçevesi ekler.
+5. **Yedeği geri yükleyin:**
+   `PGPASSWORD=postgres pg_restore -h localhost -U postgres --clean --if-exists -d taban_demo demo-before.dump`
+
 ## Konseptler
 | Dosya | Konu |
 |---|---|

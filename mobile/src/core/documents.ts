@@ -1,4 +1,4 @@
-import { invoiceTotals, round2 } from '@shared/money';
+import { invoiceTotals } from '@shared/money';
 import { parseAmountInput } from './amount';
 
 // Mobil belge formu: satış, satış iadesi, alış, tedarikçiye iade.
@@ -99,6 +99,5 @@ export function validateLines(kind: DocKind, lines: FormLine[]): string | null {
     const d = parseAmountInput(l.discount);
     if (d < 0 || d > 100) return `${n}: iskonto %0 ile %100 arasında olmalı.`;
   }
-  if (isPurchaseKind(kind) && !(round2(totalsOf(lines, 0).subtotal) > 0)) return 'Alış toplamı 0 olamaz.';
   return null;
 }
