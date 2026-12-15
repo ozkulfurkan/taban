@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>SoleCost Instagram görselleri</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400..600&family=Geist:wght@400..700&display=block" rel="stylesheet">
+<style>
+  :root {
+    --bordo: #6B1A2C; --bordo-d: #43111D; --bordo-dd: #2A0A12; --bordo-l: #C66E7E; --pembe: #EBC8CE;
+    --krem: #F6EDE4; --kagit: #FAF6F0; --ink: #231E19; --ink-5: #776D62; --ink-2: #E7E1D9; --ok: #0F9F6E;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: var(--W); height: var(--H); overflow: hidden; }
+  body { font-family: 'Geist', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  #slide { position: absolute; inset: 0; display: flex; flex-direction: column; padding: var(--padT) 76px var(--padB); overflow: hidden; }
+  .bordo { background: radial-gradient(120% 80% at 50% 0%, #7A2236 0%, var(--bordo-d) 55%, var(--bordo-dd) 100%); color: var(--krem); }
+  .krem { background: radial-gradient(120% 90% at 50% 0%, var(--kagit) 0%, var(--krem) 70%, #EEDFD2 100%); color: var(--ink); }
+  .eyebrow { font: 600 var(--eb)/1 'Geist'; letter-spacing: .16em; text-transform: uppercase; display: flex; align-items: center; gap: 14px; }
+  .bordo .eyebrow { color: var(--pembe); } .krem .eyebrow { color: var(--bordo); }
+  .eyebrow .new { background: var(--ok); color: #fff; padding: 7px 14px; border-radius: 999px; letter-spacing: .08em; }
+  h1 { font: 500 var(--h1)/1.06 'Fraunces', serif; letter-spacing: -.015em; margin-top: 22px; }
+  h1 em { font-style: italic; }
+  .bordo h1 em { color: var(--pembe); } .krem h1 em { color: var(--bordo); }
+  .sub { font: 400 var(--sub)/1.38 'Geist'; margin-top: 20px; max-width: 900px; }
+  .bordo .sub { color: rgba(246,237,228,.82); } .krem .sub { color: var(--ink-5); }
+  .chips { display: flex; gap: 14px; margin-top: 22px; }
+  .chip { font: 600 26px/1 'Geist'; padding: 14px 24px; border-radius: 999px; background: var(--bordo); color: #fff; }
+  .media { position: relative; flex: 1; min-height: 0; margin-top: var(--gap); overflow: hidden; }
+  .card { position: absolute; border-radius: 22px; overflow: hidden; background: #fff; box-shadow: 0 30px 70px rgba(20,4,8,.35), 0 0 0 1px rgba(0,0,0,.06); }
+  .krem .card { box-shadow: 0 26px 60px rgba(67,17,29,.18), 0 0 0 1px rgba(67,17,29,.08); }
+  .chrome { height: 34px; background: #F1ECE6; display: flex; align-items: center; gap: 9px; padding: 0 16px; border-bottom: 1px solid #E4DDD5; }
+  .chrome i { width: 12px; height: 12px; border-radius: 50%; background: #D9CFC5; display: block; }
+  .crop { position: relative; overflow: hidden; width: 100%; }
+  .crop img { position: absolute; display: block; }
+  .phone { position: absolute; border-radius: 46px; background: #141012; padding: 12px; box-shadow: 0 30px 70px rgba(20,4,8,.45); }
+  .phone .scr { width: 100%; height: 100%; border-radius: 35px; overflow: hidden; background: #fff; }
+  .phone img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+  .foot { display: flex; align-items: center; justify-content: space-between; margin-top: var(--gap); font: 600 26px/1 'Geist'; }
+  .brand { display: flex; align-items: center; gap: 14px; font: 600 32px/1 'Fraunces', serif; }
+  .bordo .foot { color: var(--krem); } .krem .foot { color: var(--bordo-d); }
+  .num { opacity: .6; font-weight: 500; }
+  /* Kapanış */
+  .close { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 34px; }
+  .close h1 { margin: 0; font-size: calc(var(--h1) * 1.02); }
+  .close .url { font: 500 74px/1 'Fraunces', serif; color: #fff; }
+  .close .cta { font: 500 36px/1 'Geist'; color: var(--bordo); background: var(--krem); padding: 28px 46px; border-radius: 999px; }
+  .close .cta b { font-weight: 700; }
+  .close .tags { font: 500 26px/1.4 'Geist'; color: rgba(246,237,228,.72); letter-spacing: .04em; }
+</style>
+</head>
+<body>
+<div id="slide"></div>
+<script>
+const q = new URLSearchParams(location.search);
+const FMT = q.get('fmt') || '4x5';
+const SIZES = { '4x5': [1080, 1350], '1x1': [1080, 1080], story: [1080, 1920] };
+const [W, H] = SIZES[FMT];
+const SQ = FMT === '1x1', ST = FMT === 'story';
+const r = document.documentElement.style;
+r.setProperty('--W', W + 'px'); r.setProperty('--H', H + 'px');
+// Story: Instagram arayüzü üst ve alt ~250 px'i örter
+r.setProperty('--padT', (ST ? 270 : SQ ? 60 : 76) + 'px'); r.setProperty('--padB', (ST ? 270 : SQ ? 52 : 64) + 'px');
+r.setProperty('--eb', (SQ ? 22 : 24) + 'px'); r.setProperty('--h1', (SQ ? 60 : ST ? 82 : 72) + 'px');
+r.setProperty('--sub', (SQ ? 25 : 29) + 'px'); r.setProperty('--gap', (SQ ? 30 : 44) + 'px');
+
+const MARK = (s = 120) => `<svg viewBox="0 0 256 256" width="${s}" height="${s}"><rect width="256" height="256" rx="56" fill="#6B1A2C"/><g transform="translate(-15.36 -15.36) scale(1.12)"><path d="M60 92 Q82 76 112 76 L182 76 Q204 76 214 94 L226 138 Q228 162 214 174 L192 190 Q180 196 160 196 L92 196 Q68 196 52 184 L36 168 Q30 150 36 132 Z" fill="#fff"/><text x="131" y="138" fill="#6B1A2C" font-family="Geist, Arial" font-size="74" font-weight="800" letter-spacing="2" text-anchor="middle" dominant-baseline="central">SC</text></g></svg>`;
+
+// Ekran görüntüleri 1440×900 @2x (2880×1800); kırpma kesirle [x0, x1, y0, y1]
+const WEB = (src, c) => ({ src: `shots/${src}.png`, c, nat: [2880, 1800] });
+const SLIDES = [
+  { id: 'kapak', bg: 'bordo', eyebrow: 'SoleCost', title: 'Taban ve ayakkabı üretiminin <em>tüm işi tek uygulamada.</em>',
+    sub: 'Maliyet, sipariş, sevkiyat, cari, çek ve stok; artık e-Fatura, e-Arşiv ve e-İrsaliye de.',
+    web: WEB('i-dashboard', [.19, .98, .44, 1]), phone: ['m-ana'] },
+  { id: 'maliyet', bg: 'krem', eyebrow: 'Maliyet', title: 'Çift başı maliyetinizi <em>kuruşu kuruşuna</em> bilin.',
+    sub: 'Hammadde, işçilik, koli, nakliye ve kalıp payı tek ekranda.',
+    web: WEB('i-urun-maliyet', [.19, .455, .295, .565]), bleed: 1 },
+  { id: 'siparis', bg: 'krem', eyebrow: 'Sipariş ve sevkiyat', title: 'Siparişten sevk fişine <em>hiçbir şey kaçmasın.</em>',
+    sub: 'Bugün sevk edilecekler, geciken siparişler, numara bazında kısmi sevkiyat.',
+    web: WEB('i-siparisler', [.19, .98, .08, .70]), phone: ['m-siparisler'] },
+  { id: 'cari', bg: 'bordo', eyebrow: 'Cari ve ekstre', title: 'Müşteri bakiyesi <em>her an elinizde.</em>',
+    sub: 'Satış, tahsilat, iade ve çekler tek cari hesapta; ekstreyi PDF ya da linkle paylaşın.',
+    web: WEB('i-cari', [.19, .98, .06, .62]), phone: ['m-ekstre'] },
+  { id: 'cek', bg: 'krem', eyebrow: 'Çek portföyü', title: 'Çek vadeleri <em>gözünüzün önünde.</em>',
+    sub: 'Portföydeki, bankaya verilen ve tedarikçiye ciro edilen çekler vadesiyle birlikte.',
+    web: WEB('i-cekler', [.19, .98, .06, .70]) },
+  { id: 'stok', bg: 'krem', eyebrow: 'Stok', title: 'Hammadde ve ürün stoğu <em>kendiliğinden</em> güncellenir.',
+    sub: 'Alışta artar, satışta düşer; fasoncudaki hammaddeyi de takip edin.',
+    web: WEB('i-hammadde', [.19, .98, .06, .62]), phone: ['em-stok'] },
+  { id: 'efatura', bg: 'bordo', eyebrow: 'e-Fatura · e-Arşiv', isNew: true, title: 'Satıştan <em>tek tıkla</em> e-Fatura.',
+    sub: 'Müşteri mükellefse e-Fatura, değilse e-Arşiv. Temel ya da ticari; istisna ve tevkifat da var.',
+    web: WEB('b-efatura-senaryo', [.285, .715, .25, .72]), web2: WEB('b-satis-kart', [.19, .66, .17, .52]) },
+  { id: 'eirsaliye', bg: 'bordo', eyebrow: 'e-İrsaliye', isNew: true, title: 'Sevkiyatınız <em>e-İrsaliye</em> ile yola çıksın.',
+    sub: 'Plaka, şoför ve taşıyıcı bilgileri kayıtlı kalır; irsaliye faturaya kendiliğinden bağlanır.',
+    web: WEB('b-eirsaliye-modal', [.285, .715, .03, .78]), web2: WEB('b-eirsaliye-sonuc', [.285, .715, .37, .67]) },
+  { id: 'gelen', bg: 'krem', eyebrow: 'Gelen e-belgeler', isNew: true, title: 'Gelen faturalar <em>alışa tek tıkla</em> işlenir.',
+    sub: 'Tedarikçinizin e-faturası ve e-irsaliyesi kendiliğinden listelenir; kabul, red, PDF ve alış kaydı aynı ekranda.',
+    web: WEB('b-gelen', [.19, .98, .03, .62]) },
+  { id: 'entegrator', bg: 'krem', eyebrow: 'Entegratör', title: 'n11faturam ya da Uyumsoft: <em>hangisini kullanıyorsanız.</em>',
+    sub: 'Entegratör bilgilerinizi girin, bağlantıyı deneyin; e-belgeleriniz SoleCost’tan gitsin.',
+    chips: ['n11faturam', 'Uyumsoft'], web: WEB('b-entegrator', [.19, .98, .03, .80]) },
+  { id: 'portal', bg: 'bordo', eyebrow: 'Müşteri portalı', title: 'Müşteriniz siparişini <em>kendisi</em> versin.',
+    sub: 'Kataloğunuzdan seçer, sipariş verir, durumunu anlık takip eder.',
+    phone: ['p-katalog', 'p-siparis'] },
+  { id: 'kapanis', bg: 'bordo', close: true },
+];
+
+const idx = Math.max(0, Math.min(SLIDES.length - 1, Number(q.get('slide') || 0)));
+const s = SLIDES[idx];
+const root = document.getElementById('slide');
+root.className = s.bg;
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+
+function cropBox(w, { src, c, nat }) {
+  const [x0, x1, y0, y1] = c;
+  const ratio = ((x1 - x0) * nat[0]) / ((y1 - y0) * nat[1]);
+  const box = el('div', 'crop'); box.style.height = (w / ratio) + 'px';
+  const img = el('img'); img.src = src;
+  img.style.width = (100 / (x1 - x0)) + '%';
+  img.style.left = (-x0 / (x1 - x0) * 100) + '%';
+  img.style.top = (-y0 / (y1 - y0) * 100) + '%';
+  box.append(img);
+  return { box, ratio };
+}
+// fill: kart yüksekliği alanı doldurur; genişlik taşarsa sayfa kenarından taşar (en çok bleed × alan genişliği)
+function webCard(spec, maxW, maxH, bleed = 0) {
+  const [x0, x1, y0, y1] = spec.c;
+  const ratio = ((x1 - x0) * spec.nat[0]) / ((y1 - y0) * spec.nat[1]);
+  const chromeH = 34;
+  let w = maxW; if (w / ratio + chromeH > maxH) w = (maxH - chromeH) * ratio;
+  if (bleed && w / ratio + chromeH < maxH) w = Math.min((maxH - chromeH) * ratio, maxW * bleed);
+  const card = el('div', 'card'); card.style.width = w + 'px';
+  card.append(el('div', 'chrome', '<i></i><i></i><i></i>'), cropBox(w, spec).box);
+  return { card, w, h: w / ratio + chromeH };
+}
+function phone(src, w) {
+  const p = el('div', 'phone'); p.style.width = w + 'px'; p.style.height = (w * 844 / 390 + 0) + 'px';
+  const scr = el('div', 'scr'); const img = el('img'); img.src = `shots/${src}.png`; scr.append(img); p.append(scr);
+  return p;
+}
+
+if (s.close) {
+  const c = el('div', 'close');
+  c.append(el('div', '', MARK(SQ ? 130 : 170)),
+    el('h1', '', 'Siparişten maliyete, e\u2011faturadan tahsilata<br><em>işletmeniz tek yerde.</em>'),
+    el('div', 'url', 'solecost.com'),
+    el('div', 'cta', 'Kayıt ol, <b>1 yıl ücretsiz</b> kullan →'),
+    el('div', 'tags', 'Web ve mobil · e-Fatura · e-Arşiv · e-İrsaliye'));
+  root.append(c);
+} else {
+  root.append(el('div', 'eyebrow', `${s.isNew ? '<span class="new">YENİ</span>' : ''}${s.eyebrow}`), el('h1', '', s.title), el('div', 'sub', s.sub));
+  if (s.chips) { const ch = el('div', 'chips'); s.chips.forEach(t => ch.append(el('span', 'chip', t))); root.append(ch); }
+  const media = el('div', 'media'); root.append(media);
+  const foot = el('div', 'foot', `<div class="brand">${MARK(48)}SoleCost</div><div class="num">${String(idx + 1).padStart(2, '0')} / ${SLIDES.length}</div>`);
+  root.append(foot);
+  document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(r))).then(() => {
+    const mw = media.clientWidth, mh = media.clientHeight;
+    const phones = s.phone || [];
+    if (s.web) {
+      const reserve = phones.length ? 0.2 : 0; // telefon sağ alttan taşar
+      const { card, w, h } = webCard(s.web, mw * (1 - reserve), s.web2 ? mh * (SQ ? .74 : .76) : mh, s.web2 ? 0 : (s.bleed ?? (phones.length ? 1.45 : 1.55)));
+      card.style.left = (phones.length || w > mw ? 0 : (mw - w) / 2) + 'px'; card.style.top = '0px';
+      media.append(card);
+      if (s.web2) {
+        const c2 = webCard(s.web2, mw * (SQ ? .58 : .66), mh * .44);
+        c2.card.style.right = '0px'; c2.card.style.bottom = '0px';
+        media.append(c2.card);
+      }
+      if (phones.length) {
+        const pw = Math.min(mw * (SQ ? .26 : .31), (mh * (SQ ? .92 : .86)) * 390 / 844);
+        const p = phone(phones[0], pw); p.style.right = '0px'; p.style.bottom = '0px';
+        media.append(p);
+      }
+    } else {
+      const n = phones.length;
+      const pw = Math.min(mw / n - 40, mh * 390 / 844 - 4);
+      const gap = 56; const total = n * pw + (n - 1) * gap;
+      phones.forEach((src, i) => { const p = phone(src, pw); p.style.left = ((mw - total) / 2 + i * (pw + gap)) + 'px'; p.style.top = ((mh - pw * 844 / 390) / 2 + (i % 2 ? 30 : -10)) + 'px'; media.append(p); });
+    }
+    window.READY = true;
+  });
+}
+if (s.close) window.READY = true;
+window.SLIDE_COUNT = SLIDES.length; window.SLIDE_ID = s.id;
+</script>
+</body>
+</html>
