@@ -122,7 +122,7 @@ async function main() {
     // Portföydeki çekler 4–5 ay vadeli görünsün (vadesi geçmiş çek göstermeyelim); finally'de eski tarihler geri yazılır
     const ceks = await prisma.cek.findMany({ where: { companyId, durum: 'PORTFOY' }, orderBy: { vadesi: 'asc' }, select: { id: true, vadesi: true } });
     cekDates = ceks;
-    for (const [i, c] of ceks.entries()) await prisma.cek.update({ where: { id: c.id }, data: { vadesi: new Date(Date.now() + (122 + i * 2) * 86400000) } });
+    for (let i = 0; i < ceks.length; i++) await prisma.cek.update({ where: { id: ceks[i].id }, data: { vadesi: new Date(Date.now() + (122 + i * 2) * 86400000) } });
     await page('i-cekler', '/cek-portfolyo');
     await page('i-hammadde', '/materials');
     await page('i-sevkiyat', '/sevkiyat');
