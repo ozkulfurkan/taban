@@ -43,6 +43,7 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-48 | 0 tutarlı alış ve satış | Gelen e-faturada "Fatura tutarı 0; alış oluşturulamaz" ve alış formunda "Alış toplamı 0 olamaz" şartları kaldırıldı (web, API, mobil). Satışta 0 tutar zaten serbestti, testle kilitlendi | S | dev'de [#170](https://github.com/ozkulfurkan/taban/pull/170) |
 | G-49 | Yurt dışı müşteri ve ülke | Müşteri kartında "Yurt dışı müşteri (ihracat)" ve ülke (web + mobil); yabancıda vergi no / posta kodu serbest, vergi dairesi yok. e-Belgede alıcı VKN 2222222222, mükellef sorgusu yok (e-Arşiv), UBL'de ülke kodu. Sevk fişi / irsaliye çıktısında şehir / ülke ve "Tax No". Sonraki adım: e-Fatura İHRACAT senaryosu (PR-2) | M | dev'de [#178](https://github.com/ozkulfurkan/taban/pull/178) |
 | G-50 | e-Fatura İHRACAT senaryosu | Yabancı müşteride e-Fatura penceresinde İhracat (varsayılan) / e-Arşiv seçimi. İhracatta Gümrük'e e-Fatura (IHRACAT, ISTISNA 301), alıcı BuyerCustomerParty, kalemde Incoterms, GTİP, kap ve taşıma şekli. n11faturam'a UBL olarak gider. Satış detayında "Teslim" satırı (web + mobil) | M | dev'de [#179](https://github.com/ozkulfurkan/taban/pull/179) |
+| G-51 | Gelen döviz e-Faturası TL tedarikçiye | USD/EUR gelen e-Fatura, TL çalışan tedarikçiye "Ödenecek Tutar (TL)" ile TRY alış olarak kaydedilir (kur faturanın XML'inden, yoksa TCMB). Kalem eşleştirmede fiyatlar TL'ye çevrilir; "elle gir, Yok say" engeli kalktı | S | dev'de [#180](https://github.com/ozkulfurkan/taban/pull/180) |
 
 ## Mobilde bekleyenler
 
