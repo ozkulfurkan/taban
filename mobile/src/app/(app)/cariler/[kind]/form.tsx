@@ -10,7 +10,7 @@ import { useApi } from '@/core/query';
 import { useTheme } from '@/hooks/use-theme';
 
 type Kind = 'customer' | 'supplier';
-type Party = { id: string; name: string; currency: string; phone?: string | null; email?: string | null; address?: string | null; taxId?: string | null; taxOffice?: string | null; notes?: string | null };
+type Party = { id: string; name: string; currency: string; phone?: string | null; email?: string | null; address?: string | null; taxId?: string | null; taxOffice?: string | null; notes?: string | null; isForeign?: boolean; country?: string | null; city?: string | null };
 const CURRENCIES = ['TRY', 'USD', 'EUR'] as const;
 
 // Müşteri / tedarikçi ekleme ve düzenleme (web ile aynı kurallar: para birimi sonradan değişmez,
@@ -38,6 +38,7 @@ function Form({ kind, base, label, party }: { kind: Kind; base: string; label: s
     name: party?.name ?? '', currency: party?.currency ?? (kind === 'customer' ? 'TRY' : 'USD'),
     phone: party?.phone ?? '', email: party?.email ?? '', address: party?.address ?? '',
     taxId: party?.taxId ?? '', taxOffice: party?.taxOffice ?? '', notes: party?.notes ?? '', code: '',
+    foreign: party?.isForeign ? 'yes' : 'no', country: party?.isForeign ? party?.country ?? '' : '', city: party?.city ?? '',
   });
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -46,10 +47,13 @@ function Form({ kind, base, label, party }: { kind: Kind; base: string; label: s
   const save = async () => {
     setError('');
     if (!f.name.trim()) return setError('Ad / unvan girin.');
+    const foreign = kind === 'customer' && f.foreign === 'yes';
+    if (foreign && !f.country.trim()) return setError('Yurt dışı müşteride ülke girin.');
     const body: Record<string, unknown> = {
       name: f.name.trim(), phone: f.phone.trim(), email: f.email.trim(), address: f.address.trim(),
       taxId: f.taxId.trim(), notes: f.notes.trim(),
-      ...(kind === 'customer' ? { taxOffice: f.taxOffice.trim() } : {}),
+      ...(kind === 'customer' ? { taxOffice: foreign ? '' : f.taxOffice.trim(), isForeign: foreign } : {}),
+      ...(foreign ? { country: f.country.trim(), city: f.city.trim() } : {}),
     };
     setSaving(true);
     try {
@@ -99,9 +103,21 @@ function Form({ kind, base, label, party }: { kind: Kind; base: string; label: s
         )}
         <Field label="Telefon" value={f.phone} onChangeText={set('phone')} keyboardType="phone-pad" testID="party-phone" />
         <Field label="E-posta" value={f.email} onChangeText={set('email')} keyboardType="email-address" autoCapitalize="none" testID="party-email" />
+        {kind === 'customer' ? (
+          <>
+            <T variant="label">Müşteri yeri</T>
+            <Segmented value={f.foreign} onChange={set('foreign')} options={[{ value: 'no', label: 'Yurt içi' }, { value: 'yes', label: 'Yurt dışı (ihracat)' }]} />
+            {f.foreign === 'yes' ? (
+              <>
+                <Field label="Ülke *" value={f.country} onChangeText={set('country')} placeholder="örn. Almanya, Irak" testID="party-country" />
+                <Field label="Şehir" value={f.city} onChangeText={set('city')} testID="party-city" />
+              </>
+            ) : null}
+          </>
+        ) : null}
         <Field label="Adres" value={f.address} onChangeText={set('address')} multiline style={{ minHeight: 60, paddingTop: 12 }} />
-        <Field label="Vergi no" value={f.taxId} onChangeText={set('taxId')} keyboardType="number-pad" />
-        {kind === 'customer' ? <Field label="Vergi dairesi" value={f.taxOffice} onChangeText={set('taxOffice')} /> : null}
+        <Field label={f.foreign === 'yes' ? 'Vergi / şirket no (yabancı)' : 'Vergi no'} value={f.taxId} onChangeText={set('taxId')} keyboardType={f.foreign === 'yes' ? 'default' : 'number-pad'} />
+        {kind === 'customer' && f.foreign !== 'yes' ? <Field label="Vergi dairesi" value={f.taxOffice} onChangeText={set('taxOffice')} /> : null}
         <Field label="Notlar" value={f.notes} onChangeText={set('notes')} multiline style={{ minHeight: 60, paddingTop: 12 }} />
         {kind === 'supplier' && !party && manager ? (
           <Field label="SoleCost firma kodu (isteğe bağlı)" value={f.code} onChangeText={set('code')} autoCapitalize="characters" placeholder="SC-XXXXXX" testID="party-code" />

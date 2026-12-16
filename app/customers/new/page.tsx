@@ -8,6 +8,7 @@ import { Loader2, Plus } from '@/app/components/icons';
 import BackLink from '@/app/components/back-link';
 import Link from 'next/link';
 import { suggestPostalCode } from '@/lib/einvoice/postal';
+import { COUNTRIES } from '@/lib/countries';
 
 const CURRENCIES = ['TRY', 'USD', 'EUR'];
 
@@ -17,7 +18,7 @@ export default function NewCustomerPage() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [showMore, setShowMore] = useState(false);
-  const [form, setForm] = useState({ name: '', taxId: '', taxOffice: '', email: '', phone: '', address: '', city: '', district: '', postalCode: '', currency: 'TRY', notes: '' });
+  const [form, setForm] = useState({ name: '', taxId: '', taxOffice: '', email: '', phone: '', address: '', city: '', district: '', postalCode: '', currency: 'TRY', notes: '', isForeign: false, country: '' });
   const [categoryId, setCategoryId] = useState('');
   const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
   const [showAddCat, setShowAddCat] = useState(false);
@@ -28,7 +29,7 @@ export default function NewCustomerPage() {
     fetch('/api/customer-categories').then(r => r.json()).then(d => setCategories(Array.isArray(d) ? d : []));
   }, []);
 
-  const set = (field: string, val: string) => setForm(prev => ({ ...prev, [field]: val }));
+  const set = (field: string, val: string | boolean) => setForm(prev => ({ ...prev, [field]: val }));
 
   const addCategory = async () => {
     if (!newCatName.trim()) return;
@@ -141,14 +142,30 @@ export default function NewCustomerPage() {
               )}
             </div>
 
+            <div className="sm:col-span-2 flex flex-wrap items-center gap-3 rounded-lg border border-ink-200 px-3 py-2">
+              <label className="flex items-center gap-2 text-sm text-ink-700">
+                <input type="checkbox" checked={form.isForeign} onChange={e => set('isForeign', e.target.checked)} data-testid="cust-foreign" />
+                Yurt dışı müşteri (ihracat)
+              </label>
+              {form.isForeign && (
+                <div className="flex items-center gap-2">
+                  <label className="text-xs font-medium text-ink-600" htmlFor="cust-country">Ülke</label>
+                  <input id="cust-country" list="country-list" required value={form.country} onChange={e => set('country', e.target.value)}
+                    placeholder="ör. Almanya" className="px-3 py-1.5 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" data-testid="cust-country" />
+                  <datalist id="country-list">{COUNTRIES.filter(c => c.code !== 'TR').map(c => <option key={c.code} value={c.name} />)}</datalist>
+                </div>
+              )}
+            </div>
             <div>
-              <label className="block text-xs font-medium text-ink-600 mb-1">{t('customers', 'taxId')}</label>
+              <label className="block text-xs font-medium text-ink-600 mb-1">{form.isForeign ? 'Vergi / şirket no (yabancı)' : t('customers', 'taxId')}</label>
               <input value={form.taxId} onChange={e => set('taxId', e.target.value)} className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" />
             </div>
+            {!form.isForeign && (
             <div>
               <label className="block text-xs font-medium text-ink-600 mb-1">{t('customers', 'taxOffice')}</label>
               <input value={form.taxOffice} onChange={e => set('taxOffice', e.target.value)} className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" />
             </div>
+            )}
             <div>
               <label className="block text-xs font-medium text-ink-600 mb-1">{t('customers', 'phone')}</label>
               <input value={form.phone} onChange={e => set('phone', e.target.value)} className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" />
@@ -162,16 +179,16 @@ export default function NewCustomerPage() {
               <textarea value={form.address} onChange={e => set('address', e.target.value)} rows={2} className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none resize-none" />
             </div>
             <div>
-              <label className="block text-xs font-medium text-ink-600 mb-1" htmlFor="cust-city">İl</label>
+              <label className="block text-xs font-medium text-ink-600 mb-1" htmlFor="cust-city">{form.isForeign ? 'Şehir' : 'İl'}</label>
               <input id="cust-city" value={form.city} onChange={e => set('city', e.target.value)} className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" />
             </div>
             <div>
-              <label className="block text-xs font-medium text-ink-600 mb-1" htmlFor="cust-district">İlçe</label>
+              <label className="block text-xs font-medium text-ink-600 mb-1" htmlFor="cust-district">{form.isForeign ? 'Bölge / eyalet' : 'İlçe'}</label>
               <input id="cust-district" value={form.district} onChange={e => set('district', e.target.value)} className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" />
             </div>
             <div>
               <label className="block text-xs font-medium text-ink-600 mb-1" htmlFor="cust-postal">Posta Kodu</label>
-              <input id="cust-postal" inputMode="numeric" maxLength={5} placeholder={suggestPostalCode(form.city) || 'ör. 34000'} value={form.postalCode} onChange={e => set('postalCode', e.target.value.replace(/\D/g, ''))} className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" data-testid="cust-postal" />
+              <input id="cust-postal" inputMode={form.isForeign ? 'text' : 'numeric'} maxLength={form.isForeign ? 20 : 5} placeholder={form.isForeign ? '' : (suggestPostalCode(form.city) || 'ör. 34000')} value={form.postalCode} onChange={e => set('postalCode', form.isForeign ? e.target.value : e.target.value.replace(/\D/g, ''))} className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" data-testid="cust-postal" />
               <p className="mt-0.5 text-[11px] text-ink-400">e-İrsaliye teslimat adresi için gerekli.</p>
             </div>
             <div className="sm:col-span-2">

@@ -611,7 +611,7 @@ export async function dispatchPrintData(user: User, id: string) {
   const d = await prisma.dispatch.findFirst({
     where: { id, companyId: user.companyId },
     include: {
-      customer: { select: { name: true, address: true, taxId: true } },
+      customer: { select: { name: true, address: true, taxId: true, isForeign: true, city: true, country: true } },
       company: { select: { name: true, address: true, phone: true, taxId: true } },
       invoice: { select: { id: true, invoiceNo: true, edocument: { select: { status: true, documentNo: true } } } },
       shipments: { select: { orderId: true, order: { select: { orderNo: true } } } },

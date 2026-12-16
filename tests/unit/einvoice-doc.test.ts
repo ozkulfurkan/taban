@@ -119,6 +119,7 @@ test('Digital Planet yardımcıları: durum eşleme ve PDF base64', () => {
   assert.equal(mapStatus('İşleniyor'), 'SENT');
   assert.equal(mapStatus('Kredi kartı bilgisi işlendi'), 'SENT');
   assert.equal(mapStatus('RED'), 'REJECTED');
+  assert.equal(mapStatus('GÖNDERİM ONAYI BEKLENİYOR'), 'SENT');
   assert.equal(mapStatus(''), null);
   const b64 = Buffer.from('%PDF-1.4 ' + 'x'.repeat(300)).toString('base64');
   assert.equal(largestBase64(`<a>kisa</a><ReturnValue>${b64}</ReturnValue>`), b64);
@@ -182,4 +183,12 @@ test('XML: ilk not ödenecek tutarın yazısı (tevkifatta tevkifat sonrası)', 
   const payable = wx.match(/<PayableAmount><Currency>TRY<\/Currency><Amount>([\d.]+)<\/Amount>/)![1];
   assert.ok(wx.includes(`<Note>${amountInWords(Number(payable))}</Note>`));
   assert.notEqual(Number(payable), t.total);
+});
+
+test('parseExchangeRate: PricingExchangeRate, önekli/öneksiz, yoksa null', async () => {
+  const { parseExchangeRate } = await import('../../lib/einvoice/ubl-lines');
+  assert.equal(parseExchangeRate('<Invoice><cac:PricingExchangeRate><cbc:SourceCurrencyCode>EUR</cbc:SourceCurrencyCode><cbc:CalculationRate>36.1234</cbc:CalculationRate></cac:PricingExchangeRate></Invoice>'), 36.1234);
+  assert.equal(parseExchangeRate('<Invoice><TaxExchangeRate><CalculationRate>34,5</CalculationRate></TaxExchangeRate></Invoice>'), 34.5);
+  assert.equal(parseExchangeRate('<Invoice><cbc:PayableAmount>10</cbc:PayableAmount></Invoice>'), null);
+  assert.equal(parseExchangeRate('<Invoice><cac:PricingExchangeRate><cbc:CalculationRate>0</cbc:CalculationRate></cac:PricingExchangeRate></Invoice>'), null);
 });

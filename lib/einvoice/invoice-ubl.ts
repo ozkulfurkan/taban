@@ -1,6 +1,7 @@
 // Satış / iade faturasından UBL-TR 1.2 Invoice (Invoice-2). Saf fonksiyon: veritabanına dokunmaz, birim testli.
 // Uyumsoft gibi UBL alan entegratörler için (n11faturam kendi "Invoices" biçimini alır: invoice-doc.ts). Aynı DocInput ve
 // aynı tutar hesabı (computeTotals) kullanılır. Eleman sırası UBL 2.1 Invoice şemasıyla aynıdır. İmzayı entegratör atar.
+import { countryCode } from '@/lib/countries';
 import { round2 } from '@/lib/money';
 import { NON_EXEMPT_ZERO_VAT, codeName, forcesZeroVat, hasExemptionCode, vatNotCollected, type EInvoiceType } from './codes';
 import { amountInWords } from './amount-words';
@@ -39,7 +40,7 @@ function address(p: DocParty) {
     el('cbc:CitySubdivisionName', p.district),
     el('cbc:CityName', p.city),
     el('cbc:PostalZone', p.postalCode),
-    wrap('cac:Country', el('cbc:Name', p.country || 'Türkiye')),
+    wrap('cac:Country', el('cbc:IdentificationCode', countryCode(p.country) ?? 'TR'), el('cbc:Name', p.country || 'Türkiye')),
   );
 }
 
@@ -56,9 +57,42 @@ function party(p: DocParty) {
   );
 }
 
+/** İHRACAT: yabancı alıcı (PARTYTYPE=EXPORT); vergi / şirket no PartyLegalEntity/CompanyID'de */
+function buyerParty(p: DocParty) {
+  return wrap('cac:Party',
+    wrap('cac:PartyIdentification', el('cbc:ID', 'EXPORT', { schemeID: 'PARTYTYPE' })),
+    wrap('cac:PartyName', el('cbc:Name', p.name)),
+    address(p),
+    wrap('cac:PartyLegalEntity', el('cbc:RegistrationName', p.name), el('cbc:CompanyID', p.taxId || p.name)),
+    (p.phone || p.email) ? wrap('cac:Contact', el('cbc:Telephone', p.phone), el('cbc:ElectronicMail', p.email)) : '',
+  );
+}
+
+/** İHRACAT kalem teslimi: teslim adresi (alıcı), Incoterms, GTİP, taşıma şekli, kap */
+function exportDelivery(d: DocInput, gtip: string | null | undefined) {
+  const x = d.exportInfo;
+  const b = d.buyer ?? d.receiver;
+  const count = x?.packageCount ?? null;
+  return wrap('cac:Delivery',
+    wrap('cac:DeliveryAddress',
+      el('cbc:StreetName', b.address), el('cbc:CitySubdivisionName', b.district || b.city), el('cbc:CityName', b.city),
+      el('cbc:PostalZone', b.postalCode),
+      wrap('cac:Country', el('cbc:IdentificationCode', countryCode(b.country)), el('cbc:Name', b.country))),
+    x?.deliveryTerms ? wrap('cac:DeliveryTerms', el('cbc:ID', x.deliveryTerms, { schemeID: 'INCOTERMS' })) : '',
+    wrap('cac:Shipment',
+      el('cbc:ID', '1'),
+      wrap('cac:GoodsItem', el('cbc:RequiredCustomsID', gtip)),
+      x?.transportMode ? wrap('cac:ShipmentStage', el('cbc:TransportModeCode', x.transportMode)) : '',
+      x?.packageType || count ? wrap('cac:TransportHandlingUnit', wrap('cac:ActualPackage',
+        el('cbc:ID', count && count > 1 ? `1-${count}` : '1'),
+        el('cbc:Quantity', count ?? 1),
+        el('cbc:PackagingTypeCode', x?.packageType))) : ''));
+}
+
 /** Ödenecek tutar + profil + tip (testte ve gönderimde aynı) */
 export function invoiceProfile(d: Pick<DocInput, 'kind' | 'scenario' | 'isReturn' | 'type'>) {
   const type: EInvoiceType = d.type ?? 'SATIS';
+  if (d.kind === 'EFATURA' && d.scenario === 'IHRACAT' && !d.isReturn) return { profile: 'IHRACAT', typeCode: 'ISTISNA' };
   return {
     profile: d.kind === 'EARSIV' ? 'EARSIVFATURA' : d.scenario === 'TICARI' && !d.isReturn ? 'TICARIFATURA' : 'TEMELFATURA',
     typeCode: d.isReturn ? 'IADE' : type,
@@ -79,6 +113,7 @@ export function invoiceUblContent(d: DocInput): string {
   const wh = type === 'TEVKIFAT' ? d.withholding ?? null : null;
   const t = computeTotals(d.lines, vatRate, wh?.rate, vatNotCollected(type));
   const { profile, typeCode } = invoiceProfile(d);
+  const isExport = profile === 'IHRACAT';
   const money = (v: number) => round2(v).toFixed(2);
   const amt = (tag: string, v: number) => el(tag, money(v), { currencyID: cur });
 
@@ -99,8 +134,8 @@ export function invoiceUblContent(d: DocInput): string {
       el('cbc:Note', l.note),
       el('cbc:InvoicedQuantity', qty(l.quantity), { unitCode: unitCode(l.unit) }),
       amt('cbc:LineExtensionAmount', r.net),
-      // İhraç kayıtlı 702: kalemde GTİP (GoodsItem/RequiredCustomsID)
-      type === 'IHRACKAYITLI' && l.gtip
+      // İhracat: kalemde teslim bilgileri. İhraç kayıtlı 702: kalemde GTİP (GoodsItem/RequiredCustomsID)
+      isExport ? exportDelivery(d, l.gtip) : type === 'IHRACKAYITLI' && l.gtip
         ? wrap('cac:Delivery', wrap('cac:Shipment', el('cbc:ID', '1'), wrap('cac:GoodsItem', el('cbc:RequiredCustomsID', l.gtip))))
         : '',
       disc > 0 ? wrap('cac:AllowanceCharge',
@@ -144,6 +179,7 @@ export function invoiceUblContent(d: DocInput): string {
       wrap('cac:DigitalSignatureAttachment', wrap('cac:ExternalReference', el('cbc:URI', `#Signature_${d.documentNo}`))))
     + wrap('cac:AccountingSupplierParty', party(sender))
     + wrap('cac:AccountingCustomerParty', party(d.receiver))
+    + (isExport && d.buyer ? wrap('cac:BuyerCustomerParty', buyerParty(d.buyer)) : '')
     + (d.dueDate ? wrap('cac:PaymentMeans', el('cbc:PaymentMeansCode', '1'), el('cbc:PaymentDueDate', day(d.dueDate))) : '')
     + (cur !== 'TRY' && d.exchangeRate ? wrap('cac:PricingExchangeRate',
       el('cbc:SourceCurrencyCode', cur), el('cbc:TargetCurrencyCode', 'TRY'),
@@ -163,10 +199,16 @@ export function invoiceUblContent(d: DocInput): string {
     + lines.join('');
 }
 
-/** Bağımsız UBL-TR fatura belgesi */
-export function buildInvoiceUbl(d: DocInput): string {
+/**
+ * Bağımsız UBL-TR fatura belgesi. `withExtensions`: imza yeri (ext:UBLExtensions) boş olarak eklenir; Digital Planet'e UBL
+ * gönderiminde (FileType UBL) e-İrsaliyedeki gibi imzayı entegratör bu alana atar.
+ */
+export function buildInvoiceUbl(d: DocInput, opts: { withExtensions?: boolean } = {}): string {
+  const ext = opts.withExtensions;
   return '<?xml version="1.0" encoding="UTF-8"?>'
-    + `<Invoice xmlns="${UBL_NS.invoice}" xmlns:cac="${UBL_NS.cac}" xmlns:cbc="${UBL_NS.cbc}">`
+    + `<Invoice xmlns="${UBL_NS.invoice}" xmlns:cac="${UBL_NS.cac}" xmlns:cbc="${UBL_NS.cbc}"`
+    + (ext ? ' xmlns:ext="urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2">' : '>')
+    + (ext ? '<ext:UBLExtensions><ext:UBLExtension><ext:ExtensionContent/></ext:UBLExtension></ext:UBLExtensions>' : '')
     + invoiceUblContent(d)
     + '</Invoice>';
 }

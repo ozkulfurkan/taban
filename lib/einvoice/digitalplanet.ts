@@ -1,5 +1,6 @@
 // n11faturam bağdaştırıcısı: Digital Planet IntegrationService (SOAP 1.1, ad alanı http://tempuri.org/).
 // Kimlik: GetFormsAuthenticationTicket(CorporateCode, LoginName, Password) → ticket; sonraki çağrılar ticket ile.
+import { buildInvoiceUbl } from './invoice-ubl';
 import type { DocKind, EInvoiceProvider, IncomingDespatch, IncomingInvoice, SendResult, StatusResult, UserCheck } from './provider';
 import { EInvoiceError } from './provider';
 import { DESPATCH_URL_LIVE } from './settings';
@@ -86,13 +87,17 @@ export class DigitalPlanetProvider implements EInvoiceProvider {
 
   // Gönderim (WSDL): FileType zorunlu; bizim gönderdiğimiz Digital Planet "Invoices" XML'i → Xml.
   // e-Arşiv'de ReceiverPostboxName alanı yok. Alan sırası WSDL ile aynı.
+  // İHRACAT: Digital Planet XML'inde alıcı (BuyerCustomerParty) ve kalem teslim alanları yok → UBL gönderilir (FileType UBL,
+  // e-İrsaliyedeki gibi imzayı entegratör atar).
   async send(kind: DocKind, doc: DocInput, opts: { alias?: string | null }): Promise<SendResult> {
-    const xml = buildInvoiceXml(doc);
+    const ubl = kind === 'EFATURA' && doc.scenario === 'IHRACAT';
+    const xml = ubl ? buildInvoiceUbl(doc, { withExtensions: true }) : buildInvoiceXml(doc);
+    const FileType = ubl ? 'UBL' : 'Xml';
     const Ticket = await this.ticket();
     const raw = Buffer.from(xml, 'utf8').toString('base64');
     const res = kind === 'EARSIV'
-      ? await this.call('SendEArchiveData', { Ticket, FileType: 'Xml', InvoiceRawData: raw, CorporateCode: this.cred.corporateCode, MapCode: '' })
-      : await this.call('SendInvoiceData', { Ticket, FileType: 'Xml', InvoiceRawData: raw, CorporateCode: this.cred.corporateCode, MapCode: '', ReceiverPostboxName: opts.alias || '' });
+      ? await this.call('SendEArchiveData', { Ticket, FileType, InvoiceRawData: raw, CorporateCode: this.cred.corporateCode, MapCode: '' })
+      : await this.call('SendInvoiceData', { Ticket, FileType, InvoiceRawData: raw, CorporateCode: this.cred.corporateCode, MapCode: '', ReceiverPostboxName: opts.alias || '' });
     return { code: xmlValue(res, 'StatusCode'), message: xmlValue(res, 'StatusDescription') || xmlValue(res, 'ServiceResultDescription') };
   }
 
@@ -391,6 +396,8 @@ export function mapStatus(desc: string): string | null {
   if (!d) return null;
   if (/iptal/.test(d)) return 'CANCELLED';
   if (/(^|\s)red(\s|$)|reddedil|reject/.test(d)) return 'REJECTED';
+  // "GÖNDERİM ONAYI BEKLENİYOR" (41) gibi bekleyen durumlar kabul sayılmaz
+  if (/bekleniyor|bekliyor/.test(d)) return 'SENT';
   if (/kabul|accept|onay/.test(d)) return 'ACCEPTED';
   if (/hata|error|başarısız/.test(d)) return 'ERROR';
   return 'SENT';

@@ -19,6 +19,7 @@ import DecimalInput from '@/app/components/decimal-input';
 import BackLink from '@/app/components/back-link';
 import { CustomerNetworkCard } from '@/app/components/network';
 import { totalsByCurrency } from '@/lib/cek';
+import { COUNTRIES } from '@/lib/countries';
 import { addJsPdfFooter } from '@/lib/pdf-footer';
 
 function nowIstanbulISO(): string {
@@ -925,7 +926,23 @@ export default function CustomerDetailPage() {
           <div className="flex-1 min-w-0">
             {editing ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {[['name','Firma Adı'], ['taxId','VKN'], ['taxOffice','Vergi Dairesi'], ['phone','Telefon'], ['email','E-posta'], ['city','İl'], ['district','İlçe'], ['postalCode','Posta Kodu']].map(([f, l]) => (
+                <div className="sm:col-span-2 flex flex-wrap items-center gap-3">
+                  <label className="flex items-center gap-2 text-sm text-ink-700">
+                    <input type="checkbox" checked={!!form.isForeign} onChange={e => setForm((p: any) => ({ ...p, isForeign: e.target.checked, country: e.target.checked ? (p.country && p.country !== 'Türkiye' ? p.country : '') : 'Türkiye' }))} data-testid="cust-foreign" />
+                    Yurt dışı müşteri (ihracat)
+                  </label>
+                  {form.isForeign && (
+                    <div className="flex items-center gap-2">
+                      <label className="text-xs font-medium text-ink-600" htmlFor="cust-country">Ülke</label>
+                      <input id="cust-country" list="country-list" value={form.country ?? ''} onChange={e => setForm((p: any) => ({ ...p, country: e.target.value }))}
+                        placeholder="ör. Almanya" className="px-3 py-1.5 border border-amber-300 rounded-lg text-sm focus:ring-2 focus:ring-amber-400 outline-none bg-white" data-testid="cust-country" />
+                      <datalist id="country-list">{COUNTRIES.filter(c => c.code !== 'TR').map(c => <option key={c.code} value={c.name} />)}</datalist>
+                    </div>
+                  )}
+                </div>
+                {(form.isForeign
+                  ? [['name','Firma Adı'], ['taxId','Vergi / şirket no (yabancı)'], ['phone','Telefon'], ['email','E-posta'], ['city','Şehir'], ['district','Bölge / eyalet'], ['postalCode','Posta Kodu']]
+                  : [['name','Firma Adı'], ['taxId','VKN'], ['taxOffice','Vergi Dairesi'], ['phone','Telefon'], ['email','E-posta'], ['city','İl'], ['district','İlçe'], ['postalCode','Posta Kodu']]).map(([f, l]) => (
                   <div key={f}>
                     <label className="block text-xs font-medium text-ink-600 mb-1">{l}</label>
                     <input value={form[f] ?? ''} onChange={e => setForm((p: any) => ({...p, [f]: e.target.value}))}
@@ -962,16 +979,17 @@ export default function CustomerDetailPage() {
                 <div className="space-y-1 text-sm text-ink-600">
                   {customer.currency && <div className="flex items-center gap-2"><span className="text-xs font-semibold bg-brand-100 text-brand-800 px-2 py-0.5 rounded">{customer.currency}</span></div>}
                   {customer.email && <div className="flex items-center gap-2"><Mail className="w-4 h-4 text-ink-400" />{customer.email}</div>}
-                  {(customer.address || customer.city) && <div className="flex items-center gap-2"><MapPin className="w-4 h-4 text-ink-400 flex-shrink-0" />{[customer.address, [customer.postalCode, customer.district, customer.city].filter(Boolean).join(' / ')].filter(Boolean).join(' · ')}</div>}
+                  {(customer.address || customer.city) && <div className="flex items-center gap-2"><MapPin className="w-4 h-4 text-ink-400 flex-shrink-0" />{[customer.address, [customer.postalCode, customer.district, customer.city, customer.isForeign ? customer.country : null].filter(Boolean).join(' / ')].filter(Boolean).join(' · ')}</div>}
+                  {customer.isForeign && <div className="flex items-center gap-2"><span className="text-xs font-semibold bg-sky-100 text-sky-800 px-2 py-0.5 rounded" data-testid="cust-foreign-badge">Yurt dışı · {customer.country}</span></div>}
                   {(customer.taxId || customer.taxOffice) && (
                     <div className="flex items-center gap-2">
                       <Hash className="w-4 h-4 text-ink-400" />
-                      {customer.taxId && <span>VKN: {customer.taxId}</span>}
+                      {customer.taxId && <span>{customer.isForeign ? 'Tax No' : 'VKN'}: {customer.taxId}</span>}
                       {customer.taxOffice && <span className="flex items-center gap-1"><Building2 className="w-3.5 h-3.5 text-ink-400" />{customer.taxOffice}</span>}
                     </div>
                   )}
                   {customer.phone && <div className="flex items-center gap-2"><Phone className="w-4 h-4 text-ink-400" />{customer.phone}</div>}
-                  <EInvoiceUserBadge customer={customer} onChange={patch => setCustomer((c: any) => ({ ...c, ...patch }))} />
+                  {!customer.isForeign && <EInvoiceUserBadge customer={customer} onChange={patch => setCustomer((c: any) => ({ ...c, ...patch }))} />}
                   {customer.notes && <p className="text-xs text-ink-400 italic mt-1">{customer.notes}</p>}
                 </div>
               </>

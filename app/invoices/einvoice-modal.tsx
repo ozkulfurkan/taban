@@ -9,11 +9,13 @@ const formatMoney = (n: number, currency: string) => `${n.toLocaleString('tr-TR'
 import { AlertTriangle, ChevronDown, FileCheck, FileDown, Loader2, Send, X } from '@/app/components/icons';
 import { KIND_LABEL, STATUS_LABEL, STATUS_TONE, type EInvoicePreview } from '@/app/invoices/einvoice-card';
 import EInvoiceTypeFields from '@/app/invoices/einvoice-type';
-import { DEFAULT_TAX, EINVOICE_TYPES, forcesZeroVat, taxTotals, type EInvoiceTax, type EInvoiceType } from '@/lib/einvoice/codes';
+import { DEFAULT_TAX, EINVOICE_TYPES, EXPORT_EXEMPTION_CODE, INCOTERMS, PACKAGE_TYPES, TRANSPORT_MODES, forcesZeroVat, legalNote, taxTotals, type EInvoiceTax, type EInvoiceType } from '@/lib/einvoice/codes';
 import MissingFieldsForm, { inlineComplete, isInline, missingBody, type Missing, type MissingValues } from '@/app/components/missing-fields-form';
 
 type Kind = 'EFATURA' | 'EARSIV';
-type Scenario = 'TEMEL' | 'TICARI';
+type Scenario = 'TEMEL' | 'TICARI' | 'IHRACAT';
+/** Yurt dışı müşteride belge yolu */
+type ForeignMode = 'IHRACAT' | 'EARSIV';
 const RATE_KEY = 'einvoice_show_rate';
 
 /** Seçilen tip için eksik kod (gönderimden önce pencerede uyarılır) */
@@ -48,7 +50,10 @@ export default function EInvoiceModal({ invoiceId, purchaseId, isReturn, preview
   onDespatch?: () => void;
 }) {
   const p = preview;
-  const [missing, setMissing] = useState<Missing[]>(p.missing ?? []);
+  // İhracat bilgileri ve GTİP bu pencerede gösterilir / girilir: eksik listesinde ayrıca engel olarak gösterilmez
+  const ownMissing = useCallback((list: Missing[]) => (p.isForeign ? list.filter(m => !m.key.startsWith('invoice.export') && m.key !== 'items.gtip') : list), [p.isForeign]);
+  const [missing, setMissingRaw] = useState<Missing[]>(() => ownMissing(p.missing ?? []));
+  const setMissing = useCallback((list: Missing[]) => setMissingRaw(ownMissing(list)), [ownMissing]);
   const [values, setValues] = useState<MissingValues>({});
   const [refNo, setRefNo] = useState(initialRef?.no || p.edocument?.refDocumentNo || '');
   const [refDate, setRefDate] = useState(initialRef?.date || (p.edocument?.refDate ? toDateInputValue(new Date(p.edocument.refDate)) : ''));
@@ -71,6 +76,17 @@ export default function EInvoiceModal({ invoiceId, purchaseId, isReturn, preview
     } : {}),
   }));
   const [vatRate, setVatRate] = useState<string>(() => String(sale?.vatRate ?? 20));
+  // Yurt dışı müşteri: İhracat (Gümrük'e e-Fatura, varsayılan) ya da e-Arşiv (hizmet / yurt içinde teslim)
+  const foreign = !!(sale && p.isForeign);
+  const [mode, setMode] = useState<ForeignMode>(() => (p.edocument?.status === 'ERROR' && p.edocument.kind === 'EARSIV') || (sale?.einvoiceScenario !== 'IHRACAT' && p.edocument?.kind === 'EARSIV') ? 'EARSIV' : 'IHRACAT');
+  const exporting = foreign && mode === 'IHRACAT';
+  const [exp, setExp] = useState(() => ({
+    exportDeliveryTerms: sale?.exportDeliveryTerms ?? '', exportTransportMode: sale?.exportTransportMode ?? '3',
+    exportPackageType: sale?.exportPackageType ?? 'CT', exportPackageCount: sale?.exportPackageCount ? String(sale.exportPackageCount) : '',
+  }));
+  useEffect(() => { if (foreign) setKind(mode === 'IHRACAT' ? 'EFATURA' : 'EARSIV'); }, [foreign, mode]);
+  const noGtip = exporting ? (p.items ?? []).filter(it => !/^\d{12}$/.test(it.gtip ?? '')) : [];
+  const exportTax: EInvoiceTax = { ...DEFAULT_TAX, einvoiceScenario: 'IHRACAT', einvoiceType: 'ISTISNA', exemptionCode: EXPORT_EXEMPTION_CODE, exemptionNote: tax.exemptionNote };
   // Dövizli satışta kur açıklaması (gösterilip gösterilmeyeceği tarayıcıda hatırlanır)
   const [showRate, setShowRate] = useState(true);
   const [rateText, setRateText] = useState(p.rateNote ?? '');
@@ -81,11 +97,14 @@ export default function EInvoiceModal({ invoiceId, purchaseId, isReturn, preview
   useEffect(() => {
     if (!types.includes(tax.einvoiceType)) setTax(x => ({ ...x, einvoiceType: 'SATIS', exemptionCode: null, withholdingCode: null, withholdingRate: null, exemptionNote: null }));
   }, [types, tax.einvoiceType]);
-  const zeroVat = forcesZeroVat(tax.einvoiceType);
+  const zeroVat = exporting || forcesZeroVat(tax.einvoiceType);
   const vatNum = zeroVat ? 0 : Number(String(vatRate).replace(',', '.'));
-  const totals = useMemo(() => (sale && Number.isFinite(vatNum) ? taxTotals(sale.subtotal, vatNum, tax) : null), [sale, vatNum, tax]);
+  const totals = useMemo(() => (sale && Number.isFinite(vatNum) ? taxTotals(sale.subtotal, vatNum, exporting ? exportTax : tax) : null), [sale, vatNum, tax, exporting]); // eslint-disable-line react-hooks/exhaustive-deps
   const totalChanges = !!(sale && totals && Math.abs(totals.total - sale.total) > 0.005);
-  const problem = sale ? (Number.isFinite(vatNum) && vatNum >= 0 && vatNum <= 100 ? taxProblem(tax, vatNum) : 'KDV oranını girin.') : null;
+  const exportProblem = !exporting ? null
+    : noGtip.length ? 'GTİP eksik kalemler var: ürün kartına 12 haneli GTİP girip satışı yeniden kaydedin.'
+    : !exp.exportDeliveryTerms || !exp.exportTransportMode || !exp.exportPackageType || !(Number(exp.exportPackageCount) >= 1) ? 'Teslim şartı, taşıma şekli, kap cinsi ve kap adedini girin.' : null;
+  const problem = sale ? (exporting ? exportProblem : Number.isFinite(vatNum) && vatNum >= 0 && vatNum <= 100 ? taxProblem(tax, vatNum) : 'KDV oranını girin.') : null;
 
   // Tür bilinmiyorsa mükellef sorgusu (VKN eksikse önce eksik bilgiler girilir)
   const checkKind = useCallback(async (): Promise<Kind | null> => {
@@ -135,7 +154,9 @@ export default function EInvoiceModal({ invoiceId, purchaseId, isReturn, preview
           ...(note === 'REPLACES' ? { despatchNote: note } : {}),
           rateNote: rate,
           vatRate: vatNum,
-          tax: { ...tax, einvoiceScenario: kind === 'EARSIV' ? 'TEMEL' : scenario },
+          tax: exporting
+            ? { ...exportTax, ...exp, exportPackageCount: Number(exp.exportPackageCount) }
+            : { ...tax, einvoiceScenario: kind === 'EARSIV' ? 'TEMEL' : scenario },
         };
       const r = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       const d = await r.json().catch(() => ({}));
@@ -144,7 +165,7 @@ export default function EInvoiceModal({ invoiceId, purchaseId, isReturn, preview
       setResult(d);
       onChanged();
     } finally { setBusy(false); }
-  }, [blocking.length, refOk, missing, values, problem, endpoint, purchaseId, invoiceId, isReturn, refNo, refDate, note, onChanged, kind, checkKind, p.rateNote, showRate, rateText, vatNum, tax]);
+  }, [blocking.length, refOk, missing, values, problem, endpoint, purchaseId, invoiceId, isReturn, refNo, refDate, note, onChanged, kind, checkKind, p.rateNote, showRate, rateText, vatNum, tax, exporting, exp]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) onClose(); };
@@ -191,6 +212,7 @@ export default function EInvoiceModal({ invoiceId, purchaseId, isReturn, preview
           ) : (<>
             <p className="text-sm text-ink-600" data-testid="ei-kind">
               {checking ? 'Mükellef sorgulanıyor…'
+                : foreign ? (exporting ? "Yurt dışı müşteri: İhracat faturası Gümrük'e e-Fatura olarak gönderilecek; yabancı alıcı faturada ayrıca yazılır." : 'Yurt dışı müşteri: e-Arşiv (yabancı alıcı) gönderilecek.')
                 : kind ? `${party} ${kind === 'EFATURA' ? 'e-Fatura mükellefi: e-Fatura' : 'mükellef değil: e-Arşiv'} gönderilecek.` : 'Tür, gönderimde mükellef sorgusuyla seçilir.'}
             </p>
             {p.testMode && <p className="text-xs font-medium px-2 py-1 rounded-lg bg-amber-100 text-amber-800 inline-block" data-testid="einvoice-test-mode">Test ortamına gönderilir, GİB&apos;e gitmez</p>}
@@ -212,7 +234,57 @@ export default function EInvoiceModal({ invoiceId, purchaseId, isReturn, preview
               </div>
             )}
 
-            {sale ? (
+            {foreign && (
+              <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Belge türü" data-testid="einvoice-foreign-mode">
+                {([['IHRACAT', 'İhracat', "Mal yurt dışına çıkıyor: Gümrük'e e-Fatura, KDV %0 (301)"], ['EARSIV', 'e-Arşiv', 'Hizmet ihracatı ya da yurt içinde teslim']] as const).map(([v, label, hint]) => (
+                  <button key={v} type="button" role="radio" aria-checked={mode === v} onClick={() => setMode(v)} disabled={!!p.edocument && p.edocument.status === 'ERROR'}
+                    className={`text-left rounded-lg border px-3 py-2 text-sm ${mode === v ? 'border-brand-600 bg-brand-50 ring-1 ring-brand-600' : 'border-ink-200 bg-white hover:bg-ink-50'}`} data-testid={`einvoice-mode-${v.toLowerCase()}`}>
+                    <span className="font-medium text-ink-800">{label}</span>
+                    <span className="block text-[11px] text-ink-500">{hint}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {exporting ? (
+              <div className="space-y-2 border-t border-brand-200 pt-2" data-testid="einvoice-export">
+                <p className="text-sm text-ink-700">Fatura tipi: <span className="font-medium">İstisna · 301 Mal ihracatı</span> (KDV %0)</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="text-xs text-ink-500">Teslim şartı
+                    <select value={exp.exportDeliveryTerms} onChange={e => setExp(x => ({ ...x, exportDeliveryTerms: e.target.value }))} className={`${input} bg-white ${touched && !exp.exportDeliveryTerms ? 'border-red-400' : ''}`} data-testid="einvoice-export-terms">
+                      <option value="">Seçin</option>
+                      {INCOTERMS.map(x => <option key={x.code} value={x.code}>{x.code} · {x.name}</option>)}
+                    </select>
+                  </label>
+                  <label className="text-xs text-ink-500">Taşıma şekli
+                    <select value={exp.exportTransportMode} onChange={e => setExp(x => ({ ...x, exportTransportMode: e.target.value }))} className={`${input} bg-white`} data-testid="einvoice-export-transport">
+                      {TRANSPORT_MODES.map(x => <option key={x.code} value={x.code}>{x.name}</option>)}
+                    </select>
+                  </label>
+                  <label className="text-xs text-ink-500">Kap cinsi
+                    <select value={exp.exportPackageType} onChange={e => setExp(x => ({ ...x, exportPackageType: e.target.value }))} className={`${input} bg-white`} data-testid="einvoice-export-package">
+                      {PACKAGE_TYPES.map(x => <option key={x.code} value={x.code}>{x.name} ({x.code})</option>)}
+                    </select>
+                  </label>
+                  <label className="text-xs text-ink-500">Kap adedi
+                    <input value={exp.exportPackageCount} onChange={e => setExp(x => ({ ...x, exportPackageCount: e.target.value.replace(/\D/g, '') }))} inputMode="numeric" maxLength={7} placeholder="ör. 12"
+                      className={`${input} ${touched && !(Number(exp.exportPackageCount) >= 1) ? 'border-red-400' : ''}`} data-testid="einvoice-export-count" />
+                  </label>
+                </div>
+                {noGtip.length > 0 && (
+                  <div className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg p-2" data-testid="einvoice-export-gtip">
+                    12 haneli GTİP eksik kalemler (ürün kartına girip satışı yeniden kaydedin):
+                    <ul className="mt-1 list-disc pl-4">
+                      {noGtip.slice(0, 8).map(it => <li key={it.id}>{it.productId ? <a href={`/products/${it.productId}`} className="underline">{it.description}</a> : it.description}</li>)}
+                    </ul>
+                  </div>
+                )}
+                <label className="block text-xs text-ink-500">Faturaya yazılacak açıklama
+                  <textarea value={tax.exemptionNote ?? legalNote({ ...exportTax, exemptionNote: null }, p.exemptionNotes ?? {}) ?? ''} rows={2} maxLength={1000}
+                    onChange={e => setTax(x => ({ ...x, exemptionNote: e.target.value }))} className={`${input} bg-white resize-y`} data-testid="einvoice-export-note" />
+                </label>
+                <p className="text-[11px] text-ink-400">Fatura Gümrük&apos;ün posta kutusuna gider; gümrük beyannamesi bu faturayla açılır. Teslim ve kap bilgileri her kaleme yazılır.</p>
+              </div>
+            ) : sale ? (
               <EInvoiceTypeFields tax={tax} setTax={setTax} firmNotes={p.exemptionNotes ?? {}} types={types} showScenario={false}
                 extra={(
                   <label className="text-xs text-ink-500">KDV oranı (%)
@@ -260,7 +332,7 @@ export default function EInvoiceModal({ invoiceId, purchaseId, isReturn, preview
             <button type="button" onClick={onClose} className={`${btn} border border-ink-200 text-ink-700 hover:bg-ink-50`} data-testid="ei-close">Kapat</button>
           </>) : (<>
             <button type="button" onClick={onClose} disabled={busy} className={`${btn} border border-ink-200 text-ink-700 hover:bg-ink-50`}>Vazgeç</button>
-            {step === 'form' && (sale && kind !== 'EARSIV' ? (
+            {step === 'form' && (sale && kind !== 'EARSIV' && !exporting ? (
               // e-Fatura: senaryo gönder menüsünden seçilir (ticari fatura alıcı tarafından kabul / red edilebilir)
               <div className="relative">
                 <button type="button" onClick={() => setMenu(m => !m)} disabled={busy || checking || blocking.length > 0} aria-haspopup="menu" aria-expanded={menu}
@@ -280,8 +352,8 @@ export default function EInvoiceModal({ invoiceId, purchaseId, isReturn, preview
                 )}
               </div>
             ) : (
-              <button type="button" onClick={() => void send()} disabled={busy || checking || blocking.length > 0} className={`${btn} bg-brand-600 hover:bg-brand-700 text-white`} data-testid="einvoice-confirm-yes">
-                {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} {missing.some(isInline) ? 'Kaydet ve gönder' : kind === 'EARSIV' ? 'e-Arşiv gönder' : 'Gönder'}
+              <button type="button" onClick={() => void send(exporting ? 'IHRACAT' : 'TEMEL')} disabled={busy || checking || blocking.length > 0} className={`${btn} bg-brand-600 hover:bg-brand-700 text-white`} data-testid="einvoice-confirm-yes">
+                {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} {missing.some(isInline) ? 'Kaydet ve gönder' : exporting ? 'İhracat faturası gönder' : kind === 'EARSIV' ? 'e-Arşiv gönder' : 'Gönder'}
               </button>
             ))}
           </>)}

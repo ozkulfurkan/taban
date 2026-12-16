@@ -391,6 +391,8 @@ model Customer {
   /// Posta kodu (e-İrsaliye teslimat adresinde zorunlu)
   postalCode            String?
   country               String                 @default("Türkiye")
+  /// Yurt dışı müşteri: VKN/vergi dairesi/5 haneli posta kodu aranmaz; e-belgede alıcı VKN 2222222222, ihracatta İHRACAT senaryosu
+  isForeign             Boolean                @default(false)
   /// e-Fatura mükellef sorgusu önbelleği (null = sorgulanmadı)
   einvoiceUser          Boolean?
   einvoiceAlias         String?
@@ -485,9 +487,14 @@ model Invoice {
   isReturn          Boolean       @default(false)
   stockDeducted     Boolean       @default(false)
   notes             String?
-  /// e-Fatura türü (G-33): senaryo TEMEL | TICARI; tip SATIS | ISTISNA | IHRACKAYITLI | TEVKIFAT (iade isReturn ile)
+  /// e-Fatura türü (G-33): senaryo TEMEL | TICARI | IHRACAT; tip SATIS | ISTISNA | IHRACKAYITLI | TEVKIFAT (iade isReturn ile)
   einvoiceScenario  String        @default("TEMEL")
   einvoiceType      String        @default("SATIS")
+  /// İHRACAT: teslim şartı (Incoterms, ör. FOB), taşıma şekli kodu (3 karayolu…), kap cinsi (CT koli…) ve kap adedi
+  exportDeliveryTerms String?
+  exportTransportMode String?
+  exportPackageType   String?
+  exportPackageCount  Int?
   /// GİB istisna / ihraç kayıtlı kodu (ör. 301, 701)
   exemptionCode     String?
   /// Tevkifat kodu (ör. 609) ve oranı (pay; payda 10: 5 → 5/10)
