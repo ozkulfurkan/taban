@@ -71,7 +71,7 @@ export function EInvoiceLinesCard({ purchase, purchaseMaterials, onSaved }: { pu
                   </td>
                   <td className="px-4 py-2 text-right tabular-nums">{fmtQty(l.qty)} {unitFromCode(l.unitCode) ?? l.unitCode ?? ''}</td>
                   <td className="px-4 py-2 text-right tabular-nums text-ink-600">{fmt(l.unitPrice)}</td>
-                  <td className="px-4 py-2 text-right tabular-nums font-semibold text-ink-700">{fmt(l.net)} {purchase.currency}</td>
+                  <td className="px-4 py-2 text-right tabular-nums font-semibold text-ink-700">{fmt(l.net)} {doc.currency || purchase.currency}</td>
                   {matched && (
                     <td className="px-4 py-2 text-xs">
                       {l.match?.action === 'skip' || !l.match ? <span className="text-ink-400">Stok dışı</span>

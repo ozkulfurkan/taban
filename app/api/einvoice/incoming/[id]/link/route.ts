@@ -16,11 +16,11 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     const out = await linkToPurchase(r.user.companyId, r.doc.id, {
       createSupplier: body?.createSupplier === true,
       despatchIds: Array.isArray(body?.despatchIds) ? body.despatchIds.filter((x: unknown) => typeof x === 'string') : undefined,
-    });
+    }, r.settings);
     await logAction({
       companyId: r.user.companyId, userId: r.user.id, userName: r.user.name,
       action: 'UPDATE', entity: 'IncomingDocument', entityId: r.doc.id,
-      detail: `Gelen e-Fatura ${r.doc.documentNo} alış olarak kaydedildi${out.supplierCreated ? ' (tedarikçi oluşturuldu)' : ''}${out.despatches.length ? `; irsaliye: ${out.despatches.join(', ')}` : ''}`,
+      detail: `Gelen e-Fatura ${r.doc.documentNo} alış olarak kaydedildi${out.exchangeRate ? ` (${r.doc.currency} kur ${out.exchangeRate} ile ${out.total} TL)` : ''}${out.supplierCreated ? ' (tedarikçi oluşturuldu)' : ''}${out.despatches.length ? `; irsaliye: ${out.despatches.join(', ')}` : ''}`,
       meta: out, ip: getIp(req),
     });
     // Faturanın kalemleri alış detayında görünsün ve eşleştirilebilsin; XML alınamazsa ilk açılışta tekrar denenir

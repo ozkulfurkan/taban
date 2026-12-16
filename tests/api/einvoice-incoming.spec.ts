@@ -139,12 +139,43 @@ test('kalemler: alışa kaydederken saklanır; eşleştirme stok ekler, toplamı
   expect((await prisma.material.findUniqueOrThrow({ where: { id: m.id } })).stock).toBe(0);
 });
 
-test('USD fatura: yeni tedarikçi USD açılır; kayıtlı tedarikçi farklı dövizdeyse 422; elle girilmiş aynı numaralı alışa bağlanır', async () => {
+test('USD fatura TL çalışan tedarikçiye Ödenecek Tutar (TL) ile kaydedilir; kalem fiyatları TL\'ye çevrilir', async () => {
   const doc = await byNo('ORN2026000000007');
   const sup = await prisma.supplier.create({ data: { companyId: A.companyId, name: `Örnek Kimya ${RUN}`, taxId: '3333333341', currency: 'TRY' } });
-  expect((await A.owner.post(`/api/einvoice/incoming/${doc.id}/link`, { data: {} })).status()).toBe(422);
-  expect((await A.owner.post(`/api/einvoice/incoming/${doc.id}/link`, { data: { createSupplier: true } })).status()).toBe(422);
+  expect((await list()).docs.find((d: any) => d.id === doc.id).supplier).toMatchObject({ id: sup.id, currency: 'TRY' });
+  const ln = await A.owner.post(`/api/einvoice/incoming/${doc.id}/link`, { data: {} });
+  expect(ln.status(), await ln.text()).toBe(200);
+  const out = await ln.json();
+  expect(out).toMatchObject({ supplierId: sup.id, supplierCreated: false, exchangeRate: 34.5, currency: 'TRY', total: 20355 });
+  const p = await prisma.purchase.findUniqueOrThrow({ where: { id: out.purchaseId } });
+  // 590 USD × 34,5 = 20.355 TL; KDV oranı döviz tutarlarından (500 + 90)
+  expect(p).toMatchObject({ currency: 'TRY', total: 20355, vatRate: 18, supplierId: sup.id });
+  expect(p.notes).toContain('590,00 USD × 34,5000 = 20.355,00 TL');
+
+  // Kalemler fatura dövizinde gösterilir; eşleştirmede birim fiyat TL'ye çevrilir
+  const url = `/api/purchases/${out.purchaseId}/einvoice-lines`;
+  const v = await (await A.owner.get(url)).json();
+  expect(v).toMatchObject({ currency: 'TRY', docCurrency: 'USD' });
+  expect(v.lines[1]).toMatchObject({ i: 2, qty: 10, net: 50 });
+  const name = `Kalıp ayırıcı ${RUN}`;
+  const ok = await A.owner.post(url, { data: { lines: [{ i: 1, action: 'skip' }, { i: 2, action: 'new', newName: name, newUnit: 'adet' }] } });
+  expect(ok.status(), await ok.text()).toBe(200);
+  const m = await prisma.material.findFirstOrThrow({ where: { companyId: A.companyId, name } });
+  expect(m).toMatchObject({ stock: 10, currency: 'TRY', pricePerKg: 172.5 }); // 5 USD × 34,5
+  const pm = await prisma.purchaseMaterial.findFirstOrThrow({ where: { purchaseId: p.id } });
+  expect(pm.pricePerKg).toBeCloseTo(172.5, 4);
+
+  // Alış silinir (stok geri alınır); EUR çalışan tedarikçiye USD fatura hâlâ kaydedilmez
+  expect((await A.owner.delete(`/api/purchases/${p.id}`)).status()).toBe(200);
+  await prisma.supplier.update({ where: { id: sup.id }, data: { currency: 'EUR' } });
+  const eur = await A.owner.post(`/api/einvoice/incoming/${doc.id}/link`, { data: {} });
+  expect(eur.status()).toBe(422);
+  expect((await eur.json()).error).toContain('EUR çalışıyor');
   await prisma.supplier.delete({ where: { id: sup.id } });
+});
+
+test('USD fatura: yeni tedarikçi USD açılır; elle girilmiş aynı numaralı alışa bağlanır', async () => {
+  const doc = await byNo('ORN2026000000007');
 
   // Elle girilmiş (aynı numara, aynı tedarikçi) alış varsa yenisi açılmaz
   const usd = await prisma.supplier.create({ data: { companyId: A.companyId, name: `Örnek Kimya USD ${RUN}`, taxId: '3333333341', currency: 'USD' } });

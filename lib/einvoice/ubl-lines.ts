@@ -43,6 +43,20 @@ const num = (v: string | null | undefined) => {
 };
 const r = (n: number, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
 
+/**
+ * Dövizli faturanın TL kuru: PricingExchangeRate (yoksa TaxExchangeRate) içindeki CalculationRate.
+ * "Ödenecek Tutar (TL)" = PayableAmount × bu kur. Bulunamazsa null.
+ */
+export function parseExchangeRate(xml: string): number | null {
+  for (const tag of ['PricingExchangeRate', 'TaxExchangeRate']) {
+    const block = inner(xml, tag);
+    if (!block) continue;
+    const rate = num(first(block, 'CalculationRate')?.value);
+    if (rate > 0) return rate;
+  }
+  return null;
+}
+
 export function parseInvoiceLines(xml: string): IncomingLine[] {
   const blocks = xml.match(new RegExp(`<${P}InvoiceLine(?:\\s[^>]*)?>[\\s\\S]*?</${P}InvoiceLine>`, 'g')) ?? [];
   const out: IncomingLine[] = [];
