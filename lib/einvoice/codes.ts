@@ -323,3 +323,17 @@ export function normalizeGtip(v: unknown): string | null {
   const d = v.replace(/[\s.]/g, '');
   return /^\d{4,12}$/.test(d) ? d : null;
 }
+
+/**
+ * Belge entegratörde taslakta, portalda imza/onay bekliyor mu (GİB'e henüz gitmedi)?
+ * Digital Planet (n11faturam): 25 ONAY BEKLİYOR, 37 IMZA BEKLIYOR, 41 GÖNDERİM ONAYI BEKLENİYOR,
+ * 43 İMZA BEKLİYOR (KULLANICI). Uyumsoft: "Taslak". Hesabın entegrasyon tipi elle imza ise belge böyle kalır.
+ */
+export function awaitingPortalSign(message: string | null | undefined): boolean {
+  if (!message) return false;
+  const d = message.toLocaleLowerCase('tr-TR').replace(/ı/g, 'i');
+  if (/(^|[^\d])(25|37|41|43)\s*-/.test(d)) return true;
+  return /(onay|imza)[a-zçğöşü]*\s+bekl|^taslak$/.test(d.trim());
+}
+
+export const AWAITING_SIGN_NOTE = 'Belge entegratör portalında imza/onay bekliyor; GİB\'e henüz iletilmedi. Entegratörünüzden hesabın otomatik gönderime alınmasını isteyin.';

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { FileCheck, FileDown, Loader2, RefreshCw, Send } from '@/app/components/icons';
 import { formatDate } from '@/lib/time';
+import { AWAITING_SIGN_NOTE, awaitingPortalSign } from '@/lib/einvoice/codes';
 import { STATUS_LABEL, STATUS_TONE, LOCKING_STATUSES } from '@/app/invoices/einvoice-card';
 import EDespatchModal from '@/app/invoices/edespatch-modal';
 
@@ -90,6 +91,7 @@ export default function EDespatchCard({ dispatchId, onChange, onSendInvoice }: {
           {doc.message && <div className="sm:col-span-3"><dt className="text-xs text-ink-400">Entegratör mesajı</dt><dd className={doc.status === 'ERROR' || doc.status === 'REJECTED' ? 'text-red-700' : 'text-ink-700'} data-testid="edespatch-message">{doc.message}</dd></div>}
         </dl>
       )}
+      {doc && doc.status === 'SENT' && awaitingPortalSign(doc.message) && <p className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-sm text-amber-800" data-testid="edoc-awaiting-sign">{AWAITING_SIGN_NOTE}</p>}
 
       {showSend && p.missing.length > 0 && (
         <p className="text-xs text-ink-500" data-testid="edespatch-missing-note">Gönderirken {p.missing.length} bilgi istenecek ({p.missing.slice(0, 3).map(m => m.label.replace(/ \(.*\)$/, '').toLocaleLowerCase('tr')).join(', ')}{p.missing.length > 3 ? '…' : ''}).</p>
