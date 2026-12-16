@@ -163,9 +163,16 @@ export default function IncomingInvoicesPage() {
 
   const supplierNote = (d: Doc) => d.kind !== 'EIRSALIYE' && d.status === 'NEW' && (
     d.supplier
-      ? <p className={`text-xs ${d.supplier.currency !== d.currency ? 'text-amber-700' : 'text-emerald-700'}`} data-testid="incoming-supplier">
-          Tedarikçi: {d.supplier.name}{d.supplier.currency !== d.currency ? ` (${d.supplier.currency} çalışıyor)` : ''}
-        </p>
+      ? (() => {
+          // Dövizli fatura TL çalışan tedarikçiye "Ödenecek Tutar (TL)" ile kaydedilir; diğer uyumsuzluklar uyarıdır
+          const toTry = d.supplier.currency === 'TRY' && d.currency !== 'TRY';
+          const mismatch = !toTry && d.supplier.currency !== d.currency;
+          return (
+            <p className={`text-xs ${mismatch ? 'text-amber-700' : 'text-emerald-700'}`} data-testid="incoming-supplier">
+              Tedarikçi: {d.supplier.name}{toTry ? ' · TL\'ye çevrilerek kaydedilir' : mismatch ? ` (${d.supplier.currency} çalışıyor)` : ''}
+            </p>
+          );
+        })()
       : <p className="text-xs text-amber-700" data-testid="incoming-no-supplier">Kayıtlı tedarikçi yok</p>
   );
 

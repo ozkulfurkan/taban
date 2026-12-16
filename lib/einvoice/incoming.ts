@@ -6,6 +6,8 @@ import { prisma } from '@/lib/prisma';
 import { round2 } from '@/lib/money';
 import { EInvoiceError, getProvider } from './provider';
 import { setInvoiceDespatches } from './despatch-receive';
+import { parseExchangeRate } from './ubl-lines';
+import { rateOn } from '@/lib/exchange-rates';
 
 export const SYNC_EVERY_MS = 60 * 60 * 1000;
 export const DEFAULT_SYNC_DAYS = 30;
@@ -87,6 +89,27 @@ type Tx = Prisma.TransactionClient;
 /** despatchIds: faturaya bağlanacak gelen irsaliyeler (aynı tedarikçinin); verilmezse bağlar değişmez */
 type LinkInput = { createSupplier?: boolean; despatchIds?: string[] };
 
+const fmtTr = (n: number, d = 2) => n.toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: Math.max(d, 4) });
+
+/**
+ * Dövizli faturanın TL kuru: önce faturanın kendi kuru (XML), yoksa fatura günü TCMB kuru, o da yoksa
+ * firmanın kayıtlı kuru. "Ödenecek Tutar (TL)" = ödenecek tutar × kur.
+ */
+export async function incomingTryRate(companyId: string, doc: { uuid: string; currency: string; issueDate: Date }, settings: any): Promise<number | null> {
+  if (doc.currency === 'TRY') return 1;
+  try {
+    const rate = parseExchangeRate((await getProvider(settings).incomingXml(doc.uuid)).toString('utf8'));
+    if (rate) return rate;
+  } catch (e) {
+    console.error('incoming exchange rate', e);
+  }
+  const day = await rateOn(doc.currency, doc.issueDate.toISOString().slice(0, 10)).catch(() => null);
+  if (day) return day;
+  const co = await prisma.company.findUnique({ where: { id: companyId }, select: { usdToTry: true, eurToTry: true } });
+  const fallback = doc.currency === 'EUR' ? co?.eurToTry : doc.currency === 'USD' ? co?.usdToTry : null;
+  return fallback && fallback > 0 ? fallback : null;
+}
+
 /** Gönderen VKN'ye göre kayıtlı tedarikçi (yoksa null) */
 export async function findSupplierByTaxId(tx: Tx | typeof prisma, companyId: string, taxId: string | null) {
   if (!taxId) return null;
@@ -97,8 +120,16 @@ export async function findSupplierByTaxId(tx: Tx | typeof prisma, companyId: str
  * Gelen faturayı alış olarak kaydeder. Tedarikçi gönderen VKN ile bulunur; kayıtlı değilse yalnız
  * `createSupplier` ile, faturanın döviz tipinde yeni tedarikçi açılır. Aynı numaralı, aynı tedarikçinin
  * bağlanmamış bir alışı zaten varsa yeni alış açılmaz, o alışa bağlanır.
+ * Dövizli fatura TL çalışan tedarikçiye "Ödenecek Tutar (TL)" ile TRY alış olarak kaydedilir.
  */
-export async function linkToPurchase(companyId: string, docId: string, input: LinkInput = {}) {
+export async function linkToPurchase(companyId: string, docId: string, input: LinkInput = {}, settings: any = null) {
+  // Kur ağdan okunabilir: işlem dışında, yalnız gerektiğinde bulunur
+  const pre = await prisma.incomingDocument.findFirst({ where: { id: docId, companyId }, select: { uuid: true, currency: true, issueDate: true, senderTaxId: true } });
+  let tryRate: number | null = null;
+  if (pre && pre.currency !== 'TRY') {
+    const sup = await findSupplierByTaxId(prisma, companyId, pre.senderTaxId);
+    if (sup?.currency === 'TRY') tryRate = await incomingTryRate(companyId, pre, settings);
+  }
   return prisma.$transaction(async (tx: Tx) => {
     const doc = await tx.incomingDocument.findFirst({ where: { id: docId, companyId } });
     if (!doc) throw new IncomingError('Gelen fatura bulunamadı', 404);
@@ -118,9 +149,19 @@ export async function linkToPurchase(companyId: string, docId: string, input: Li
       supplier = await tx.supplier.create({ data: { companyId, name, taxId: doc.senderTaxId, currency: doc.currency } });
       supplierCreated = true;
     }
-    if (supplier.currency !== doc.currency) {
+    // Dövizli fatura, TL çalışan tedarikçi: faturadaki "Ödenecek Tutar (TL)" ile TRY kaydedilir
+    const toTry = supplier.currency === 'TRY' && doc.currency !== 'TRY';
+    if (toTry && !tryRate) {
+      throw new IncomingError(`Faturanın ${doc.currency} kuru bulunamadı; TL tutar hesaplanamadı. Döviz kurlarını güncelleyip tekrar deneyin.`, 422);
+    }
+    if (!toTry && supplier.currency !== doc.currency) {
       throw new IncomingError(`Fatura ${doc.currency}, tedarikçi (${supplier.name}) ${supplier.currency} çalışıyor. Alışı elle girip bu faturayı "Yok say" ile kapatın.`, 422);
     }
+    const rate = toTry ? tryRate! : null;
+    const currency = toTry ? 'TRY' : doc.currency;
+    const total = round2(doc.payable * (rate ?? 1));
+    const baseNote = `Gelen e-Fatura ${doc.documentNo}${doc.senderName ? ` — ${doc.senderName}` : ''}`
+      + (rate ? `\nDöviz: ${fmtTr(doc.payable)} ${doc.currency} × ${fmtTr(rate, 4)} = ${fmtTr(total)} TL (Ödenecek Tutar TL)` : '');
 
     const same = await tx.purchase.findFirst({
       where: { companyId, invoiceNo: doc.documentNo },
@@ -140,11 +181,11 @@ export async function linkToPurchase(companyId: string, docId: string, input: Li
           supplierId: supplier.id,
           invoiceNo: doc.documentNo,
           date: doc.issueDate,
-          currency: doc.currency,
-          total: round2(doc.payable),
+          currency,
+          total,
           vatRate: guessVatRate(doc.payable, doc.taxTotal),
           isReturn: doc.typeCode === 'IADE',
-          notes: `Gelen e-Fatura ${doc.documentNo}${doc.senderName ? ` — ${doc.senderName}` : ''}`,
+          notes: baseNote,
         },
       });
       purchaseId = p.id;
@@ -155,10 +196,10 @@ export async function linkToPurchase(companyId: string, docId: string, input: Li
     if (Array.isArray(input.despatchIds)) {
       despatches = await setInvoiceDespatches(tx, { ...doc, purchaseId }, input.despatchIds);
       if (createdNew && despatches.length) {
-        await tx.purchase.update({ where: { id: purchaseId }, data: { notes: `Gelen e-Fatura ${doc.documentNo}${doc.senderName ? ` — ${doc.senderName}` : ''}\nİrsaliye: ${despatches.join(', ')}` } });
+        await tx.purchase.update({ where: { id: purchaseId }, data: { notes: `${baseNote}\nİrsaliye: ${despatches.join(', ')}` } });
       }
     }
-    return { purchaseId, supplierId: supplier.id, supplierCreated, despatches };
+    return { purchaseId, supplierId: supplier.id, supplierCreated, despatches, exchangeRate: rate, currency, total };
   });
 }
 

@@ -79,7 +79,9 @@ export class MockProvider implements EInvoiceProvider {
       : line(1, 'PU Granül Siyah', 'PU-SYH-25', 400, 'KGM', 2, 20) + line(2, 'Nakliye bedeli', null, 1, 'C62', 200, 20);
     // İlk sahte fatura ilk sahte irsaliyeye atıf yapar (irsaliye–fatura bağlama önerisi)
     const ref = uuid === MOCK_INCOMING_UUIDS[0] ? '<cac:DespatchDocumentReference><cbc:ID>DNI2026000000031</cbc:ID><cbc:IssueDate>2026-01-01</cbc:IssueDate></cac:DespatchDocumentReference>' : '';
-    return Buffer.from(`<?xml version="1.0" encoding="UTF-8"?><Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cbc:UUID>${uuid}</cbc:UUID>${ref}${lines}</Invoice>`);
+    // USD faturanın TL kuru (Ödenecek Tutar TL = 590 × 34,5 = 20.355)
+    const fx = cur === 'USD' ? '<cac:PricingExchangeRate><cbc:SourceCurrencyCode>USD</cbc:SourceCurrencyCode><cbc:TargetCurrencyCode>TRY</cbc:TargetCurrencyCode><cbc:CalculationRate>34.5</cbc:CalculationRate></cac:PricingExchangeRate>' : '';
+    return Buffer.from(`<?xml version="1.0" encoding="UTF-8"?><Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cbc:UUID>${uuid}</cbc:UUID>${ref}${fx}${lines}</Invoice>`);
   }
   async respond() {}
 

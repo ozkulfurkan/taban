@@ -31,11 +31,17 @@ export async function ensureLines(doc: { id: string; uuid: string; lines: unknow
 async function loadPurchase(companyId: string, purchaseId: string) {
   const p = await prisma.purchase.findFirst({
     where: { id: purchaseId, companyId },
-    select: { id: true, currency: true, isReturn: true, supplierId: true, stockViaDespatch: true, incomingDocument: true },
+    select: { id: true, currency: true, total: true, isReturn: true, supplierId: true, stockViaDespatch: true, incomingDocument: true },
   });
   if (!p) throw new IncomingError('Alış bulunamadı', 404);
   if (!p.incomingDocument) throw new IncomingError('Bu alış gelen e-faturadan kaydedilmedi', 400);
   return p as typeof p & { incomingDocument: NonNullable<typeof p.incomingDocument> };
+}
+
+/** Kalemler faturanın dövizinde; alış TL'ye çevrilerek kaydedildiyse çarpan (alış toplamı / fatura tutarı) */
+export function lineFx(p: { currency: string; total: number; incomingDocument: { currency: string; payable: number } }): number {
+  const d = p.incomingDocument;
+  return p.currency !== d.currency && d.payable > 0 && p.total > 0 ? p.total / d.payable : 1;
 }
 
 /** Eşleştirme ekranı: kalemler, mevcut eşleşme ya da öneri, seçilebilecek hammadde ve ürünler */
@@ -52,6 +58,8 @@ export async function matchView(companyId: string, purchaseId: string, settings:
   return {
     documentNo: p.incomingDocument.documentNo,
     currency: p.currency,
+    /** Kalem tutarlarının dövizi (faturanınki); alıştan farklıysa fiyatlar kayıtta TL'ye çevrilir */
+    docCurrency: p.incomingDocument.currency,
     isReturn: p.isReturn,
     matchedAt: p.incomingDocument.matchedAt,
     /** Stok bağlı irsaliyelerin mal kabulüyle girdi: eşleştirme stoğu değiştirmez */
@@ -82,6 +90,7 @@ export async function applyMatch(companyId: string, purchaseId: string, input: M
   const dir: 1 | -1 = p.isReturn ? -1 : 1;
   const company = await prisma.company.findUnique({ where: { id: companyId }, select: { usdToTry: true, eurToTry: true } });
   const rates = { usdToTry: company?.usdToTry ?? 1, eurToTry: company?.eurToTry ?? 1 };
+  const fx = lineFx(p);
 
   // Önce doğrulama (işlem dışında, hızlı hata)
   for (const l of lines) {
@@ -118,7 +127,7 @@ export async function applyMatch(companyId: string, purchaseId: string, input: M
           const unit = x.newUnit && isMaterialUnit(x.newUnit) ? x.newUnit : unitFromCode(l.unitCode) && isMaterialUnit(unitFromCode(l.unitCode)!) ? unitFromCode(l.unitCode)! : 'adet';
           factor = unitFactor(unitFromCode(l.unitCode), unit) ?? (factor > 0 ? factor : 1);
           const m = await tx.material.create({
-            data: { companyId, name: x.newName!.trim().slice(0, 200), unit, currency: p.currency, pricePerKg: r(l.net / (l.qty * factor), 4), stock: 0 },
+            data: { companyId, name: x.newName!.trim().slice(0, 200), unit, currency: p.currency, pricePerKg: r((l.net * fx) / (l.qty * factor), 4), stock: 0 },
           });
           await tx.priceHistory.create({ data: { materialId: m.id, pricePerKg: m.pricePerKg, currency: m.currency } });
           materialId = m.id;
@@ -126,7 +135,7 @@ export async function applyMatch(companyId: string, purchaseId: string, input: M
         } else if (x.action === 'material') materialId = x.materialId!;
         else productId = x.productId!;
         const qty = r(l.qty * factor, 4);
-        const unitPrice = r(l.net / qty, 6);
+        const unitPrice = r((l.net * fx) / qty, 6);
         out.push({ materialId, productId, subcontractorId: null, qty, unitPrice });
         match = { action: x.action === 'new' ? 'material' : x.action, materialId, productId, factor };
         // Fatura fiyatı hammadde kartına (hammaddenin dövizine çevrilerek); iade faturası fiyatı değiştirmez

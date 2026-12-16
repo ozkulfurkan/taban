@@ -86,7 +86,7 @@ export function LineMatchList({ view, choices, setChoices, priceless, sign = '+'
             <span className="text-xs text-ink-400">{l.i}.</span>
             <span className="font-semibold text-ink-800">{l.name}</span>
             {l.code && <span className="text-xs font-mono text-ink-400">{l.code}</span>}
-            <span className="ml-auto text-sm tabular-nums text-ink-700">{fmtQty(l.qty)} {l.unit ?? l.unitCode ?? ''}{priceless ? '' : ` · ${fmt(l.net)} ${view.currency}`}</span>
+            <span className="ml-auto text-sm tabular-nums text-ink-700">{fmtQty(l.qty)} {l.unit ?? l.unitCode ?? ''}{priceless ? '' : ` · ${fmt(l.net)} ${view.docCurrency || view.currency}`}</span>
           </div>
           {src && SOURCE_LABEL[src] && <p className="text-xs text-sky-700">{SOURCE_LABEL[src]}</p>}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">

@@ -184,3 +184,11 @@ test('XML: ilk not ödenecek tutarın yazısı (tevkifatta tevkifat sonrası)', 
   assert.ok(wx.includes(`<Note>${amountInWords(Number(payable))}</Note>`));
   assert.notEqual(Number(payable), t.total);
 });
+
+test('parseExchangeRate: PricingExchangeRate, önekli/öneksiz, yoksa null', async () => {
+  const { parseExchangeRate } = await import('../../lib/einvoice/ubl-lines');
+  assert.equal(parseExchangeRate('<Invoice><cac:PricingExchangeRate><cbc:SourceCurrencyCode>EUR</cbc:SourceCurrencyCode><cbc:CalculationRate>36.1234</cbc:CalculationRate></cac:PricingExchangeRate></Invoice>'), 36.1234);
+  assert.equal(parseExchangeRate('<Invoice><TaxExchangeRate><CalculationRate>34,5</CalculationRate></TaxExchangeRate></Invoice>'), 34.5);
+  assert.equal(parseExchangeRate('<Invoice><cbc:PayableAmount>10</cbc:PayableAmount></Invoice>'), null);
+  assert.equal(parseExchangeRate('<Invoice><cac:PricingExchangeRate><cbc:CalculationRate>0</cbc:CalculationRate></cac:PricingExchangeRate></Invoice>'), null);
+});
