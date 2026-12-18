@@ -67,5 +67,6 @@ Kullanılabilecek yardımcılar:
 | `rapor.js` | Raporlar: ana sayfa, mobil raporlar, web paneli, her sabah gelen günlük özet e-postası |
 | `kasa.js` | Kasa ve banka: TL/USD/EUR hesaplar, hareketler, mobilde para girişi/çıkışı/transfer |
 | `surec.js` | 5 adımda ilk satışınız (nasıl kullanılır): gerçek ekran kaydı. Yatay 16:9 videoda tam tarayıcı görünür; story ve karede kamera imleci takip edip yakınlaşır. Formatlar: `landscape`, `story`, `square` |
+| `yilbasi.js` | Yılbaşı kampanyası ("2027'ye ücretsiz gir, 2028'de ödemeye başla"): e-Fatura, mobil, sipariş, ön muhasebe, personel, numune. ElevenLabs seslendirmesine göre zamanlanmış; formatlar `landscape`, `story`. Ekranlar `y-*`, `ym-*`, `b-*` |
 
 Bir konsept `formats: ['landscape', 'story', 'square']` ile hangi formatlarda üretileceğini belirleyebilir (varsayılan story + kare). Video kullanan sahnelerde `videoEl('dosya.webm')` ile oluşturulan öğenin `setTime(t)` sonucu `update` içinden döndürülür; motor karenin çözülmesini bekler.
