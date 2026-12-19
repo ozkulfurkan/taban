@@ -1,6 +1,8 @@
 'use client';
 
 import RelatedSamples from '@/app/samples/related-samples';
+import { RiskBar } from '@/app/components/customer-insights';
+import { PartyReminders } from '@/app/components/reminders';
 import { CustomerUnbilledDispatches } from '@/app/components/unbilled-despatches';
 import { amountInput, rateInput, round2, round4 } from '@/lib/money';
 const fmtMoney = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -808,6 +810,7 @@ export default function CustomerDetailPage() {
     setCustomer((prev: any) => ({ ...prev, ...form }));
     setEditing(false);
     setSaving(false);
+    load(); // risk limiti ve risk çubuğu sunucudan güncellenir
   };
 
   const handleDeleteCustomer = async () => {
@@ -958,6 +961,13 @@ export default function CustomerDetailPage() {
                     <span className="text-xs text-ink-400">(değiştirilemez)</span>
                   </div>
                 </div>
+                <div>
+                  <label className="block text-xs font-medium text-ink-600 mb-1" htmlFor="cust-risk">Risk limiti ({customer.currency || 'TRY'})</label>
+                  <input id="cust-risk" inputMode="decimal" value={form.riskLimit ?? ''} onChange={e => setForm((p: any) => ({ ...p, riskLimit: e.target.value }))}
+                    placeholder="Boş: limit yok" data-testid="cust-risk-limit"
+                    className="w-full px-3 py-1.5 border border-amber-300 rounded-lg text-sm focus:ring-2 focus:ring-amber-400 outline-none bg-white" />
+                  <p className="mt-0.5 text-[11px] text-ink-400">Bakiye + tahsil edilmemiş çekler limiti aşınca uyarı verilir; satış engellenmez.</p>
+                </div>
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-medium text-ink-600 mb-1">Adres</label>
                   <textarea value={form.address ?? ''} onChange={e => setForm((p: any) => ({...p, address: e.target.value}))}
@@ -1005,6 +1015,14 @@ export default function CustomerDetailPage() {
         </div>
 
         <CustomerNetworkCard customerId={params.id as string} />
+
+        {customer.riskLimit ? (
+          <div className="bg-white rounded-xl border border-ink-200/80 shadow-card px-4 py-3">
+            <RiskBar limit={customer.riskLimit} risk={customer.risk ?? customer.balance ?? 0} currency={customer.currency || 'TRY'} pendingCheques={customer.pendingCheques} />
+          </div>
+        ) : null}
+
+        <PartyReminders party={{ kind: 'customer', id: customer.id, name: customer.name, currency: customer.currency }} />
 
         {/* Balance Cards */}
         {(() => {

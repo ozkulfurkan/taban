@@ -24,6 +24,7 @@ import { convertAmount, type Rates } from '@/lib/fx';
 import { totalsByCurrency } from '@/lib/cek';
 import { purchaseLineUnit } from '@/lib/material-units';
 import { addJsPdfFooter } from '@/lib/pdf-footer';
+import { PartyReminders } from '@/app/components/reminders';
 
 function nowIstanbulISO(): string {
   const now = new Date();
@@ -1092,6 +1093,8 @@ export default function SupplierDetailPage() {
         </div>
 
         <SupplierNetworkCard supplierId={params.id as string} />
+
+        {supplier && <PartyReminders party={{ kind: 'supplier', id: supplier.id, name: supplier.name, currency: supplier.currency }} />}
 
         {/* Balance cards */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

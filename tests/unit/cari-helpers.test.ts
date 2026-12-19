@@ -75,3 +75,28 @@ test('reminderPushBody ve bildirim bağlantısı', () => {
   assert.equal(webUrlOf('/cariler/supplier/s1', false), '/suppliers/s1');
   assert.equal(webUrlOf('/cariler/customer/c1', true), null);
 });
+
+import { copyInvoiceItems, copyNotice } from '../../lib/invoice-copy';
+
+test('copyInvoiceItems: aynı döviz fiyat korunur, farklı dövizde kurla çevrilir, özel fiyat önce', () => {
+  const items = [
+    { productId: 'p1', description: 'Taban A', quantity: 100, unitPrice: 2.5, sizes: { '40': 50, '41': 50 } },
+    { productId: 'p2', description: 'Taban B', quantity: 10, unitPrice: 3 },
+    { productId: null, description: 'Nakliye', quantity: 1, unitPrice: 10 },
+  ];
+  const same = copyInvoiceItems(items, { from: 'USD', to: 'USD', rates: {} });
+  assert.deepEqual(same.items.map(i => i.unitPrice), [2.5, 3, 10]);
+  assert.equal(same.converted, false);
+  assert.deepEqual(same.items[0].sizes, { '40': 50, '41': 50 });
+
+  const cross = copyInvoiceItems(items, { from: 'USD', to: 'TRY', rates: { usd: 40 }, special: { p2: { unitPrice: 115, currency: 'TRY' } } });
+  assert.deepEqual(cross.items.map(i => i.unitPrice), [100, 115, 400]);
+  assert.equal(cross.converted, true);
+  assert.equal(cross.special, true);
+  assert.match(copyNotice(cross, 'USD', 'TRY')!, /USD → TRY güncel kurla/);
+
+  const noRate = copyInvoiceItems(items, { from: 'EUR', to: 'TRY', rates: {} });
+  assert.equal(noRate.missing, true);
+  assert.equal(noRate.items[0].unitPrice, null);
+  assert.equal(copyNotice({ converted: false, missing: false, special: false }, 'TRY', 'TRY'), undefined);
+});
