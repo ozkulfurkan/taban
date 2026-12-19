@@ -9,7 +9,8 @@ test('müşteri ekstresi: satış, kalem, iade, tahsilat, çek, fişler ve bakiy
     invoices: [
       { id: 'i1', date: d('2026-01-01'), createdAt: d('2026-01-01'), invoiceNo: 'F1', total: 100, isReturn: false,
         items: [{ description: 'Taban', quantity: 2, unitPrice: 50, total: 100, product: { code: 'T1' } }] },
-      { id: 'i2', date: d('2026-01-05'), createdAt: d('2026-01-05'), invoiceNo: 'F2', total: -10, isReturn: true, items: [] },
+      { id: 'i2', date: d('2026-01-05'), createdAt: d('2026-01-05'), invoiceNo: 'F2', total: -10, isReturn: true,
+        items: [{ description: 'İade taban', quantity: -1, unitPrice: 10, total: -10, product: { code: 'T1' } }] },
     ],
     payments: [
       { id: 'p1', date: d('2026-01-03'), createdAt: d('2026-01-03'), amount: 30, method: 'Nakit', notes: '' },
@@ -28,6 +29,17 @@ test('müşteri ekstresi: satış, kalem, iade, tahsilat, çek, fişler ve bakiy
   assert.equal(item.parentId, 'i1');
   assert.equal(item.productCode, 'T1');
   assert.equal(item.tutar, 100);
+  // İade faturasının kalemi "İade" satırının hemen altında, mutlak değerle ve bakiyeyi değiştirmeden
+  const iadeIdx = r.rows.findIndex(x => x.hareket === 'İade');
+  const iadeItem = r.rows[iadeIdx + 1];
+  assert.equal(iadeItem.isSubRow, true);
+  assert.equal(iadeItem.parentId, 'i2');
+  assert.equal(iadeItem.aciklama, 'İade taban');
+  assert.equal(iadeItem.miktar, '1');
+  assert.equal(iadeItem.tutar, 10);
+  assert.equal(iadeItem.borc, 0);
+  assert.equal(iadeItem.alacak, 0);
+  assert.equal(iadeItem.bakiye, 55);
   assert.equal(main[3].aciklama, 'kur farkı');
   assert.equal(main[5].aciklama, 'düzeltme');
   assert.match(main[1].extraInfo!, /400,00 TRY/);
