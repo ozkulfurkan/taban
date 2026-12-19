@@ -5,7 +5,6 @@
 import { useState } from 'react';
 import { CheckCircle, FileCheck, Loader2, RefreshCw, Send, X, FileDown } from '@/app/components/icons';
 import { formatDate } from '@/lib/time';
-import { AWAITING_SIGN_NOTE, awaitingPortalSign } from '@/lib/einvoice/codes';
 
 type Doc = { id: string; kind: string; profile?: string | null; documentNo: string; uuid: string; status: string; message: string | null; sentAt: string | null; refDocumentNo: string | null; refDate: string | null };
 type Missing = { key: string; label: string; href: string; suggest?: string };
@@ -99,7 +98,6 @@ export default function EInvoiceCard({ preview: p, onChange, onResend, testId = 
         {doc.message && <div className="sm:col-span-3"><dt className="text-xs text-ink-400">Entegratör mesajı</dt><dd className={doc.status === 'ERROR' || doc.status === 'REJECTED' ? 'text-red-700' : 'text-ink-700'} data-testid="einvoice-message">{doc.message}</dd></div>}
       </dl>
 
-{doc.status === 'SENT' && awaitingPortalSign(doc.message) && <p className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-sm text-amber-800" data-testid="edoc-awaiting-sign">{AWAITING_SIGN_NOTE}</p>}
       {error && <p className="text-sm text-red-600" role="alert" data-testid="einvoice-error">{error}</p>}
 
       {confirmCancel ? (
