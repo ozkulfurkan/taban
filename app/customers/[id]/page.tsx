@@ -9,9 +9,10 @@ import { useEffect, useState } from 'react';
 import { postJson, showSaveError } from '@/app/components/post-json';
 import { useParams, useRouter } from 'next/navigation';
 import AppShell from '@/app/components/app-shell';
-import { Loader2, Pencil, FileText, ShoppingCart, Download, RotateCcw, Phone, Mail, MapPin, Hash, Save, X, User, ChevronRight, Building2, CheckCircle2, Banknote, ChevronDown, PlusCircle, Trash2, CreditCard, AlertTriangle } from '@/app/components/icons';
+import { Loader2, Pencil, FileText, ShoppingCart, Download, RotateCcw, Phone, Mail, MapPin, Hash, Save, X, User, ChevronRight, Building2, CheckCircle2, Banknote, ChevronDown, PlusCircle, Trash2, CreditCard, AlertTriangle , Printer } from '@/app/components/icons';
 import Link from 'next/link';
 import { formatDate, toDateInputValue } from '@/lib/time';
+import ReceiptModal from '@/app/components/receipt-modal';
 import { useLanguage } from '@/lib/i18n/language-context';
 import FitText from '@/app/components/fit-text';
 import MoreMenu from '@/app/components/more-menu';
@@ -772,6 +773,7 @@ export default function CustomerDetailPage() {
     CANCELLED: t('invoices', 'statusCancelled'),
   };
 
+  const [showReceipt, setShowReceipt] = useState(false);
   const load = () => {
     if (!params?.id) return;
     setLoading(true);
@@ -834,7 +836,7 @@ export default function CustomerDetailPage() {
       ? 'Bu çek ödemesi silinecek ve çek portföye geri dönecek. Emin misiniz?'
       : 'Bu ödeme silinecek. Emin misiniz?';
     setConfirmModal({ message: msg, onConfirm: async () => {
-      await fetch(`/api/payments/${id}`, { method: 'DELETE' });
+      { const res = await fetch(`/api/payments/${id}`, { method: 'DELETE' }); if (!res.ok) alert((await res.json().catch(() => ({})))?.error || 'Silinemedi'); }
       if (isCek) {
         setCekPortfoyToast(true);
         setTimeout(() => setCekPortfoyToast(false), 3500);
@@ -1117,6 +1119,13 @@ export default function CustomerDetailPage() {
               </>
             )}
           </div>
+          <button onClick={() => setShowReceipt(true)} data-testid="receipt-open"
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-ink-200 hover:bg-ink-50 text-ink-700 rounded-lg text-xs font-medium transition-colors">
+            <Printer className="w-3.5 h-3.5 text-ink-500" /> Tahsilat Makbuzu
+          </button>
+          {showReceipt && customer && (
+            <ReceiptModal type="TAHSILAT" customerId={customer.id} partyName={customer.name} onClose={() => setShowReceipt(false)} onDone={load} />
+          )}
           <Link href={`/customers/${params.id}/ekstre`}
             className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-ink-200 hover:bg-ink-50 text-ink-700 rounded-lg text-xs font-medium transition-colors"
           >
@@ -1266,7 +1275,7 @@ export default function CustomerDetailPage() {
             const DURUM_LABEL: Record<string, string> = {
               PORTFOY: 'Portföyde', BANKAYA_VERILDI: 'Bankaya Verildi',
               TEDARIKCI_VERILDI: 'Tedarikçiye Verildi', ODENDI: 'Tahsil Edildi',
-              KARSILIKS: 'Karşılıksız', IPTAL: 'İptal',
+              KARSILIKS: 'Karşılıksız', IPTAL: 'İptal', IADE: 'İade Edildi',
             };
             const paymentRows = (customer.payments || []).map((p: any) => ({
               _type: 'payment', _date: new Date(p.date), ...p,
@@ -1353,7 +1362,7 @@ export default function CustomerDetailPage() {
                             <td className="px-2 py-2.5 text-center">
                               <button
                                 onClick={async () => {
-                                  setConfirmModal({ message: 'Bu çek kaydı silinecek ve portföyden çıkarılacak.', onConfirm: async () => { await fetch(`/api/cek/${row.id}`, { method: 'DELETE' }); load(); } });
+                                  setConfirmModal({ message: 'Bu çek kaydı silinecek ve portföyden çıkarılacak.', onConfirm: async () => { const res = await fetch(`/api/cek/${row.id}`, { method: 'DELETE' }); if (!res.ok) alert((await res.json().catch(() => ({})))?.error || 'Silinemedi'); load(); } });
                                 }}
                                 className="opacity-0 group-hover:opacity-100 p-1 rounded text-red-400 hover:text-red-600 hover:bg-red-50 transition-all">
                                 <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>

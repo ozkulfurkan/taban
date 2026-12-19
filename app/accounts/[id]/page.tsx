@@ -344,7 +344,7 @@ export default function AccountEkstrePage() {
     setConfirmModal({ message: 'Bu işlem silinecek.', onConfirm: async () => {
       setOpenRowMenu(null);
       setMenuPos(null);
-      await fetch(`/api/payments/${id}`, { method: 'DELETE' });
+      { const res = await fetch(`/api/payments/${id}`, { method: 'DELETE' }); if (!res.ok) alert((await res.json().catch(() => ({})))?.error || 'Silinemedi'); }
       load();
     }});
   };

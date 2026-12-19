@@ -73,6 +73,7 @@ export default function Sidebar() {
         ...(!isMaterial ? [{ href: '/materials', label: t('nav', 'rawMaterials'), icon: Package }] : []),
         { href: '/accounts', label: t('nav', 'accounts'), icon: Landmark },
         { href: '/cek-portfolyo', label: t('nav', 'checkPortfolio'), icon: ScrollText },
+        { href: '/makbuzlar', label: t('nav', 'receipts'), icon: FileCheck },
       ],
     },
     {

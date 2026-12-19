@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
 import { logAction, getIp } from '@/lib/audit-logger';
 import { rejectForeignRefs, pick } from '@/lib/tenant';
+import { receiptBlockMessage } from '@/lib/receipts';
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
@@ -26,6 +27,13 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   }
   const foreign = await rejectForeignRefs(user.companyId, { supplier: body.supplierId, payment: body.paymentId });
   if (foreign) return foreign;
+
+  // Makbuzu kesilmiş çekin durumu, ödeme bağı ve makbuz takibi makbuz iptal edilmeden değişmez
+  if (body.durum !== undefined || removePayment || removeSupplierPayment || body.makbuzKesildi === false || body.supplierId !== undefined) {
+    const cur = await prisma.cek.findFirst({ where: { id: params.id, companyId: user.companyId }, select: { paymentId: true } });
+    const blocked = cur && await receiptBlockMessage(user.companyId, { cekIds: [params.id], paymentIds: [cur.paymentId] });
+    if (blocked) return NextResponse.json({ error: blocked }, { status: 409 });
+  }
 
   if (removePayment) {
     // Reverting ODENDI → PORTFOY: delete linked payment and restore kasa balance
@@ -91,8 +99,10 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
 
   const cek = await prisma.cek.findFirst({
     where: { id: params.id, companyId: user.companyId },
-    select: { borclu: true, tutar: true, currency: true, seriNo: true },
+    select: { borclu: true, tutar: true, currency: true, seriNo: true, paymentId: true },
   });
+  const blocked = cek && await receiptBlockMessage(user.companyId, { cekIds: [params.id], paymentIds: [cek.paymentId] });
+  if (blocked) return NextResponse.json({ error: blocked }, { status: 409 });
   await prisma.cek.deleteMany({ where: { id: params.id, companyId: user.companyId } });
   if (cek) {
     await logAction({

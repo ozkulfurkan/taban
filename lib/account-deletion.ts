@@ -92,6 +92,7 @@ export async function purgeCompany(companyId: string) {
     await tx.incomingDocument.deleteMany({ where: c });
     await tx.supplierItemMap.deleteMany({ where: c });
     await tx.koli.deleteMany({ where: c });
+    await tx.receipt.deleteMany({ where: c });
     await tx.payment.deleteMany({ where: c });
     await tx.cek.deleteMany({ where: c });
     await tx.materialTransfer.deleteMany({ where: c });

@@ -22,6 +22,8 @@ export const PAGE_KEYS: Array<[string, string | string[]]> = [
   ['/materials', 'materials'],
   ['/accounts', 'accounts'],
   ['/cek-portfolyo', 'cek-portfolyo'],
+  // Makbuzlar (tahsilat / tediye / çek iade): çek portföyü ya da cari izni
+  ['/makbuzlar', ['cek-portfolyo', 'customers', 'suppliers', 'payments']],
   ['/calculations', 'calculations'],
   ['/settings', 'settings'],
   ['/subcontractors', 'fason'],
