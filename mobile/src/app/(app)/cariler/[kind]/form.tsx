@@ -7,10 +7,11 @@ import { Button, ErrorState, Field, Loading, Screen, Segmented, T } from '@/comp
 import { api, ApiError } from '@/core/api';
 import { confirm, notify } from '@/core/dialog';
 import { useApi } from '@/core/query';
+import { amountToInput, parseAmountInput } from '@/core/amount';
 import { useTheme } from '@/hooks/use-theme';
 
 type Kind = 'customer' | 'supplier';
-type Party = { id: string; name: string; currency: string; phone?: string | null; email?: string | null; address?: string | null; taxId?: string | null; taxOffice?: string | null; notes?: string | null; isForeign?: boolean; country?: string | null; city?: string | null };
+type Party = { id: string; name: string; currency: string; phone?: string | null; email?: string | null; address?: string | null; taxId?: string | null; taxOffice?: string | null; notes?: string | null; isForeign?: boolean; country?: string | null; city?: string | null; riskLimit?: number | null };
 const CURRENCIES = ['TRY', 'USD', 'EUR'] as const;
 
 // Müşteri / tedarikçi ekleme ve düzenleme (web ile aynı kurallar: para birimi sonradan değişmez,
@@ -39,6 +40,7 @@ function Form({ kind, base, label, party }: { kind: Kind; base: string; label: s
     phone: party?.phone ?? '', email: party?.email ?? '', address: party?.address ?? '',
     taxId: party?.taxId ?? '', taxOffice: party?.taxOffice ?? '', notes: party?.notes ?? '', code: '',
     foreign: party?.isForeign ? 'yes' : 'no', country: party?.isForeign ? party?.country ?? '' : '', city: party?.city ?? '',
+    riskLimit: party?.riskLimit ? amountToInput(party.riskLimit) : '',
   });
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -52,7 +54,7 @@ function Form({ kind, base, label, party }: { kind: Kind; base: string; label: s
     const body: Record<string, unknown> = {
       name: f.name.trim(), phone: f.phone.trim(), email: f.email.trim(), address: f.address.trim(),
       taxId: f.taxId.trim(), notes: f.notes.trim(),
-      ...(kind === 'customer' ? { taxOffice: foreign ? '' : f.taxOffice.trim(), isForeign: foreign } : {}),
+      ...(kind === 'customer' ? { taxOffice: foreign ? '' : f.taxOffice.trim(), isForeign: foreign, riskLimit: f.riskLimit.trim() ? parseAmountInput(f.riskLimit) : null } : {}),
       ...(foreign ? { country: f.country.trim(), city: f.city.trim() } : {}),
     };
     setSaving(true);
@@ -118,6 +120,10 @@ function Form({ kind, base, label, party }: { kind: Kind; base: string; label: s
         <Field label="Adres" value={f.address} onChangeText={set('address')} multiline style={{ minHeight: 60, paddingTop: 12 }} />
         <Field label={f.foreign === 'yes' ? 'Vergi / şirket no (yabancı)' : 'Vergi no'} value={f.taxId} onChangeText={set('taxId')} keyboardType={f.foreign === 'yes' ? 'default' : 'number-pad'} />
         {kind === 'customer' && f.foreign !== 'yes' ? <Field label="Vergi dairesi" value={f.taxOffice} onChangeText={set('taxOffice')} /> : null}
+        {kind === 'customer' ? (
+          <Field label={`Risk limiti (${party?.currency ?? f.currency}, isteğe bağlı)`} value={f.riskLimit} onChangeText={set('riskLimit')}
+            keyboardType="decimal-pad" placeholder="Boş: limit yok" testID="party-risk-limit" />
+        ) : null}
         <Field label="Notlar" value={f.notes} onChangeText={set('notes')} multiline style={{ minHeight: 60, paddingTop: 12 }} />
         {kind === 'supplier' && !party && manager ? (
           <Field label="SoleCost firma kodu (isteğe bağlı)" value={f.code} onChangeText={set('code')} autoCapitalize="characters" placeholder="SC-XXXXXX" testID="party-code" />

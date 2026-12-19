@@ -22,6 +22,7 @@ import { bump, cartFromOrder, cartKey, fillRange, lastOrderText, type CartRow } 
 import { useApi } from '@/core/query';
 import { useTheme } from '@/hooks/use-theme';
 import { matchesText } from '@shared/search';
+import { recentFirst, type RecentProduct } from '@shared/recent-products';
 
 // Katalog ve sepet: ürün seç → renk + beden adetleri → sepete ekle → siparişi gönder.
 // Web portalındaki gibi sepet tek bir paket sipariş olarak gönderilir.
@@ -48,12 +49,16 @@ export type CatalogProps = {
   lastOrderUrl?: string;
   /** G-27 A-7: yarım sepet bu anahtarla saklanır (ör. müşteri başına); yoksa çıkarken sepet boşaltma onayı */
   draftKey?: string;
+  /** Müşterinin son aldığı ürünler (firma siparişi): listede öne alınır; portalda verilmez */
+  recentUrl?: string;
+  /** Listenin üstünde gösterilecek uyarı (ör. risk limiti) */
+  notice?: React.ReactNode;
 };
 
 type LastOrder = { id: string; customerId?: string | null; createdAt: string; totalQuantity: number; unit?: string | null; productId?: string | null; color?: string | null; sizeDistribution?: Record<string, unknown> | null; orderItems?: unknown };
 
 // Katalog ve sepet: portal müşterisi ve bağlı SoleCost tedarikçisine sipariş veren firma ortak kullanır
-export function OrderCatalog({ catalogUrl, orderUrl, title = 'Katalog', ordersKey, detailHref, extraBody, sentTitle = 'Siparişiniz alındı', solesUrl, mapUrl, onCreated, lastOrderUrl, draftKey }: CatalogProps) {
+export function OrderCatalog({ catalogUrl, orderUrl, title = 'Katalog', ordersKey, detailHref, extraBody, sentTitle = 'Siparişiniz alındı', solesUrl, mapUrl, onCreated, lastOrderUrl, draftKey, recentUrl, notice }: CatalogProps) {
   const c = useTheme();
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
@@ -88,12 +93,19 @@ export function OrderCatalog({ catalogUrl, orderUrl, title = 'Katalog', ordersKe
     setCheckout(true);
     if (r.skipped) notify('Bazı kalemler gelmedi', `${r.skipped} kalemin ürünü katalogda yok ya da birimi farklı.`);
   };
+  const recentQ = useApi<RecentProduct[]>(recentUrl ?? null, undefined, { retry: false });
+  const recent = useMemo(() => (Array.isArray(recentQ.data) ? recentQ.data : []), [recentQ.data]);
+  const recentMap = useMemo(() => new Map(recent.map(r => [r.productId, r])), [recent]);
   const [mode, setMode] = useState<'products' | 'soles'>('products');
   // Liste başlığı: web'de arama alanı; firma ağında "Ürünler | Tabanlarım" seçici
   const listHeader = (
     <View style={{ padding: 16, paddingBottom: 8, gap: 12 }}>
       {Platform.OS === 'web' ? (
         <Field label="Ara" value={search} onChangeText={setSearch} placeholder="Model kodu veya adı" testID="catalog-search" />
+      ) : null}
+      {notice}
+      {recent.length && !term && mode === 'products' ? (
+        <T variant="small" style={{ fontWeight: '600' }} testID="catalog-recent-head">Son aldıkları üstte</T>
       ) : null}
       {solesUrl && mapUrl ? (
         <Segmented value={mode} onChange={setMode} options={[{ value: 'products', label: 'Ürünler' }, { value: 'soles', label: 'Tabanlarım' }]} />
@@ -121,8 +133,8 @@ export function OrderCatalog({ catalogUrl, orderUrl, title = 'Katalog', ordersKe
   );
 
   const rows = useMemo(
-    () => products.filter(p => !term || matchesText(`${p.code ?? ''} ${p.name} ${p.description ?? ''}`, term)),
-    [products, term],
+    () => recentFirst(products.filter(p => !term || matchesText(`${p.code ?? ''} ${p.name} ${p.description ?? ''}`, term)), recent, p => p.id),
+    [products, term, recent],
   );
   const total = cart.reduce((s, i) => s + i.totalQuantity, 0);
   const cartUnit = cartUnitOf(cart);
@@ -187,6 +199,8 @@ export function OrderCatalog({ catalogUrl, orderUrl, title = 'Katalog', ordersKe
                   title={item.code ? `${item.code} · ${item.name}` : item.name}
                   subtitle={item.purchased
                     ? `Daha önce aldınız · ${formatDate(item.purchased.lastAt)}${item.purchased.count > 1 ? ` · ${item.purchased.count} kez` : ''}`
+                    : recentMap.has(item.id)
+                    ? `Son aldı · ${formatDate(recentMap.get(item.id)!.lastDate)}${recentMap.get(item.id)!.count > 1 ? ` · ${recentMap.get(item.id)!.count} kez` : ''}`
                     : item.description || (isPairUnit(item.unit) ? `Beden ${sizesOf(item)[0]}–${sizesOf(item).at(-1)}` : `Birim: ${orderUnit(item.unit)}`)}
                   right={inCart ? formatQty(inCart, item.unit) : undefined}
                   rightSub={inCart ? 'sepette' : undefined}

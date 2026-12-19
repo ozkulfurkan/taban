@@ -16,6 +16,7 @@ import {
 import { isoDay, money } from '@/core/format';
 import { useApi } from '@/core/query';
 import { useTheme } from '@/hooks/use-theme';
+import { RiskNote, riskOver, useCustomerRisk, useRecentProducts } from './customer-insights';
 
 const VAT_RATES = [0, 1, 10, 20];
 const KINDS: DocKind[] = ['sale', 'return', 'purchase', 'purchaseReturn'];
@@ -33,12 +34,16 @@ export type EditDoc = {
   id: string; partyId: string; currency: string; date: string; dueDate: string; vatRate: number; notes: string; lines: FormLine[];
 };
 
+/** Kopyalanan satış: kalemler, KDV ve not yeni belgeye taşınır (tarih bugün, numara yeni) */
+export type DocPrefill = { lines: FormLine[]; vatRate: number; notes: string; notice?: string };
+
 // edit verilirse mevcut belge düzenlenir (PUT). Cari ve döviz düzenlemede değişmez:
 // kalem fiyatları belgenin dövizindedir.
-export function NewDocument({ kind, initialPartyId, edit, onSaved }: {
+export function NewDocument({ kind, initialPartyId, edit, prefill, onSaved }: {
   kind: DocKind;
   initialPartyId?: string;
   edit?: EditDoc;
+  prefill?: DocPrefill;
   onSaved: (doc: { id: string; purchase: boolean }) => void;
 }) {
   const c = useTheme();
@@ -49,9 +54,9 @@ export function NewDocument({ kind, initialPartyId, edit, onSaved }: {
   const [pickingParty, setPickingParty] = useState(false);
   const [date, setDate] = useState(edit?.date ?? isoDay());
   const [dueDate, setDueDate] = useState(edit?.dueDate ?? '');
-  const [vatRate, setVatRate] = useState(edit?.vatRate ?? 0);
-  const [notes, setNotes] = useState(edit?.notes ?? '');
-  const [lines, setLines] = useState<FormLine[]>(edit?.lines ?? []);
+  const [vatRate, setVatRate] = useState(edit?.vatRate ?? prefill?.vatRate ?? 0);
+  const [notes, setNotes] = useState(edit?.notes ?? prefill?.notes ?? '');
+  const [lines, setLines] = useState<FormLine[]>(edit?.lines ?? prefill?.lines ?? []);
   const [editing, setEditing] = useState<FormLine | 'new' | null>(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -66,6 +71,11 @@ export function NewDocument({ kind, initialPartyId, edit, onSaved }: {
     !purchase && partyId ? `/api/customers/${partyId}/prices` : null,
   );
 
+  // Satışta: müşterinin son aldığı ürünler kalem seçicide öne alınır; risk limiti uyarısı (engellemez)
+  const isSale = kind === 'sale';
+  const recent = useRecentProducts(isSale ? partyId : null);
+  const risk = useCustomerRisk(isSale ? partyId : null);
+
   const party = partyDetail.data ?? null;
   const currency = edit?.currency || party?.currency || 'TRY';
   const catalog: Catalog = useMemo(() => ({
@@ -73,11 +83,14 @@ export function NewDocument({ kind, initialPartyId, edit, onSaved }: {
     materials: materials.data ?? [],
     specialPrices: Object.fromEntries((prices.data ?? []).map(p => [p.productId, { unitPrice: p.unitPrice, currency: p.currency }])),
     loading: products.isLoading || materials.isLoading,
-  }), [products.data, materials.data, prices.data, products.isLoading, materials.isLoading]);
+    recent,
+  }), [products.data, materials.data, prices.data, products.isLoading, materials.isLoading, recent]);
 
   const effectiveVat = purchase ? 0 : vatRate;
   const totals = useMemo(() => totalsOf(lines, effectiveVat), [lines, effectiveVat]);
   const partyList = (purchase ? suppliers.data : customers.data) ?? [];
+  // Düzenlemede belge zaten bakiyede; yalnız yeni satışın tutarı riske eklenir
+  const riskExtra = isSale && !edit && risk && risk.currency === currency ? totals.total : 0;
 
   const choosePartyThenCheck = async (id: string) => {
     setPickingParty(false);
@@ -98,6 +111,7 @@ export function NewDocument({ kind, initialPartyId, edit, onSaved }: {
     if (dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) return setError('Vade tarihi geçersiz.');
     const lineError = validateLines(kind, lines);
     if (lineError) return setError(lineError);
+    if (riskOver(risk, riskExtra) && !(await confirm('Risk limiti aşılıyor', 'Bu satışla müşterinin risk limiti aşılıyor. Yine de kaydedilsin mi?', 'Kaydet'))) return;
     setSaving(true);
     try {
       const method = edit ? 'PUT' : 'POST';
@@ -128,6 +142,12 @@ export function NewDocument({ kind, initialPartyId, edit, onSaved }: {
             {party ? `${party.name} · ${currency}` : partyId ? 'Yükleniyor…' : 'Seçmek için dokunun'}
           </T>
         </Card>
+        {isSale ? <RiskNote risk={risk} extra={riskExtra} testID="doc-risk" /> : null}
+        {prefill?.notice ? (
+          <Card style={{ backgroundColor: c.warningSoft, borderColor: c.warningSoft }} testID="doc-copy-notice">
+            <T variant="small">{prefill.notice}</T>
+          </Card>
+        ) : null}
 
         <View style={styles.row}>
           <View style={{ flex: 1 }}>
