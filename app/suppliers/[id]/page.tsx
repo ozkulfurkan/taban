@@ -8,10 +8,11 @@ import { useEffect, useRef, useState } from 'react';
 import { postJson, showSaveError } from '@/app/components/post-json';
 import { useParams, useRouter } from 'next/navigation';
 import AppShell from '@/app/components/app-shell';
-import { Loader2, Pencil, Save, X, Phone, Mail, MapPin, Hash, Download, RotateCcw, Banknote, CheckCircle2, ShoppingBag, Plus, Trash2, Search, ChevronDown, FileText, PlusCircle, AlertTriangle } from '@/app/components/icons';
+import { Loader2, Pencil, Save, X, Phone, Mail, MapPin, Hash, Download, RotateCcw, Banknote, CheckCircle2, ShoppingBag, Plus, Trash2, Search, ChevronDown, FileText, PlusCircle, AlertTriangle , Printer } from '@/app/components/icons';
 import { motion } from 'framer-motion';
 import Link from 'next/link';
 import { formatDate, toDateInputValue } from '@/lib/time';
+import ReceiptModal from '@/app/components/receipt-modal';
 import { useLanguage } from '@/lib/i18n/language-context';
 import { matchesText } from '@/lib/search';
 import FitText from '@/app/components/fit-text';
@@ -878,6 +879,7 @@ export default function SupplierDetailPage() {
   const [paymentsShown, setPaymentsShown] = useState(10);
 
 
+  const [showReceipt, setShowReceipt] = useState(false);
   const load = () => {
     if (!params?.id) return;
     setLoading(true);
@@ -934,7 +936,7 @@ export default function SupplierDetailPage() {
       ? 'Bu çek ödemesi silinecek ve çek portföye geri dönecek. Emin misiniz?'
       : 'Bu ödeme silinecek. Emin misiniz?';
     setConfirmModal({ message: msg, onConfirm: async () => {
-      await fetch(`/api/payments/${id}`, { method: 'DELETE' });
+      { const res = await fetch(`/api/payments/${id}`, { method: 'DELETE' }); if (!res.ok) alert((await res.json().catch(() => ({})))?.error || 'Silinemedi'); }
       if (isCek) {
         setCekPortfoyToast(true);
         setTimeout(() => setCekPortfoyToast(false), 3500);
@@ -1183,6 +1185,13 @@ export default function SupplierDetailPage() {
               </>
             )}
           </div>
+          <button onClick={() => setShowReceipt(true)} data-testid="receipt-open"
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-ink-200 hover:bg-ink-50 text-ink-700 rounded-lg text-xs font-medium transition-colors">
+            <Printer className="w-3.5 h-3.5 text-ink-500" /> Tediye Makbuzu
+          </button>
+          {showReceipt && supplier && (
+            <ReceiptModal type="TEDIYE" supplierId={supplier.id} partyName={supplier.name} onClose={() => setShowReceipt(false)} onDone={load} />
+          )}
           <Link href={`/suppliers/${params.id}/ekstre`}
             className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-ink-200 hover:bg-ink-50 text-ink-700 rounded-lg text-xs font-medium transition-colors">
             <Download className="w-3.5 h-3.5 text-ink-500" /> {t('supplierDetail', 'accountStatement')}

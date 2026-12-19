@@ -7,6 +7,7 @@ import { applyPaymentEffects, releaseCheque } from '@/lib/payment-effects';
 import { parseAmount, round2 } from '@/lib/money';
 import { keepTimeOfDay, parseDateInput } from '@/lib/time';
 import { rejectForeignRefs } from '@/lib/tenant';
+import { receiptBlockMessage } from '@/lib/receipts';
 
 export async function DELETE(_: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
@@ -17,6 +18,10 @@ export async function DELETE(_: NextRequest, { params }: { params: { id: string 
     where: { id: params.id, companyId: user.companyId },
     select: { amount: true, currency: true, method: true, customerId: true, supplierId: true },
   });
+  // Makbuzu kesilmiş kayıt silinemez; bağlı çek (tahsil / ciro) makbuzu da sayılır
+  const linkedCek = await prisma.cek.findFirst({ where: { paymentId: params.id, companyId: user.companyId }, select: { id: true } });
+  const blocked = await receiptBlockMessage(user.companyId, { paymentIds: [params.id], cekIds: [linkedCek?.id] });
+  if (blocked) return NextResponse.json({ error: blocked }, { status: 409 });
   try {
   await prisma.$transaction(async (tx) => {
     const payment = await tx.payment.findFirst({
@@ -79,6 +84,11 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
   const has = (k: string) => Object.prototype.hasOwnProperty.call(body, k);
   const originalAmount = has('originalAmount') ? (body.originalAmount ? round2(parseAmount(body.originalAmount)) : null) : old.originalAmount;
   const exchangeRate = has('exchangeRate') ? (body.exchangeRate ? parseAmount(body.exchangeRate) : null) : old.exchangeRate;
+  // Makbuzu kesilmiş kaydın tutarı değişmez (açıklama ve tarih değişebilir; basılı makbuz aynı kalır)
+  if (amount !== old.amount || (originalAmount ?? null) !== (old.originalAmount ?? null)) {
+    const blocked = await receiptBlockMessage(user.companyId, { paymentIds: [old.id] });
+    if (blocked) return NextResponse.json({ error: blocked }, { status: 409 });
+  }
   const originalCurrency = has('originalCurrency') ? (body.originalCurrency || null) : old.originalCurrency;
   if ((originalAmount !== null && !(originalAmount > 0)) || (exchangeRate !== null && !(exchangeRate > 0))) {
     return NextResponse.json({ error: 'Döviz tutarı veya kur geçersiz' }, { status: 400 });

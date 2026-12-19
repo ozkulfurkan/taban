@@ -141,6 +141,7 @@ model Company {
   statementShareLinks     StatementShareLink[]
   kolis                   Koli[]
   savedReports            SavedReport[]
+  receipts                Receipt[]
 }
 
 model User {
@@ -415,6 +416,7 @@ model Customer {
   kolis                 Koli[]
   dispatches            Dispatch[]
   samples               Sample[]
+  receipts              Receipt[]
 
   @@index([companyId])
 }
@@ -462,6 +464,7 @@ model Supplier {
   cekler              Cek[]
   statementShareLinks StatementShareLink[]
   companyLinks        CompanyLink[]
+  receipts            Receipt[]
 
   @@index([companyId])
 }
@@ -673,6 +676,8 @@ enum CekDurum {
   ODENDI
   KARSILIKS
   IPTAL
+  /// Müşteriye geri verildi ya da (kendi çekimiz) tedarikçiden geri alındı
+  IADE
 }
 
 model Cek {
@@ -1369,6 +1374,48 @@ model LoginAttempt {
 
 // Firma bazında belge numarası sayaçları (fatura, alış, sipariş, destek talebi).
 // key örneği: "invoice:FTR-2026-". Eşzamanlı isteklerde numara çakışmasını önler.
+enum ReceiptType {
+  TAHSILAT
+  TEDIYE
+  CEK_IADE
+}
+
+/// Tahsilat / tediye / çek iade makbuzu. Resmi belge gibi kullanılır: numara atlamasız (DocumentCounter),
+/// firma, cari ve satırlar kesildiği andaki haliyle saklanır; makbuz düzenlenmez ve silinmez, yalnız iptal edilir.
+model Receipt {
+  id              String      @id @default(cuid())
+  companyId       String
+  company         Company     @relation(fields: [companyId], references: [id])
+  type            ReceiptType
+  no              String
+  date            DateTime
+  customerId      String?
+  customer        Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  supplierId      String?
+  supplier        Supplier?   @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  /// Karşı taraf (unvan, VKN/TCKN, vergi dairesi, adres) ve düzenleyen firma: kesildiği andaki kopya
+  party           Json
+  issuer          Json
+  /// Hareket dökümü: tür, çek no, banka, keşideci, vade, tutar, döviz
+  lines           Json
+  total           Float
+  currency        String      @default("TRY")
+  paymentIds      String[]    @default([])
+  cekIds          String[]    @default([])
+  notes           String?
+  createdById     String?
+  createdByName   String?
+  cancelledAt     DateTime?
+  cancelReason    String?
+  cancelledByName String?
+  createdAt       DateTime    @default(now())
+
+  @@unique([companyId, type, no])
+  @@index([companyId, date])
+  @@index([customerId])
+  @@index([supplierId])
+}
+
 model DocumentCounter {
   companyId String
   key       String

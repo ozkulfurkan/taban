@@ -38,6 +38,7 @@ export const DURUM_LABEL: Record<string, string> = {
   KARSILIKSIZ: 'Karşılıksız',
   KARSILIKS: 'Karşılıksız',
   IPTAL: 'İptal',
+  IADE: 'İade edildi',
 };
 
 /** Seçili çeklere uygulanabilecek işlemler (sunucudaki ALLOWED_FROM ile aynı) */
