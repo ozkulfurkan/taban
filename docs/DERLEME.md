@@ -9,11 +9,12 @@ mobil uygulamayı etkileyen **10 iş** (hata düzeltmesi ya da yeni geliştirme)
 - Her derlemeden sonra sayaç sıfırlanır ve aşağıya not edilir.
 - **Sürüm numarası:** App Store'da yayınlanan sürüme yeni derleme gönderilemez. Her mağaza derlemesinden önce `mobile/app.json` içindeki `version` artırılır (1.0.1, 1.0.2…). Derleme numarasını EAS kendisi artırır.
 
-## Derleme bekleyen mobil işler: 1 / 10
+## Derleme bekleyen mobil işler: 2 / 10
 
 | İş | Açıklama | PR |
 | --- | --- | --- |
 | G-53 | İade faturası kalemleri müşteri ekstresinde (ortak `statement-rows`) | [#186](https://github.com/ozkulfurkan/taban/pull/186) |
+| G-54 | Çek durumu "İade edildi" etiketi (mobil çek listesi) | [#187](https://github.com/ozkulfurkan/taban/pull/187) |
 
 Not: İlk Android derlemesi (Google Play dahili test, [#42](https://github.com/ozkulfurkan/taban/pull/42)) sayaçtan bağımsız yapılır; o derleme yukarıdaki işleri de Android'e getirir.
 
