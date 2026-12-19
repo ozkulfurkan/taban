@@ -53,6 +53,8 @@ const API_PAGE_KEYS: Array<[string, string | string[]]> = [
   // Sevk fişi: Sevkiyat ekranı (nakliyeci) ve sipariş detayındaki sevkiyat (Siparişler izni)
   ['/api/dispatches', ['sevkiyat', 'orders']],
   ['/api/reports', 'reports'],
+  // Ödeme hatırlatıcıları: ana sayfa ya da cari izni
+  ['/api/reminders', ['dashboard', 'customers', 'suppliers']],
   ['/api/samples', ['samples', 'orders']],
   // Gelen e-faturalar: alış ekranı
   ['/api/einvoice/incoming', 'purchases'],

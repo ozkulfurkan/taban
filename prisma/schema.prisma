@@ -142,6 +142,7 @@ model Company {
   kolis                   Koli[]
   savedReports            SavedReport[]
   receipts                Receipt[]
+  reminders               Reminder[]
 }
 
 model User {
@@ -175,6 +176,7 @@ model User {
   ticketMessages         TicketMessage[]   @relation("messageAuthor")
   pushTokens             PushToken[]
   notifications          Notification[]
+  reminders              Reminder[]
   createdAt              DateTime          @default(now())
   updatedAt              DateTime          @updatedAt
 }
@@ -399,6 +401,8 @@ model Customer {
   einvoiceAlias         String?
   einvoiceCheckedAt     DateTime?
   currency              String                 @default("TRY")
+  /// Risk limiti (müşteri dövizinde; boş = limit yok). Risk = açık bakiye + tahsil edilmemiş müşteri çekleri; aşılınca uyarılır, engellenmez
+  riskLimit             Float?
   notes                 String?
   status                Int                    @default(0)
   categoryId            String?
@@ -417,6 +421,7 @@ model Customer {
   dispatches            Dispatch[]
   samples               Sample[]
   receipts              Receipt[]
+  reminders             Reminder[]
 
   @@index([companyId])
 }
@@ -465,6 +470,7 @@ model Supplier {
   statementShareLinks StatementShareLink[]
   companyLinks        CompanyLink[]
   receipts            Receipt[]
+  reminders           Reminder[]
 
   @@index([companyId])
 }
@@ -1412,6 +1418,34 @@ model Receipt {
 
   @@unique([companyId, type, no])
   @@index([companyId, date])
+  @@index([customerId])
+  @@index([supplierId])
+}
+
+/// Ödeme hatırlatıcısı ("şu gün ödeyeceğim"): o gün TR 10:00'da atanan kullanıcıya bildirim gider (notifiedAt bir kez)
+model Reminder {
+  id            String    @id @default(cuid())
+  companyId     String
+  company       Company   @relation(fields: [companyId], references: [id])
+  userId        String?
+  user          User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdById   String?
+  createdByName String?
+  customerId    String?
+  customer      Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  supplierId    String?
+  supplier      Supplier? @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  /// Gün: TR öğlen 12:00 olarak saklanır
+  dueDate       DateTime
+  amount        Float?
+  currency      String?
+  note          String
+  doneAt        DateTime?
+  notifiedAt    DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([companyId, dueDate])
+  @@index([userId])
   @@index([customerId])
   @@index([supplierId])
 }
