@@ -141,7 +141,7 @@ function ReminderRow({ r, showParty, showUser, onDone, onEdit, onDelete }: {
   const b = reminderBucket(r.dueDate);
   const href = r.customerId ? `/customers/${r.customerId}` : r.supplierId ? `/suppliers/${r.supplierId}` : null;
   return (
-    <li className="flex items-start gap-3 px-4 py-2.5" data-testid="reminder-row" data-bucket={b}>
+    <li className="flex flex-wrap sm:flex-nowrap items-start gap-x-3 gap-y-1.5 px-4 py-2.5" data-testid="reminder-row" data-bucket={b}>
       <span className={`text-xs font-semibold tabular-nums w-[74px] flex-shrink-0 pt-0.5 ${BUCKET_CLS[b]}`}>{b === 'today' ? 'Bugün' : reminderDayLabel(r.dueDate)}</span>
       <div className="min-w-0 flex-1">
         {showParty && r.partyName && (href ? <Link href={href} className="font-medium text-ink-800 hover:underline">{r.partyName}</Link> : <span className="font-medium text-ink-800">{r.partyName}</span>)}
@@ -153,7 +153,8 @@ function ReminderRow({ r, showParty, showUser, onDone, onEdit, onDelete }: {
           </p>
         )}
       </div>
-      <div className="flex items-center gap-1 flex-shrink-0">
+      {/* Telefonda eylemler metnin altına iner, metin daralmasın */}
+      <div className="flex items-center gap-1 flex-shrink-0 w-full sm:w-auto justify-end">
         <button type="button" onClick={onEdit} aria-label="Düzenle" className="p-1.5 rounded-lg text-ink-400 hover:text-ink-700 hover:bg-ink-100"><Pencil className="w-3.5 h-3.5" /></button>
         {onDelete && <button type="button" onClick={onDelete} aria-label="Sil" className="p-1.5 rounded-lg text-ink-400 hover:text-red-600 hover:bg-red-50"><Trash2 className="w-3.5 h-3.5" /></button>}
         <button type="button" onClick={onDone} data-testid="reminder-done"

@@ -100,3 +100,26 @@ test('copyInvoiceItems: aynı döviz fiyat korunur, farklı dövizde kurla çevr
   assert.equal(noRate.items[0].unitPrice, null);
   assert.equal(copyNotice({ converted: false, missing: false, special: false }, 'TRY', 'TRY'), undefined);
 });
+
+import { parseRiskLimit } from '../../lib/money';
+
+test('parseRiskLimit: binlik noktalı giriş, boş = limit yok, negatif hata', () => {
+  assert.equal(parseRiskLimit('100.000'), 100000);
+  assert.equal(parseRiskLimit('1.250.000,50'), 1250000.5);
+  assert.equal(parseRiskLimit('2500,75'), 2500.75);
+  assert.equal(parseRiskLimit(75000), 75000);
+  assert.equal(parseRiskLimit(''), null);
+  assert.equal(parseRiskLimit(null), null);
+  assert.equal(parseRiskLimit('0'), null);
+  assert.equal(parseRiskLimit('-5'), undefined);
+  assert.equal(parseRiskLimit('abc'), undefined);
+});
+
+import { parseLargeAmount } from '../../lib/money';
+
+test('parseLargeAmount: binlik noktalı tutar', () => {
+  assert.equal(parseLargeAmount('12.500'), 12500);
+  assert.equal(parseLargeAmount('12.500,25'), 12500.25);
+  assert.equal(parseLargeAmount('12,5'), 12.5);
+  assert.equal(parseLargeAmount(12500), 12500);
+});

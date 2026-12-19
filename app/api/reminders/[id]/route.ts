@@ -5,7 +5,7 @@ import { prisma } from '@/lib/prisma';
 import { hasFullAccess } from '@/lib/access';
 import { reminderDueDate } from '@/lib/reminder-day';
 import { reminderInclude, reminderOut } from '@/lib/reminders';
-import { parseAmount, round2 } from '@/lib/money';
+import { parseLargeAmount, round2 } from '@/lib/money';
 
 async function load(id: string, companyId: string) {
   return prisma.reminder.findFirst({ where: { id, companyId } });
@@ -37,7 +37,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   if (body.amount !== undefined) {
     if (body.amount === null || body.amount === '') data.amount = null;
     else {
-      const n = parseAmount(body.amount);
+      const n = parseLargeAmount(body.amount);
       if (!Number.isFinite(n) || n < 0) return NextResponse.json({ error: 'Tutar geçersiz' }, { status: 400 });
       data.amount = n > 0 ? round2(n) : null;
     }

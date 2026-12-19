@@ -163,10 +163,19 @@ export function riskStatus(limit: number | null | undefined, risk: number, extra
   return { level, total, ratio, over: round2(Math.max(0, total - limit)) };
 }
 
+/**
+ * Elle yazılan büyük tutar (risk limiti, ödeme sözü): "100.000" ve "1.250.000,50" binlik noktalı okunur
+ * (parseAmount tek noktayı ondalık sayar; bu alanlarda kullanıcı binlik ayırıcıyla yazar). Diğer biçimler parseAmount ile.
+ */
+export function parseLargeAmount(input: unknown): number {
+  const str = typeof input === 'string' ? input.trim() : input;
+  return typeof str === 'string' && /^\d{1,3}(\.\d{3})+(,\d*)?$/.test(str) ? parseAmount(str.replace(/\./g, '')) : parseAmount(str);
+}
+
 /** Risk limiti girdisi: boş → null (limit yok), geçersiz/negatif → undefined (hata) */
 export function parseRiskLimit(input: unknown): number | null | undefined {
   if (input === null || input === undefined || (typeof input === 'string' && input.trim() === '')) return null;
-  const n = parseAmount(input);
+  const n = parseLargeAmount(input);
   if (!Number.isFinite(n) || n < 0) return undefined;
   return n === 0 ? null : round2(n);
 }

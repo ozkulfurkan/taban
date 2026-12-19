@@ -5,7 +5,7 @@ import { prisma } from '@/lib/prisma';
 import { hasFullAccess } from '@/lib/access';
 import { reminderDueDate } from '@/lib/reminder-day';
 import { reminderInclude, reminderOut } from '@/lib/reminders';
-import { parseAmount, isCurrency, round2 } from '@/lib/money';
+import { parseLargeAmount, isCurrency, round2 } from '@/lib/money';
 
 // Ödeme hatırlatıcıları. Varsayılan: bana atanmış açık hatırlatıcılar.
 // ?all=1 firma sahibi/yönetici için herkesinki; customerId / supplierId ile o carinin açık hatırlatıcıları;
@@ -45,7 +45,7 @@ export async function POST(req: NextRequest) {
 
   let amount: number | null = null;
   if (body.amount !== undefined && body.amount !== null && body.amount !== '') {
-    const n = parseAmount(body.amount);
+    const n = parseLargeAmount(body.amount);
     if (!Number.isFinite(n) || n < 0) return NextResponse.json({ error: 'Tutar geçersiz' }, { status: 400 });
     amount = n > 0 ? round2(n) : null;
   }
