@@ -5,7 +5,6 @@
 import Link from 'next/link';
 import { FileDown, Truck } from '@/app/components/icons';
 import { STATUS_LABEL, STATUS_TONE } from '@/app/invoices/einvoice-card';
-import { AWAITING_SIGN_NOTE, awaitingPortalSign } from '@/lib/einvoice/codes';
 
 export type SaleDispatch = { id: string; no: string; fromInvoice: boolean; edocument: { id: string; documentNo: string; status: string; message: string | null } | null } | null;
 
@@ -29,7 +28,6 @@ export default function SaleDespatchCard({ isReturn, dispatch, onRetry }: {
         <span className="font-mono text-sm text-ink-800" data-testid="sale-despatch-no">{doc!.documentNo}</span>
         <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${STATUS_TONE[doc!.status] ?? 'bg-ink-100'}`} data-testid="sale-despatch-status">{STATUS_LABEL[doc!.status] ?? doc!.status}</span>
         <Link href={`/sevkiyat/${dispatch.id}`} className="text-sm text-brand-700 hover:underline">Sevk fişi {dispatch.no}</Link>
-        {doc!.status === 'SENT' && awaitingPortalSign(doc!.message) && <span className="basis-full text-sm text-amber-800" data-testid="edoc-awaiting-sign">{AWAITING_SIGN_NOTE}</span>}
         {doc!.status !== 'QUEUED' && <a href={`/api/einvoice/${doc!.id}/pdf`} target="_blank" rel="noopener" className={`${btn} border border-ink-200 text-ink-700 hover:bg-ink-50 ml-auto`}><FileDown className="w-4 h-4" /> PDF</a>}
       </>) : !dispatch.fromInvoice ? (
         <span className="text-sm text-ink-600">Bu satış <Link href={`/sevkiyat/${dispatch.id}`} className="text-brand-700 hover:underline">{dispatch.no}</Link> sevk fişinden açıldı; e-İrsaliye o fişten gönderilir.</span>

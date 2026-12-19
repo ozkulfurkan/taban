@@ -192,13 +192,3 @@ test('parseExchangeRate: PricingExchangeRate, önekli/öneksiz, yoksa null', asy
   assert.equal(parseExchangeRate('<Invoice><cbc:PayableAmount>10</cbc:PayableAmount></Invoice>'), null);
   assert.equal(parseExchangeRate('<Invoice><cac:PricingExchangeRate><cbc:CalculationRate>0</cbc:CalculationRate></cac:PricingExchangeRate></Invoice>'), null);
 });
-
-test('awaitingPortalSign: entegratörde taslak / imza-onay bekleyen durumlar', async () => {
-  const { awaitingPortalSign } = await import('../../lib/einvoice/codes');
-  for (const m of ['GÖNDERİM ONAYI BEKLENİYOR', '41 - GÖNDERİM ONAYI BEKLENİYOR', 'IMZA BEKLIYOR', 'İMZA BEKLİYOR (KULLANICI)', '37 - WAITINGFORSIGN', 'ONAY BEKLİYOR', 'Taslak']) {
-    assert.equal(awaitingPortalSign(m), true, m);
-  }
-  for (const m of ['1300 - BAŞARIYLA TAMAMLANDI', 'Kabul edildi', 'ONAY SONUCU BEKLENIYOR 9100', 'GÖNDERİLİYOR', '', null]) {
-    assert.equal(awaitingPortalSign(m), false, String(m));
-  }
-});
