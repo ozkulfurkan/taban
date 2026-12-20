@@ -1,8 +1,8 @@
 // Makbuz belgesi (tahsilat / tediye / çek iade): satırların çıkarılması, toplamlar ve A4 çıktı (iki nüsha).
 // Veritabanına erişmez; sunucu (makbuz keserken) ve tarayıcı (yazdırırken) aynı kodu kullanır.
-import { amountInWords } from '@/lib/einvoice/amount-words';
-import { round2 } from '@/lib/money';
-import { formatDate } from '@/lib/time';
+import { amountInWords } from './einvoice/amount-words';
+import { round2 } from './money';
+import { formatDate } from './time';
 
 export type ReceiptTypeKey = 'TAHSILAT' | 'TEDIYE' | 'CEK_IADE';
 
@@ -169,14 +169,19 @@ function signatories(doc: ReceiptDoc): [string, string] {
 
 function copyHtml(doc: ReceiptDoc) {
   const hasCek = doc.lines.some(l => l.method === 'Çek');
+  // Satırların hepsi çekse "Tür" sütunu bir şey söylemez; basılmaz
+  const showType = !hasCek || doc.lines.some(l => l.method !== 'Çek');
+  const typeTh = showType ? '<th>Tür</th>' : '';
+  const typeTd = (l: ReceiptLine) => (showType ? `<td>${esc(l.method)}</td>` : '');
   const head = hasCek
-    ? '<th>Tür</th><th>Çek No</th><th>Banka / Şube</th><th>Keşideci</th><th>Vade</th><th class="n">Tutar</th>'
-    : '<th>Tür</th><th>Tarih</th><th>Açıklama</th><th class="n">Tutar</th>';
+    ? `${typeTh}<th>Çek No</th><th>Banka / Şube</th><th>Keşideci</th><th>Vade</th><th class="n">Tutar</th>`
+    : `${typeTh}<th>Tarih</th><th>Açıklama</th><th class="n">Tutar</th>`;
+  const colCount = (hasCek ? 5 : 3) + (showType ? 1 : 0);
   const rows = doc.lines.map(l => hasCek
-    ? `<tr><td>${esc(l.method)}</td><td>${esc(l.cekNo || '')}</td><td>${esc(l.bank || '')}</td><td>${esc(l.drawer || '')}</td><td>${l.dueDate ? esc(formatDate(l.dueDate)) : ''}</td><td class="n">${money(l.amount)} ${esc(l.currency)}</td></tr>`
-    : `<tr><td>${esc(l.method)}</td><td>${esc(formatDate(l.date))}</td><td>${esc(l.note || '')}</td><td class="n">${money(l.amount)} ${esc(l.currency)}</td></tr>`).join('');
+    ? `<tr>${typeTd(l)}<td>${esc(l.cekNo || '')}</td><td>${esc(l.bank || '')}</td><td>${esc(l.drawer || '')}</td><td>${l.dueDate ? esc(formatDate(l.dueDate)) : ''}</td><td class="n">${money(l.amount)} ${esc(l.currency)}</td></tr>`
+    : `<tr>${typeTd(l)}<td>${esc(formatDate(l.date))}</td><td>${esc(l.note || '')}</td><td class="n">${money(l.amount)} ${esc(l.currency)}</td></tr>`).join('');
   const totals = receiptTotals(doc.lines);
-  const cols = hasCek ? 5 : 3;
+  const cols = colCount - 1;
   const totalRows = totals.map(t => `<tr class="tot"><td colspan="${cols}">TOPLAM</td><td class="n">${money(t.amount)} ${esc(t.currency)}</td></tr>`).join('');
   const words = totals.map(t => amountInWords(t.amount, t.currency)).join(' + ');
   const i = doc.issuer, p = doc.party;
@@ -196,7 +201,7 @@ function copyHtml(doc: ReceiptDoc) {
   </header>
   <div class="party"><b>${doc.type === 'TAHSILAT' || (doc.type === 'CEK_IADE' && doc.direction !== 'supplier') ? 'Müşteri' : 'Tedarikçi'}:</b> ${esc(p.name)}${idLine(p) ? ` · ${idLine(p)}` : ''}${p.address ? `<br>${esc(p.address)}` : ''}</div>
   <p class="sentence">${esc(receiptSentence(doc))}</p>
-  <table class="lines"><thead><tr>${head}</tr></thead><tbody>${rows}${totalRows}</tbody></table>
+  <table class="lines"><thead><tr class="cont"><th colspan="${colCount}">${esc(RECEIPT_TITLE[doc.type])} · Belge No ${esc(doc.no)}</th></tr><tr>${head}</tr></thead><tbody>${rows}${totalRows}</tbody></table>
   <p class="words">${esc(words)}</p>
   ${doc.notes ? `<p class="note"><b>Açıklama:</b> ${esc(doc.notes)}</p>` : ''}
   ${doc.cancelledAt ? `<p class="note"><b>İptal:</b> ${esc(formatDate(doc.cancelledAt))}${doc.cancelReason ? ` — ${esc(doc.cancelReason)}` : ''}</p>` : ''}
@@ -211,7 +216,7 @@ function copyHtml(doc: ReceiptDoc) {
 export function receiptHtml(doc: ReceiptDoc) {
   return `<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>${esc(RECEIPT_TITLE[doc.type])} ${esc(doc.no)}</title>
 <style>
-@page { size: A4; margin: 8mm; }
+@page { size: A4; margin: 8mm 8mm 10mm; @bottom-right { content: "${doc.no.replace(/[^A-Za-z0-9-]/g, '')} · Sayfa " counter(page) " / " counter(pages); font: 7.5pt Arial, Helvetica, sans-serif; color: #555; } }
 * { box-sizing: border-box; }
 body { margin: 0; font: 9.5pt/1.35 Arial, Helvetica, sans-serif; color: #111; }
 html, body { height: auto; }
@@ -229,6 +234,8 @@ header { display: flex; justify-content: space-between; gap: 6mm; border-bottom:
 .lines { width: 100%; border-collapse: collapse; margin-top: 1mm; }
 .lines th, .lines td { border: 1px solid #555; padding: 1mm 1.5mm; text-align: left; }
 .lines th { background: #eee; font-size: 8.5pt; }
+.lines thead { display: table-header-group; }
+.lines tr.cont th { background: none; border: none; padding: 0 0 .5mm; text-align: right; font-weight: normal; font-size: 7.5pt; color: #555; }
 .n { text-align: right !important; white-space: nowrap; }
 .tot td { font-weight: bold; background: #f6f6f6; }
 .words { font-weight: bold; margin: 1.5mm 0; }

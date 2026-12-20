@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
 import { logAction, getIp } from '@/lib/audit-logger';
 import { ReceiptError, cancelReceipt } from '@/lib/receipts';
+import { receiptShareUrl } from '@/lib/receipt-share';
 
 export async function GET(_: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
@@ -11,7 +12,8 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
   const user = session.user as any;
   const r = await prisma.receipt.findFirst({ where: { id: params.id, companyId: user.companyId } });
   if (!r) return NextResponse.json({ error: 'Makbuz bulunamadı' }, { status: 404 });
-  return NextResponse.json(r);
+  // Paylaşım linki yalnız silinmemiş makbuzda verilir
+  return NextResponse.json({ ...r, shareUrl: r.cancelledAt ? null : receiptShareUrl(r.id) });
 }
 
 // Makbuz düzenlenmez. { action: 'delete' } ile silinir: listelerden kalkar, kayıt işlem geçmişi için saklanır, numara

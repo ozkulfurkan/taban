@@ -14,6 +14,7 @@ import { Loader2, Pencil, FileText, ShoppingCart, Download, RotateCcw, Phone, Ma
 import Link from 'next/link';
 import { formatDate, toDateInputValue } from '@/lib/time';
 import PartyMovements from '@/app/components/party-movements';
+import { ReceiptAlsoCheckbox, issueReceiptFor, useReceiptAlso } from '@/app/components/receipt-auto';
 import { useLanguage } from '@/lib/i18n/language-context';
 import FitText from '@/app/components/fit-text';
 import MoreMenu from '@/app/components/more-menu';
@@ -118,6 +119,7 @@ function TahsilatModal({ customer, onClose, onSaved }: { customer: any; onClose:
     setForm(p => ({ ...p, recordedAmount: v, exchangeRate: (amt > 0 && rec > 0) ? rateInput(amt / rec) : p.exchangeRate }));
   };
 
+  const [receiptAlso, setReceiptAlso] = useReceiptAlso();
   const handle = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.accountId || amt <= 0 || (!isSameCurrency && finalRecorded <= 0)) return;
@@ -129,7 +131,7 @@ function TahsilatModal({ customer, onClose, onSaved }: { customer: any; onClose:
         const rateNote = `${fmtMoney(amt)} ${form.paymentCurrency} | Kur: 1 ${customer.currency} = ${round4(parseFloat(form.exchangeRate) || 0).toLocaleString('tr-TR', { maximumFractionDigits: 4 })} ${form.paymentCurrency}`;
         notes = notes ? `${notes} | ${rateNote}` : rateNote;
       }
-      await postJson('/api/payments', {
+      const payment = await postJson<{ id: string }>('/api/payments', {
           customerId: customer.id,
           accountId: form.accountId,
           amount: savedAmt,
@@ -140,6 +142,7 @@ function TahsilatModal({ customer, onClose, onSaved }: { customer: any; onClose:
           date: form.date || nowIstanbulISO(),
           notes,
         });
+      if (receiptAlso) await issueReceiptFor({ type: 'TAHSILAT', customerId: customer.id, paymentIds: [payment.id], date: form.date || null });
       onSaved(savedAmt);
     } catch (e) { showSaveError(e); }
     finally { setSaving(false); }
@@ -207,6 +210,7 @@ function TahsilatModal({ customer, onClose, onSaved }: { customer: any; onClose:
             <input value={form.notes} onChange={e => set('notes', e.target.value)}
               className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
           </div>
+          <ReceiptAlsoCheckbox checked={receiptAlso} onChange={setReceiptAlso} />
           {!canSave && (
             <p className="text-xs text-ink-500" data-testid="tahsilat-why">
               {!form.accountId ? 'Kasa / hesap seçin.' : !(amt > 0) ? 'Tutar 0\'dan büyük olmalı.' : 'Cariye kaydedilecek tutarı girin.'}
@@ -604,13 +608,14 @@ function CekKayitModal({ customer, onClose, onSaved }: { customer: any; onClose:
 
   const avgVade = calcAvgVade(checks);
 
+  const [receiptAlso, setReceiptAlso] = useReceiptAlso();
   const handleSave = async () => {
     if (!checks.length) return;
     setSaving(true);
     try {
       // lineNo: aynı içerikli iki çek (aynı borçlu/vade/tutar) mükerrer sayılmasın (lib/request-dedup.ts)
-      await Promise.all(checks.map((c, lineNo) =>
-        postJson('/api/cek', {
+      const saved = await Promise.all(checks.map((c, lineNo) =>
+        postJson<{ id: string }>('/api/cek', {
             lineNo,
             customerId: customer.id,
             borclu: c.borclu,
@@ -628,6 +633,7 @@ function CekKayitModal({ customer, onClose, onSaved }: { customer: any; onClose:
             bankasi: c.bankasi || null,
           })
       ));
+      if (receiptAlso) await issueReceiptFor({ type: 'TAHSILAT', customerId: customer.id, cekIds: saved.map(c => c.id) });
       onSaved();
     } catch (e) { showSaveError(e); } finally { setSaving(false); }
   };
@@ -718,7 +724,8 @@ function CekKayitModal({ customer, onClose, onSaved }: { customer: any; onClose:
             )}
           </div>
 
-          <div className="flex justify-end gap-2 px-6 py-4 border-t border-ink-100 flex-shrink-0">
+          <div className="flex flex-wrap items-center justify-end gap-2 px-6 py-4 border-t border-ink-100 flex-shrink-0">
+            <div className="mr-auto"><ReceiptAlsoCheckbox checked={receiptAlso} onChange={setReceiptAlso} /></div>
             <button onClick={onClose} className="px-4 py-2 text-sm text-ink-600 border border-ink-200 rounded-lg hover:bg-ink-50">{t('common', 'cancel')}</button>
             <button data-submit onClick={handleSave} disabled={saving || checks.length === 0}
               className="px-5 py-2 text-sm bg-brand-700 hover:bg-brand-800 text-white rounded-lg font-medium disabled:opacity-50 flex items-center gap-2">

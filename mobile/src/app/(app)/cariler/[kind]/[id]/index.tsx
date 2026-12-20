@@ -156,6 +156,7 @@ export default function PartyDetail() {
             />
           ) : null}
           <Button title="Ekstre" icon="doc" variant="secondary" onPress={() => router.push(`/cariler/${k}/${id}/ekstre`)} style={styles.action} />
+          <Button title="Makbuzlar" icon="doc" variant="secondary" onPress={() => router.push(`/cariler/${k}/${id}/makbuzlar`)} style={styles.action} testID="party-receipts" />
           {k === 'customer' && seesSamples ? (
             <Button title="Numuneler" icon="send" variant="secondary" style={styles.action} testID="party-samples"
               onPress={() => router.push(`/numune?customerId=${id}`)} />

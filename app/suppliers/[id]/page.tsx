@@ -12,6 +12,7 @@ import { motion } from 'framer-motion';
 import Link from 'next/link';
 import { formatDate, toDateInputValue } from '@/lib/time';
 import PartyMovements from '@/app/components/party-movements';
+import { ReceiptAlsoCheckbox, issueReceiptFor, useReceiptAlso } from '@/app/components/receipt-auto';
 import { useLanguage } from '@/lib/i18n/language-context';
 import { matchesText } from '@/lib/search';
 import FitText from '@/app/components/fit-text';
@@ -117,6 +118,7 @@ function OdemeModal({ supplier, onClose, onSaved }: {
     setForm(p => ({ ...p, recordedAmount: v, exchangeRate: (amt > 0 && rec > 0) ? rateInput(amt / rec) : p.exchangeRate }));
   };
 
+  const [receiptAlso, setReceiptAlso] = useReceiptAlso();
   const handle = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.accountId || amt <= 0 || (!isSameCurrency && finalRecorded <= 0)) return;
@@ -128,7 +130,7 @@ function OdemeModal({ supplier, onClose, onSaved }: {
         const rateNote = `${fmtMoney(amt)} ${form.paymentCurrency} | Kur: 1 ${supplier.currency} = ${round4(parseFloat(form.exchangeRate) || 0).toLocaleString('tr-TR', { maximumFractionDigits: 4 })} ${form.paymentCurrency}`;
         notes = notes ? `${notes} | ${rateNote}` : rateNote;
       }
-      await postJson('/api/payments', {
+      const payment = await postJson<{ id: string }>('/api/payments', {
           supplierId: supplier.id,
           accountId: form.accountId,
           amount: savedAmt,
@@ -139,6 +141,7 @@ function OdemeModal({ supplier, onClose, onSaved }: {
           date: form.date || nowIstanbulISO(),
           notes,
         });
+      if (receiptAlso) await issueReceiptFor({ type: 'TEDIYE', supplierId: supplier.id, paymentIds: [payment.id], date: form.date || null });
       onSaved(savedAmt);
     } catch (err) { showSaveError(err); }
     finally { setSaving(false); }
@@ -207,6 +210,7 @@ function OdemeModal({ supplier, onClose, onSaved }: {
             <input value={form.notes} onChange={e => set('notes', e.target.value)}
               className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" />
           </div>
+          <ReceiptAlsoCheckbox checked={receiptAlso} onChange={setReceiptAlso} />
           <div className="flex gap-3 pt-1">
             <button type="button" onClick={onClose}
               className="flex-1 py-2 border border-ink-200 rounded-lg text-sm text-ink-600 hover:bg-ink-50">{t('common', 'cancel')}</button>
@@ -626,10 +630,14 @@ function TedarikciCekModal({ supplier, onClose, onSaved }: {
     });
   };
 
+  const [receiptAlso, setReceiptAlso] = useReceiptAlso();
   const handleSave = async () => {
     if (!allChecks.length) return;
     setSaving(true);
     try {
+      // Makbuz da kes: tediye makbuzu çek ödemelerinden kesilir
+      const paymentIds: string[] = [];
+      const keep = (p: Promise<{ id: string }>) => p.then(x => { paymentIds.push(x.id); return x; });
       await Promise.all([
         // Kendi çekleri → çek kaydı oluştur + ödeme kaydı
         // lineNo: aynı içerikli iki çek/ödeme satırı mükerrer sayılmasın (lib/request-dedup.ts)
@@ -652,7 +660,7 @@ function TedarikciCekModal({ supplier, onClose, onSaved }: {
         ...kendiCekler.map((c, i) => {
           const fxAmt = fxAmounts[c.id] ? parseFloat(fxAmounts[c.id]) : 0;
           const hasFx = supplier.currency !== 'TRY' && fxAmt > 0;
-          return postJson('/api/payments', {
+          return keep(postJson<{ id: string }>('/api/payments', {
               lineNo: `KP${i}`,
               supplierId: supplier.id,
               amount: hasFx ? fxAmt : parseFloat(c.tutar),
@@ -669,7 +677,7 @@ function TedarikciCekModal({ supplier, onClose, onSaved }: {
                 `Vade: ${fmtDateC(c.vadesi)}`,
                 aciklama,
               ].filter(Boolean).join(' | '),
-          });
+          }));
         }),
         // Portföy çekleri → durumu güncelle + ödeme kaydı
         ...portfoyCekler.map(c =>
@@ -683,7 +691,7 @@ function TedarikciCekModal({ supplier, onClose, onSaved }: {
         ...portfoyCekler.map((c, i) => {
           const fxAmt = fxAmounts[c.id] ? parseFloat(fxAmounts[c.id]) : 0;
           const hasFx = supplier.currency !== 'TRY' && fxAmt > 0;
-          return postJson('/api/payments', {
+          return keep(postJson<{ id: string }>('/api/payments', {
               lineNo: `PP${i}`,
               supplierId: supplier.id,
               amount: hasFx ? fxAmt : parseFloat(c.tutar),
@@ -701,9 +709,10 @@ function TedarikciCekModal({ supplier, onClose, onSaved }: {
                 (c.cekSahibi || c.borclu) ? `Sahibi: ${c.cekSahibi || c.borclu}` : '',
                 aciklama,
               ].filter(Boolean).join(' | '),
-          });
+          }));
         }),
       ]);
+      if (receiptAlso) await issueReceiptFor({ type: 'TEDIYE', supplierId: supplier.id, paymentIds });
       onSaved();
       onClose();
     } catch (err) { showSaveError(err); }
@@ -825,7 +834,8 @@ function TedarikciCekModal({ supplier, onClose, onSaved }: {
             </div>
           </div>
 
-          <div className="flex gap-3 p-5 border-t flex-shrink-0">
+          <div className="flex flex-wrap gap-3 p-5 border-t flex-shrink-0">
+            <div className="w-full"><ReceiptAlsoCheckbox checked={receiptAlso} onChange={setReceiptAlso} /></div>
             <button onClick={onClose}
               className="flex-1 py-2 border border-ink-200 rounded-lg text-sm text-ink-600 hover:bg-ink-50">İptal</button>
             <button data-submit onClick={handleSave} disabled={saving || allChecks.length === 0}

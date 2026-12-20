@@ -134,3 +134,24 @@ test('veritabanı satırından belge: tedarikçili çek iadesi tedarikçi yönü
   assert.equal(d.direction, 'supplier');
   assert.equal(toReceiptDoc({ ...d, supplierId: null, party: doc.party, issuer: doc.issuer, lines: doc.lines }).direction, 'customer');
 });
+
+test('tüm satırlar çekse Tür sütunu basılmaz; karışıkta basılır', () => {
+  const onlyCek = receiptHtml({ ...doc, lines: [cekLine(cek), cekLine(cek)] });
+  assert.doesNotMatch(onlyCek, /<th>Tür<\/th>/);
+  assert.match(onlyCek, /<td colspan="4">TOPLAM/);
+  const mixed = receiptHtml({ ...doc, lines: [cekLine(cek), paymentLine({ date: '2026-12-02T09:00:00.000Z', amount: 5, currency: 'TRY', method: 'Nakit' })] });
+  assert.match(mixed, /<th>Tür<\/th>/);
+  assert.match(mixed, /<td colspan="5">TOPLAM/);
+  const cash = receiptHtml({ ...doc, lines: [paymentLine({ date: '2026-12-02T09:00:00.000Z', amount: 5, currency: 'TRY', method: 'Nakit' })] });
+  assert.match(cash, /<th>Tür<\/th>/);
+  assert.match(cash, /<td colspan="3">TOPLAM/);
+});
+
+test('devam sayfası: tablo başlığında belge no tekrarlanır, altta sayfa numarası', () => {
+  const html = receiptHtml(doc);
+  assert.match(html, /<thead><tr class="cont"><th colspan="\d">TAHSİLAT MAKBUZU · Belge No TM-2026-000001<\/th><\/tr>/);
+  assert.match(html, /thead \{ display: table-header-group; \}/);
+  assert.match(html, /@bottom-right \{ content: "TM-2026-000001 · Sayfa " counter\(page\) " \/ " counter\(pages\)/);
+  const odd = receiptHtml({ ...doc, no: 'X"};a{' });
+  assert.match(odd, /content: "Xa · Sayfa "/);
+});

@@ -1,10 +1,11 @@
 'use client';
 
-// Makbuz listelerinde ortak akışlar: yazdır ve sil. Silinen makbuz listelerden kalkar; kayıtları yeniden
+// Makbuz listelerinde ortak akışlar: yazdır, paylaş ve sil. Silinen makbuz listelerden kalkar; kayıtları yeniden
 // "makbuz bekleyen" listesine düşer. Çek iade makbuzu silinince iade geri alınır (çek ve ödeme geri gelir).
 import { useState, type ReactNode } from 'react';
 import { AlertTriangle, Loader2 } from '@/app/components/icons';
 import { printReceipt } from '@/app/components/receipt-print';
+import { ReceiptShareModal } from '@/app/components/receipt-share';
 
 export type ReceiptRowLike = {
   id: string; no: string; type: string; date: string;
@@ -15,10 +16,11 @@ export type ReceiptRowLike = {
 
 export function useReceiptFlows(onChanged: () => void): {
   print: (r: ReceiptRowLike) => Promise<void>; printing: string | null;
-  remove: (r: ReceiptRowLike) => void; node: ReactNode;
+  remove: (r: ReceiptRowLike) => void; share: (r: ReceiptRowLike) => void; node: ReactNode;
 } {
   const [printing, setPrinting] = useState<string | null>(null);
   const [removing, setRemoving] = useState<ReceiptRowLike | null>(null);
+  const [sharing, setSharing] = useState<ReceiptRowLike | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -39,7 +41,7 @@ export function useReceiptFlows(onChanged: () => void): {
   };
 
   const close = () => { if (!busy) { setRemoving(null); setError(''); } };
-  const node = removing && (
+  const removeNode = removing && (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/40" onClick={close} />
       <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 space-y-4 border border-ink-200/80" role="dialog" aria-label="Makbuzu sil">
@@ -67,5 +69,11 @@ export function useReceiptFlows(onChanged: () => void): {
       </div>
     </div>
   );
-  return { print, printing, remove: setRemoving, node };
+  const node = (
+    <>
+      {removeNode}
+      {sharing && <ReceiptShareModal receipt={sharing} onClose={() => setSharing(null)} />}
+    </>
+  );
+  return { print, printing, remove: setRemoving, share: setSharing, node };
 }
