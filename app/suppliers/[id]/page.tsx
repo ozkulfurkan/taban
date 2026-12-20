@@ -11,8 +11,6 @@ import { Loader2, Pencil, Save, X, Phone, Mail, MapPin, Hash, Download, RotateCc
 import { motion } from 'framer-motion';
 import Link from 'next/link';
 import { formatDate, toDateInputValue } from '@/lib/time';
-import ReceiptModal from '@/app/components/receipt-modal';
-import PartyReceipts from '@/app/components/party-receipts';
 import PartyMovements from '@/app/components/party-movements';
 import { useLanguage } from '@/lib/i18n/language-context';
 import { matchesText } from '@/lib/search';
@@ -879,7 +877,6 @@ export default function SupplierDetailPage() {
   const [supplierCekler, setSupplierCekler] = useState<any[]>([]);
 
 
-  const [showReceipt, setShowReceipt] = useState(false);
   const load = () => {
     if (!params?.id) return;
     setLoading(true);
@@ -1081,7 +1078,6 @@ export default function SupplierDetailPage() {
         <SupplierNetworkCard supplierId={params.id as string} />
 
         {supplier && <PartyReminders party={{ kind: 'supplier', id: supplier.id, name: supplier.name, currency: supplier.currency }} />}
-        {supplier && <PartyReceipts supplierId={supplier.id} refreshKey={supplier} onChanged={load} />}
 
         {/* Balance cards */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -1164,13 +1160,10 @@ export default function SupplierDetailPage() {
               </>
             )}
           </div>
-          <button onClick={() => setShowReceipt(true)} data-testid="receipt-open"
+          <Link href={`/suppliers/${params.id}/odemeler`} data-testid="receipt-open"
             className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-ink-200 hover:bg-ink-50 text-ink-700 rounded-lg text-xs font-medium transition-colors">
-            <Printer className="w-3.5 h-3.5 text-ink-500" /> Tediye Makbuzu
-          </button>
-          {showReceipt && supplier && (
-            <ReceiptModal type="TEDIYE" supplierId={supplier.id} partyName={supplier.name} onClose={() => setShowReceipt(false)} onDone={load} />
-          )}
+            <Printer className="w-3.5 h-3.5 text-ink-500" /> Makbuzlar
+          </Link>
           <Link href={`/suppliers/${params.id}/ekstre`}
             className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-ink-200 hover:bg-ink-50 text-ink-700 rounded-lg text-xs font-medium transition-colors">
             <Download className="w-3.5 h-3.5 text-ink-500" /> {t('supplierDetail', 'accountStatement')}

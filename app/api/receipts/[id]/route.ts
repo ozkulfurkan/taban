@@ -14,8 +14,9 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
   return NextResponse.json(r);
 }
 
-// Makbuz silinmez ve düzenlenmez. { action: 'cancel', reason } ile iptal edilir (numara boşa düşmez; çek iade
-// makbuzunda iade de geri alınır: lib/receipts.ts cancelReceipt);
+// Makbuz düzenlenmez. { action: 'delete' } ile silinir: listelerden kalkar, kayıt işlem geçmişi için saklanır, numara
+// boşa düşer; çek iade makbuzunda iade geri alınır (silinen çek / ödeme geri gelir: lib/receipts.ts cancelReceipt).
+// { action: 'cancel', reason } eski istemciler için aynı işi yapar.
 // { action: 'printed' } yazdırmayı işlem kaydına yazar.
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
@@ -29,10 +30,9 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     await logAction({ companyId: user.companyId, userId: user.id, userName: user.name, action: 'UPDATE', entity: 'Receipt', entityId: r.id, detail: `Makbuz yazdırıldı — ${r.no}`, ip: getIp(req) });
     return NextResponse.json({ ok: true });
   }
-  if (body.action !== 'cancel') return NextResponse.json({ error: 'Geçersiz işlem' }, { status: 400 });
-  if (r.cancelledAt) return NextResponse.json({ error: 'Makbuz zaten iptal edilmiş' }, { status: 409 });
-  const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 300) : '';
-  if (!reason) return NextResponse.json({ error: 'İptal nedenini yazın' }, { status: 400 });
+  if (body.action !== 'cancel' && body.action !== 'delete') return NextResponse.json({ error: 'Geçersiz işlem' }, { status: 400 });
+  if (r.cancelledAt) return NextResponse.json({ error: 'Makbuz zaten silinmiş' }, { status: 409 });
+  const reason = (typeof body.reason === 'string' ? body.reason.trim().slice(0, 300) : '') || 'Silindi';
 
   let out;
   try {
@@ -41,10 +41,10 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     if (e instanceof ReceiptError) return NextResponse.json({ error: e.message }, { status: e.status });
     throw e;
   }
-  const undo = r.type === 'CEK_IADE' ? ` · ${out.restoredCekIds.length} çek iade öncesi haline döndü, ${out.removedFis} borç fişi silindi` : '';
+  const undo = r.type === 'CEK_IADE' ? ` · ${out.restoredCekIds.length} çek iade öncesi haline döndü${out.removedFis ? `, ${out.removedFis} borç fişi silindi` : ''}` : '';
   await logAction({
-    companyId: user.companyId, userId: user.id, userName: user.name, action: 'UPDATE', entity: 'Receipt', entityId: r.id,
-    detail: `Makbuz iptal edildi — ${r.no}: ${reason}${undo}`, meta: { no: r.no, reason, restoredCekIds: out.restoredCekIds, removedFis: out.removedFis }, ip: getIp(req),
+    companyId: user.companyId, userId: user.id, userName: user.name, entity: 'Receipt', entityId: r.id,
+    action: 'DELETE', detail: `Makbuz silindi — ${r.no}${reason !== 'Silindi' ? `: ${reason}` : ''}${undo}`, meta: { no: r.no, reason, restoredCekIds: out.restoredCekIds, removedFis: out.removedFis }, ip: getIp(req),
   });
   return NextResponse.json({ ...out.receipt, restoredCekIds: out.restoredCekIds, removedFis: out.removedFis });
 }

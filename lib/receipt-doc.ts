@@ -214,8 +214,9 @@ export function receiptHtml(doc: ReceiptDoc) {
 @page { size: A4; margin: 8mm; }
 * { box-sizing: border-box; }
 body { margin: 0; font: 9.5pt/1.35 Arial, Helvetica, sans-serif; color: #111; }
-.copy { position: relative; min-height: 270mm; page-break-after: always; break-after: page; padding: 5mm 6mm; border: 1px solid #333; }
-.copy:last-child { page-break-after: auto; break-after: auto; }
+html, body { height: auto; }
+.copy { position: relative; padding: 5mm 6mm; border: 1px solid #333; break-inside: avoid; page-break-inside: avoid; }
+.copy + .copy { break-before: page; page-break-before: always; }
 header { display: flex; justify-content: space-between; gap: 6mm; border-bottom: 1.5px solid #111; padding-bottom: 2.5mm; }
 .issuer { display: flex; gap: 3mm; font-size: 8.5pt; }
 .issuer img { max-height: 16mm; max-width: 30mm; object-fit: contain; }

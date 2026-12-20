@@ -9,14 +9,18 @@ import { logAction, getIp } from '@/lib/audit-logger';
 import { rejectForeignRefs } from '@/lib/tenant';
 import { ReceiptError, createReceipt } from '@/lib/receipts';
 import { cekLine, returnSide } from '@/lib/receipt-doc';
+import { chequePaymentOf } from '@/lib/cek-update';
+import { applyPaymentEffects } from '@/lib/payment-effects';
+import type { CekState } from '@/lib/cek-edit';
 
 // Çek portföyünde toplu işlemler. Hepsi tek işlemde: bir çek uygun değilse hiçbiri değişmez.
 //  bank     : portföydeki çekler seçilen banka hesabına tahsile verilir
 //  supplier : portföydeki çekler tedarikçiye ödeme olarak verilir (tedarikçi dövizinde ödeme kaydı)
 //  collect  : bankadaki / portföydeki çekler tahsil edilir, tutar seçilen hesaba girer
-//  return   : çek iadesi. Müşteri çeki (portföyde / karşılıksız) müşteriye geri verilir; tedarikçiye verilmiş çek
-//             geri alınır (ciro edilmişse portföye döner, kendi çekimizse "İade edildi" olur). Cariye Borç Fişi
-//             yazılır (eski ödeme silinmez), her cari için bir çek iade makbuzu kesilir.
+//  return   : çek iadesi. Müşteri çeki (portföyde / karşılıksız) müşteriye geri verilir: çek kaydı silinir.
+//             Tedarikçiye verilmiş çek geri alınır: tedarikçi ödemesi silinir; ciro edilen müşteri çeki portföye döner,
+//             kendi çekimiz silinir. Borç Fişi yazılmaz. Her cari için bir çek iade makbuzu kesilir; makbuz silinince
+//             (cekState) çekler ve ödemeler aynı id ile geri gelir.
 type Action = 'bank' | 'supplier' | 'collect' | 'return';
 
 const ALLOWED_FROM: Record<Action, string[]> = {
@@ -103,7 +107,7 @@ async function create(req: NextRequest) {
     return NextResponse.json({ ok: true, count: cekler.length });
   }
 
-  if (action === 'return') return returnCheques(req, user, cekler, date, note, body);
+  if (action === 'return') return returnCheques(req, user, cekler, date, note);
 
   // supplier
   if (!body.supplierId) return err('Tedarikçi seçin');
@@ -149,11 +153,9 @@ async function create(req: NextRequest) {
 
 type CekRow = Awaited<ReturnType<typeof prisma.cek.findMany>>[number];
 
-async function returnCheques(req: NextRequest, user: any, cekler: CekRow[], date: Date, note: string, body: any) {
+async function returnCheques(req: NextRequest, user: any, cekler: CekRow[], date: Date, note: string) {
   const bad = cekler.filter(c => !returnSide(c));
   if (bad.length) return err(`${bad.length} çek iade edilemez (${bad.map(c => c.seriNo || c.borclu).slice(0, 3).join(', ')})`);
-  const items: Array<{ id: string; amount: unknown }> = Array.isArray(body.items) ? body.items : [];
-  const itemAmount = new Map(items.map(i => [i.id, round2(parseAmount(i.amount))]));
 
   // Cari bazında gruplanır: her grup için bir makbuz
   const groups = new Map<string, { side: 'customer' | 'supplier'; partyId: string; cekler: CekRow[] }>();
@@ -164,71 +166,46 @@ async function returnCheques(req: NextRequest, user: any, cekler: CekRow[], date
     if (!groups.has(key)) groups.set(key, { side, partyId, cekler: [] });
     groups.get(key)!.cekler.push(c);
   }
-  const [customers, suppliers, payments] = await Promise.all([
-    prisma.customer.findMany({ where: { companyId: user.companyId, id: { in: Array.from(groups.values()).filter(g => g.side === 'customer').map(g => g.partyId) } }, select: { id: true, currency: true } }),
-    prisma.supplier.findMany({ where: { companyId: user.companyId, id: { in: Array.from(groups.values()).filter(g => g.side === 'supplier').map(g => g.partyId) } }, select: { id: true, currency: true } }),
-    prisma.payment.findMany({ where: { companyId: user.companyId, id: { in: cekler.map(c => c.paymentId).filter((x): x is string => !!x) } }, select: { id: true, amount: true, currency: true, supplierId: true } }),
-  ]);
-  const curOf = new Map([...customers, ...suppliers].map(x => [x.id, x.currency]));
-  const payOf = new Map(payments.map(p => [p.id, p]));
-
-  // Cariye yazılacak tutar (cari dövizinde)
-  const plan: Array<{ cek: CekRow; side: 'customer' | 'supplier'; partyId: string; amount: number; currency: string }> = [];
-  for (const g of Array.from(groups.values())) {
-    const currency = curOf.get(g.partyId);
-    if (!currency) return err('Cari bulunamadı', 404);
-    for (const c of g.cekler) {
-      let amount: number;
-      if (g.side === 'customer') amount = round2(c.customerAmount ?? c.tutar);
-      else {
-        const p = c.paymentId ? payOf.get(c.paymentId) : undefined;
-        amount = p && p.supplierId === g.partyId ? round2(p.amount)
-          : c.currency === currency ? round2(c.tutar)
-          : itemAmount.get(c.id) ?? 0;
-      }
-      if (!(amount > 0)) return err(`${c.seriNo || c.borclu} çeki için ${currency} karşılığını girin`);
-      plan.push({ cek: c, side: g.side, partyId: g.partyId, amount, currency });
-    }
-  }
 
   try {
     const receipts = await prisma.$transaction(async tx => {
       const out = [];
       for (const g of Array.from(groups.values())) {
-        const rows = plan.filter(p => p.side === g.side && p.partyId === g.partyId);
-        const fisIds: string[] = [];
-        for (const { cek: c, amount, currency } of rows) {
-          const fis = await tx.payment.create({
-            data: {
-              companyId: user.companyId,
-              type: g.side === 'customer' ? 'RECEIVED' : 'PAID',
-              customerId: g.side === 'customer' ? g.partyId : null,
-              supplierId: g.side === 'supplier' ? g.partyId : null,
-              amount, currency, date,
-              method: 'Borç Fişi',
-              notes: [`Çek iadesi${c.seriNo ? ` · No ${c.seriNo}` : ''}${c.bankasi ? ` · ${c.bankasi}` : ''} · vade ${formatDate(c.vadesi)} · ${round2(c.tutar)} ${c.currency}`, note].filter(Boolean).join(' | '),
-            },
-          });
-          fisIds.push(fis.id);
-          const backToPortfolio = g.side === 'supplier' && !!c.customerId; // ciro edilen müşteri çeki geri geldi
-          const text = g.side === 'customer' ? `Müşteriye iade edildi ${formatDate(date)}` : backToPortfolio ? `Tedarikçiden geri alındı ${formatDate(date)}` : `Tedarikçiden iade alındı ${formatDate(date)}`;
-          await tx.cek.update({
-            where: { id: c.id },
-            data: {
-              durum: backToPortfolio ? 'PORTFOY' : 'IADE',
-              ...(g.side === 'supplier' ? { supplierId: backToPortfolio ? null : c.supplierId, paymentId: null } : {}),
-              aciklama: [c.aciklama, text, note].filter(Boolean).join(' | ').slice(0, 1000),
-            },
-          });
+        const states: CekState[] = [];
+        for (const c of g.cekler) {
+          const base = { id: c.id, durum: c.durum, supplierId: c.supplierId, paymentId: c.paymentId, aciklama: c.aciklama };
+          if (g.side === 'customer') {
+            // Müşteri çeki: tahsilat kaydı (çek) tamamen silinir, bakiye kendiliğinden güncellenir
+            states.push({ ...base, row: { ...c } });
+            await tx.cek.delete({ where: { id: c.id } });
+            continue;
+          }
+          // Tedarikçiye verilen çek: tedarikçi ödemesi silinir (borç geri artar)
+          const p = await chequePaymentOf(tx, user.companyId, { ...c, durum: 'TEDARIKCI_VERILDI' });
+          if (!p || p.supplierId !== g.partyId) throw new ReceiptError(`${c.seriNo || c.borclu} çekinin tedarikçi ödemesi bulunamadı; ödemeyi tedarikçi sayfasından silin`, 409);
+          await applyPaymentEffects(tx, user.companyId, p, -1);
+          const backToPortfolio = !!c.customerId; // ciro edilen müşteri çeki geri geldi
+          if (backToPortfolio) {
+            states.push({ ...base, paymentId: p.id, payment: { ...p } });
+            await tx.cek.update({
+              where: { id: c.id },
+              data: { durum: 'PORTFOY', supplierId: null, paymentId: null, aciklama: [c.aciklama, `Tedarikçiden geri alındı ${formatDate(date)}`, note].filter(Boolean).join(' | ').slice(0, 1000) },
+            });
+          } else {
+            // Kendi çekimiz: çek kaydı da silinir
+            states.push({ ...base, paymentId: p.id, row: { ...c, paymentId: p.id }, payment: { ...p } });
+            await tx.cek.delete({ where: { id: c.id } });
+          }
+          await tx.payment.delete({ where: { id: p.id } });
         }
         out.push(await createReceipt(tx, {
           companyId: user.companyId, user, type: 'CEK_IADE',
           customerId: g.side === 'customer' ? g.partyId : null,
           supplierId: g.side === 'supplier' ? g.partyId : null,
-          cekIds: rows.map(r => r.cek.id), paymentIds: fisIds, date, notes: note || null,
-          lines: rows.map(r => cekLine(r.cek, { date })),
-          // İade öncesi hal: makbuz iptal edilince çekler buraya döner
-          cekState: rows.map(({ cek: c }) => ({ id: c.id, durum: c.durum, supplierId: c.supplierId, paymentId: c.paymentId, aciklama: c.aciklama })),
+          cekIds: g.cekler.map(c => c.id), paymentIds: [], date, notes: note || null,
+          lines: g.cekler.map(c => cekLine(c, { date })),
+          // İade öncesi hal: makbuz silinince çekler ve ödemeler buradan geri gelir
+          cekState: states,
         }));
       }
       return out;
