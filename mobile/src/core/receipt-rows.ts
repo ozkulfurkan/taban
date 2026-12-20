@@ -43,9 +43,3 @@ export function issueBody(kind: 'customer' | 'supplier', partyId: string, rows: 
     paymentIds: rows.filter(r => r.kind === 'payment').map(r => r.id),
   };
 }
-
-/** Paylaşım mesajı (WhatsApp / e-posta) */
-export function shareMessage(r: { no: string; type: string }, partyName: string, total: string, url: string) {
-  const name = r.type === 'TEDIYE' ? 'tediye makbuzu' : r.type === 'CEK_IADE' ? 'çek iade makbuzu' : 'tahsilat makbuzu';
-  return `Sayın ${partyName}, ${r.no} numaralı ${name}${total ? ` (${total})` : ''} bu linkte: ${url}`;
-}

@@ -1,17 +1,16 @@
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
-import { Platform, Share } from 'react-native';
+import { Platform } from 'react-native';
 
 import { receiptHtml, receiptTotals, toReceiptDoc, type ReceiptLine } from '@shared/receipt-doc';
 import { api } from './api';
 import { fmt } from './format';
-import { shareMessage } from './receipt-rows';
 
 export type ReceiptRow = {
   id: string; no: string; type: string; date: string; lines: ReceiptLine[];
   party?: { name?: string } | null; supplierId?: string | null; customerId?: string | null;
 };
-type FullReceipt = Parameters<typeof toReceiptDoc>[0] & { id: string; shareUrl?: string | null };
+type FullReceipt = Parameters<typeof toReceiptDoc>[0] & { id: string };
 
 export const receiptTotalText = (lines: ReceiptLine[]) =>
   receiptTotals(lines).map(t => `${fmt(t.amount)} ${t.currency}`).join(' + ');
@@ -24,12 +23,4 @@ export async function shareReceiptPdf(id: string) {
   const { uri } = await Print.printToFileAsync({ html });
   await Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: `Makbuz ${r.no}` });
   api(`/api/receipts/${id}`, { method: 'POST', body: { action: 'printed' } }).catch(() => {});
-}
-
-/** Makbuz linkini (giriş gerektirmez) cihazın paylaş menüsüyle gönderir */
-export async function shareReceiptLink(id: string, partyName?: string) {
-  const r = await api<FullReceipt & { lines: ReceiptLine[] }>(`/api/receipts/${id}`);
-  if (!r.shareUrl) throw new Error('Bu makbuz paylaşılamaz');
-  const name = partyName || (r.party as { name?: string } | null)?.name || '';
-  await Share.share({ message: shareMessage(r, name, receiptTotalText(r.lines), r.shareUrl) });
 }

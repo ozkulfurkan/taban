@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 
 // "Makbuz da kes": tahsilat / ödeme penceresinde işaretlenince kayıtla birlikte makbuz kesilir (bekleyenlere düşmez).
-// Makbuz listeden "Paylaş" ile WhatsApp / e-posta linki üretilir; link giriş yapmadan makbuzu açar.
+// Makbuz link ile paylaşılmaz (yalnız mobilde PDF): listede Paylaş düğmesi ve açık makbuz adresi yok.
 async function nakit(page: Page, open: string, item: string, amount: string) {
   await page.getByTestId(open).click();
   await page.getByTestId(item).click();
@@ -13,7 +13,7 @@ async function nakit(page: Page, open: string, item: string, amount: string) {
   await expect(form).toHaveCount(0);
 }
 
-test('müşteri: nakit tahsilatta makbuz da kesilir; paylaş linki giriş yapmadan açılır', async ({ page, browser }) => {
+test('müşteri: nakit tahsilatta makbuz da kesilir; seçim hatırlanır; link paylaşımı yok', async ({ page }) => {
   const RUN = Date.now().toString(36);
   const accounts = await (await page.request.get('/api/accounts')).json();
   test.skip(!(accounts as any[]).some(a => (a.currency || 'TRY') === 'TRY'), 'TL hesabı yok');
@@ -33,22 +33,10 @@ test('müşteri: nakit tahsilatta makbuz da kesilir; paylaş linki giriş yapmad
   await page.keyboard.press('Escape');
   await page.goto(`/customers/${c.id}/odemeler`);
 
-  const row = page.getByTestId('party-receipt-row').first();
-  await row.getByTestId('receipt-share').click();
-  const url = await page.getByTestId('receipt-share-url').inputValue();
-  expect(url).toMatch(/\/makbuz\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{32}$/);
-  await expect(page.getByTestId('receipt-share-wa')).toHaveAttribute('href', /^https:\/\/wa\.me\/905321112233\?text=.*TM-/);
-  await expect(page.getByTestId('receipt-share-mail')).toHaveAttribute('href', /^mailto:\?subject=Tahsilat%20Makbuzu%20TM-/);
-
-  const anon = await browser.newContext({ storageState: { cookies: [], origins: [] } });
-  const p2 = await anon.newPage();
-  await p2.goto(new URL(url).pathname);
-  await expect(p2).toHaveURL(/\/makbuz\//);
-  await expect(p2.getByTestId('shared-receipt-no')).toHaveText(/^TM-/);
-  await expect(p2.frameLocator('[data-testid="shared-receipt-frame"]').locator('body')).toContainText('777,00 TRY');
-  await p2.goto('/makbuz/bozuk.token');
-  await expect(p2.getByTestId('shared-receipt-error')).toBeVisible();
-  await anon.close();
+  await expect(page.getByTestId('party-receipt-row')).toHaveCount(1);
+  await expect(page.getByTestId('receipt-share')).toHaveCount(0);
+  expect((await page.request.get('/api/public/receipt/abc.def')).status()).toBe(404);
+  expect((await (await page.request.get(`/api/receipts?customerId=${c.id}`)).json()).receipts[0].shareUrl).toBeUndefined();
 });
 
 test('tedarikçi: nakit ödemede tediye makbuzu da kesilir', async ({ page }) => {

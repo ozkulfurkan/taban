@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import AppShell from '@/app/components/app-shell';
 import { Pager } from '@/app/components/pager';
-import { FileCheck, Loader2, Printer, Search, Share2, Trash2 } from '@/app/components/icons';
+import { FileCheck, Loader2, Printer, Search, Trash2 } from '@/app/components/icons';
 import { formatDate } from '@/lib/time';
 import { RECEIPT_TITLE, type ReceiptLine, type ReceiptTypeKey, receiptTotals } from '@/lib/receipt-doc';
 import { useReceiptFlows } from '@/app/components/receipt-flows';
@@ -124,9 +124,6 @@ export default function ReceiptsPage() {
                           <button onClick={() => flows.print(r)} disabled={flows.printing === r.id} title={`${RECEIPT_TITLE[r.type as ReceiptTypeKey]} yazdır`}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 border border-ink-200 rounded-lg text-xs hover:bg-ink-50" data-testid="receipt-print">
                             {flows.printing === r.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Printer className="w-3.5 h-3.5" />} Yazdır
-                          </button>
-                          <button onClick={() => flows.share(r)} className="ml-1 inline-flex items-center gap-1 px-2.5 py-1.5 border border-ink-200 rounded-lg text-xs hover:bg-ink-50" data-testid="receipt-share">
-                            <Share2 className="w-3.5 h-3.5" /> Paylaş
                           </button>
                           <button onClick={() => flows.remove(r)} className="ml-1 inline-flex items-center gap-1 px-2.5 py-1.5 border border-red-200 text-red-700 rounded-lg text-xs hover:bg-red-50" data-testid="receipt-delete">
                             <Trash2 className="w-3.5 h-3.5" /> Sil
