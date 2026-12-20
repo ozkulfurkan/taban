@@ -54,6 +54,7 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-59 | Ödeme hatırlatıcıları | Cari için tarihli hatırlatıcı (tutar, not, atanan kullanıcı). Ana sayfa / mobil Panel ve cari sayfalarında; o gün 10:00'da atanan (yoksa giren) kişiye bildirim, günlük özette de yer alır. Sahip/yönetici tümünü görür | M | dev'de [#188](https://github.com/ozkulfurkan/taban/pull/188) |
 | G-60 | Ana sayfada eksi stok uyarısı kaldırıldı | Eksiye düşmüş stok kutusu web ana sayfadan ve mobil Panel'den kaldırıldı | S | dev'de [#188](https://github.com/ozkulfurkan/taban/pull/188) |
 | G-61 | Makbuz iptal / yeniden kes, çek düzenleme | Çek iade makbuzu iptalinde iade geri alınır (borç fişi silinir, çek eski yerine döner); "İptal et ve yeniden kes"; cari sayfalarında makbuz listesi; çıktıda ASIL/SURET ve SoleCost yazısı yok. Çekte vade, no, banka, tutar… düzenlenir; bağlı ödeme ve kasa birlikte düzelir. Tahsilat Al / Ödeme Yap açılır menü, "Diğer" kalktı (web) | M | dev'de [#189](https://github.com/ozkulfurkan/taban/pull/189) |
+| G-62 | Cari ödemeler: çek vadesi ve iadesi, tümünü gör | Makbuz her sayfada tek nüsha, alt "Düzenleyen" satırı yok. Ödemeler tablosunda çek vadesi; çek satırında Düzenle / Sil / İade et (çek iade makbuzu). Ödemeler ve alımlar için "Tümünü gör" sayfaları, cari sayfasına dön; tüm ödemeler sayfasında carinin makbuzları; "Tüm makbuzlar" yalnız o cari. Müşteri ve tedarikçi (web) | M | dev'de [#190](https://github.com/ozkulfurkan/taban/pull/190) |
 
 ## Mobilde bekleyenler
 
