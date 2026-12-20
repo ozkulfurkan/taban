@@ -48,7 +48,7 @@ export async function receiptBlockMessage(companyId: string, refs: { paymentIds?
   const clean = (a?: (string | null | undefined)[]) => (a ?? []).filter((x): x is string => !!x);
   const hits = await activeReceiptsFor(db, companyId, { paymentIds: clean(refs.paymentIds), cekIds: clean(refs.cekIds) });
   if (!hits.length) return null;
-  return `Bu kaydın makbuzu var (${hits.map(h => h.no).join(', ')}); önce makbuzu iptal edin.`;
+  return `Bu kaydın makbuzu var (${hits.map(h => h.no).join(', ')}); önce makbuzu silin (cari sayfası → Makbuzlar).`;
 }
 
 type CreateInput = {
@@ -153,7 +153,7 @@ export async function createReceipt(tx: Tx, input: CreateInput) {
 type ReceiptRow = Awaited<ReturnType<typeof prisma.receipt.findFirstOrThrow>>;
 
 /**
- * Makbuzu iptal eder (numara boşa düşmez, makbuz silinmez).
+ * Makbuzu siler: listelerden kalkar, kayıt işlem geçmişi için saklanır (numara boşa düşer).
  * - Tahsilat: faturalı çeklerin "makbuz kesilecek" takibi yeniden açılır.
  * - Tediye: yalnız belge iptal olur (ödeme ve çek hareketi makbuzdan bağımsızdır).
  * - Çek iade: iade geri alınır; cariye yazılan Borç Fişleri silinir, çekler iade öncesi haline döner.

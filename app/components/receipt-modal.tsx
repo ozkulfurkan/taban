@@ -126,7 +126,7 @@ export default function ReceiptModal({ type, customerId, supplierId, partyName, 
             <span><b>{chosen.length}</b> kayıt</span>
             {totals.map(t => <span key={t.currency} className="tabular-nums"><b>{fmt(t.amount)}</b> {t.currency}</span>)}
           </div>
-          <p className="text-xs text-ink-500">Makbuz sıradaki numarayla kesilir ve sonradan değiştirilemez. Hatalıysa Makbuzlar sayfasından iptal edilir; numara boşa düşmez.</p>
+          <p className="text-xs text-ink-500">Makbuz sıradaki numarayla kesilir ve sonradan değiştirilemez. Hatalıysa cari sayfasındaki Makbuzlar bölümünden silinir; kayıtlar yeniden makbuz kesilebilir hale gelir.</p>
           {error && (
             <p role="alert" className="flex items-start gap-1.5 text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
               <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" /> {error}

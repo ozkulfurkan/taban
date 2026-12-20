@@ -86,7 +86,7 @@ export async function applyChequeEdit(tx: Tx, companyId: string, cek: Cek | null
     || (payment && pay && (Math.abs(pay.amount - payment.amount) > 0.004));
   if (amountChanged) {
     const blocked = await receiptBlockMessage(companyId, { cekIds: [cek?.id], paymentIds: [payment?.id] }, tx);
-    if (blocked) throw new ReceiptError(blocked.replace('önce makbuzu iptal edin', 'tutarı değiştirmek için önce makbuzu iptal edin'), 409);
+    if (blocked) throw new ReceiptError(blocked.replace('önce makbuzu silin', 'tutarı değiştirmek için önce makbuzu silin'), 409);
   }
 
   if (cek) {
