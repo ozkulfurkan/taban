@@ -53,6 +53,7 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-58 | Risk limiti | Müşteriye risk limiti; risk = açık bakiye + tahsil edilmemiş çekler (portföy/bankada). Sipariş ve satışta aşımda uyarı (engellemez, kayıtta bir kez onay), müşteri sayfasında risk çubuğu, listede "Limit aşıldı" rozeti (web + mobil) | M | dev'de [#188](https://github.com/ozkulfurkan/taban/pull/188) |
 | G-59 | Ödeme hatırlatıcıları | Cari için tarihli hatırlatıcı (tutar, not, atanan kullanıcı). Ana sayfa / mobil Panel ve cari sayfalarında; o gün 10:00'da atanan (yoksa giren) kişiye bildirim, günlük özette de yer alır. Sahip/yönetici tümünü görür | M | dev'de [#188](https://github.com/ozkulfurkan/taban/pull/188) |
 | G-60 | Ana sayfada eksi stok uyarısı kaldırıldı | Eksiye düşmüş stok kutusu web ana sayfadan ve mobil Panel'den kaldırıldı | S | dev'de [#188](https://github.com/ozkulfurkan/taban/pull/188) |
+| G-61 | Makbuz iptal / yeniden kes, çek düzenleme | Çek iade makbuzu iptalinde iade geri alınır (borç fişi silinir, çek eski yerine döner); "İptal et ve yeniden kes"; cari sayfalarında makbuz listesi; çıktıda ASIL/SURET ve SoleCost yazısı yok. Çekte vade, no, banka, tutar… düzenlenir; bağlı ödeme ve kasa birlikte düzelir. Tahsilat Al / Ödeme Yap açılır menü, "Diğer" kalktı (web) | M | PR [#189](https://github.com/ozkulfurkan/taban/pull/189): migration Neon dev'de bekliyor |
 
 ## Mobilde bekleyenler
 
