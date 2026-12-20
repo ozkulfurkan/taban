@@ -204,26 +204,18 @@ function copyHtml(doc: ReceiptDoc) {
     <div><b>TESLİM EDEN</b><br>${esc(giver)}<br><span>Adı Soyadı / İmza / Kaşe</span></div>
     <div><b>TESLİM ALAN</b><br>${esc(taker)}<br><span>Adı Soyadı / İmza / Kaşe</span></div>
   </div>
-  <footer>${esc(doc.no)}${doc.createdByName ? ` · Düzenleyen: ${esc(doc.createdByName)}` : ''}</footer>
 </section>`;
 }
 
-/**
- * A4 çıktı: aynı makbuzdan iki nüsha (üst ve alt yarı). Satır sayısı yarım sayfaya sığmayacak kadar çoksa
- * (çek bordrosu, uzun açıklama) iki nüsha ayrı sayfalara basılır.
- */
+/** A4 çıktı: aynı makbuzdan iki nüsha, her biri ayrı sayfada (her sayfada bir makbuz). */
 export function receiptHtml(doc: ReceiptDoc) {
-  // Yarım A4'e (132 mm) sığan içerik: en fazla 4 tablo satırı + toplam; açıklama / iptal notu / ek döviz toplamı birer satır sayılır
-  const units = doc.lines.length + (receiptTotals(doc.lines).length - 1) + (doc.notes ? 1 : 0) + (doc.cancelledAt ? 1 : 0);
-  const half = units <= 4;
   return `<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>${esc(RECEIPT_TITLE[doc.type])} ${esc(doc.no)}</title>
 <style>
 @page { size: A4; margin: 8mm; }
 * { box-sizing: border-box; }
 body { margin: 0; font: 9.5pt/1.35 Arial, Helvetica, sans-serif; color: #111; }
-.copy { position: relative; ${half ? 'height: 132mm; overflow: hidden;' : 'min-height: 270mm; page-break-after: always;'} padding: 5mm 6mm; border: 1px solid #333; }
-.copy:last-child { page-break-after: auto; }
-.cut { ${half ? '' : 'display:none;'} border-top: 1px dashed #777; margin: 2mm 0; text-align: center; font-size: 7pt; line-height: 1; color: #777; }
+.copy { position: relative; min-height: 270mm; page-break-after: always; break-after: page; padding: 5mm 6mm; border: 1px solid #333; }
+.copy:last-child { page-break-after: auto; break-after: auto; }
 header { display: flex; justify-content: space-between; gap: 6mm; border-bottom: 1.5px solid #111; padding-bottom: 2.5mm; }
 .issuer { display: flex; gap: 3mm; font-size: 8.5pt; }
 .issuer img { max-height: 16mm; max-width: 30mm; object-fit: contain; }
@@ -243,11 +235,9 @@ header { display: flex; justify-content: space-between; gap: 6mm; border-bottom:
 .sign { display: flex; justify-content: space-between; margin-top: 4mm; text-align: center; }
 .sign div { width: 45%; border-top: 1px solid #111; padding-top: 1mm; min-height: 18mm; }
 .sign span { font-size: 7.5pt; color: #555; }
-footer { position: absolute; left: 6mm; right: 6mm; bottom: 2.5mm; font-size: 7pt; color: #666; text-align: center; }
 .void { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 70pt; font-weight: bold; color: rgba(200,0,0,.18); transform: rotate(-20deg); pointer-events: none; }
 </style></head><body>
 ${copyHtml(doc)}
-<div class="cut">✂ - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -</div>
 ${copyHtml(doc)}
 </body></html>`;
 }

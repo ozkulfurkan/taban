@@ -16,12 +16,14 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const durum = searchParams.get('durum');
   const customerId = searchParams.get('customerId');
+  const supplierId = searchParams.get('supplierId');
   const page = parseInt(searchParams.get('page') || '1');
   const limit = 50;
 
   const where: any = { companyId: user.companyId };
   if (durum) where.durum = durum;
   if (customerId) where.customerId = customerId;
+  if (supplierId) where.supplierId = supplierId;
   // Arama: borçlu, çek sahibi, seri no, banka, açıklama
   const q = (searchParams.get('q') || '').trim().slice(0, 100);
   if (q) {

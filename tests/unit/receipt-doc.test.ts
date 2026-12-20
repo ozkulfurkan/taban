@@ -82,8 +82,9 @@ test('çıktı: iki nüsha, numara, toplam yazıyla, imza alanları, kaçışlı
   assert.equal((html.match(/<section class="copy/g) || []).length, 2);
   assert.doesNotMatch(html, /ASIL|SURET|copytag/);
   assert.doesNotMatch(html, /SoleCost/);
-  assert.match(html, /<footer>TM-2026-000001 · Düzenleyen: Ayşe<\/footer>/);
-  assert.equal((html.match(/TM-2026-000001/g) || []).length >= 4, true);
+  assert.doesNotMatch(html, /<footer|Düzenleyen|class="cut"/);
+  assert.match(html, /\.copy \{[^}]*page-break-after: always/);
+  assert.equal((html.match(/TM-2026-000001/g) || []).length >= 3, true);
   assert.match(html, /TAHSİLAT MAKBUZU/);
   assert.match(html, /YALNIZ İkiBinTL\./);
   assert.match(html, /2\.000,00 TRY/);
@@ -117,12 +118,14 @@ test('teslim eden / alan: tahsilatta müşteri teslim eder, tediyede firma', () 
   assert.match(d, /TESLİM EDEN<\/b><br>Firma Ltd/);
 });
 
-test('çok satırlı bordroda iki nüsha ayrı sayfalara basılır', () => {
+test('her nüsha ayrı sayfada: satır sayısından bağımsız', () => {
   const lines = (n: number) => Array.from({ length: n }, () => cekLine(cek));
-  assert.match(receiptHtml({ ...doc, lines: lines(5) }), /page-break-after: always/);
-  assert.doesNotMatch(receiptHtml({ ...doc, lines: lines(4) }), /page-break-after: always/);
-  assert.match(receiptHtml({ ...doc, lines: lines(4), notes: 'açıklama' }), /page-break-after: always/, 'açıklama bir satır sayılır');
-  assert.doesNotMatch(receiptHtml(doc), /page-break-after: always/);
+  for (const d of [doc, { ...doc, lines: lines(1) }, { ...doc, lines: lines(8), notes: 'açıklama' }]) {
+    const html = receiptHtml(d);
+    assert.equal((html.match(/<section class="copy/g) || []).length, 2);
+    assert.match(html, /\.copy \{[^}]*page-break-after: always/);
+    assert.doesNotMatch(html, /height: 132mm|class="cut"/);
+  }
 });
 
 test('veritabanı satırından belge: tedarikçili çek iadesi tedarikçi yönündedir', () => {

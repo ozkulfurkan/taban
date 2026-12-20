@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import AppShell from '@/app/components/app-shell';
 import { Plus, Loader2, ShoppingCart, Building2, Printer, Trash2, Package, Search, X, AlertTriangle } from '@/app/components/icons';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { matchesText } from '@/lib/search';
 import { purchaseLineUnit } from '@/lib/material-units';
 
@@ -18,6 +18,7 @@ const STATUS_LABELS: Record<string, { label: string; color: string }> = {
 
 export default function PurchasesListPage() {
   const router = useRouter();
+  const supplierIdParam = useSearchParams()?.get('supplierId') ?? null;
   const [purchases, setPurchases] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -45,6 +46,7 @@ export default function PurchasesListPage() {
   };
 
   const filtered = purchases.filter(p => {
+    if (supplierIdParam && p.supplierId !== supplierIdParam) return false;
     if (search.trim()) {
       const q = search.toLowerCase().trim();
       return (
@@ -62,7 +64,7 @@ export default function PurchasesListPage() {
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div>
             <h1 className="page-title">Alışlar</h1>
-            <p className="text-ink-500 text-sm">{purchases.length} alış faturası</p>
+            <p className="text-ink-500 text-sm">{filtered.length} alış faturası</p>
           </div>
           <div className="flex items-center gap-3 flex-wrap">
             {/* Search */}
@@ -90,6 +92,21 @@ export default function PurchasesListPage() {
             </Link>
           </div>
         </div>
+
+        {supplierIdParam && (
+          <div className="flex flex-wrap items-center gap-3 bg-brand-50 border border-brand-200 rounded-xl px-4 py-2.5" data-testid="party-filter">
+            <Link href={`/suppliers/${supplierIdParam}`} data-testid="back-to-party"
+              className="flex items-center gap-1 px-3 py-1 bg-white border border-brand-200 hover:bg-brand-100 text-brand-800 rounded-lg text-xs font-medium transition-colors">
+              ← Tedarikçi sayfasına dön
+            </Link>
+            <span className="text-sm text-brand-900 font-medium">
+              Tedarikçi: {purchases.find(p => p.supplierId === supplierIdParam)?.supplier?.name ?? ''}
+            </span>
+            <Link href="/purchases" className="ml-auto flex items-center gap-1 px-3 py-1 bg-brand-100 hover:bg-brand-200 text-brand-800 rounded-lg text-xs font-medium transition-colors">
+              ✕ Tüm alışlar
+            </Link>
+          </div>
+        )}
 
         {/* Table */}
         {loading ? (
