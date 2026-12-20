@@ -168,7 +168,7 @@ export async function cancelReceipt(tx: Tx, r: ReceiptRow, reason: string, user:
     where: { id: r.id, companyId, cancelledAt: null },
     data: { cancelledAt: new Date(), cancelReason: reason, cancelledByName: user.name ?? null },
   });
-  if (!claim.count) throw new ReceiptError('Makbuz zaten iptal edilmiş', 409);
+  if (!claim.count) throw new ReceiptError('Makbuz zaten silinmiş', 409);
   if (r.type === 'CEK_IADE' && r.cekIds.length) {
     const cekler = await tx.cek.findMany({ where: { id: { in: r.cekIds }, companyId } });
     const plan = cekRestorePlan(r, cekler);
@@ -182,6 +182,16 @@ export async function cancelReceipt(tx: Tx, r: ReceiptRow, reason: string, user:
     }
     removedFis = fisler.length;
     for (const u of plan.updates) {
+      // Yeni iade: silinen tedarikçi ödemesi ve çek aynı id ile geri gelir
+      if (u.payment) {
+        const p = await tx.payment.create({ data: u.payment as unknown as Prisma.PaymentUncheckedCreateInput });
+        await applyPaymentEffects(tx, companyId, p, 1);
+      }
+      if (u.recreate) {
+        await tx.cek.create({ data: u.recreate as unknown as Prisma.CekUncheckedCreateInput });
+        restored.push(u.id);
+        continue;
+      }
       const data: Prisma.CekUncheckedUpdateInput = { durum: u.data.durum as any };
       if (u.data.supplierId !== undefined) data.supplierId = u.data.supplierId;
       if (u.data.aciklama !== undefined) data.aciklama = u.data.aciklama;

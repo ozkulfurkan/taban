@@ -83,7 +83,8 @@ test('çıktı: iki nüsha, numara, toplam yazıyla, imza alanları, kaçışlı
   assert.doesNotMatch(html, /ASIL|SURET|copytag/);
   assert.doesNotMatch(html, /SoleCost/);
   assert.doesNotMatch(html, /<footer|Düzenleyen|class="cut"/);
-  assert.match(html, /\.copy \{[^}]*page-break-after: always/);
+  assert.match(html, /\.copy \+ \.copy \{[^}]*break-before: page/);
+  assert.doesNotMatch(html, /\.copy \{[^}]*min-height|page-break-after/);
   assert.equal((html.match(/TM-2026-000001/g) || []).length >= 3, true);
   assert.match(html, /TAHSİLAT MAKBUZU/);
   assert.match(html, /YALNIZ İkiBinTL\./);
@@ -123,8 +124,8 @@ test('her nüsha ayrı sayfada: satır sayısından bağımsız', () => {
   for (const d of [doc, { ...doc, lines: lines(1) }, { ...doc, lines: lines(8), notes: 'açıklama' }]) {
     const html = receiptHtml(d);
     assert.equal((html.match(/<section class="copy/g) || []).length, 2);
-    assert.match(html, /\.copy \{[^}]*page-break-after: always/);
-    assert.doesNotMatch(html, /height: 132mm|class="cut"/);
+    assert.match(html, /\.copy \+ \.copy \{[^}]*break-before: page/);
+    assert.doesNotMatch(html, /\.copy \{[^}]*min-height|page-break-after|height: 132mm|class="cut"/);
   }
 });
 

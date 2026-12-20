@@ -342,7 +342,6 @@ export function SupplierPayModal({ cekler, onClose, onDone }: { cekler: Cek[]; o
 export function ReturnModal({ cekler, onClose, onDone }: { cekler: any[]; onClose: () => void; onDone: () => void }) {
   const [date, setDate] = useState(toDateInputValue());
   const [note, setNote] = useState('');
-  const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const groups = useMemo(() => {
@@ -365,7 +364,6 @@ export function ReturnModal({ cekler, onClose, onDone }: { cekler: any[]; onClos
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'return', ids: cekler.map(c => c.id), date, note,
-          items: Object.entries(amounts).filter(([, v]) => v.trim()).map(([id, v]) => ({ id, amount: fromPriceInput(v) })),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -395,18 +393,13 @@ export function ReturnModal({ cekler, onClose, onDone }: { cekler: any[]; onClos
               <li key={c.id} className="px-3 py-2 text-sm flex flex-wrap items-center gap-2">
                 <span className="flex-1 min-w-0 truncate">{c.seriNo ? `No ${c.seriNo} · ` : ''}{c.bankasi ? `${c.bankasi} · ` : ''}vade {formatDate(c.vadesi)}</span>
                 <span className="tabular-nums font-semibold">{fmt(c.tutar)} {c.currency}</span>
-                {g.side === 'supplier' && !c.paymentId && (
-                  <input value={amounts[c.id] ?? ''} onChange={e => setAmounts(a => ({ ...a, [c.id]: normalizePriceInput(e.target.value) }))} onKeyDown={blockDot}
-                    inputMode="decimal" placeholder="Tedarikçi dövizinde (farklıysa)" aria-label="Tedarikçi dövizinde karşılık"
-                    className="w-48 px-2 py-1 border border-ink-200 rounded text-xs" />
-                )}
               </li>
             ))}
           </ul>
           <p className="px-3 py-1.5 text-xs text-ink-500 bg-ink-50">
             {g.side === 'customer'
-              ? 'Müşteriye çek tutarında Borç Fişi yazılır; çek "İade edildi" olur.'
-              : 'Tedarikçiye Borç Fişi yazılır (borcunuz geri artar). Ciro edilen müşteri çeki portföye döner; kendi çekiniz "İade edildi" olur.'}
+              ? 'Çek kaydı müşterinin tahsilatlarından silinir; müşteri bakiyesi buna göre güncellenir.'
+              : 'Tedarikçiye yapılan çek ödemesi silinir (borcunuz geri artar). Ciro edilen müşteri çeki portföye döner; kendi çekinizin kaydı silinir.'}
           </p>
         </div>
       ))}
@@ -420,7 +413,7 @@ export function ReturnModal({ cekler, onClose, onDone }: { cekler: any[]; onClos
           <input id="ret-note" value={note} onChange={e => setNote(e.target.value)} maxLength={300} placeholder="Örn. karşılıksız çıktı" className={input} />
         </div>
       </div>
-      <p className="text-xs text-ink-500">Her cari için numaralı bir çek iade makbuzu kesilir ve yazdırılır (A4, iki nüsha, her biri ayrı sayfada).</p>
+      <p className="text-xs text-ink-500">Her cari için numaralı bir çek iade makbuzu kesilir ve yazdırılır (A4, iki nüsha, her biri ayrı sayfada). Makbuz silinirse iade geri alınır.</p>
       <Err text={error} />
     </Shell>
   );

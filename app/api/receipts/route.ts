@@ -20,13 +20,12 @@ export async function GET(req: NextRequest) {
   const user = session.user as any;
   if (!user.companyId) return NextResponse.json({ error: 'No company' }, { status: 400 });
   const sp = req.nextUrl.searchParams;
-  const where: Prisma.ReceiptWhereInput = { companyId: user.companyId };
+  // Silinen (eski adıyla iptal edilen) makbuzlar listelenmez
+  const where: Prisma.ReceiptWhereInput = { companyId: user.companyId, cancelledAt: null };
   const type = sp.get('type');
   if (type && (TYPES as readonly string[]).includes(type)) where.type = type as T;
   if (sp.get('customerId')) where.customerId = sp.get('customerId');
   if (sp.get('supplierId')) where.supplierId = sp.get('supplierId');
-  if (sp.get('status') === 'active') where.cancelledAt = null;
-  if (sp.get('status') === 'cancelled') where.cancelledAt = { not: null };
   const from = parseDateInput(sp.get('from')), to = parseDateEndOfDay(sp.get('to'));
   if (from || to) where.date = { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) };
   const q = sp.get('q')?.trim();
@@ -35,7 +34,6 @@ export async function GET(req: NextRequest) {
   const refPayments = sp.get('paymentIds')?.split(',').filter(Boolean) ?? [];
   const refCeks = sp.get('cekIds')?.split(',').filter(Boolean) ?? [];
   if (refPayments.length || refCeks.length) {
-    where.cancelledAt = null;
     where.AND = [{ OR: [...(refPayments.length ? [{ paymentIds: { hasSome: refPayments } }] : []), ...(refCeks.length ? [{ cekIds: { hasSome: refCeks } }] : [])] }];
   }
   const page = Math.max(1, Number(sp.get('page')) || 1);

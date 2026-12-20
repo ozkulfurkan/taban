@@ -2,8 +2,14 @@
 import { parsePaymentNotes } from '@/lib/receipt-doc';
 import { formatDate } from '@/lib/time';
 
-/** Çekin iade öncesi hali: çek iade makbuzunda saklanır, makbuz iptal edilince geri yüklenir */
-export type CekState = { id: string; durum: string; supplierId: string | null; paymentId: string | null; aciklama: string | null };
+/**
+ * Çekin iade öncesi hali: çek iade makbuzunda saklanır, makbuz silinince geri yüklenir.
+ * row: iadede silinen çekin tam kaydı (müşteri çeki, kendi çekimiz); payment: iadede silinen tedarikçi ödemesinin tam kaydı.
+ */
+export type CekState = {
+  id: string; durum: string; supplierId: string | null; paymentId: string | null; aciklama: string | null;
+  row?: Record<string, unknown>; payment?: Record<string, unknown>;
+};
 
 type CekNow = {
   id: string; durum: string; customerId: string | null; supplierId: string | null; paymentId: string | null;
@@ -13,6 +19,10 @@ type CekNow = {
 export type RestoreUpdate = {
   id: string;
   data: { durum: string; supplierId?: string | null; paymentId?: string | null; aciklama?: string | null };
+  /** Silinmiş çek: bu kayıtla aynı id ile yeniden oluşturulur */
+  recreate?: Record<string, unknown>;
+  /** Silinmiş tedarikçi ödemesi: aynı id ile yeniden oluşturulur (çekten önce) */
+  payment?: Record<string, unknown>;
   /** Eski makbuz (iade öncesi hal saklanmamış): tedarikçi ödemesi seri no ile bulunur */
   findSupplierPayment?: { supplierId: string; seriNo: string | null; tutar?: number };
 };
@@ -40,15 +50,21 @@ export function cekRestorePlan(
   const moved: string[] = [];
   for (const id of r.cekIds) {
     const c = byId.get(id);
+    const st = states.get(id);
+    // Yeni iade: çek kaydı silinmişti → yeniden oluşturulur (aynı id ile bir kayıt varsa dokunulmaz)
+    if (st?.row) {
+      if (c) { moved.push(cekLabel(c)); continue; }
+      updates.push({ id, data: { durum: st.durum }, recreate: st.row, ...(st.payment ? { payment: st.payment } : {}) });
+      continue;
+    }
     if (!c) { moved.push(id); continue; }
     // İade sonrası beklenen hal: müşteriye iade → IADE; tedarikçiden geri alınan müşteri çeki → PORTFOY (tedarikçisiz);
     // tedarikçiden iade alınan diğer çek → IADE
     const backToPortfolio = side === 'supplier' && !!c.customerId;
     const expected = backToPortfolio ? c.durum === 'PORTFOY' && !c.supplierId : c.durum === 'IADE';
     if (!expected) { moved.push(cekLabel(c)); continue; }
-    const st = states.get(id);
     if (st) {
-      updates.push({ id, data: { durum: st.durum, supplierId: st.supplierId, paymentId: st.paymentId, aciklama: st.aciklama } });
+      updates.push({ id, data: { durum: st.durum, supplierId: st.supplierId, paymentId: st.paymentId, aciklama: st.aciklama }, ...(st.payment ? { payment: st.payment } : {}) });
     } else if (side === 'customer') {
       updates.push({ id, data: { durum: 'PORTFOY' } });
     } else {
@@ -59,7 +75,7 @@ export function cekRestorePlan(
     }
   }
   if (moved.length) {
-    return { error: `İadeden sonra işlem gören çek var (${moved.slice(0, 3).join(', ')}${moved.length > 3 ? '…' : ''}); makbuz iptal edilemez. Önce çekin son işlemini geri alın.` };
+    return { error: `İadeden sonra işlem gören çek var (${moved.slice(0, 3).join(', ')}${moved.length > 3 ? '…' : ''}); makbuz silinemez. Önce çekin son işlemini geri alın.` };
   }
   return { updates };
 }

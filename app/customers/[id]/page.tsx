@@ -13,8 +13,6 @@ import AppShell from '@/app/components/app-shell';
 import { Loader2, Pencil, FileText, ShoppingCart, Download, RotateCcw, Phone, Mail, MapPin, Hash, Save, X, User, ChevronRight, Building2, CheckCircle2, Banknote, ChevronDown, PlusCircle, Trash2, CreditCard, AlertTriangle , Printer } from '@/app/components/icons';
 import Link from 'next/link';
 import { formatDate, toDateInputValue } from '@/lib/time';
-import ReceiptModal from '@/app/components/receipt-modal';
-import PartyReceipts from '@/app/components/party-receipts';
 import PartyMovements from '@/app/components/party-movements';
 import { useLanguage } from '@/lib/i18n/language-context';
 import FitText from '@/app/components/fit-text';
@@ -773,7 +771,6 @@ export default function CustomerDetailPage() {
     CANCELLED: t('invoices', 'statusCancelled'),
   };
 
-  const [showReceipt, setShowReceipt] = useState(false);
   const load = () => {
     if (!params?.id) return;
     setLoading(true);
@@ -1007,7 +1004,6 @@ export default function CustomerDetailPage() {
 
         <PartyReminders party={{ kind: 'customer', id: customer.id, name: customer.name, currency: customer.currency }} />
         {/* Cari yeniden yüklenince (yeni makbuz, iptal) liste de yenilenir */}
-        <PartyReceipts customerId={customer.id} refreshKey={customer} onChanged={load} />
 
         {/* Balance Cards */}
         {(() => {
@@ -1109,13 +1105,10 @@ export default function CustomerDetailPage() {
               </>
             )}
           </div>
-          <button onClick={() => setShowReceipt(true)} data-testid="receipt-open"
+          <Link href={`/customers/${params.id}/odemeler`} data-testid="receipt-open"
             className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-ink-200 hover:bg-ink-50 text-ink-700 rounded-lg text-xs font-medium transition-colors">
-            <Printer className="w-3.5 h-3.5 text-ink-500" /> Tahsilat Makbuzu
-          </button>
-          {showReceipt && customer && (
-            <ReceiptModal type="TAHSILAT" customerId={customer.id} partyName={customer.name} onClose={() => setShowReceipt(false)} onDone={load} />
-          )}
+            <Printer className="w-3.5 h-3.5 text-ink-500" /> Makbuzlar
+          </Link>
           <Link href={`/customers/${params.id}/ekstre`}
             className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-ink-200 hover:bg-ink-50 text-ink-700 rounded-lg text-xs font-medium transition-colors"
           >
