@@ -1,10 +1,10 @@
 'use client';
 
 // Cari sayfasında makbuzlar: bu müşteri / tedarikçi için kesilen tahsilat, tediye ve çek iade makbuzları.
-// Yeniden yazdırma ve silme buradan yapılır.
+// Yeniden yazdırma, paylaşma ve silme buradan yapılır.
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { FileCheck, Loader2, Printer, Trash2 } from '@/app/components/icons';
+import { FileCheck, Loader2, Printer, Share2, Trash2 } from '@/app/components/icons';
 import { formatDate } from '@/lib/time';
 import { receiptTotals, type ReceiptLine } from '@/lib/receipt-doc';
 import { useReceiptFlows } from '@/app/components/receipt-flows';
@@ -61,6 +61,10 @@ export default function PartyReceipts({ customerId, supplierId, refreshKey, onCh
               <button onClick={() => flows.print(r)} disabled={flows.printing === r.id} data-testid="party-receipt-print"
                 className="inline-flex items-center gap-1 px-2 py-1 border border-ink-200 rounded-lg text-xs hover:bg-ink-50">
                 {flows.printing === r.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Printer className="w-3.5 h-3.5" />} Yazdır
+              </button>
+              <button onClick={() => flows.share(r)} data-testid="receipt-share"
+                className="inline-flex items-center gap-1 px-2 py-1 border border-ink-200 rounded-lg text-xs hover:bg-ink-50">
+                <Share2 className="w-3.5 h-3.5" /> Paylaş
               </button>
               <button onClick={() => flows.remove(r)} data-testid="receipt-delete"
                 className="inline-flex items-center gap-1 px-2 py-1 border border-red-200 text-red-700 rounded-lg text-xs hover:bg-red-50">

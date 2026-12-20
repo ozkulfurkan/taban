@@ -1,6 +1,6 @@
 // Tutarı yazıyla yazar (e-belge açıklamasının ilk satırı): "YALNIZ DörtYüzSeksenDörtBinOnSekizTL,DoksanSekizKr."
 // Kelimeler bitişik, her biri büyük harfle başlar. "BirYüz" / "BirBin" yazılmaz; "BirMilyon" yazılır.
-import { round2 } from '@/lib/money';
+import { round2 } from '../money';
 
 const ONES = ['', 'Bir', 'İki', 'Üç', 'Dört', 'Beş', 'Altı', 'Yedi', 'Sekiz', 'Dokuz'];
 const TENS = ['', 'On', 'Yirmi', 'Otuz', 'Kırk', 'Elli', 'Altmış', 'Yetmiş', 'Seksen', 'Doksan'];
