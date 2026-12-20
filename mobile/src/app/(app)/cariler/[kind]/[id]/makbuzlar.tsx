@@ -12,7 +12,7 @@ import { confirm, notify } from '@/core/dialog';
 import { formatDate, money } from '@/core/format';
 import { useApi } from '@/core/query';
 import { issueBody, pendingRows, type PendingRow } from '@/core/receipt-rows';
-import { receiptTotalText, shareReceiptLink, shareReceiptPdf, type ReceiptRow } from '@/core/receipts';
+import { receiptTotalText, shareReceiptPdf, type ReceiptRow } from '@/core/receipts';
 import type { PartyKind } from '@/core/statement';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -20,7 +20,7 @@ const TYPE_LABEL: Record<string, string> = { TAHSILAT: 'Tahsilat', TEDIYE: 'Tedi
 const TYPE_TONE: Record<string, 'success' | 'warning' | 'primary'> = { TAHSILAT: 'success', TEDIYE: 'warning', CEK_IADE: 'primary' };
 
 // Cari makbuzları (G-55): makbuzu bekleyen tahsilat / ödeme ve çeklerden makbuz kesilir;
-// kesilen makbuz PDF ya da link olarak paylaşılır, hatalıysa silinir (kayıtlar yeniden bekleyenlere düşer).
+// kesilen makbuz PDF olarak paylaşılır (WhatsApp, e-posta…), hatalıysa silinir (kayıtlar yeniden bekleyenlere düşer).
 export default function Makbuzlar() {
   const c = useTheme();
   const qc = useQueryClient();
@@ -154,8 +154,6 @@ export default function Makbuzlar() {
         actions={menu ? [
           { label: 'PDF paylaş (WhatsApp, e-posta…)', icon: 'pdf', testID: 'receipt-pdf',
             onPress: () => { const r = menu; setMenu(null); void run(`pdf-${r.id}`, () => shareReceiptPdf(r.id), 'PDF oluşturulamadı'); } },
-          { label: 'Link gönder', icon: 'link', testID: 'receipt-link',
-            onPress: () => { const r = menu; setMenu(null); void run(`link-${r.id}`, () => shareReceiptLink(r.id, partyName), 'Link paylaşılamadı'); } },
           ...(canDelete ? [{ label: 'Sil', icon: 'trash' as const, destructive: true, testID: 'receipt-delete',
             onPress: () => { const r = menu; setMenu(null); void remove(r); } }] : []),
         ] : []}
