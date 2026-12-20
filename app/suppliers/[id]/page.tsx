@@ -13,6 +13,7 @@ import { motion } from 'framer-motion';
 import Link from 'next/link';
 import { formatDate, toDateInputValue } from '@/lib/time';
 import ReceiptModal from '@/app/components/receipt-modal';
+import PartyReceipts from '@/app/components/party-receipts';
 import { useLanguage } from '@/lib/i18n/language-context';
 import { matchesText } from '@/lib/search';
 import FitText from '@/app/components/fit-text';
@@ -1095,6 +1096,7 @@ export default function SupplierDetailPage() {
         <SupplierNetworkCard supplierId={params.id as string} />
 
         {supplier && <PartyReminders party={{ kind: 'supplier', id: supplier.id, name: supplier.name, currency: supplier.currency }} />}
+        {supplier && <PartyReceipts supplierId={supplier.id} refreshKey={supplier} onChanged={load} />}
 
         {/* Balance cards */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -1158,29 +1160,29 @@ export default function SupplierDetailPage() {
             className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-ink-200 hover:bg-ink-50 text-ink-700 rounded-lg text-xs font-medium transition-colors">
             <RotateCcw className="w-3.5 h-3.5 text-amber-600" /> İade
           </Link>
-          {/* B-5: en sık iş tek tıkla; çek, fiş ve düzeltme "Diğer" altında */}
-          <button onClick={() => setShowOdeme(true)} data-testid="odeme-yap"
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-brand-700 hover:bg-brand-800 text-white rounded-lg text-xs font-medium transition-colors shadow-sm">
-            <Banknote className="w-3.5 h-3.5" /> Ödeme Yap
-          </button>
+          {/* Ödeme Yap: nakit / havale, çek, fiş ve bakiye düzeltme tek açılır menüde */}
           <div className="relative">
-            <button onClick={() => setOdemeDropdown(d => !d)} data-testid="odeme-diger"
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-ink-200 hover:bg-ink-50 text-ink-700 rounded-lg text-xs font-medium transition-colors">
-              Diğer <ChevronDown className="w-3 h-3" />
+            <button onClick={() => setOdemeDropdown(d => !d)} data-testid="odeme-yap" aria-haspopup="menu" aria-expanded={odemeDropdown}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-brand-700 hover:bg-brand-800 text-white rounded-lg text-xs font-medium transition-colors shadow-sm">
+              <Banknote className="w-3.5 h-3.5" /> Ödeme Yap <ChevronDown className="w-3 h-3" />
             </button>
             {odemeDropdown && (
               <>
                 <div className="fixed inset-0 z-10" onClick={() => setOdemeDropdown(false)} />
-                <div className="absolute left-0 top-full mt-1 bg-white rounded-xl shadow-lg border border-ink-100 z-20 min-w-[200px] overflow-hidden">
-                  <button className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50"
+                <div role="menu" className="absolute left-0 top-full mt-1 bg-white rounded-xl shadow-lg border border-ink-100 z-20 min-w-[200px] overflow-hidden">
+                  <button className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50" data-testid="odeme-nakit"
+                    onClick={() => { setShowOdeme(true); setOdemeDropdown(false); }}>
+                    <Banknote className="w-4 h-4 text-brand-600" /> Nakit / Havale / Kart
+                  </button>
+                  <button className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50" data-testid="odeme-cek"
                     onClick={() => { setShowTedarikciCek(true); setOdemeDropdown(false); }}>
                     <FileText className="w-4 h-4 text-brand-600" /> Çek ile ödeme
                   </button>
-                  <button className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50"
+                  <button className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50" data-testid="odeme-fis"
                     onClick={() => { setShowBorcFis(true); setOdemeDropdown(false); }}>
                     <FileText className="w-4 h-4 text-brand-600" /> Borç/Alacak Fişi
                   </button>
-                  <button className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50"
+                  <button className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50" data-testid="odeme-duzelt"
                     onClick={() => { setShowBakiyeDuzelt(true); setOdemeDropdown(false); }}>
                     <PlusCircle className="w-4 h-4 text-ink-500" /> Bakiye Düzelt
                   </button>

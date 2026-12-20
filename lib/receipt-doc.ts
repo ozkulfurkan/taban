@@ -1,4 +1,4 @@
-// Makbuz belgesi (tahsilat / tediye / çek iade): satırların çıkarılması, toplamlar ve A4 çıktı (ASIL + SURET).
+// Makbuz belgesi (tahsilat / tediye / çek iade): satırların çıkarılması, toplamlar ve A4 çıktı (iki nüsha).
 // Veritabanına erişmez; sunucu (makbuz keserken) ve tarayıcı (yazdırırken) aynı kodu kullanır.
 import { amountInWords } from '@/lib/einvoice/amount-words';
 import { round2 } from '@/lib/money';
@@ -167,7 +167,7 @@ function signatories(doc: ReceiptDoc): [string, string] {
   return doc.direction === 'supplier' ? [them, us] : [us, them];
 }
 
-function copyHtml(doc: ReceiptDoc, copy: 'ASIL' | 'SURET') {
+function copyHtml(doc: ReceiptDoc) {
   const hasCek = doc.lines.some(l => l.method === 'Çek');
   const head = hasCek
     ? '<th>Tür</th><th>Çek No</th><th>Banka / Şube</th><th>Keşideci</th><th>Vade</th><th class="n">Tutar</th>'
@@ -190,7 +190,6 @@ function copyHtml(doc: ReceiptDoc, copy: 'ASIL' | 'SURET') {
       <div><b>${esc(i.name)}</b><br>${esc(i.address || '')}<br>${idLine(i)}${i.mersisNo ? ` · MERSİS: ${esc(i.mersisNo)}` : ''}${i.phone ? `<br>Tel: ${esc(i.phone)}` : ''}</div>
     </div>
     <div class="meta">
-      <div class="copytag">${copy}</div>
       <h1>${RECEIPT_TITLE[doc.type]}</h1>
       <table class="kv"><tr><td>Belge No</td><td><b>${esc(doc.no)}</b></td></tr><tr><td>Tarih</td><td>${esc(formatDate(doc.date))}</td></tr></table>
     </div>
@@ -205,13 +204,13 @@ function copyHtml(doc: ReceiptDoc, copy: 'ASIL' | 'SURET') {
     <div><b>TESLİM EDEN</b><br>${esc(giver)}<br><span>Adı Soyadı / İmza / Kaşe</span></div>
     <div><b>TESLİM ALAN</b><br>${esc(taker)}<br><span>Adı Soyadı / İmza / Kaşe</span></div>
   </div>
-  <footer>Bu belge SoleCost ile düzenlenmiştir · ${esc(doc.no)}${doc.createdByName ? ` · Düzenleyen: ${esc(doc.createdByName)}` : ''}</footer>
+  <footer>${esc(doc.no)}${doc.createdByName ? ` · Düzenleyen: ${esc(doc.createdByName)}` : ''}</footer>
 </section>`;
 }
 
 /**
- * A4 çıktı: üst yarı ASIL, alt yarı SURET. Satır sayısı yarım sayfaya sığmayacak kadar çoksa
- * (çek bordrosu, uzun açıklama) ASIL ve SURET ayrı sayfalara basılır.
+ * A4 çıktı: aynı makbuzdan iki nüsha (üst ve alt yarı). Satır sayısı yarım sayfaya sığmayacak kadar çoksa
+ * (çek bordrosu, uzun açıklama) iki nüsha ayrı sayfalara basılır.
  */
 export function receiptHtml(doc: ReceiptDoc) {
   // Yarım A4'e (132 mm) sığan içerik: en fazla 4 tablo satırı + toplam; açıklama / iptal notu / ek döviz toplamı birer satır sayılır
@@ -230,7 +229,6 @@ header { display: flex; justify-content: space-between; gap: 6mm; border-bottom:
 .issuer img { max-height: 16mm; max-width: 30mm; object-fit: contain; }
 .meta { text-align: right; min-width: 62mm; }
 .meta h1 { font-size: 13pt; margin: 0 0 1.5mm; letter-spacing: .5px; }
-.copytag { display: inline-block; border: 1.5px solid #111; padding: 0 2.5mm; font-weight: bold; font-size: 9pt; margin-bottom: 1mm; }
 .kv { margin-left: auto; border-collapse: collapse; }
 .kv td { padding: 0 0 0 3mm; text-align: right; }
 .party { margin: 2.5mm 0 1.5mm; }
@@ -248,8 +246,8 @@ header { display: flex; justify-content: space-between; gap: 6mm; border-bottom:
 footer { position: absolute; left: 6mm; right: 6mm; bottom: 2.5mm; font-size: 7pt; color: #666; text-align: center; }
 .void { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 70pt; font-weight: bold; color: rgba(200,0,0,.18); transform: rotate(-20deg); pointer-events: none; }
 </style></head><body>
-${copyHtml(doc, 'ASIL')}
+${copyHtml(doc)}
 <div class="cut">✂ - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -</div>
-${copyHtml(doc, 'SURET')}
+${copyHtml(doc)}
 </body></html>`;
 }

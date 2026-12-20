@@ -2,14 +2,15 @@
 
 // Makbuzlar: kesilen tahsilat, tediye ve çek iade makbuzları. Makbuz silinmez ve düzenlenmez;
 // yeniden yazdırılır ya da nedeni yazılarak iptal edilir (iptal edilen makbuz "İPTAL" damgasıyla basılır).
+// İptal edilen tahsilat / tediye makbuzu aynı kayıtlarla yeniden kesilebilir; çek iade iptali iadeyi geri alır.
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import AppShell from '@/app/components/app-shell';
 import { Pager } from '@/app/components/pager';
-import { FileCheck, Loader2, Printer, Ban, Search } from '@/app/components/icons';
+import { FileCheck, Loader2, Printer, Ban, Search, RotateCcw } from '@/app/components/icons';
 import { formatDate } from '@/lib/time';
 import { RECEIPT_TITLE, type ReceiptLine, type ReceiptTypeKey, receiptTotals } from '@/lib/receipt-doc';
-import { printReceipt } from '@/app/components/receipt-print';
+import { useReceiptFlows, canReissue } from '@/app/components/receipt-flows';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const TYPE_LABEL: Record<ReceiptTypeKey, string> = { TAHSILAT: 'Tahsilat', TEDIYE: 'Tediye', CEK_IADE: 'Çek iade' };
@@ -27,8 +28,6 @@ export default function ReceiptsPage() {
   const [to, setTo] = useState('');
   const [q, setQ] = useState('');
   const [qLive, setQLive] = useState('');
-  const [busy, setBusy] = useState<string | null>(null);
-  const [cancel, setCancel] = useState<any | null>(null);
 
   useEffect(() => { const h = setTimeout(() => { setQ(qLive); setPage(1); }, 300); return () => clearTimeout(h); }, [qLive]);
 
@@ -43,10 +42,7 @@ export default function ReceiptsPage() {
   }, [page, type, status, from, to, q]);
   useEffect(() => { load(); }, [load]);
 
-  const print = async (r: any) => {
-    setBusy(r.id);
-    try { await printReceipt(r); } finally { setBusy(null); }
-  };
+  const flows = useReceiptFlows(load);
 
   return (
     <AppShell>
@@ -112,12 +108,18 @@ export default function ReceiptsPage() {
                             : <span className="text-xs text-emerald-700">Geçerli</span>}
                         </td>
                         <td className="px-3 py-2 whitespace-nowrap text-right">
-                          <button onClick={() => print(r)} disabled={busy === r.id} title={`${RECEIPT_TITLE[r.type as ReceiptTypeKey]} yazdır`}
+                          <button onClick={() => flows.print(r)} disabled={flows.printing === r.id} title={`${RECEIPT_TITLE[r.type as ReceiptTypeKey]} yazdır`}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 border border-ink-200 rounded-lg text-xs hover:bg-ink-50" data-testid="receipt-print">
-                            {busy === r.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Printer className="w-3.5 h-3.5" />} Yazdır
+                            {flows.printing === r.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Printer className="w-3.5 h-3.5" />} Yazdır
                           </button>
+                          {r.cancelledAt && canReissue(r) && (
+                            <button onClick={() => flows.reissue(r)} title="Aynı kayıtlarla yeni makbuz kes"
+                              className="ml-1 inline-flex items-center gap-1 px-2.5 py-1.5 border border-brand-200 text-brand-700 rounded-lg text-xs hover:bg-brand-50" data-testid="receipt-reissue">
+                              <RotateCcw className="w-3.5 h-3.5" /> Yeniden kes
+                            </button>
+                          )}
                           {!r.cancelledAt && (
-                            <button onClick={() => setCancel(r)} className="ml-1 inline-flex items-center gap-1 px-2.5 py-1.5 border border-red-200 text-red-700 rounded-lg text-xs hover:bg-red-50" data-testid="receipt-cancel">
+                            <button onClick={() => flows.cancel(r)} className="ml-1 inline-flex items-center gap-1 px-2.5 py-1.5 border border-red-200 text-red-700 rounded-lg text-xs hover:bg-red-50" data-testid="receipt-cancel">
                               <Ban className="w-3.5 h-3.5" /> İptal
                             </button>
                           )}
@@ -132,43 +134,7 @@ export default function ReceiptsPage() {
         </div>
         {data && data.pages > 1 && <Pager page={page} totalPages={data.pages} total={data.total} onChange={setPage} />}
       </div>
-      {cancel && <CancelModal receipt={cancel} onClose={() => setCancel(null)} onDone={load} />}
+      {flows.node}
     </AppShell>
-  );
-}
-
-function CancelModal({ receipt, onClose, onDone }: { receipt: any; onClose: () => void; onDone: () => void }) {
-  const [reason, setReason] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  const save = async () => {
-    setSaving(true); setError('');
-    const res = await fetch(`/api/receipts/${receipt.id}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'cancel', reason }) });
-    const d = await res.json().catch(() => ({}));
-    setSaving(false);
-    if (!res.ok) { setError(d?.error || 'İptal edilemedi'); return; }
-    onDone(); onClose();
-  };
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Makbuzu iptal et">
-      <div className="absolute inset-0 bg-black/40" onClick={onClose} />
-      <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md p-5 space-y-3 border border-ink-200/80">
-        <h2 className="font-semibold text-ink-900">{receipt.no} makbuzunu iptal et</h2>
-        <p className="text-sm text-ink-600">
-          Makbuz silinmez; &ldquo;İPTAL&rdquo; olarak işaretlenir ve numara boşa düşmez. Makbuza bağlı ödeme ve çekler yeniden düzenlenebilir hale gelir.
-          {receipt.type === 'CEK_IADE' && ' Çek iadesi kendiliğinden geri alınmaz; gerekirse çekin durumunu ve borç fişini ayrıca düzeltin.'}
-        </p>
-        <label className="block text-xs font-medium text-ink-500" htmlFor="rc-reason">İptal nedeni *</label>
-        <input id="rc-reason" value={reason} onChange={e => setReason(e.target.value)} maxLength={300} autoFocus className={`${input} w-full`} />
-        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-        <div className="flex gap-2 pt-1">
-          <button onClick={onClose} className="px-4 py-2.5 border border-ink-200 rounded-lg text-sm text-ink-600 hover:bg-ink-50">Vazgeç</button>
-          <button onClick={save} disabled={saving || !reason.trim()} data-submit
-            className="flex-1 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-sm font-semibold disabled:opacity-50 flex items-center justify-center gap-2">
-            {saving && <Loader2 className="w-4 h-4 animate-spin" />} İptal et
-          </button>
-        </div>
-      </div>
-    </div>
   );
 }

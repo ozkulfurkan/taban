@@ -2,6 +2,8 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { documentYear, nextDocumentNumber } from '@/lib/doc-number';
+import { applyPaymentEffects } from '@/lib/payment-effects';
+import { cekRestorePlan, type CekState } from '@/lib/cek-edit';
 import {
   NON_RECEIPT_METHODS, cekLine, paymentLine, receiptPrefix, receiptTotals,
   type ReceiptIssuer, type ReceiptLine, type ReceiptParty, type ReceiptTypeKey,
@@ -61,6 +63,8 @@ type CreateInput = {
   notes?: string | null;
   /** Çek iadesinde satırlar çağıran tarafından verilir (çeklerin iade anındaki hali) */
   lines?: ReceiptLine[];
+  /** Çek iadesinde çeklerin iade öncesi hali (makbuz iptal edilince geri yüklenir) */
+  cekState?: CekState[];
 };
 
 /**
@@ -133,6 +137,7 @@ export async function createReceipt(tx: Tx, input: CreateInput) {
       total: totals[0]?.amount ?? 0,
       currency: totals.length === 1 ? totals[0].currency : 'MIX',
       paymentIds, cekIds,
+      ...(input.cekState?.length ? { cekState: input.cekState as unknown as Prisma.InputJsonValue } : {}),
       notes: input.notes?.trim().slice(0, 500) || null,
       createdById: input.user.id ?? null,
       createdByName: input.user.name ?? null,
@@ -143,6 +148,72 @@ export async function createReceipt(tx: Tx, input: CreateInput) {
     await tx.cek.updateMany({ where: { id: { in: cekIds }, companyId }, data: { makbuzKesildi: true, makbuzAt: new Date() } });
   }
   return receipt;
+}
+
+type ReceiptRow = Awaited<ReturnType<typeof prisma.receipt.findFirstOrThrow>>;
+
+/**
+ * Makbuzu iptal eder (numara boşa düşmez, makbuz silinmez).
+ * - Tahsilat: faturalı çeklerin "makbuz kesilecek" takibi yeniden açılır.
+ * - Tediye: yalnız belge iptal olur (ödeme ve çek hareketi makbuzdan bağımsızdır).
+ * - Çek iade: iade geri alınır; cariye yazılan Borç Fişleri silinir, çekler iade öncesi haline döner.
+ *   İadeden sonra çek başka işleme girdiyse ReceiptError (409).
+ */
+export async function cancelReceipt(tx: Tx, r: ReceiptRow, reason: string, user: { name?: string | null }) {
+  const companyId = r.companyId;
+  const restored: string[] = [];
+  let removedFis = 0;
+  // Önce makbuz sahiplenilir: aynı anda iki iptal isteğinde iade iki kez geri alınmaz
+  const claim = await tx.receipt.updateMany({
+    where: { id: r.id, companyId, cancelledAt: null },
+    data: { cancelledAt: new Date(), cancelReason: reason, cancelledByName: user.name ?? null },
+  });
+  if (!claim.count) throw new ReceiptError('Makbuz zaten iptal edilmiş', 409);
+  if (r.type === 'CEK_IADE' && r.cekIds.length) {
+    const cekler = await tx.cek.findMany({ where: { id: { in: r.cekIds }, companyId } });
+    const plan = cekRestorePlan(r, cekler);
+    if ('error' in plan) throw new ReceiptError(plan.error, 409);
+    const fisler = r.paymentIds.length
+      ? await tx.payment.findMany({ where: { id: { in: r.paymentIds }, companyId, method: { in: NON_RECEIPT_METHODS } } })
+      : [];
+    for (const f of fisler) {
+      await applyPaymentEffects(tx, companyId, f, -1);
+      await tx.payment.delete({ where: { id: f.id } });
+    }
+    removedFis = fisler.length;
+    for (const u of plan.updates) {
+      const data: Prisma.CekUncheckedUpdateInput = { durum: u.data.durum as any };
+      if (u.data.supplierId !== undefined) data.supplierId = u.data.supplierId;
+      if (u.data.aciklama !== undefined) data.aciklama = u.data.aciklama;
+      let paymentId = u.data.paymentId;
+      if (u.findSupplierPayment) {
+        // Eski makbuz: iadede silinmeyen tedarikçi ödemesi (aynı seri no, başka çeke bağlı değil)
+        const c = cekler.find(x => x.id === u.id)!;
+        const taken = (await tx.cek.findMany({ where: { companyId, paymentId: { not: null }, id: { not: c.id } }, select: { paymentId: true } })).map(x => x.paymentId!);
+        const p = await tx.payment.findFirst({
+          where: {
+            companyId, supplierId: u.findSupplierPayment.supplierId, method: 'Çek', type: 'PAID', id: { notIn: taken },
+            ...(c.seriNo ? { notes: { contains: c.seriNo } } : { OR: [{ originalAmount: c.tutar }, { amount: c.tutar }] }),
+          },
+          orderBy: { createdAt: 'desc' },
+        });
+        paymentId = p?.id ?? null;
+      }
+      if (paymentId !== undefined) {
+        // Bağlı ödeme bu arada silinmişse bağ kurulmaz
+        if (paymentId && !(await tx.payment.findFirst({ where: { id: paymentId, companyId }, select: { id: true } }))) paymentId = null;
+        data.paymentId = paymentId;
+      }
+      await tx.cek.update({ where: { id: u.id }, data });
+      restored.push(u.id);
+    }
+  }
+  const updated = await tx.receipt.findUniqueOrThrow({ where: { id: r.id } });
+  // Tahsilat makbuzu iptalinde faturalı çekler yeniden "makbuz kesilecek" listesine düşer
+  if (r.type === 'TAHSILAT' && r.cekIds.length) {
+    await tx.cek.updateMany({ where: { id: { in: r.cekIds }, companyId, faturali: true }, data: { makbuzKesildi: false, makbuzAt: null } });
+  }
+  return { receipt: updated, restoredCekIds: restored, removedFis };
 }
 
 export { toReceiptDoc } from '@/lib/receipt-doc';

@@ -15,6 +15,8 @@ import { Loader2, Pencil, FileText, ShoppingCart, Download, RotateCcw, Phone, Ma
 import Link from 'next/link';
 import { formatDate, toDateInputValue } from '@/lib/time';
 import ReceiptModal from '@/app/components/receipt-modal';
+import PartyReceipts from '@/app/components/party-receipts';
+import CekEditModal, { type EditableCek } from '@/app/components/cek-edit-modal';
 import { useLanguage } from '@/lib/i18n/language-context';
 import FitText from '@/app/components/fit-text';
 import MoreMenu from '@/app/components/more-menu';
@@ -754,6 +756,7 @@ export default function CustomerDetailPage() {
   const [deleteWarning, setDeleteWarning] = useState('');
   const [confirmModal, setConfirmModal] = useState<{ message: string; onConfirm: () => void } | null>(null);
   const [editPayment, setEditPayment] = useState<EditablePayment | null>(null);
+  const [editCek, setEditCek] = useState<EditableCek | null>(null);
   const [showIade, setShowIade] = useState(false);
   const [showTahsilat, setShowTahsilat] = useState(false);
   const [showCek, setShowCek] = useState(false);
@@ -1023,6 +1026,8 @@ export default function CustomerDetailPage() {
         ) : null}
 
         <PartyReminders party={{ kind: 'customer', id: customer.id, name: customer.name, currency: customer.currency }} />
+        {/* Cari yeniden yüklenince (yeni makbuz, iptal) liste de yenilenir */}
+        <PartyReceipts customerId={customer.id} refreshKey={customer} onChanged={load} />
 
         {/* Balance Cards */}
         {(() => {
@@ -1105,31 +1110,29 @@ export default function CustomerDetailPage() {
           >
             <RotateCcw className="w-3.5 h-3.5 text-red-500" /> {t('customerDetail', 'returnInvoice')}
           </Link>
-          {/* B-5: en sık iş tek tıkla; çek, fiş ve düzeltme "Diğer" altında */}
-          <button onClick={() => setShowTahsilat(true)} data-testid="tahsilat-al"
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-medium transition-colors shadow-sm">
-            <Banknote className="w-3.5 h-3.5" /> Tahsilat Al
-          </button>
+          {/* Tahsilat Al: nakit / havale, çek, fiş ve bakiye düzeltme tek açılır menüde */}
           <div className="relative">
-            <button
-              onClick={() => setTahsilatDropdown(d => !d)} data-testid="tahsilat-diger"
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-ink-200 hover:bg-ink-50 text-ink-700 rounded-lg text-xs font-medium transition-colors"
-            >
-              Diğer <ChevronDown className="w-3 h-3" />
+            <button onClick={() => setTahsilatDropdown(d => !d)} data-testid="tahsilat-al" aria-haspopup="menu" aria-expanded={tahsilatDropdown}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-medium transition-colors shadow-sm">
+              <Banknote className="w-3.5 h-3.5" /> Tahsilat Al <ChevronDown className="w-3 h-3" />
             </button>
             {tahsilatDropdown && (
               <>
                 <div className="fixed inset-0 z-10" onClick={() => setTahsilatDropdown(false)} />
-                <div className="absolute left-0 top-full mt-1 bg-white rounded-xl shadow-lg border border-ink-100 z-20 min-w-[200px] overflow-hidden">
-                  <button className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50"
+                <div role="menu" className="absolute left-0 top-full mt-1 bg-white rounded-xl shadow-lg border border-ink-100 z-20 min-w-[200px] overflow-hidden">
+                  <button className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50" data-testid="tahsilat-nakit"
+                    onClick={() => { setShowTahsilat(true); setTahsilatDropdown(false); }}>
+                    <Banknote className="w-4 h-4 text-emerald-600" /> Nakit / Havale / Kart
+                  </button>
+                  <button className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50" data-testid="tahsilat-cek"
                     onClick={() => { setShowCek(true); setTahsilatDropdown(false); }}>
                     <CreditCard className="w-4 h-4 text-brand-600" /> Çek ile tahsilat
                   </button>
-                  <button className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50"
+                  <button className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50" data-testid="tahsilat-fis"
                     onClick={() => { setShowBorcFis(true); setTahsilatDropdown(false); }}>
                     <FileText className="w-4 h-4 text-brand-600" /> Borç/Alacak Fişi
                   </button>
-                  <button className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50"
+                  <button className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50" data-testid="tahsilat-duzelt"
                     onClick={() => { setShowBakiyeDuzelt(true); setTahsilatDropdown(false); }}>
                     <PlusCircle className="w-4 h-4 text-ink-500" /> Bakiye Düzelt
                   </button>
@@ -1377,7 +1380,11 @@ export default function CustomerDetailPage() {
                                 </>
                               )}
                             </td>
-                            <td className="px-2 py-2.5 text-center">
+                            <td className="px-2 py-2.5 text-center whitespace-nowrap">
+                              <button onClick={() => setEditCek(row)} aria-label="Çeki düzenle" data-testid="cek-edit"
+                                className="opacity-0 group-hover:opacity-100 p-1 rounded text-ink-400 hover:text-brand-700 hover:bg-brand-50 transition-all">
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
                               <button
                                 onClick={async () => {
                                   setConfirmModal({ message: 'Bu çek kaydı silinecek ve portföyden çıkarılacak.', onConfirm: async () => { const res = await fetch(`/api/cek/${row.id}`, { method: 'DELETE' }); if (!res.ok) alert((await res.json().catch(() => ({})))?.error || 'Silinemedi'); load(); } });
@@ -1483,6 +1490,7 @@ export default function CustomerDetailPage() {
         />
       )}
       {editPayment && <PaymentEditModal payment={editPayment} onClose={() => setEditPayment(null)} onSaved={load} />}
+      {editCek && <CekEditModal cek={editCek} onClose={() => setEditCek(null)} onSaved={load} />}
       {confirmModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/40" onClick={() => setConfirmModal(null)} />

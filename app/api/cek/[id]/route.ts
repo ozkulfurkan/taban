@@ -4,7 +4,10 @@ import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
 import { logAction, getIp } from '@/lib/audit-logger';
 import { rejectForeignRefs, pick } from '@/lib/tenant';
-import { receiptBlockMessage } from '@/lib/receipts';
+import { receiptBlockMessage, ReceiptError } from '@/lib/receipts';
+import { applyChequeEdit, chequePaymentOf, parseChequeEdit } from '@/lib/cek-update';
+import { parseAmount } from '@/lib/money';
+import { keepTimeOfDay, parseDateInput } from '@/lib/time';
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
@@ -90,6 +93,38 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   }
 
   return NextResponse.json({ ok: true });
+}
+
+// Çek bilgilerini düzenle (tarih, vade, no, banka, keşideci, borçlu, tutar, döviz, cari karşılığı, açıklama).
+// Bağlı tahsilat / tedarikçi ödemesi ve kasa bakiyesi birlikte düzelir; makbuzu kesilmiş çekte tutar değişmez.
+export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
+  const session = await getServerSession(authOptions);
+  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const user = session.user as any;
+  const cek = await prisma.cek.findFirst({ where: { id: params.id, companyId: user.companyId } });
+  if (!cek) return NextResponse.json({ error: 'Çek bulunamadı' }, { status: 404 });
+  const parsed = parseChequeEdit(await req.json().catch(() => ({})), {
+    amount: parseAmount,
+    // Gün değişmezse saat korunur; vade gün başıdır (kayıttaki gibi)
+    date: (v, k) => (k === 'vadesi' ? parseDateInput(v) : keepTimeOfDay(v, cek.islemTarihi)),
+  });
+  if ('error' in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 });
+  try {
+    await prisma.$transaction(async tx => {
+      const payment = await chequePaymentOf(tx, user.companyId, cek);
+      await applyChequeEdit(tx, user.companyId, cek, payment, parsed.edit);
+    }, { timeout: 20_000 });
+  } catch (e) {
+    if (e instanceof ReceiptError) return NextResponse.json({ error: e.message }, { status: e.status });
+    throw e;
+  }
+  const after = await prisma.cek.findFirst({ where: { id: cek.id } });
+  await logAction({
+    companyId: user.companyId, userId: user.id, userName: user.name, action: 'UPDATE', entity: 'Cek', entityId: cek.id,
+    detail: `Çek düzenlendi — ${cek.seriNo || cek.borclu} ${cek.tutar} ${cek.currency}${after && after.tutar !== cek.tutar ? ` → ${after.tutar} ${after.currency}` : ''}`,
+    meta: { before: { tutar: cek.tutar, currency: cek.currency, vadesi: cek.vadesi, seriNo: cek.seriNo, bankasi: cek.bankasi } }, ip: getIp(req),
+  });
+  return NextResponse.json(after);
 }
 
 export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
