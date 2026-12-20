@@ -16,12 +16,16 @@ const TYPE_COLOR: Record<string, string> = {
 };
 const SHOWN = 5;
 
-export default function PartyReceipts({ customerId, supplierId, refreshKey, onChanged }: {
+export default function PartyReceipts({ customerId, supplierId, refreshKey, onChanged, showAll, emptyText }: {
   customerId?: string; supplierId?: string; refreshKey?: unknown; onChanged?: () => void;
+  /** Tüm ödemeler sayfası: ilk 5 değil, tamamı */
+  showAll?: boolean;
+  /** Verilirse makbuz yokken kart bu metinle görünür (verilmezse gizlenir) */
+  emptyText?: string;
 }) {
   const [rows, setRows] = useState<any[] | null>(null);
   const [total, setTotal] = useState(0);
-  const [all, setAll] = useState(false);
+  const [all, setAll] = useState(!!showAll);
 
   const load = useCallback(() => {
     const qs = new URLSearchParams({ limit: all ? '200' : String(SHOWN), ...(customerId ? { customerId } : {}), ...(supplierId ? { supplierId } : {}) });
@@ -32,14 +36,15 @@ export default function PartyReceipts({ customerId, supplierId, refreshKey, onCh
   // İptal (çek iadesi geri alınır) ve yeniden kesme cari hareketlerini de değiştirir
   const flows = useReceiptFlows(() => { load(); onChanged?.(); });
 
-  if (!rows || rows.length === 0) return null;
-  const listHref = '/makbuzlar';
+  if (!rows || (rows.length === 0 && !emptyText)) return null;
+  const listHref = `/makbuzlar?${customerId ? `customerId=${customerId}` : `supplierId=${supplierId}`}`;
   return (
     <div className="bg-white rounded-xl shadow-card border border-ink-200/80 overflow-hidden" data-testid="party-receipts">
       <div className="px-4 py-3 border-b border-ink-100 flex items-center justify-between gap-2">
         <h3 className="font-semibold text-ink-900 text-sm flex items-center gap-2"><FileCheck className="w-4 h-4 text-brand-700" /> Makbuzlar</h3>
-        <Link href={listHref} className="text-xs text-brand-700 hover:underline">Tüm makbuzlar</Link>
+        <Link href={listHref} className="text-xs text-brand-700 hover:underline" data-testid="party-receipts-all">Tüm makbuzlar</Link>
       </div>
+      {rows.length === 0 && <p className="px-4 py-6 text-center text-sm text-ink-400">{emptyText}</p>}
       <ul className="divide-y divide-ink-100">
         {rows.map(r => (
           <li key={r.id} className={`px-4 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm ${r.cancelledAt ? 'text-ink-400' : ''}`} data-testid="party-receipt-row">

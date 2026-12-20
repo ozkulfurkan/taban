@@ -3,7 +3,6 @@
 import { amountInput, rateInput, round2, round4 } from '@/lib/money';
 import { SupplierUnbilledDespatches } from '@/app/components/unbilled-despatches';
 const fmtMoney = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-import PaymentEditModal, { type EditablePayment } from '@/app/components/payment-edit-modal';
 import { useEffect, useRef, useState } from 'react';
 import { postJson, showSaveError } from '@/app/components/post-json';
 import { useParams, useRouter } from 'next/navigation';
@@ -14,6 +13,7 @@ import Link from 'next/link';
 import { formatDate, toDateInputValue } from '@/lib/time';
 import ReceiptModal from '@/app/components/receipt-modal';
 import PartyReceipts from '@/app/components/party-receipts';
+import PartyMovements from '@/app/components/party-movements';
 import { useLanguage } from '@/lib/i18n/language-context';
 import { matchesText } from '@/lib/search';
 import FitText from '@/app/components/fit-text';
@@ -868,26 +868,26 @@ export default function SupplierDetailPage() {
   const [deleting, setDeleting] = useState(false);
   const [deleteWarning, setDeleteWarning] = useState('');
   const [confirmModal, setConfirmModal] = useState<{ message: string; onConfirm: () => void } | null>(null);
-  const [editPayment, setEditPayment] = useState<EditablePayment | null>(null);
   const [showOdeme, setShowOdeme] = useState(false);
   const [showBorcFis, setShowBorcFis] = useState(false);
   const [showBakiyeDuzelt, setShowBakiyeDuzelt] = useState(false);
   const [showTedarikciCek, setShowTedarikciCek] = useState(false);
   const [odemeDropdown, setOdemeDropdown] = useState(false);
   const [successAmount, setSuccessAmount] = useState<number | null>(null);
-  const [cekPortfoyToast, setCekPortfoyToast] = useState(false);
   const [purchasesShown, setPurchasesShown] = useState(10);
   const [expandedPurchaseId, setExpandedPurchaseId] = useState<string | null>(null);
-  const [paymentsShown, setPaymentsShown] = useState(10);
+  const [supplierCekler, setSupplierCekler] = useState<any[]>([]);
 
 
   const [showReceipt, setShowReceipt] = useState(false);
   const load = () => {
     if (!params?.id) return;
     setLoading(true);
-    fetch(`/api/suppliers/${params.id}`)
-      .then(r => r.json())
-      .then(d => { setSupplier(d); setForm(d); })
+    Promise.all([
+      fetch(`/api/suppliers/${params.id}`).then(r => r.json()),
+      fetch(`/api/cek?supplierId=${params.id}&all=true`).then(r => r.json()).catch(() => ({})),
+    ])
+      .then(([d, cekData]) => { setSupplier(d); setForm(d); setSupplierCekler(cekData?.cekler || []); })
       .catch(console.error)
       .finally(() => setLoading(false));
   };
@@ -929,21 +929,6 @@ export default function SupplierDetailPage() {
         const data = await res.json().catch(() => ({}));
         setDeleteWarning(data.error ?? 'Tedarikçi silinemedi.');
       }
-    }});
-  };
-
-  const handleDeletePayment = async (id: string, method?: string) => {
-    const isCek = method === 'Çek';
-    const msg = isCek
-      ? 'Bu çek ödemesi silinecek ve çek portföye geri dönecek. Emin misiniz?'
-      : 'Bu ödeme silinecek. Emin misiniz?';
-    setConfirmModal({ message: msg, onConfirm: async () => {
-      { const res = await fetch(`/api/payments/${id}`, { method: 'DELETE' }); if (!res.ok) alert((await res.json().catch(() => ({})))?.error || 'Silinemedi'); }
-      if (isCek) {
-        setCekPortfoyToast(true);
-        setTimeout(() => setCekPortfoyToast(false), 3500);
-      }
-      load();
     }});
   };
 
@@ -1120,17 +1105,6 @@ export default function SupplierDetailPage() {
           </motion.div>
         </div>
 
-        {/* Çek portföy toast */}
-        {cekPortfoyToast && (
-          <div className="fixed bottom-6 right-6 z-50 bg-brand-700 text-white rounded-xl shadow-xl px-5 py-3 flex items-center gap-3 animate-in slide-in-from-bottom duration-300">
-            <span className="text-lg">✓</span>
-            <div>
-              <p className="font-semibold text-sm">Çek Portföye Döndürüldü</p>
-              <p className="text-xs text-brand-100">Çek portföy ekranında görüntülenebilir</p>
-            </div>
-          </div>
-        )}
-
         {/* Success overlay */}
         {successAmount !== null && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none">
@@ -1235,6 +1209,9 @@ export default function SupplierDetailPage() {
         <div className="bg-white rounded-xl shadow-card overflow-hidden border border-ink-200/80">
           <div className="flex items-center justify-between px-5 py-3 bg-ink-50 border-b border-ink-200">
             <h2 className="section-title">{t('supplierDetail', 'previousPurchases')}</h2>
+            {supplier.purchases?.length > 0 && (
+              <Link href={`/purchases?supplierId=${supplier.id}`} className="text-xs text-brand-700 hover:underline font-medium" data-testid="purchases-all">Tümünü gör →</Link>
+            )}
           </div>
           {!supplier.purchases?.length ? (
             <div className="py-8 text-center text-ink-400 text-sm">{t('supplierDetail', 'noRecords')}</div>
@@ -1337,60 +1314,10 @@ export default function SupplierDetailPage() {
           )}
         </div>
 
-        {/* Payments table */}
-        <div className="bg-white rounded-xl shadow-card overflow-hidden border border-ink-200/80">
-          <div className="flex items-center justify-between px-5 py-3 bg-ink-50 border-b border-ink-200">
-            <h2 className="section-title">{t('supplierDetail', 'previousPayments')}</h2>
-          </div>
-          {!supplier.payments?.length ? (
-            <div className="py-8 text-center text-ink-400 text-sm">{t('supplierDetail', 'noRecords')}</div>
-          ) : (
-            <>
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-xs text-ink-500 font-medium border-b bg-ink-50">
-                    <th className="px-4 py-2 text-left">{t('supplierDetail', 'date')}</th>
-                    <th className="px-4 py-2 text-right">{t('supplierDetail', 'amount')}</th>
-                    <th className="px-4 py-2 text-left">{t('supplierDetail', 'method')}</th>
-                    <th className="px-4 py-2 w-8"></th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-ink-100">
-                  {supplier.payments.slice(0, paymentsShown).map((p: any) => (
-                    <tr key={p.id} className="hover:bg-ink-50/50 group">
-                      <td className="px-4 py-2.5 text-ink-500">{new Date(p.date).toLocaleDateString('tr-TR')}</td>
-                      <td className="px-4 py-2.5 text-right font-semibold text-brand-700">
-                        {p.amount.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        <span className="text-xs font-normal text-ink-400 ml-1">{p.currency}</span>
-                      </td>
-                      <td className="px-4 py-2.5 text-ink-600">
-                        {p.method}{p.notes ? ` (${p.notes})` : ''}
-                      </td>
-                      <td className="px-2 py-2.5 text-center">
-                        <button onClick={() => setEditPayment(p)} aria-label="Düzenle" data-testid="payment-edit"
-                                className="opacity-0 group-hover:opacity-100 p-1 rounded text-ink-400 hover:text-brand-700 hover:bg-brand-50 transition-all">
-                                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
-                              </button>
-                              <button onClick={() => handleDeletePayment(p.id, p.method)}
-                          className="opacity-0 group-hover:opacity-100 p-1 rounded text-red-400 hover:text-red-600 hover:bg-red-50 transition-all">
-                          <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {supplier.payments.length > paymentsShown && (
-                <div className="px-4 py-3 border-t text-center">
-                  <button onClick={() => setPaymentsShown(p => p + 10)}
-                    className="text-sm text-brand-700 hover:text-brand-800 font-medium">
-                    Daha Fazla Göster ({supplier.payments.length - paymentsShown} adet daha)
-                  </button>
-                </div>
-              )}
-            </>
-          )}
-        </div>
+        {/* Ödemeler: ilk 10 satır, tamamı /suppliers/[id]/odemeler */}
+        <PartyMovements side="supplier" party={supplier} payments={supplier.payments || []} cekler={supplierCekler}
+          limit={10} fullHref={`/suppliers/${supplier.id}/odemeler`}
+          title={t('supplierDetail', 'previousPayments')} emptyText={t('supplierDetail', 'noRecords')} onChanged={load} />
 
         </div>{/* end grid */}
       </div>
@@ -1429,7 +1356,6 @@ export default function SupplierDetailPage() {
           onSaved={() => { setShowBakiyeDuzelt(false); load(); }}
         />
       )}
-      {editPayment && <PaymentEditModal payment={editPayment} onClose={() => setEditPayment(null)} onSaved={load} />}
       {confirmModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/40" onClick={() => setConfirmModal(null)} />

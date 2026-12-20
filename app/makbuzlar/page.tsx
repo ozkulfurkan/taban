@@ -5,6 +5,7 @@
 // İptal edilen tahsilat / tediye makbuzu aynı kayıtlarla yeniden kesilebilir; çek iade iptali iadeyi geri alır.
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import AppShell from '@/app/components/app-shell';
 import { Pager } from '@/app/components/pager';
 import { FileCheck, Loader2, Printer, Ban, Search, RotateCcw } from '@/app/components/icons';
@@ -20,6 +21,11 @@ const TYPE_COLOR: Record<ReceiptTypeKey, string> = {
 const input = 'px-3 py-2 border border-ink-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-brand-600 bg-white';
 
 export default function ReceiptsPage() {
+  // Cari sayfasından "Tüm makbuzlar": yalnız o müşterinin / tedarikçinin makbuzları
+  const sp = useSearchParams();
+  const customerId = sp?.get('customerId') || '';
+  const supplierId = customerId ? '' : sp?.get('supplierId') || '';
+  const [partyName, setPartyName] = useState('');
   const [data, setData] = useState<{ receipts: any[]; total: number; pages: number } | null>(null);
   const [page, setPage] = useState(1);
   const [type, setType] = useState('');
@@ -38,9 +44,17 @@ export default function ReceiptsPage() {
     if (from) qs.set('from', from);
     if (to) qs.set('to', to);
     if (q) qs.set('q', q);
+    if (customerId) qs.set('customerId', customerId);
+    if (supplierId) qs.set('supplierId', supplierId);
     fetch(`/api/receipts?${qs}`).then(r => r.json()).then(setData).catch(() => setData({ receipts: [], total: 0, pages: 1 }));
-  }, [page, type, status, from, to, q]);
+  }, [page, type, status, from, to, q, customerId, supplierId]);
   useEffect(() => { load(); }, [load]);
+  // Cari adı: makbuzdaki cari bilgisinden, makbuz yoksa cari kaydından
+  useEffect(() => {
+    if (!customerId && !supplierId) { setPartyName(''); return; }
+    const url = customerId ? `/api/customers/${customerId}` : `/api/suppliers/${supplierId}`;
+    fetch(url).then(r => r.json()).then(d => setPartyName(d?.name || '')).catch(() => {});
+  }, [customerId, supplierId]);
 
   const flows = useReceiptFlows(load);
 
@@ -51,6 +65,19 @@ export default function ReceiptsPage() {
           <h1 className="page-title flex items-center gap-2"><FileCheck className="w-6 h-6" /> Makbuzlar</h1>
           <p className="text-ink-500 text-sm">Tahsilat, tediye ve çek iade makbuzları. Makbuzlar müşteri, tedarikçi ve Çek Portföyü ekranlarından kesilir.</p>
         </div>
+
+        {(customerId || supplierId) && (
+          <div className="flex flex-wrap items-center gap-3 bg-brand-50 border border-brand-200 rounded-xl px-4 py-2.5" data-testid="party-filter">
+            <Link href={customerId ? `/customers/${customerId}` : `/suppliers/${supplierId}`} data-testid="back-to-party"
+              className="flex items-center gap-1 px-3 py-1 bg-white border border-brand-200 hover:bg-brand-100 text-brand-800 rounded-lg text-xs font-medium transition-colors">
+              ← {customerId ? 'Müşteri' : 'Tedarikçi'} sayfasına dön
+            </Link>
+            <span className="text-sm text-brand-900 font-medium">{customerId ? 'Müşteri' : 'Tedarikçi'}: {partyName}</span>
+            <Link href="/makbuzlar" className="ml-auto flex items-center gap-1 px-3 py-1 bg-brand-100 hover:bg-brand-200 text-brand-800 rounded-lg text-xs font-medium transition-colors">
+              ✕ Tüm makbuzlar
+            </Link>
+          </div>
+        )}
 
         <div className="flex flex-wrap gap-2 items-end">
           <div className="relative flex-1 min-w-[12rem]">

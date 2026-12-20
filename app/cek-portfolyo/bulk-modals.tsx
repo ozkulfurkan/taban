@@ -420,7 +420,7 @@ export function ReturnModal({ cekler, onClose, onDone }: { cekler: any[]; onClos
           <input id="ret-note" value={note} onChange={e => setNote(e.target.value)} maxLength={300} placeholder="Örn. karşılıksız çıktı" className={input} />
         </div>
       </div>
-      <p className="text-xs text-ink-500">Her cari için numaralı bir çek iade makbuzu kesilir ve yazdırılır (A4, asıl + suret).</p>
+      <p className="text-xs text-ink-500">Her cari için numaralı bir çek iade makbuzu kesilir ve yazdırılır (A4, iki nüsha, her biri ayrı sayfada).</p>
       <Err text={error} />
     </Shell>
   );
