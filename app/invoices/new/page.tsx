@@ -9,6 +9,7 @@ import { useLanguage } from '@/lib/i18n/language-context';
 import { toPriceInput } from '@/lib/price-input';
 import { type DocLine, emptyLine, invoiceItemsPayload } from '@/lib/document-lines';
 import { saveInvoice } from '@/lib/document-submit';
+import { copyInvoiceItems, copyNotice } from '@/lib/invoice-copy';
 
 // Yeni satış: ortak belge ekranı. Sipariş ya da portal "Satışa Çevir" ile
 // gelindiğinde kalem otomatik doldurulur.
@@ -20,6 +21,39 @@ export default function NewInvoicePage() {
   const prefillQuantity = searchParams?.get('quantity') ?? '';
   const orderId = searchParams?.get('orderId') ?? '';
   const [order, setOrder] = useState<any>(null);
+  // Satış kopyalama: ?copyFrom=<satış> (aynı cari) ya da &customerId=<başka müşteri>
+  const copyFrom = searchParams?.get('copyFrom') ?? '';
+  const [copy, setCopy] = useState<{ lines: DocLine[]; header: Partial<DocHeader>; notice?: string; no: string } | null>(null);
+  const [copyError, setCopyError] = useState('');
+
+  useEffect(() => {
+    if (!copyFrom) return;
+    (async () => {
+      const src = await fetch(`/api/invoices/${copyFrom}`).then(r => r.json()).catch(() => null);
+      if (!src?.id || src.isReturn) { setCopyError('Kopyalanacak satış bulunamadı.'); return; }
+      const targetId = customerId || src.customerId;
+      const [target, prices, company] = await Promise.all([
+        targetId === src.customerId ? Promise.resolve({ currency: src.currency }) : fetch(`/api/customers/${targetId}`).then(r => r.json()).catch(() => null),
+        fetch(`/api/customers/${targetId}/prices`).then(r => r.json()).catch(() => []),
+        fetch('/api/company').then(r => r.json()).catch(() => null),
+      ]);
+      const to = target?.currency || src.currency || 'TRY';
+      const from = src.currency || 'TRY';
+      const special: Record<string, { unitPrice: number; currency: string }> = {};
+      if (Array.isArray(prices)) for (const p of prices) special[p.productId] = { unitPrice: p.unitPrice, currency: p.currency };
+      const r = copyInvoiceItems(src.items ?? [], { from, to, rates: { usd: Number(company?.usdToTry) || null, eur: Number(company?.eurToTry) || null }, special });
+      setCopy({
+        no: src.invoiceNo ?? '',
+        lines: r.items.map(i => emptyLine({
+          itemType: i.productId ? 'product' : 'free', productId: i.productId ?? undefined, description: i.description,
+          quantity: toPriceInput(i.quantity), unitPrice: i.unitPrice == null ? '' : toPriceInput(i.unitPrice),
+          discount: toPriceInput(i.discount), notes: i.notes, partVariantsData: i.partVariantsData as any, sizes: i.sizes,
+        })),
+        header: { ...(customerId ? {} : { partyId: src.customerId }), vatRate: String(src.vatRate ?? 0), notes: src.notes ?? '', currency: to },
+        notice: copyNotice(r, from, to),
+      });
+    })();
+  }, [copyFrom, customerId]);
 
   useEffect(() => {
     if (!orderId) return;
@@ -88,6 +122,8 @@ export default function NewInvoicePage() {
     return { ok: true as const, redirect: ei.redirectFor(r.id) ?? (h.partyId ? `/customers/${h.partyId}` : `/invoices/${r.id}`) };
   };
 
+  if (copyFrom && !copy) return <AppShell><div className="py-16 text-center text-ink-400 text-sm" data-testid="copy-loading">{copyError || 'Satış kopyalanıyor…'}</div></AppShell>;
+
   // Siparişten gelindiyse sipariş yüklenince açılır (irsaliye no ve sevk tarihi sevkiyattan gelir)
   if (orderId && !order) return <AppShell><div className="py-16 text-center text-ink-400 text-sm">Sipariş yükleniyor…</div></AppShell>;
   // Sevk fişiyle hesaba işlenmiş siparişten ikinci satış açılmasın
@@ -105,7 +141,9 @@ export default function NewInvoicePage() {
   return (
     <AppShell>
       <DocumentEditor
-        initialHeader={shipmentHeader ? Object.fromEntries(Object.entries(shipmentHeader).filter(([, v]) => v !== undefined)) as any : undefined}
+        initialHeader={copy ? copy.header : shipmentHeader ? Object.fromEntries(Object.entries(shipmentHeader).filter(([, v]) => v !== undefined)) as any : undefined}
+        initialLines={copy?.lines}
+        notice={copy ? [`${copy.no || 'Satış'} kopyalandı: tarih bugün, belge numarası yeni verilir.`, copy.notice].filter(Boolean).join(' ') : undefined}
         kind="sale" mode="new"
         title={t('newInvoice', 'title')}
         saveLabel={t('newInvoice', 'save')}

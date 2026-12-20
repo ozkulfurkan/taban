@@ -5,7 +5,7 @@ import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
 import { logAction, getIp } from '@/lib/audit-logger';
 import { rejectForeignRefs } from '@/lib/tenant';
-import { customerBalance } from '@/lib/money';
+import { customerBalance, parseRiskLimit, PENDING_CEK_DURUM, round2 } from '@/lib/money';
 import { partyInputError } from '@/lib/party-input';
 import { countryName } from '@/lib/countries';
 import { idsMatching, findSameName } from '@/lib/search-db';
@@ -72,7 +72,7 @@ export async function GET(req: NextRequest) {
         }),
         prisma.cek.findMany({
           where: { customerId: { in: ids }, islem: 'Müşteriden Alınan Çek Kaydı' },
-          select: { customerId: true, tutar: true, customerAmount: true },
+          select: { customerId: true, tutar: true, customerAmount: true, durum: true },
         }),
       ])
     : [[], [], []];
@@ -105,7 +105,10 @@ export async function GET(req: NextRequest) {
     const cekler = cekMap.get(c.id) ?? [];
 
     const { totalInvoiced, totalPaid, balance } = customerBalance(invoices, payments as any, cekler as any);
-    return { ...c, totalInvoiced, totalPaid, balance };
+    // Risk: bakiye + tahsil edilmemiş çekler; listede "Limit aşıldı" rozeti için
+    const pending = cekler.filter((k: any) => (PENDING_CEK_DURUM as readonly string[]).includes(k.durum)).reduce((s: number, k: any) => s + (k.customerAmount ?? k.tutar), 0);
+    const risk = round2(balance + pending);
+    return { ...c, totalInvoiced, totalPaid, balance, risk, overLimit: c.riskLimit != null && c.riskLimit > 0 && risk > c.riskLimit };
   });
 
   return NextResponse.json({
@@ -139,6 +142,8 @@ export async function POST(req: NextRequest) {
       }, { status: 409 });
     }
   }
+  const riskLimit = parseRiskLimit(body.riskLimit);
+  if (riskLimit === undefined) return NextResponse.json({ error: 'Risk limiti geçersiz' }, { status: 400 });
   const foreign = await rejectForeignRefs(user.companyId, { customerCategory: body?.categoryId });
   if (foreign) return foreign;
   try {
@@ -159,6 +164,7 @@ export async function POST(req: NextRequest) {
         currency: body.currency || 'TRY',
         notes: body.notes || null,
         categoryId: body.categoryId || null,
+        ...(riskLimit !== null ? { riskLimit } : {}),
       },
     });
     await logAction({

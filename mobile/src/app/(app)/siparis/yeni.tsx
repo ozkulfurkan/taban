@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { OrderCatalog } from '@/components/order-catalog';
+import { RiskNote, useCustomerRisk } from '@/components/customer-insights';
 import { PickerList } from '@/components/picker';
 import { ErrorState, T } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -20,6 +21,7 @@ export default function NewIncomingOrder() {
   const [customerId, setCustomerId] = useState<string | null>(params.customerId ?? null);
   const customers = useApi<Customer[]>('/api/customers', { minimal: 'true' });
   const customer = customers.data?.find(x => x.id === customerId) ?? null;
+  const risk = useCustomerRisk(customerId);
 
   if (!customerId) {
     return (
@@ -59,6 +61,8 @@ export default function NewIncomingOrder() {
       detailHref={id => `/siparis/gelen/${id}?yeni=1`}
       lastOrderUrl={`/api/orders?customerId=${encodeURIComponent(customerId)}&limit=1`}
       draftKey={`firma-${customerId}`}
+      recentUrl={`/api/customers/${encodeURIComponent(customerId)}/recent-products`}
+      notice={<RiskNote risk={risk} testID="order-risk" />}
       sentTitle="Sipariş kaydedildi"
       onCreated={params.sample
         ? orderId => api(`/api/samples/${params.sample}/status`, { method: 'POST', body: { action: 'order', orderId } })

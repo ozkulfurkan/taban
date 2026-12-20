@@ -4,6 +4,7 @@ import { esc } from '@/lib/order-email';
 import { formatQty } from '@/lib/order-units';
 import { stageLabel } from '@/lib/order-status';
 import { trDayStart, TR_OFFSET_MS } from '@/lib/order-due';
+import { todaysReminders } from '@/lib/reminders';
 
 // Günlük özet e-postası (her sabah TR 10:00): bekleyen siparişler ve kasa/banka detayı.
 // Firma ayarlardan kapatabilir (Company.dailySummaryEmail). Alıcılar: firma sahibi ve yöneticiler.
@@ -49,6 +50,8 @@ export type DailySummary = {
   accounts: AccountLine[];
   sales: Record<string, number>; // dünkü satış (para birimine göre)
   collections: Record<string, number>; // dünkü tahsilat (cari para biriminde)
+  /** Bugünkü ve geciken açık ödeme hatırlatıcıları */
+  reminders?: Array<{ partyName: string | null; amount: number | null; currency: string | null; note: string; userName: string | null; overdue: boolean; dueDate: Date }>;
 };
 
 /** Firmanın özet verisi: bekleyen siparişler, hesap bakiyeleri ve dünün hareketleri */
@@ -57,11 +60,12 @@ export async function buildDailySummary(companyId: string, now = new Date()): Pr
   if (!company) return null;
   const from = trDayStart(now, -1);
   const to = trDayStart(now);
-  const [orders, accounts, payments, invoices] = await Promise.all([
+  const [orders, accounts, payments, invoices, reminders] = await Promise.all([
     pendingOrders(companyId, now),
     prisma.account.findMany({ where: { companyId }, orderBy: [{ type: 'asc' }, { name: 'asc' }] }),
     prisma.payment.findMany({ where: { companyId, date: { gte: from, lt: to } }, select: { type: true, accountId: true, amount: true, currency: true, originalAmount: true, originalCurrency: true, customerId: true } }),
     prisma.invoice.findMany({ where: { companyId, date: { gte: from, lt: to } }, select: { total: true, currency: true, isReturn: true } }),
+    todaysReminders(companyId, now).catch(() => []),
   ]);
   const flow = new Map<string, { inflow: number; outflow: number }>();
   const collections: Record<string, number> = {};
@@ -83,6 +87,7 @@ export async function buildDailySummary(companyId: string, now = new Date()): Pr
     accounts: accounts.map(a => ({ id: a.id, name: a.name, type: a.type, currency: a.currency, balance: a.balance, ...(flow.get(a.id) ?? { inflow: 0, outflow: 0 }) })),
     sales,
     collections,
+    reminders,
   };
 }
 
@@ -121,6 +126,13 @@ export function summaryHtml(s: DailySummary, settingsUrl: string) {
       ${shown.map(o => `<tr><td ${td}><b>${esc(o.orderNo)}</b></td><td ${td}>${esc(o.customerName)}<br><span style="color:#6B5B60;font-size:12px">${esc(o.productName)}</span></td><td ${td}>${esc(stageLabel(o))}</td><td ${tdr}>${esc(formatQty(o.totalQuantity, o.unit))}</td><td ${td}>${o.dueDate ? day(o.dueDate) : '—'} ${flag(o)}</td></tr>`).join('')}
     </table>${s.orders.length > shown.length ? `<div style="font-size:12px;color:#6B5B60;margin-top:6px">+${s.orders.length - shown.length} sipariş daha</div>` : ''}` : '<div style="font-size:13px;color:#6B5B60">Bekleyen sipariş yok.</div>'}
   </div>
+
+  ${s.reminders?.length ? `<div style="background:#fff;border-radius:14px;padding:16px 20px;margin-top:14px">
+    <div style="font-size:16px;font-weight:700;color:${BORDO}">Bugünkü hatırlatıcılar (${s.reminders.length})</div>
+    <table style="width:100%;border-collapse:collapse;margin-top:8px">
+      ${s.reminders.map(r => `<tr><td ${td}>${r.overdue ? `<b style="color:#B42318">${day(r.dueDate)}</b>` : '<b style="color:#A15C07">Bugün</b>'}</td><td ${td}>${r.partyName ? `<b>${esc(r.partyName)}</b><br>` : ''}<span style="color:#6B5B60;font-size:12px">${esc(r.note)}${r.userName ? ` · ${esc(r.userName)}` : ''}</span></td><td ${tdr}>${r.amount ? money(r.amount, r.currency || 'TRY') : ''}</td></tr>`).join('')}
+    </table>
+  </div>` : ''}
 
   <div style="background:#fff;border-radius:14px;padding:16px 20px;margin-top:14px">
     <div style="font-size:16px;font-weight:700;color:${BORDO}">Kasa ve banka</div>

@@ -129,26 +129,13 @@ export async function GET() {
     const cekTotalTRY = cekTotal.reduce((s, g) => s + toTry(g._sum.tutar ?? 0, g.currency), 0);
     const stokTotal = sumTry(stockSums);
 
-    // Satış stoğu eksiye düşürebilir; eksi stoktaki kalemler ana sayfada uyarı olarak gösterilir
-    const [negativeMaterials, negativeProducts] = await Promise.all([
-      prisma.material.findMany({
-        where: { companyId, stock: { lt: 0 } },
-        select: { id: true, name: true, stock: true },
-        orderBy: { stock: 'asc' }, take: 10,
-      }),
-      prisma.product.findMany({
-        where: { companyId, stock: { lt: 0 } },
-        select: { id: true, name: true, code: true, stock: true, unit: true },
-        orderBy: { stock: 'asc' }, take: 10,
-      }),
-    ]);
-
     // Bu ay satılan / alınan miktarlar birim başına (rapor hesabıyla aynı): "Kasım: 12.400 çift · 38.750 kg"
     const monthlyQtyByUnit = await monthlyQty(companyId, presetRange('month').from, istanbulToday()).catch(() => ({ sold: [], bought: [] }));
 
     return NextResponse.json({
       monthlyQtyByUnit,
-      negativeStock: { materials: negativeMaterials, products: negativeProducts },
+      // Eksi stok uyarısı ana sayfadan kaldırıldı; alan eski mobil sürümler uyarıyı gizlesin diye boş döner
+      negativeStock: { materials: [], products: [] },
       materialCount,
       calcCount,
       avgCost,

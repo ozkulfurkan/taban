@@ -1,8 +1,11 @@
-import { Stack, useLocalSearchParams, useSegments } from 'expo-router';
+import { Stack, router, useLocalSearchParams, useSegments } from 'expo-router';
+import { useState } from 'react';
+import { View } from 'react-native';
 
 import { DocumentView } from '@/components/document-view';
 import { EDocCard } from '@/components/edoc-card';
-import { ErrorState, Loading } from '@/components/ui';
+import { Picker } from '@/components/picker';
+import { Button, ErrorState, Loading } from '@/components/ui';
 import { isLocked, type EDoc } from '@/core/einvoice';
 import { useApi } from '@/core/query';
 
@@ -73,11 +76,37 @@ export default function InvoiceDetail() {
           } : undefined,
           manage: { editHref: `/belgeler/duzenle?type=satis&id=${inv.id}`, deletePath: `/api/invoices/${inv.id}`, locked: isLocked(edoc) },
           extra: edoc || despatch ? <>{edoc ? <EDocCard doc={edoc} /> : null}{despatch ? <EDocCard doc={despatch} showLock={false} /> : null}</> : undefined,
+          actions: inv.isReturn ? undefined : <CopyActions invoiceId={inv.id} customerId={inv.customer.id} />,
           followUp: inv.isReturn ? undefined : {
             label: 'İade al',
             href: inCariler ? `/cariler/customer/${inv.customer.id}/yeni?doc=return` : `/belgeler/yeni?kind=return&partyId=${inv.customer.id}`,
           },
         }}
+      />
+    </>
+  );
+}
+
+/** Kopyala: aynı cariye ya da seçilen başka müşteriye yeni satış olarak açar (fiyat çevirisi web ile aynı kural) */
+function CopyActions({ invoiceId, customerId }: { invoiceId: string; customerId: string }) {
+  const [picking, setPicking] = useState(false);
+  const customers = useApi<{ id: string; name: string; currency?: string }[]>(picking ? '/api/customers' : null, { minimal: 'true' });
+  const base = `/belgeler/kopyala?id=${encodeURIComponent(invoiceId)}`;
+  return (
+    <>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Button title="Aynı cariye kopyala" icon="copy" variant="secondary" style={{ flex: 1 }} testID="doc-copy-same"
+          onPress={() => router.push(base as any)} />
+        <Button title="Farklı cariye kopyala" icon="people" variant="secondary" style={{ flex: 1 }} testID="doc-copy-other"
+          onPress={() => setPicking(true)} />
+      </View>
+      <Picker
+        visible={picking}
+        title="Hangi müşteriye?"
+        items={(customers.data ?? []).filter(x => x.id !== customerId).map(x => ({ id: x.id, title: x.name, right: x.currency }))}
+        loading={customers.isLoading}
+        onPick={id => { setPicking(false); router.push(`${base}&customerId=${encodeURIComponent(id)}` as any); }}
+        onClose={() => setPicking(false)}
       />
     </>
   );

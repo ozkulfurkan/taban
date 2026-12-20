@@ -18,6 +18,7 @@ import SaleDespatchCard from '@/app/invoices/sale-despatch-card';
 import EDespatchModal from '@/app/invoices/edespatch-modal';
 import EInvoiceModal from '@/app/invoices/einvoice-modal';
 import EBelgeMenu from '@/app/invoices/ebelge-menu';
+import CopyMenu from '@/app/invoices/copy-menu';
 import { addJsPdfFooter } from '@/lib/pdf-footer';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -233,6 +234,10 @@ export default function InvoiceDetailPage() {
               <X className="w-4 h-4" /> İptal Et
             </button>
           </>)}
+          {!invoice.isReturn && (
+            <CopyMenu invoiceId={invoice.id} customerId={invoice.customerId}
+              className="flex items-center gap-2 px-3 py-1.5 bg-white hover:bg-ink-50 text-ink-700 border border-ink-200 rounded-lg text-sm font-medium" />
+          )}
           <button onClick={() => setShowPayForm(s => !s)}
             className="flex items-center gap-2 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-medium">
             <CreditCard className="w-4 h-4" /> Tahsilat Gir
