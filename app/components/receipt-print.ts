@@ -1,4 +1,4 @@
-// Makbuzu A4'e (ASIL + SURET) yazdırır; yazdırma işlem kaydına düşer (yetkisi olmayanda sessizce atlanır).
+// Makbuzu A4'e (iki nüsha) yazdırır; yazdırma işlem kaydına düşer (yetkisi olmayanda sessizce atlanır).
 import { printHtml } from '@/app/components/print-html';
 import { receiptHtml, toReceiptDoc } from '@/lib/receipt-doc';
 

@@ -7,7 +7,8 @@ import { applyPaymentEffects, releaseCheque } from '@/lib/payment-effects';
 import { parseAmount, round2 } from '@/lib/money';
 import { keepTimeOfDay, parseDateInput } from '@/lib/time';
 import { rejectForeignRefs } from '@/lib/tenant';
-import { receiptBlockMessage } from '@/lib/receipts';
+import { receiptBlockMessage, ReceiptError } from '@/lib/receipts';
+import { applyChequeEdit, parseChequeEdit, paymentChequeOf } from '@/lib/cek-update';
 
 export async function DELETE(_: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
@@ -68,7 +69,7 @@ export async function DELETE(_: NextRequest, { params }: { params: { id: string 
 }
 
 // Düzenle: tutar, tarih, açıklama, kasa, döviz tutarı ve kur. Eski kayıt kasadan geri alınır, yenisi uygulanır.
-// Çek ile yapılan kayıtta yalnızca tarih ve açıklama değişir (çek portföy bağı korunur).
+// Çek ile yapılan kayıtta çek bilgileri (no, banka, vade, çek tutarı) de değişir; bağlı çek kaydı birlikte güncellenir.
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
   if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -77,6 +78,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
   const old = await prisma.payment.findFirst({ where: { id: params.id, companyId: user.companyId } });
   if (!old) return NextResponse.json({ error: 'Kayıt bulunamadı' }, { status: 404 });
   const body = await req.json().catch(() => ({}));
+  if (old.method === 'Çek') return putChequePayment(req, user, old, body);
 
   const amount = body.amount !== undefined ? round2(parseAmount(body.amount)) : old.amount;
   if (!Number.isFinite(amount) || amount <= 0) return NextResponse.json({ error: 'Tutar sıfırdan büyük olmalı' }, { status: 400 });
@@ -101,10 +103,9 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
   const foreign = await rejectForeignRefs(user.companyId, { account: accountId });
   if (foreign) return foreign;
 
-  // Çek (portföy bağı) ve hesaplar arası transfer (iki kayıt) için yalnızca tarih ve açıklama değişir
-  if ((old.method === 'Çek' || old.method === 'Transfer') && (Math.abs(amount - old.amount) > 0.001 || accountId !== old.accountId || originalAmount !== old.originalAmount)) {
-    const what = old.method === 'Çek' ? 'Çek ile yapılan kayıtta' : 'Hesaplar arası transferde';
-    return NextResponse.json({ error: `${what} yalnızca tarih ve açıklama değiştirilebilir. Tutarı değiştirmek için kaydı silip yeniden girin.` }, { status: 400 });
+  // Hesaplar arası transfer (iki kayıt) için yalnızca tarih ve açıklama değişir
+  if (old.method === 'Transfer' && (Math.abs(amount - old.amount) > 0.001 || accountId !== old.accountId || originalAmount !== old.originalAmount)) {
+    return NextResponse.json({ error: 'Hesaplar arası transferde yalnızca tarih ve açıklama değiştirilebilir. Tutarı değiştirmek için kaydı silip yeniden girin.' }, { status: 400 });
   }
 
   const updated = await prisma.$transaction(async tx => {
@@ -121,6 +122,46 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
     companyId: user.companyId, userId: user.id, userName: user.name, action: 'UPDATE', entity: 'Payment', entityId: old.id,
     detail: `Ödeme düzenlendi — ${old.amount} → ${updated.amount} ${updated.currency}`,
     meta: { before: { amount: old.amount, date: old.date, accountId: old.accountId }, after: { amount: updated.amount, date: updated.date, accountId: updated.accountId } },
+    ip: getIp(req),
+  });
+  return NextResponse.json(updated);
+}
+
+/**
+ * Çekli ödeme / tahsilat düzenleme: { date, notes (çek alanları dışındaki açıklama), cekNo, bank, vadesi,
+ * chequeAmount (çek dövizinde), amount (cari dövizinde; çek dövizi farklıysa) }. Bağlı çek kaydı da güncellenir.
+ */
+async function putChequePayment(req: NextRequest, user: any, old: Awaited<ReturnType<typeof prisma.payment.findFirstOrThrow>>, body: any) {
+  const fx = old.originalAmount != null;
+  const raw: any = {};
+  if (typeof body.date === 'string' && body.date) raw.paymentDate = body.date;
+  if (Object.prototype.hasOwnProperty.call(body, 'notes')) raw.paymentNote = body.notes;
+  if (Object.prototype.hasOwnProperty.call(body, 'cekNo')) raw.seriNo = body.cekNo;
+  if (Object.prototype.hasOwnProperty.call(body, 'bank')) raw.bankasi = body.bank;
+  if (typeof body.vadesi === 'string' && body.vadesi) raw.vadesi = body.vadesi;
+  // Tek dövizde çek tutarı = kayıt tutarı
+  const cheque = body.chequeAmount ?? (!fx ? body.amount : undefined);
+  if (cheque !== undefined) raw.tutar = cheque;
+  if (fx && body.amount !== undefined) raw.paymentAmount = body.amount;
+  const parsed = parseChequeEdit(raw, {
+    amount: parseAmount,
+    date: (v, k) => (k === 'vadesi' ? parseDateInput(v) : keepTimeOfDay(v, old.date)),
+  });
+  if ('error' in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 });
+  try {
+    await prisma.$transaction(async tx => {
+      const cek = await paymentChequeOf(tx, user.companyId, old);
+      await applyChequeEdit(tx, user.companyId, cek, old, parsed.edit);
+    }, { timeout: 20_000 });
+  } catch (e) {
+    if (e instanceof ReceiptError) return NextResponse.json({ error: e.message }, { status: e.status });
+    throw e;
+  }
+  const updated = await prisma.payment.findFirst({ where: { id: old.id } });
+  await logAction({
+    companyId: user.companyId, userId: user.id, userName: user.name, action: 'UPDATE', entity: 'Payment', entityId: old.id,
+    detail: `Çekli kayıt düzenlendi — ${old.amount} → ${updated?.amount} ${old.currency}`,
+    meta: { before: { amount: old.amount, originalAmount: old.originalAmount, notes: old.notes, date: old.date }, after: { amount: updated?.amount, notes: updated?.notes } },
     ip: getIp(req),
   });
   return NextResponse.json(updated);

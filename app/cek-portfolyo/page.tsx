@@ -13,6 +13,7 @@ import { BankModal, CollectModal, SupplierPayModal, ReturnModal } from './bulk-m
 import ReceiptModal from '@/app/components/receipt-modal';
 import { returnSide } from '@/lib/receipt-doc';
 import MakbuzList from './makbuz-list';
+import CekEditModal, { type EditableCek } from '@/app/components/cek-edit-modal';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtDate = formatDate;
@@ -167,6 +168,7 @@ export default function CekPortfoyuPage() {
   // Seçim sayfalar arasında korunur
   const [selected, setSelected] = useState<Map<string, any>>(new Map());
   const [bulk, setBulk] = useState<null | { kind: 'bank' | 'supplier' | 'collect' | 'return'; cekler: any[] }>(null);
+  const [editCek, setEditCek] = useState<EditableCek | null>(null);
   const [receiptFor, setReceiptFor] = useState<{ customerId: string; name: string; ids: string[] } | null>(null);
   const [rates, setRates] = useState<Rates>({});
   useEffect(() => { fetch('/api/exchange-rates').then(r => r.json()).then(d => { if (d?.usd || d?.eur) setRates(d); }).catch(() => {}); }, []);
@@ -600,6 +602,10 @@ export default function CekPortfoyuPage() {
                   {returnSide(cek) === 'customer' ? t('checks', 'returnToCustomer') : t('checks', 'takeBackFromSupplier')}
                 </button>
               )}
+              <button onClick={() => { setOpenDropdown(null); setMenuPos(null); setEditCek(cek); }}
+                className="w-full text-left px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50" data-testid="menu-edit">
+                Düzenle (vade, no, tutar…)
+              </button>
               <div className="border-t border-ink-100" />
               <button onClick={() => { setOpenDropdown(null); setMenuPos(null); handleDelete(cek.id); }}
                 className="w-full text-left px-4 py-2.5 text-sm text-red-600 hover:bg-red-50">
@@ -610,6 +616,7 @@ export default function CekPortfoyuPage() {
         );
       })()}
 
+      {editCek && <CekEditModal cek={editCek} onClose={() => setEditCek(null)} onSaved={load} />}
       {showImport && (
         <ImportModal
           onClose={() => setShowImport(false)}

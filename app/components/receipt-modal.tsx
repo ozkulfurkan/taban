@@ -1,7 +1,8 @@
 'use client';
 
 // Tahsilat / tediye makbuzu kesme penceresi: carinin makbuzu kesilmemiş kayıtları listelenir, seçilenler
-// tek makbuzda toplanır. Kesilen makbuz numaralanır, değiştirilemez ve hemen yazdırılır (A4, ASIL + SURET).
+// tek makbuzda toplanır. Kesilen makbuz numaralanır, değiştirilemez ve hemen yazdırılır (A4, iki nüsha).
+// İptal edilip yeniden kesilen makbuzda eski kayıtlar, tarih ve açıklama hazır gelir.
 import { useEffect, useMemo, useState } from 'react';
 import { X, Loader2, AlertTriangle, Printer } from '@/app/components/icons';
 import { formatDate, toDateInputValue } from '@/lib/time';
@@ -13,19 +14,22 @@ const input = 'w-full px-3 py-2 border border-ink-200 rounded-lg text-sm outline
 
 type Row = { key: string; kind: 'cek' | 'payment'; id: string; date: string; title: string; sub: string; amount: number; currency: string };
 
-export default function ReceiptModal({ type, customerId, supplierId, partyName, preselectCekIds, preselectPaymentIds, onClose, onDone }: {
+export default function ReceiptModal({ type, customerId, supplierId, partyName, preselectCekIds, preselectPaymentIds, initialDate, initialNotes, replaces, onClose, onDone }: {
   type: 'TAHSILAT' | 'TEDIYE';
   customerId?: string; supplierId?: string; partyName: string;
   preselectCekIds?: string[]; preselectPaymentIds?: string[];
+  initialDate?: string; initialNotes?: string | null;
+  /** Yeniden kesmede iptal edilen makbuzun numarası (başlıkta gösterilir) */
+  replaces?: string;
   onClose: () => void; onDone?: () => void;
 }) {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [sel, setSel] = useState<Set<string>>(new Set());
-  const [date, setDate] = useState(toDateInputValue());
-  const [notes, setNotes] = useState('');
+  const [date, setDate] = useState(initialDate || toDateInputValue());
+  const [notes, setNotes] = useState(initialNotes ?? '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const title = type === 'TAHSILAT' ? 'Tahsilat Makbuzu Kes' : 'Tediye Makbuzu Kes';
+  const title = `${type === 'TAHSILAT' ? 'Tahsilat' : 'Tediye'} Makbuzu ${replaces ? `Yeniden Kes (${replaces} yerine)` : 'Kes'}`;
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };

@@ -1,7 +1,7 @@
 'use client';
 
 // Makbuz kesilecek çekler: faturalı tahsil edilen, makbuzu henüz kesilmemiş çekler. Müşteri bazında gruplanır;
-// "Tahsilat makbuzu kes" grubun çeklerini tek makbuzda toplar (numaralı, ASIL + SURET yazdırılır).
+// "Tahsilat makbuzu kes" grubun çeklerini tek makbuzda toplar (numaralı, iki nüsha yazdırılır).
 // Makbuz başka yerde kesildiyse "Makbuzsuz kapat" ile listeden kaldırılır; kısa süre "Geri al" ile geri alınabilir.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import ReceiptModal from '@/app/components/receipt-modal';

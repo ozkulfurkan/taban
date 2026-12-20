@@ -227,6 +227,8 @@ async function returnCheques(req: NextRequest, user: any, cekler: CekRow[], date
           supplierId: g.side === 'supplier' ? g.partyId : null,
           cekIds: rows.map(r => r.cek.id), paymentIds: fisIds, date, notes: note || null,
           lines: rows.map(r => cekLine(r.cek, { date })),
+          // İade öncesi hal: makbuz iptal edilince çekler buraya döner
+          cekState: rows.map(({ cek: c }) => ({ id: c.id, durum: c.durum, supplierId: c.supplierId, paymentId: c.paymentId, aciklama: c.aciklama })),
         }));
       }
       return out;

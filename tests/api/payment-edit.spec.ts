@@ -33,14 +33,22 @@ test('tutar ve kasa değişince kasa bakiyeleri doğru güncellenir; fazla tutar
   expect(await bal(kasa2)).toBe(0);
 });
 
-test('çek ve transfer kaydında yalnızca tarih ve açıklama değişir; yetki ve firma ayrımı', async () => {
+test('çekli kayıtta çek bilgileri ve tutar düzenlenir (kasa düzelir); transferde yalnız tarih ve açıklama; yetki ve firma ayrımı', async () => {
   const p = await (await A.owner.post('/api/payments', { data: { customerId: cust, accountId: kasa1, amount: 25, currency: 'TRY', method: 'Nakit' } })).json();
-  await prisma.payment.update({ where: { id: p.id }, data: { method: 'Çek' } });
-  expect((await A.owner.put(`/api/payments/${p.id}`, { data: { amount: 30 } })).status()).toBe(400);
-  expect((await A.owner.put(`/api/payments/${p.id}`, { data: { notes: 'çek notu', date: '2026-11-21' } })).status()).toBe(200);
+  await prisma.payment.update({ where: { id: p.id }, data: { method: 'Çek', notes: 'Çek No: 11 | Vade: 01.02.2027 | not' } });
+  const k0 = await bal(kasa1);
+  const r = await A.owner.put(`/api/payments/${p.id}`, { data: { amount: 30, cekNo: '12', bank: 'Akbank', vadesi: '2027-03-01', notes: 'çek notu', date: '2026-11-21' } });
+  expect(r.status(), await r.text()).toBe(200);
+  const saved = await prisma.payment.findUniqueOrThrow({ where: { id: p.id } });
+  expect([saved.amount, saved.notes]).toEqual([30, 'Çek No: 12 | Banka: Akbank | Vade: 01.03.2027 | çek notu']);
+  expect(await bal(kasa1)).toBe(k0 + 5);
   expect((await B.owner.put(`/api/payments/${p.id}`, { data: { notes: 'x' } })).status()).toBe(404);
   expect((await viewer.put(`/api/payments/${p.id}`, { data: { notes: 'x' } })).status()).toBe(403);
   expect((await A.owner.put(`/api/payments/${p.id}`, { data: { amount: -5 } })).status()).toBe(400);
+  const t = await (await A.owner.post('/api/payments', { data: { customerId: cust, amount: 10, currency: 'TRY', method: 'Nakit' } })).json();
+  await prisma.payment.update({ where: { id: t.id }, data: { method: 'Transfer' } });
+  expect((await A.owner.put(`/api/payments/${t.id}`, { data: { amount: 12 } })).status()).toBe(400);
+  expect((await A.owner.put(`/api/payments/${t.id}`, { data: { notes: 'transfer notu' } })).status()).toBe(200);
 });
 
 test('satış veya alış silinince tahsilat ve ödeme silinmez; kasa değişmez, cari bakiyede kalır', async () => {

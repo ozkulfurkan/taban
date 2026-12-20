@@ -1408,6 +1408,8 @@ model Receipt {
   currency        String      @default("TRY")
   paymentIds      String[]    @default([])
   cekIds          String[]    @default([])
+  /// Çek iade makbuzu: çeklerin iade öncesi hali (iptalde geri yüklenir) [{id, durum, supplierId, paymentId, aciklama}]
+  cekState        Json?
   notes           String?
   createdById     String?
   createdByName   String?
