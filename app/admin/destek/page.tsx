@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import {
   LifeBuoy, Bug, Lightbulb, Clock, CheckCircle2,
-  AlertTriangle, Filter, Loader2, MessageSquare, ChevronRight, X
+  AlertTriangle, Filter, Loader2, MessageSquare, ChevronRight, X, Mail
 } from '@/app/components/icons';
 import Link from 'next/link';
 import AppShell from '@/app/components/app-shell';
@@ -73,6 +73,72 @@ function StatCard({ label, value, icon: Icon, color, onClick, active }: {
   );
 }
 
+// ─── Bildirim adresleri ──────────────────────────────────────────────────────
+
+function NotifySettings() {
+  const [text, setText] = useState('');
+  const [saved, setSaved] = useState<{ emails: string[]; updatedAt: string | null; updatedByName: string | null } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [ok, setOk] = useState(false);
+  // Kayıtlı adresler yüklenmeden alan kilitli (yazılan metin yüklemeyle ezilmesin)
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    fetch('/api/support/settings').then(r => (r.ok ? r.json() : null)).then(d => {
+      if (d) { setSaved(d); setText((d.emails ?? []).join('\n')); }
+    }).catch(() => {}).finally(() => setLoaded(true));
+  }, []);
+
+  const save = async () => {
+    setBusy(true); setError(''); setOk(false);
+    try {
+      const r = await fetch('/api/support/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ emails: text }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { setError(d.error || 'Kaydedilemedi'); return; }
+      setSaved(d); setText((d.emails ?? []).join('\n')); setOk(true);
+    } finally { setBusy(false); }
+  };
+
+  const emails = saved?.emails ?? [];
+  return (
+    <div className="bg-white border border-ink-200 rounded-xl p-4 shadow-sm" data-testid="support-notify">
+      <div className="flex items-center gap-2 flex-wrap">
+        <Mail className="w-4 h-4 text-brand-700" />
+        <h2 className="text-sm font-semibold text-ink-800">E-posta bildirimi</h2>
+        {emails.length === 0
+          ? <span className="text-xs px-2 py-0.5 rounded-full bg-ink-100 text-ink-600">Bildirim kapalı</span>
+          : <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">{emails.length} adres</span>}
+      </div>
+      <p className="text-xs text-ink-500 mt-1">Yeni talep geldiğinde ilk adrese gönderilir, diğerleri CC&apos;ye eklenir. Her satıra bir adres yazın (ya da virgülle ayırın).</p>
+      <div className="mt-3 flex flex-col sm:flex-row gap-3 sm:items-start">
+        <textarea
+          value={text}
+          onChange={e => { setText(e.target.value); setOk(false); }}
+          rows={3}
+          disabled={!loaded}
+          placeholder={'destek@firma.com\nyonetici@firma.com'}
+          aria-label="Bildirim adresleri"
+          data-testid="support-notify-emails"
+          className="flex-1 min-w-0 rounded-lg border border-ink-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
+        />
+        <button type="button" onClick={save} disabled={busy || !loaded} data-testid="support-notify-save"
+          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand-700 text-white px-4 py-2 text-sm font-medium hover:bg-brand-800 disabled:opacity-60">
+          {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : null} Kaydet
+        </button>
+      </div>
+      {error ? <p role="alert" className="mt-2 text-sm text-red-700">{error}</p> : null}
+      {ok ? <p className="mt-2 text-sm text-emerald-700" data-testid="support-notify-saved">Kaydedildi.</p> : null}
+      {emails.length > 0 ? (
+        <p className="mt-2 text-xs text-ink-500">
+          Kime: <b className="text-ink-700">{emails[0]}</b>{emails.length > 1 ? <> · CC: {emails.slice(1).join(', ')}</> : null}
+          {saved?.updatedAt ? <> · Son değişiklik {new Date(saved.updatedAt).toLocaleString('tr-TR')}{saved.updatedByName ? ` (${saved.updatedByName})` : ''}</> : null}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export default function AdminDestekPage() {
@@ -130,6 +196,8 @@ export default function AdminDestekPage() {
             <p className="text-sm text-ink-500">Tüm müşteri talepleri ve hata bildirimleri</p>
           </div>
         </div>
+
+        <NotifySettings />
 
         {/* Stats Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">

@@ -5,6 +5,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
 import { nextDocumentNumber, documentYear } from '@/lib/doc-number';
+import { notifyNewTicket } from '@/lib/support-notify';
 
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
@@ -61,6 +62,10 @@ export async function POST(req: NextRequest) {
 
     const prefix = `TKT-${documentYear()}-`;
 
+    const shot = file && file.size > 0
+      ? { filename: file.name || 'ekran-goruntusu.png', content: Buffer.from(await file.arrayBuffer()), contentType: file.type || 'application/octet-stream' }
+      : null;
+
     const ticket = await prisma.$transaction(async (tx) => {
       const ticketNo = await nextDocumentNumber('ticket', user.companyId, prefix, { db: tx });
 
@@ -79,21 +84,28 @@ export async function POST(req: NextRequest) {
         },
       });
 
-      if (file && file.size > 0) {
-        const buffer = Buffer.from(await file.arrayBuffer());
+      if (file && shot) {
         await tx.ticketAttachment.create({
           data: {
             ticketId: t.id,
             name: file.name,
             size: file.size,
-            mimeType: file.type || 'application/octet-stream',
-            data: buffer,
+            mimeType: shot.contentType,
+            data: shot.content,
           },
         });
       }
 
       return t;
     });
+
+    // Destek Yönetimi'nde girilen adreslere bildirim (hata talebi bozmaz)
+    const company = await prisma.company.findUnique({ where: { id: user.companyId }, select: { name: true } });
+    await notifyNewTicket({
+      id: ticket.id, ticketNo: ticket.ticketNo, type: ticket.type, priority: ticket.priority,
+      title: ticket.title, description: ticket.description, module: ticket.module, pageUrl: ticket.pageUrl,
+      companyName: company?.name ?? '-', userName: user.name ?? null, userEmail: user.email ?? null,
+    }, shot);
 
     return NextResponse.json(ticket, { status: 201 });
   } catch (err: any) {
