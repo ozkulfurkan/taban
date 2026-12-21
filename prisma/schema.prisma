@@ -1865,3 +1865,12 @@ model SupplierItemMap {
   @@unique([supplierId, itemKey])
   @@index([companyId])
 }
+
+// Platform geneli ayarlar (firmaya bağlı değil); yalnız platform yöneticisi (ADMIN) değiştirir.
+// support.notifyEmails: yeni destek talebinde bildirim gidecek adresler (ilki Kime, diğerleri CC)
+model PlatformSetting {
+  key           String   @id
+  value         Json
+  updatedAt     DateTime @updatedAt
+  updatedByName String?
+}
