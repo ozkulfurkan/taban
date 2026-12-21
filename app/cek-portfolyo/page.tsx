@@ -4,13 +4,16 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import AppShell from '@/app/components/app-shell';
 import { formatDate } from '@/lib/time';
 import { useLanguage } from '@/lib/i18n/language-context';
-import { Loader2, ChevronLeft, ChevronRight, RefreshCw, X, AlertTriangle, Upload, Download, CheckCircle2, AlertCircle, Landmark, Truck, Wallet } from '@/app/components/icons';
+import { Loader2, ChevronLeft, ChevronRight, RefreshCw, X, AlertTriangle, Upload, Download, CheckCircle2, AlertCircle, Landmark, Truck, Wallet, RotateCcw, Printer } from '@/app/components/icons';
 import { matchesText } from '@/lib/search';
 import FitText from '@/app/components/fit-text';
 import { vadeTone, daysToVade, weightedAvgVade, totalsByCurrency } from '@/lib/cek';
 import type { Rates } from '@/lib/fx';
-import { BankModal, CollectModal, SupplierPayModal } from './bulk-modals';
+import { BankModal, CollectModal, SupplierPayModal, ReturnModal } from './bulk-modals';
+import ReceiptModal from '@/app/components/receipt-modal';
+import { returnSide } from '@/lib/receipt-doc';
 import MakbuzList from './makbuz-list';
+import CekEditModal, { type EditableCek } from '@/app/components/cek-edit-modal';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtDate = formatDate;
@@ -24,6 +27,7 @@ const DURUM_COLOR: Record<string, string> = {
   ODENDI: 'bg-emerald-100 text-emerald-700',
   KARSILIKS: 'bg-red-100 text-red-700',
   IPTAL: 'bg-ink-100 text-ink-600',
+  IADE: 'bg-violet-100 text-violet-700',
 };
 
 function ImportModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
@@ -150,14 +154,22 @@ export default function CekPortfoyuPage() {
   const [sortBy, setSortBy] = useState('vadesi');
   const [sortDir, setSortDir] = useState<SortDir>('asc');
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
-  const [menuPos, setMenuPos] = useState<{ top: number; right: number } | null>(null);
+  const [menuPos, setMenuPos] = useState<{ top?: number; bottom?: number; right: number } | null>(null);
+  // Satır ekranın altındaysa menü yukarı açılır (taşmasın)
+  const menuAt = (el: HTMLElement) => {
+    const rect = el.getBoundingClientRect();
+    const right = window.innerWidth - rect.right;
+    return rect.bottom + 360 > window.innerHeight ? { bottom: window.innerHeight - rect.top + 4, right } : { top: rect.bottom + 4, right };
+  };
   const [confirmModal, setConfirmModal] = useState<{ cek: any; durum: string } | null>(null);
   const [deleteConfirmModal, setDeleteConfirmModal] = useState<{ message: string; onConfirm: () => void } | null>(null);
   const [showImport, setShowImport] = useState(false);
   const [vadeFilter, setVadeFilter] = useState<'' | 'overdue' | 'week'>('');
   // Seçim sayfalar arasında korunur
   const [selected, setSelected] = useState<Map<string, any>>(new Map());
-  const [bulk, setBulk] = useState<null | { kind: 'bank' | 'supplier' | 'collect'; cekler: any[] }>(null);
+  const [bulk, setBulk] = useState<null | { kind: 'bank' | 'supplier' | 'collect' | 'return'; cekler: any[] }>(null);
+  const [editCek, setEditCek] = useState<EditableCek | null>(null);
+  const [receiptFor, setReceiptFor] = useState<{ customerId: string; name: string; ids: string[] } | null>(null);
   const [rates, setRates] = useState<Rates>({});
   useEffect(() => { fetch('/api/exchange-rates').then(r => r.json()).then(d => { if (d?.usd || d?.eur) setRates(d); }).catch(() => {}); }, []);
 
@@ -168,6 +180,7 @@ export default function CekPortfoyuPage() {
     ODENDI: t('checks', 'statusOdendi'),
     KARSILIKS: t('checks', 'statusKarsiliks'),
     IPTAL: t('checks', 'statusIptal'),
+    IADE: t('checks', 'statusIade'),
   };
 
   const TABS = [
@@ -178,6 +191,7 @@ export default function CekPortfoyuPage() {
     { key: 'ODENDI', label: t('checks', 'paid') },
     { key: 'KARSILIKS', label: t('checks', 'bounced') },
     { key: 'IPTAL', label: t('checks', 'cancelled') },
+    { key: 'IADE', label: t('checks', 'returnedTab') },
   ];
 
   const ISLEMLER = [
@@ -246,7 +260,7 @@ export default function CekPortfoyuPage() {
   };
 
   const applyDurumChange = async (id: string, durum: string, removeSupplierPayment: boolean, removePayment: boolean) => {
-    await fetch(`/api/cek/${id}`, {
+    const res = await fetch(`/api/cek/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -255,13 +269,15 @@ export default function CekPortfoyuPage() {
         ...(removePayment ? { removePayment: true } : {}),
       }),
     });
+    if (!res.ok) alert((await res.json().catch(() => ({})))?.error || 'Kaydedilemedi');
     setSelected(prev => { const n = new Map(prev); n.delete(id); return n; });
     load();
   };
 
   const handleDelete = async (id: string) => {
     setDeleteConfirmModal({ message: t('checks', 'deleteConfirm'), onConfirm: async () => {
-      await fetch(`/api/cek/${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/cek/${id}`, { method: 'DELETE' });
+      if (!res.ok) alert((await res.json().catch(() => ({})))?.error || 'Silinemedi');
       load();
     }});
   };
@@ -288,6 +304,9 @@ export default function CekPortfoyuPage() {
   const selTotals = totalsByCurrency(sel);
   const allPortfoy = sel.length > 0 && sel.every(c => c.durum === 'PORTFOY');
   const allBank = sel.length > 0 && sel.every(c => c.durum === 'BANKAYA_VERILDI');
+  const allReturnable = sel.length > 0 && sel.every(c => returnSide(c));
+  // Tahsilat makbuzu: seçilenlerin hepsi aynı müşteriden alınmış çek olmalı
+  const oneCustomer = sel.length > 0 && sel.every(c => c.customerId && c.customerId === sel[0].customerId && c.islem === 'Müşteriden Alınan Çek Kaydı' && c.durum !== 'IPTAL' && c.durum !== 'IADE');
   const pageAllSelected = filtered.length > 0 && filtered.every(c => selected.has(c.id));
   const togglePage = () => setSelected(prev => {
     const n = new Map(prev);
@@ -344,6 +363,18 @@ export default function CekPortfoyuPage() {
                 onClick={() => setBulk({ kind: 'collect', cekler: sel })}
                 className="flex items-center gap-1.5 px-3 py-1.5 bg-brand-700 hover:bg-brand-800 text-white rounded-lg text-xs font-semibold disabled:opacity-40">
                 <Wallet className="w-3.5 h-3.5" /> Tahsil Et
+              </button>
+              <button disabled={!allReturnable} title={allReturnable ? '' : 'Portföydeki / karşılıksız müşteri çekleri ve tedarikçiye verilen çekler iade edilebilir'}
+                onClick={() => setBulk({ kind: 'return', cekler: sel })}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-violet-700 hover:bg-violet-800 text-white rounded-lg text-xs font-semibold disabled:opacity-40"
+                data-testid="bulk-return">
+                <RotateCcw className="w-3.5 h-3.5" /> İade
+              </button>
+              <button disabled={!oneCustomer} title={oneCustomer ? '' : 'Aynı müşteriden alınan çekleri seçin'}
+                onClick={() => setReceiptFor({ customerId: sel[0].customerId, name: sel[0].customer?.name || sel[0].borclu, ids: sel.map(c => c.id) })}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-semibold disabled:opacity-40"
+                data-testid="bulk-receipt">
+                <Printer className="w-3.5 h-3.5" /> Tahsilat Makbuzu
               </button>
             </div>
           </div>
@@ -485,8 +516,7 @@ export default function CekPortfoyuPage() {
                               setOpenDropdown(null);
                               setMenuPos(null);
                             } else {
-                              const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                              setMenuPos({ top: rect.bottom + 4, right: window.innerWidth - rect.right });
+                              setMenuPos(menuAt(e.currentTarget as HTMLElement));
                               setOpenDropdown(c.id);
                             }
                           }}
@@ -525,7 +555,7 @@ export default function CekPortfoyuPage() {
                         <p className="text-xs text-ink-400 truncate mt-0.5">{[c.bankasi, c.seriNo].filter(Boolean).join(' · ') || '—'}</p>
                       </div>
                       <button aria-label="İşlemler"
-                        onClick={(e) => { const rect = (e.currentTarget as HTMLElement).getBoundingClientRect(); setMenuPos({ top: rect.bottom + 4, right: window.innerWidth - rect.right }); setOpenDropdown(c.id); }}
+                        onClick={(e) => { setMenuPos(menuAt(e.currentTarget as HTMLElement)); setOpenDropdown(c.id); }}
                         className="px-2 py-1 text-ink-500 hover:bg-ink-100 rounded-lg">⋯</button>
                     </li>
                   );
@@ -559,13 +589,23 @@ export default function CekPortfoyuPage() {
         return (
           <>
             <div className="fixed inset-0 z-30" onClick={() => { setOpenDropdown(null); setMenuPos(null); }} />
-            <div style={{ position: 'fixed', top: menuPos.top, right: menuPos.right }} className="bg-white rounded-xl shadow-lg border border-ink-100 z-40 min-w-[220px] overflow-hidden">
+            <div style={{ position: 'fixed', top: menuPos.top, bottom: menuPos.bottom, right: menuPos.right }} className="bg-white rounded-xl shadow-lg border border-ink-100 z-40 min-w-[220px] overflow-hidden">
               {ISLEMLER.filter(i => i.key !== cek.durum && (cek.durum === 'PORTFOY' || (i.key !== 'TEDARIKCI_VERILDI' && i.key !== 'BANKAYA_VERILDI'))).map(i => (
                 <button key={i.key} onClick={() => handleDurumChange(cek, i.key)}
                   className="w-full text-left px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50">
                   {i.label}
                 </button>
               ))}
+              {returnSide(cek) && (
+                <button onClick={() => { setOpenDropdown(null); setMenuPos(null); setBulk({ kind: 'return', cekler: [cek] }); }}
+                  className="w-full text-left px-4 py-2.5 text-sm text-violet-700 hover:bg-violet-50" data-testid="menu-return">
+                  {returnSide(cek) === 'customer' ? t('checks', 'returnToCustomer') : t('checks', 'takeBackFromSupplier')}
+                </button>
+              )}
+              <button onClick={() => { setOpenDropdown(null); setMenuPos(null); setEditCek(cek); }}
+                className="w-full text-left px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50" data-testid="menu-edit">
+                Düzenle (vade, no, tutar…)
+              </button>
               <div className="border-t border-ink-100" />
               <button onClick={() => { setOpenDropdown(null); setMenuPos(null); handleDelete(cek.id); }}
                 className="w-full text-left px-4 py-2.5 text-sm text-red-600 hover:bg-red-50">
@@ -576,6 +616,7 @@ export default function CekPortfoyuPage() {
         );
       })()}
 
+      {editCek && <CekEditModal cek={editCek} onClose={() => setEditCek(null)} onSaved={load} />}
       {showImport && (
         <ImportModal
           onClose={() => setShowImport(false)}
@@ -586,6 +627,11 @@ export default function CekPortfoyuPage() {
       {bulk?.kind === 'bank' && <BankModal cekler={bulk.cekler} onClose={() => setBulk(null)} onDone={afterBulk} />}
       {bulk?.kind === 'collect' && <CollectModal cekler={bulk.cekler} onClose={() => setBulk(null)} onDone={afterBulk} />}
       {bulk?.kind === 'supplier' && <SupplierPayModal cekler={bulk.cekler} onClose={() => setBulk(null)} onDone={afterBulk} />}
+      {bulk?.kind === 'return' && <ReturnModal cekler={bulk.cekler} onClose={() => setBulk(null)} onDone={afterBulk} />}
+      {receiptFor && (
+        <ReceiptModal type="TAHSILAT" customerId={receiptFor.customerId} partyName={receiptFor.name} preselectCekIds={receiptFor.ids}
+          onClose={() => setReceiptFor(null)} onDone={afterBulk} />
+      )}
 
       {/* Confirm modal: → PORTFOY (tedarikçi veya tahsil edilmiş) */}
       {confirmModal && (

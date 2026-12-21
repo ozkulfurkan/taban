@@ -8,6 +8,7 @@ import AppShell from '@/app/components/app-shell';
 import StickySaveBar from '@/app/components/sticky-save-bar';
 import BackLink from '@/app/components/back-link';
 import Picker, { inputCls } from '@/app/components/search-picker';
+import { RiskBanner, lastBoughtNote, useCustomerRisk, useRecentProducts } from '@/app/components/customer-insights';
 import { AlertTriangle, Plus, Trash2, X, Package } from '@/app/components/icons';
 import PartColorPicker from '@/app/components/part-color-picker';
 import { colorSlots } from '@/lib/part-colors';
@@ -90,6 +91,11 @@ export default function NewOrderPage() {
     }).catch(() => {});
     return () => { off = true; };
   }, [customerId]);
+
+  // Müşterinin son aldığı ürünler ürün aramasında öne alınır; risk limiti aşıldıysa uyarı (engellemez)
+  const recent = useRecentProducts(customerId);
+  const pinned = useMemo(() => recent.map(r => ({ id: r.productId, note: lastBoughtNote(r) })), [recent]);
+  const risk = useCustomerRisk(customerId);
 
   const prodOf = (id: string): EntryProduct | undefined => products.find((p: any) => p.id === id);
   const single = lines.length === 1 ? prodOf(lines[0].productId) : undefined;
@@ -200,6 +206,7 @@ export default function NewOrderPage() {
           <h2 className="font-semibold text-ink-800">1. Müşteri <span className="text-red-500">*</span></h2>
           <Picker items={customerItems} value={customerId} onChange={setCustomerId} tid="order-customer"
             placeholder={loaded ? 'Müşteri adı yazın…' : 'Yükleniyor…'} empty="Bu adla müşteri yok. Önce Cariler'den ekleyin." />
+          <RiskBanner risk={risk} tid="order-risk" />
           {lastOrder && (
             <div className="flex items-center gap-3 flex-wrap rounded-lg bg-ink-50 border border-ink-200 px-3 py-2.5" data-testid="order-last">
               <p className="flex-1 min-w-0 text-sm text-ink-700">
@@ -230,7 +237,7 @@ export default function NewOrderPage() {
                     aria-label={`Kalem ${i + 1} sil`} className="p-2 text-red-600 hover:bg-red-50 rounded-lg"><Trash2 className="w-4 h-4" /></button>
                 )}
               </div>
-              <Picker items={productItems} value={l.productId} tid={`order-product-${i}`}
+              <Picker items={productItems} value={l.productId} tid={`order-product-${i}`} pinned={pinned} pinnedLabel="Son aldıkları"
                 onChange={id => setLine(l.key, { productId: id, color: '', sizes: {}, qty: '' })}
                 placeholder={loaded ? 'Ürün kodu ya da adı yazın…' : 'Yükleniyor…'} empty="Bu adla ürün yok. Önce Ürünler'den ekleyin." />
 

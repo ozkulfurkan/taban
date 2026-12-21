@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { KeyboardScroll } from './keyboard-modal';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { recentFirst, type RecentProduct } from '@shared/recent-products';
 
 import { Spacing } from '@/constants/theme';
 import { amountToInput, formatAmountInput, parseAmountInput } from '@/core/amount';
 import { isPurchaseKind, lineKey, type DocKind, type FormLine, type LineType } from '@/core/documents';
-import { money } from '@/core/format';
+import { formatDate, money } from '@/core/format';
 import { useTheme } from '@/hooks/use-theme';
 import { lineTotal } from '@shared/money';
 import { Picker, type PickerItem } from './picker';
@@ -18,6 +19,8 @@ export type Catalog = {
   /** Müşteriye özel fiyatlar (productId → fiyat) */
   specialPrices: Record<string, { unitPrice: number; currency: string }>;
   loading: boolean;
+  /** Müşterinin son aldığı ürünler (en yeni önce): listede öne alınır */
+  recent?: RecentProduct[];
 };
 
 /** Kalem ekleme / düzenleme penceresi. Ürün seçilince fiyat önerilir (müşteri fiyatı > katalog fiyatı). */
@@ -36,16 +39,19 @@ export function LineEditor({ kind, currency, initial, catalog, onSave, onClose }
   const [picking, setPicking] = useState(false);
   const [error, setError] = useState('');
   const set = (patch: Partial<FormLine>) => setLine(l => ({ ...l, ...patch }));
+  const recentMap = new Map((catalog.recent ?? []).map(r => [r.productId, r]));
 
   const items: PickerItem[] = line.type === 'material'
     ? catalog.materials.map(m => ({
         id: m.id, title: m.name, subtitle: m.stock != null ? `Stok ${amountToInput(m.stock)} ${m.unit || 'kg'}` : undefined,
         right: m.pricePerKg != null ? money(m.pricePerKg, m.currency || '') : undefined,
       }))
-    : catalog.products.map(p => {
+    : recentFirst(catalog.products, catalog.recent, p => p.id).map(p => {
         const sp = catalog.specialPrices[p.id];
+        const r = recentMap.get(p.id);
         return {
-          id: p.id, title: p.name, subtitle: [p.code, p.stock != null ? `Stok ${p.stock} ${p.unit || ''}` : null].filter(Boolean).join(' · ') || undefined,
+          id: p.id, title: p.name,
+          subtitle: [r ? `Son aldı ${formatDate(r.lastDate)}` : null, p.code, p.stock != null ? `Stok ${p.stock} ${p.unit || ''}` : null].filter(Boolean).join(' · ') || undefined,
           right: sp ? money(sp.unitPrice, sp.currency) : p.unitPrice != null ? money(p.unitPrice, p.currency || '') : undefined,
           search: p.code ?? undefined,
         };

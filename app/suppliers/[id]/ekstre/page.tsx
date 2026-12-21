@@ -6,6 +6,7 @@ import AppShell from '@/app/components/app-shell';
 import { formatDate, toDateInputValue } from '@/lib/time';
 import { Loader2, FileSpreadsheet, FileDown, RefreshCw } from '@/app/components/icons';
 import { buildSupplierRows } from '@/lib/statement-rows';
+import DocMailButton from '@/app/components/doc-mail-button';
 import { exportStatementCsv, exportStatementPdf, type StatementExportInput } from '@/lib/statement-export';
 import StatementShareButton from '@/app/components/statement-share';
 import FitText from '@/app/components/fit-text';
@@ -111,6 +112,9 @@ export default function SupplierEkstrePage() {
                 className="flex items-center gap-2 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-sm font-medium transition-colors">
                 <FileDown className="w-4 h-4" /> PDF
               </button>
+              <DocMailButton endpoint="/api/statement-mail" testId="statement-email"
+                body={{ supplierId: String(params.id), from, to }} email={data?.supplier?.email}
+                editHref={`/suppliers/${params.id}`} what={`${formatDate(from)} – ${formatDate(to)} hesap ekstresi`} />
               <StatementShareButton accent="teal" party={{
                 kind: 'supplier', id: String(params.id), name: data?.supplier?.name || '',
                 phone: data?.supplier?.phone, email: data?.supplier?.email,

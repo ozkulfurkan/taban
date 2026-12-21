@@ -141,6 +141,8 @@ model Company {
   statementShareLinks     StatementShareLink[]
   kolis                   Koli[]
   savedReports            SavedReport[]
+  receipts                Receipt[]
+  reminders               Reminder[]
 }
 
 model User {
@@ -174,6 +176,7 @@ model User {
   ticketMessages         TicketMessage[]   @relation("messageAuthor")
   pushTokens             PushToken[]
   notifications          Notification[]
+  reminders              Reminder[]
   createdAt              DateTime          @default(now())
   updatedAt              DateTime          @updatedAt
 }
@@ -398,6 +401,8 @@ model Customer {
   einvoiceAlias         String?
   einvoiceCheckedAt     DateTime?
   currency              String                 @default("TRY")
+  /// Risk limiti (müşteri dövizinde; boş = limit yok). Risk = açık bakiye + tahsil edilmemiş müşteri çekleri; aşılınca uyarılır, engellenmez
+  riskLimit             Float?
   notes                 String?
   status                Int                    @default(0)
   categoryId            String?
@@ -415,6 +420,8 @@ model Customer {
   kolis                 Koli[]
   dispatches            Dispatch[]
   samples               Sample[]
+  receipts              Receipt[]
+  reminders             Reminder[]
 
   @@index([companyId])
 }
@@ -462,6 +469,8 @@ model Supplier {
   cekler              Cek[]
   statementShareLinks StatementShareLink[]
   companyLinks        CompanyLink[]
+  receipts            Receipt[]
+  reminders           Reminder[]
 
   @@index([companyId])
 }
@@ -673,6 +682,8 @@ enum CekDurum {
   ODENDI
   KARSILIKS
   IPTAL
+  /// Müşteriye geri verildi ya da (kendi çekimiz) tedarikçiden geri alındı
+  IADE
 }
 
 model Cek {
@@ -1369,6 +1380,78 @@ model LoginAttempt {
 
 // Firma bazında belge numarası sayaçları (fatura, alış, sipariş, destek talebi).
 // key örneği: "invoice:FTR-2026-". Eşzamanlı isteklerde numara çakışmasını önler.
+enum ReceiptType {
+  TAHSILAT
+  TEDIYE
+  CEK_IADE
+}
+
+/// Tahsilat / tediye / çek iade makbuzu. Resmi belge gibi kullanılır: numara atlamasız (DocumentCounter),
+/// firma, cari ve satırlar kesildiği andaki haliyle saklanır; makbuz düzenlenmez ve silinmez, yalnız iptal edilir.
+model Receipt {
+  id              String      @id @default(cuid())
+  companyId       String
+  company         Company     @relation(fields: [companyId], references: [id])
+  type            ReceiptType
+  no              String
+  date            DateTime
+  customerId      String?
+  customer        Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  supplierId      String?
+  supplier        Supplier?   @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  /// Karşı taraf (unvan, VKN/TCKN, vergi dairesi, adres) ve düzenleyen firma: kesildiği andaki kopya
+  party           Json
+  issuer          Json
+  /// Hareket dökümü: tür, çek no, banka, keşideci, vade, tutar, döviz
+  lines           Json
+  total           Float
+  currency        String      @default("TRY")
+  paymentIds      String[]    @default([])
+  cekIds          String[]    @default([])
+  /// Çek iade makbuzu: çeklerin iade öncesi hali (iptalde geri yüklenir) [{id, durum, supplierId, paymentId, aciklama}]
+  cekState        Json?
+  notes           String?
+  createdById     String?
+  createdByName   String?
+  cancelledAt     DateTime?
+  cancelReason    String?
+  cancelledByName String?
+  createdAt       DateTime    @default(now())
+
+  @@unique([companyId, type, no])
+  @@index([companyId, date])
+  @@index([customerId])
+  @@index([supplierId])
+}
+
+/// Ödeme hatırlatıcısı ("şu gün ödeyeceğim"): o gün TR 10:00'da atanan kullanıcıya bildirim gider (notifiedAt bir kez)
+model Reminder {
+  id            String    @id @default(cuid())
+  companyId     String
+  company       Company   @relation(fields: [companyId], references: [id])
+  userId        String?
+  user          User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdById   String?
+  createdByName String?
+  customerId    String?
+  customer      Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  supplierId    String?
+  supplier      Supplier? @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  /// Gün: TR öğlen 12:00 olarak saklanır
+  dueDate       DateTime
+  amount        Float?
+  currency      String?
+  note          String
+  doneAt        DateTime?
+  notifiedAt    DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([companyId, dueDate])
+  @@index([userId])
+  @@index([customerId])
+  @@index([supplierId])
+}
+
 model DocumentCounter {
   companyId String
   key       String

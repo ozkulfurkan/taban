@@ -99,24 +99,26 @@ export function buildCustomerRows(data: any): StatementResult {
         balance += ev.total;
         rows.push({ id: ev.id, date: ev.date, dueDate: ev.dueDate, hareket: 'Satış', belgeNo: ev.invoiceNo,
           aciklama: ev.notes || '', borc: ev.total, alacak: 0, bakiye: balance });
-        (ev.items || []).forEach((item: any, i: number) => {
-          rows.push({
-            id: `${ev.id}-item-${i}`,
-            parentId: ev.id,
-            date: ev.date,
-            hareket: '',
-            aciklama: item.description,
-            miktar: item.quantity ? `${item.quantity.toLocaleString('tr-TR')}` : '',
-            fiyat: item.unitPrice,
-            tutar: item.total ?? undefined,
-            productCode: item.product?.code || undefined,
-            borc: 0,
-            alacak: 0,
-            bakiye: balance,
-            isSubRow: true,
-          });
-        });
       }
+      // Kalem alt satırları: satışta da iadede de (eski iadelerde miktar/tutar negatif olabilir)
+      (ev.items || []).forEach((item: any, i: number) => {
+        const qty = item.quantity ? Math.abs(item.quantity) : 0;
+        rows.push({
+          id: `${ev.id}-item-${i}`,
+          parentId: ev.id,
+          date: ev.date,
+          hareket: '',
+          aciklama: item.description,
+          miktar: qty ? `${qty.toLocaleString('tr-TR')}` : '',
+          fiyat: item.unitPrice,
+          tutar: item.total != null ? Math.abs(item.total) : undefined,
+          productCode: item.product?.code || undefined,
+          borc: 0,
+          alacak: 0,
+          bakiye: balance,
+          isSubRow: true,
+        });
+      });
     } else if (ev._type === 'payment') {
       const r = paymentRow(ev, balance, 'Tahsilat');
       balance = r.balance;

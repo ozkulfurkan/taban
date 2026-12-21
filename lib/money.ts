@@ -145,3 +145,37 @@ export function supplierBalance(
   }
   return { totalPurchased, totalPaid: round2(totalPaid), balance: round2(totalPurchased + delta) };
 }
+
+/** Müşteri riski: açık bakiye + tahsil edilmemiş müşteri çekleri (portföyde / bankada) */
+export const PENDING_CEK_DURUM = ['PORTFOY', 'BANKAYA_VERILDI'] as const;
+
+export type RiskLevel = 'none' | 'ok' | 'near' | 'over';
+
+/**
+ * Risk durumu: limit yoksa 'none'; risk (+ eklenecek tutar) limitin %90'ına varınca 'near', aşınca 'over'.
+ * Uyarı içindir, kaydı engellemez.
+ */
+export function riskStatus(limit: number | null | undefined, risk: number, extra = 0) {
+  const total = round2((Number.isFinite(risk) ? risk : 0) + (Number.isFinite(extra) ? extra : 0));
+  if (limit == null || !Number.isFinite(limit) || limit <= 0) return { level: 'none' as RiskLevel, total, ratio: 0, over: 0 };
+  const ratio = total / limit;
+  const level: RiskLevel = total > limit ? 'over' : ratio >= 0.9 ? 'near' : 'ok';
+  return { level, total, ratio, over: round2(Math.max(0, total - limit)) };
+}
+
+/**
+ * Elle yazılan büyük tutar (risk limiti, ödeme sözü): "100.000" ve "1.250.000,50" binlik noktalı okunur
+ * (parseAmount tek noktayı ondalık sayar; bu alanlarda kullanıcı binlik ayırıcıyla yazar). Diğer biçimler parseAmount ile.
+ */
+export function parseLargeAmount(input: unknown): number {
+  const str = typeof input === 'string' ? input.trim() : input;
+  return typeof str === 'string' && /^\d{1,3}(\.\d{3})+(,\d*)?$/.test(str) ? parseAmount(str.replace(/\./g, '')) : parseAmount(str);
+}
+
+/** Risk limiti girdisi: boş → null (limit yok), geçersiz/negatif → undefined (hata) */
+export function parseRiskLimit(input: unknown): number | null | undefined {
+  if (input === null || input === undefined || (typeof input === 'string' && input.trim() === '')) return null;
+  const n = parseLargeAmount(input);
+  if (!Number.isFinite(n) || n < 0) return undefined;
+  return n === 0 ? null : round2(n);
+}

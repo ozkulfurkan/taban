@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { X, Loader2, AlertTriangle, Landmark, Truck, Wallet } from '@/app/components/icons';
+import { X, Loader2, AlertTriangle, Landmark, Truck, Wallet, RotateCcw } from '@/app/components/icons';
+import { returnSide } from '@/lib/receipt-doc';
+import { printReceipt } from '@/app/components/receipt-print';
 import { formatDate, toDateInputValue } from '@/lib/time';
 import { convertAmount, crossRate, type Rates } from '@/lib/fx';
 import { totalsByCurrency, weightedAvgVade } from '@/lib/cek';
@@ -329,6 +331,89 @@ export function SupplierPayModal({ cekler, onClose, onDone }: { cekler: Cek[]; o
           </div>
         </>
       )}
+      <Err text={error} />
+    </Shell>
+  );
+}
+
+// ── Çek iadesi ──────────────────────────────────────────────────────────────
+// Müşteri çeki müşteriye geri verilir; tedarikçiye verilen çek geri alınır. Cariye Borç Fişi yazılır,
+// her cari için numaralı çek iade makbuzu kesilip yazdırılır.
+export function ReturnModal({ cekler, onClose, onDone }: { cekler: any[]; onClose: () => void; onDone: () => void }) {
+  const [date, setDate] = useState(toDateInputValue());
+  const [note, setNote] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const groups = useMemo(() => {
+    const m = new Map<string, { side: 'customer' | 'supplier'; name: string; rows: any[] }>();
+    for (const c of cekler) {
+      const side = returnSide(c);
+      if (!side) continue;
+      const id = side === 'customer' ? c.customerId : c.supplierId;
+      const k = `${side}:${id}`;
+      if (!m.has(k)) m.set(k, { side, name: (side === 'customer' ? c.customer?.name : c.supplier?.name) || c.borclu, rows: [] });
+      m.get(k)!.rows.push(c);
+    }
+    return Array.from(m.values());
+  }, [cekler]);
+
+  const save = async () => {
+    setSaving(true); setError('');
+    try {
+      const res = await fetch('/api/cek/bulk', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'return', ids: cekler.map(c => c.id), date, note,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { setError(data?.error || 'İade yapılamadı'); return; }
+      onDone(); onClose();
+      for (const r of data.receipts ?? []) await printReceipt(r);
+    } finally { setSaving(false); }
+  };
+
+  return (
+    <Shell title="Çek İadesi" icon={RotateCcw} color="bg-violet-700" onClose={onClose}
+      footer={<>
+        <button onClick={onClose} className={btnCancel}>Vazgeç</button>
+        <button data-submit onClick={save} disabled={saving || groups.length === 0}
+          className="flex-1 py-2.5 bg-violet-700 hover:bg-violet-800 text-white rounded-lg text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-50">
+          {saving && <Loader2 className="w-4 h-4 animate-spin" />} İade et ve makbuz yazdır
+        </button>
+      </>}>
+      <Summary cekler={cekler} />
+      {groups.map(g => (
+        <div key={g.side + g.name} className="border border-ink-200 rounded-lg overflow-hidden" data-testid="return-group">
+          <p className="px-3 py-2 bg-violet-50 text-sm font-semibold text-violet-900">
+            {g.side === 'customer' ? 'Müşteriye iade' : 'Tedarikçiden geri alma'}: {g.name}
+          </p>
+          <ul className="divide-y divide-ink-100">
+            {g.rows.map(c => (
+              <li key={c.id} className="px-3 py-2 text-sm flex flex-wrap items-center gap-2">
+                <span className="flex-1 min-w-0 truncate">{c.seriNo ? `No ${c.seriNo} · ` : ''}{c.bankasi ? `${c.bankasi} · ` : ''}vade {formatDate(c.vadesi)}</span>
+                <span className="tabular-nums font-semibold">{fmt(c.tutar)} {c.currency}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="px-3 py-1.5 text-xs text-ink-500 bg-ink-50">
+            {g.side === 'customer'
+              ? 'Çek kaydı müşterinin tahsilatlarından silinir; müşteri bakiyesi buna göre güncellenir.'
+              : 'Tedarikçiye yapılan çek ödemesi silinir (borcunuz geri artar). Ciro edilen müşteri çeki portföye döner; kendi çekinizin kaydı silinir.'}
+          </p>
+        </div>
+      ))}
+      <div className="grid sm:grid-cols-2 gap-3">
+        <div>
+          <label className="block text-xs font-medium text-ink-500 mb-1" htmlFor="ret-date">İade tarihi</label>
+          <input id="ret-date" type="date" value={date} onChange={e => setDate(e.target.value)} className={input} />
+        </div>
+        <div>
+          <label className="block text-xs font-medium text-ink-500 mb-1" htmlFor="ret-note">Açıklama</label>
+          <input id="ret-note" value={note} onChange={e => setNote(e.target.value)} maxLength={300} placeholder="Örn. karşılıksız çıktı" className={input} />
+        </div>
+      </div>
+      <p className="text-xs text-ink-500">Her cari için numaralı bir çek iade makbuzu kesilir ve yazdırılır (A4, iki nüsha, her biri ayrı sayfada). Makbuz silinirse iade geri alınır.</p>
       <Err text={error} />
     </Shell>
   );

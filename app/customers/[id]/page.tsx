@@ -1,17 +1,20 @@
 'use client';
 
 import RelatedSamples from '@/app/samples/related-samples';
+import { RiskBar } from '@/app/components/customer-insights';
+import { PartyReminders } from '@/app/components/reminders';
 import { CustomerUnbilledDispatches } from '@/app/components/unbilled-despatches';
 import { amountInput, rateInput, round2, round4 } from '@/lib/money';
 const fmtMoney = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-import PaymentEditModal, { type EditablePayment } from '@/app/components/payment-edit-modal';
 import { useEffect, useState } from 'react';
 import { postJson, showSaveError } from '@/app/components/post-json';
 import { useParams, useRouter } from 'next/navigation';
 import AppShell from '@/app/components/app-shell';
-import { Loader2, Pencil, FileText, ShoppingCart, Download, RotateCcw, Phone, Mail, MapPin, Hash, Save, X, User, ChevronRight, Building2, CheckCircle2, Banknote, ChevronDown, PlusCircle, Trash2, CreditCard, AlertTriangle } from '@/app/components/icons';
+import { Loader2, Pencil, FileText, ShoppingCart, Download, RotateCcw, Phone, Mail, MapPin, Hash, Save, X, User, ChevronRight, Building2, CheckCircle2, Banknote, ChevronDown, PlusCircle, Trash2, CreditCard, AlertTriangle , Printer } from '@/app/components/icons';
 import Link from 'next/link';
 import { formatDate, toDateInputValue } from '@/lib/time';
+import PartyMovements from '@/app/components/party-movements';
+import { ReceiptAlsoCheckbox, issueReceiptFor, useReceiptAlso } from '@/app/components/receipt-auto';
 import { useLanguage } from '@/lib/i18n/language-context';
 import FitText from '@/app/components/fit-text';
 import MoreMenu from '@/app/components/more-menu';
@@ -116,6 +119,7 @@ function TahsilatModal({ customer, onClose, onSaved }: { customer: any; onClose:
     setForm(p => ({ ...p, recordedAmount: v, exchangeRate: (amt > 0 && rec > 0) ? rateInput(amt / rec) : p.exchangeRate }));
   };
 
+  const [receiptAlso, setReceiptAlso] = useReceiptAlso();
   const handle = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.accountId || amt <= 0 || (!isSameCurrency && finalRecorded <= 0)) return;
@@ -127,7 +131,7 @@ function TahsilatModal({ customer, onClose, onSaved }: { customer: any; onClose:
         const rateNote = `${fmtMoney(amt)} ${form.paymentCurrency} | Kur: 1 ${customer.currency} = ${round4(parseFloat(form.exchangeRate) || 0).toLocaleString('tr-TR', { maximumFractionDigits: 4 })} ${form.paymentCurrency}`;
         notes = notes ? `${notes} | ${rateNote}` : rateNote;
       }
-      await postJson('/api/payments', {
+      const payment = await postJson<{ id: string }>('/api/payments', {
           customerId: customer.id,
           accountId: form.accountId,
           amount: savedAmt,
@@ -138,6 +142,7 @@ function TahsilatModal({ customer, onClose, onSaved }: { customer: any; onClose:
           date: form.date || nowIstanbulISO(),
           notes,
         });
+      if (receiptAlso) await issueReceiptFor({ type: 'TAHSILAT', customerId: customer.id, paymentIds: [payment.id], date: form.date || null });
       onSaved(savedAmt);
     } catch (e) { showSaveError(e); }
     finally { setSaving(false); }
@@ -205,6 +210,7 @@ function TahsilatModal({ customer, onClose, onSaved }: { customer: any; onClose:
             <input value={form.notes} onChange={e => set('notes', e.target.value)}
               className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
           </div>
+          <ReceiptAlsoCheckbox checked={receiptAlso} onChange={setReceiptAlso} />
           {!canSave && (
             <p className="text-xs text-ink-500" data-testid="tahsilat-why">
               {!form.accountId ? 'Kasa / hesap seçin.' : !(amt > 0) ? 'Tutar 0\'dan büyük olmalı.' : 'Cariye kaydedilecek tutarı girin.'}
@@ -602,13 +608,14 @@ function CekKayitModal({ customer, onClose, onSaved }: { customer: any; onClose:
 
   const avgVade = calcAvgVade(checks);
 
+  const [receiptAlso, setReceiptAlso] = useReceiptAlso();
   const handleSave = async () => {
     if (!checks.length) return;
     setSaving(true);
     try {
       // lineNo: aynı içerikli iki çek (aynı borçlu/vade/tutar) mükerrer sayılmasın (lib/request-dedup.ts)
-      await Promise.all(checks.map((c, lineNo) =>
-        postJson('/api/cek', {
+      const saved = await Promise.all(checks.map((c, lineNo) =>
+        postJson<{ id: string }>('/api/cek', {
             lineNo,
             customerId: customer.id,
             borclu: c.borclu,
@@ -626,6 +633,7 @@ function CekKayitModal({ customer, onClose, onSaved }: { customer: any; onClose:
             bankasi: c.bankasi || null,
           })
       ));
+      if (receiptAlso) await issueReceiptFor({ type: 'TAHSILAT', customerId: customer.id, cekIds: saved.map(c => c.id) });
       onSaved();
     } catch (e) { showSaveError(e); } finally { setSaving(false); }
   };
@@ -716,7 +724,8 @@ function CekKayitModal({ customer, onClose, onSaved }: { customer: any; onClose:
             )}
           </div>
 
-          <div className="flex justify-end gap-2 px-6 py-4 border-t border-ink-100 flex-shrink-0">
+          <div className="flex flex-wrap items-center justify-end gap-2 px-6 py-4 border-t border-ink-100 flex-shrink-0">
+            <div className="mr-auto"><ReceiptAlsoCheckbox checked={receiptAlso} onChange={setReceiptAlso} /></div>
             <button onClick={onClose} className="px-4 py-2 text-sm text-ink-600 border border-ink-200 rounded-lg hover:bg-ink-50">{t('common', 'cancel')}</button>
             <button data-submit onClick={handleSave} disabled={saving || checks.length === 0}
               className="px-5 py-2 text-sm bg-brand-700 hover:bg-brand-800 text-white rounded-lg font-medium disabled:opacity-50 flex items-center gap-2">
@@ -750,7 +759,6 @@ export default function CustomerDetailPage() {
   const [deleting, setDeleting] = useState(false);
   const [deleteWarning, setDeleteWarning] = useState('');
   const [confirmModal, setConfirmModal] = useState<{ message: string; onConfirm: () => void } | null>(null);
-  const [editPayment, setEditPayment] = useState<EditablePayment | null>(null);
   const [showIade, setShowIade] = useState(false);
   const [showTahsilat, setShowTahsilat] = useState(false);
   const [showCek, setShowCek] = useState(false);
@@ -758,10 +766,8 @@ export default function CustomerDetailPage() {
   const [showBakiyeDuzelt, setShowBakiyeDuzelt] = useState(false);
   const [tahsilatDropdown, setTahsilatDropdown] = useState(false);
   const [successAmount, setSuccessAmount] = useState<number | null>(null);
-  const [cekPortfoyToast, setCekPortfoyToast] = useState(false);
   const [invoicesShown, setInvoicesShown] = useState(10);
   const [expandedInvoiceId, setExpandedInvoiceId] = useState<string | null>(null);
-  const [paymentsShown, setPaymentsShown] = useState(10);
   const [cekler, setCekler] = useState<any[]>([]);
 
   const STATUS_LABEL: Record<string, string> = {
@@ -806,6 +812,7 @@ export default function CustomerDetailPage() {
     setCustomer((prev: any) => ({ ...prev, ...form }));
     setEditing(false);
     setSaving(false);
+    load(); // risk limiti ve risk çubuğu sunucudan güncellenir
   };
 
   const handleDeleteCustomer = async () => {
@@ -825,21 +832,6 @@ export default function CustomerDetailPage() {
         const data = await res.json().catch(() => ({}));
         setDeleteWarning(data.error ?? 'Müşteri silinemedi.');
       }
-    }});
-  };
-
-  const handleDeletePayment = async (id: string, method?: string) => {
-    const isCek = method === 'Çek';
-    const msg = isCek
-      ? 'Bu çek ödemesi silinecek ve çek portföye geri dönecek. Emin misiniz?'
-      : 'Bu ödeme silinecek. Emin misiniz?';
-    setConfirmModal({ message: msg, onConfirm: async () => {
-      await fetch(`/api/payments/${id}`, { method: 'DELETE' });
-      if (isCek) {
-        setCekPortfoyToast(true);
-        setTimeout(() => setCekPortfoyToast(false), 3500);
-      }
-      load();
     }});
   };
 
@@ -956,6 +948,13 @@ export default function CustomerDetailPage() {
                     <span className="text-xs text-ink-400">(değiştirilemez)</span>
                   </div>
                 </div>
+                <div>
+                  <label className="block text-xs font-medium text-ink-600 mb-1" htmlFor="cust-risk">Risk limiti ({customer.currency || 'TRY'})</label>
+                  <input id="cust-risk" inputMode="decimal" value={form.riskLimit ?? ''} onChange={e => setForm((p: any) => ({ ...p, riskLimit: e.target.value }))}
+                    placeholder="Boş: limit yok" data-testid="cust-risk-limit"
+                    className="w-full px-3 py-1.5 border border-amber-300 rounded-lg text-sm focus:ring-2 focus:ring-amber-400 outline-none bg-white" />
+                  <p className="mt-0.5 text-[11px] text-ink-400">Bakiye + tahsil edilmemiş çekler limiti aşınca uyarı verilir; satış engellenmez.</p>
+                </div>
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-medium text-ink-600 mb-1">Adres</label>
                   <textarea value={form.address ?? ''} onChange={e => setForm((p: any) => ({...p, address: e.target.value}))}
@@ -1004,6 +1003,15 @@ export default function CustomerDetailPage() {
 
         <CustomerNetworkCard customerId={params.id as string} />
 
+        {customer.riskLimit ? (
+          <div className="bg-white rounded-xl border border-ink-200/80 shadow-card px-4 py-3">
+            <RiskBar limit={customer.riskLimit} risk={customer.risk ?? customer.balance ?? 0} currency={customer.currency || 'TRY'} pendingCheques={customer.pendingCheques} />
+          </div>
+        ) : null}
+
+        <PartyReminders party={{ kind: 'customer', id: customer.id, name: customer.name, currency: customer.currency }} />
+        {/* Cari yeniden yüklenince (yeni makbuz, iptal) liste de yenilenir */}
+
         {/* Balance Cards */}
         {(() => {
           const cekBakiye = cekler
@@ -1034,17 +1042,6 @@ export default function CustomerDetailPage() {
             </div>
           );
         })()}
-
-        {/* Çek portföy toast */}
-        {cekPortfoyToast && (
-          <div className="fixed bottom-6 right-6 z-50 bg-brand-700 text-white rounded-xl shadow-xl px-5 py-3 flex items-center gap-3 animate-in slide-in-from-bottom duration-300">
-            <span className="text-lg">✓</span>
-            <div>
-              <p className="font-semibold text-sm">Çek Portföye Döndürüldü</p>
-              <p className="text-xs text-brand-100">Çek portföy ekranında görüntülenebilir</p>
-            </div>
-          </div>
-        )}
 
         {/* Success overlay */}
         {successAmount !== null && (
@@ -1085,31 +1082,29 @@ export default function CustomerDetailPage() {
           >
             <RotateCcw className="w-3.5 h-3.5 text-red-500" /> {t('customerDetail', 'returnInvoice')}
           </Link>
-          {/* B-5: en sık iş tek tıkla; çek, fiş ve düzeltme "Diğer" altında */}
-          <button onClick={() => setShowTahsilat(true)} data-testid="tahsilat-al"
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-medium transition-colors shadow-sm">
-            <Banknote className="w-3.5 h-3.5" /> Tahsilat Al
-          </button>
+          {/* Tahsilat Al: nakit / havale, çek, fiş ve bakiye düzeltme tek açılır menüde */}
           <div className="relative">
-            <button
-              onClick={() => setTahsilatDropdown(d => !d)} data-testid="tahsilat-diger"
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-ink-200 hover:bg-ink-50 text-ink-700 rounded-lg text-xs font-medium transition-colors"
-            >
-              Diğer <ChevronDown className="w-3 h-3" />
+            <button onClick={() => setTahsilatDropdown(d => !d)} data-testid="tahsilat-al" aria-haspopup="menu" aria-expanded={tahsilatDropdown}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-medium transition-colors shadow-sm">
+              <Banknote className="w-3.5 h-3.5" /> Tahsilat Al <ChevronDown className="w-3 h-3" />
             </button>
             {tahsilatDropdown && (
               <>
                 <div className="fixed inset-0 z-10" onClick={() => setTahsilatDropdown(false)} />
-                <div className="absolute left-0 top-full mt-1 bg-white rounded-xl shadow-lg border border-ink-100 z-20 min-w-[200px] overflow-hidden">
-                  <button className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50"
+                <div role="menu" className="absolute left-0 top-full mt-1 bg-white rounded-xl shadow-lg border border-ink-100 z-20 min-w-[200px] overflow-hidden">
+                  <button className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50" data-testid="tahsilat-nakit"
+                    onClick={() => { setShowTahsilat(true); setTahsilatDropdown(false); }}>
+                    <Banknote className="w-4 h-4 text-emerald-600" /> Nakit / Havale / Kart
+                  </button>
+                  <button className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50" data-testid="tahsilat-cek"
                     onClick={() => { setShowCek(true); setTahsilatDropdown(false); }}>
                     <CreditCard className="w-4 h-4 text-brand-600" /> Çek ile tahsilat
                   </button>
-                  <button className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50"
+                  <button className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50" data-testid="tahsilat-fis"
                     onClick={() => { setShowBorcFis(true); setTahsilatDropdown(false); }}>
                     <FileText className="w-4 h-4 text-brand-600" /> Borç/Alacak Fişi
                   </button>
-                  <button className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50"
+                  <button className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50" data-testid="tahsilat-duzelt"
                     onClick={() => { setShowBakiyeDuzelt(true); setTahsilatDropdown(false); }}>
                     <PlusCircle className="w-4 h-4 text-ink-500" /> Bakiye Düzelt
                   </button>
@@ -1117,6 +1112,10 @@ export default function CustomerDetailPage() {
               </>
             )}
           </div>
+          <Link href={`/customers/${params.id}/odemeler`} data-testid="receipt-open"
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-ink-200 hover:bg-ink-50 text-ink-700 rounded-lg text-xs font-medium transition-colors">
+            <Printer className="w-3.5 h-3.5 text-ink-500" /> Makbuzlar
+          </Link>
           <Link href={`/customers/${params.id}/ekstre`}
             className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-ink-200 hover:bg-ink-50 text-ink-700 rounded-lg text-xs font-medium transition-colors"
           >
@@ -1261,121 +1260,10 @@ export default function CustomerDetailPage() {
             )}
           </div>
 
-          {/* Previous Payments (merged with checks) */}
-          {(() => {
-            const DURUM_LABEL: Record<string, string> = {
-              PORTFOY: 'Portföyde', BANKAYA_VERILDI: 'Bankaya Verildi',
-              TEDARIKCI_VERILDI: 'Tedarikçiye Verildi', ODENDI: 'Tahsil Edildi',
-              KARSILIKS: 'Karşılıksız', IPTAL: 'İptal',
-            };
-            const paymentRows = (customer.payments || []).map((p: any) => ({
-              _type: 'payment', _date: new Date(p.date), ...p,
-            }));
-            const cekRows = cekler.map((c: any) => ({
-              _type: 'cek', _date: new Date(c.islemTarihi), ...c,
-            }));
-            const merged = [...paymentRows, ...cekRows].sort((a, b) => b._date.getTime() - a._date.getTime());
-            const shown = merged.slice(0, paymentsShown);
-
-            const getPaymentRowBg = (row: any) => {
-              if (row.method === 'Borç Fişi' || row.method === 'Alacak Fişi') return 'bg-ink-100/60';
-              if (row.method === 'Bakiye Düzeltme') return 'bg-yellow-50/60';
-              return '';
-            };
-
-            const getPaymentTipBadge = (row: any) => {
-              if (row.method === 'Borç Fişi') return <span className="text-xs font-semibold px-1.5 py-0.5 rounded-full bg-ink-200 text-ink-600">Borç Fişi</span>;
-              if (row.method === 'Alacak Fişi') return <span className="text-xs font-semibold px-1.5 py-0.5 rounded-full bg-ink-200 text-ink-600">Alacak Fişi</span>;
-              if (row.method === 'Bakiye Düzeltme') return <span className="text-xs font-semibold px-1.5 py-0.5 rounded-full bg-yellow-100 text-yellow-700">Bakiye Düzeltme</span>;
-              return <span className="text-xs font-semibold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700">Tahsilat</span>;
-            };
-
-            return (
-              <div className="bg-white rounded-xl shadow-card overflow-hidden border border-ink-200/80">
-                <div className="flex items-center justify-between px-5 py-3 bg-ink-50 border-b border-ink-200">
-                  <h2 className="section-title">{t('customerDetail', 'previousPayments')}</h2>
-                </div>
-                {!merged.length ? (
-                  <div className="py-8 text-center text-ink-400 text-sm">{t('customerDetail', 'noPayments')}</div>
-                ) : (
-                  <>
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="text-xs text-ink-500 font-medium border-b bg-ink-50">
-                          <th className="px-2 sm:px-4 py-2 text-left">{t('customerDetail', 'date')}</th>
-                          <th className="px-2 sm:px-4 py-2 text-left">Tip</th>
-                          <th className="px-2 sm:px-4 py-2 text-right">{t('customerDetail', 'amount')}</th>
-                          <th className="px-2 sm:px-4 py-2 w-8"></th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-ink-100">
-                        {shown.map((row: any) => row._type === 'payment' ? (
-                          <tr key={row.id} className={`group ${getPaymentRowBg(row)}`}>
-                            <td className="px-2 sm:px-4 py-2.5 text-ink-500">{row._date.toLocaleDateString('tr-TR')}</td>
-                            <td className="px-4 py-2.5">{getPaymentTipBadge(row)}</td>
-                            <td className="px-2 sm:px-4 py-2.5 text-right font-semibold text-emerald-600">
-                              {row.amount.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                              <span className="text-xs font-normal text-ink-400 ml-1">{row.currency}</span>
-                            </td>
-                            <td className="px-2 py-2.5 text-center">
-                              <button onClick={() => setEditPayment(row)} aria-label="Düzenle" data-testid="payment-edit"
-                                className="opacity-0 group-hover:opacity-100 p-1 rounded text-ink-400 hover:text-brand-700 hover:bg-brand-50 transition-all">
-                                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
-                              </button>
-                              <button onClick={() => handleDeletePayment(row.id, row.method)}
-                                className="opacity-0 group-hover:opacity-100 p-1 rounded text-red-400 hover:text-red-600 hover:bg-red-50 transition-all">
-                                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
-                              </button>
-                            </td>
-                          </tr>
-                        ) : (
-                          <tr key={row.id} className="bg-brand-50/40 group">
-                            <td className="px-2 sm:px-4 py-2.5 text-ink-500">{row._date.toLocaleDateString('tr-TR')}</td>
-                            <td className="px-4 py-2.5">
-                              <span className="text-xs font-semibold px-1.5 py-0.5 rounded-full bg-brand-100 text-brand-800">Çek</span>
-                            </td>
-                            <td className="px-2 sm:px-4 py-2.5 text-right font-semibold text-brand-800">
-                              {row.customerAmount != null ? (
-                                <>
-                                  {row.customerAmount.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                  <span className="text-xs font-normal text-ink-400 ml-1">{customer.currency}</span>
-                                  <span className="text-xs text-ink-400 ml-1">
-                                    ({row.tutar.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {row.currency})
-                                  </span>
-                                </>
-                              ) : (
-                                <>
-                                  {row.tutar.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                  <span className="text-xs font-normal text-ink-400 ml-1">{row.currency}</span>
-                                </>
-                              )}
-                            </td>
-                            <td className="px-2 py-2.5 text-center">
-                              <button
-                                onClick={async () => {
-                                  setConfirmModal({ message: 'Bu çek kaydı silinecek ve portföyden çıkarılacak.', onConfirm: async () => { await fetch(`/api/cek/${row.id}`, { method: 'DELETE' }); load(); } });
-                                }}
-                                className="opacity-0 group-hover:opacity-100 p-1 rounded text-red-400 hover:text-red-600 hover:bg-red-50 transition-all">
-                                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                    {merged.length > paymentsShown && (
-                      <div className="px-4 py-3 border-t text-center">
-                        <button onClick={() => setPaymentsShown(p => p + 10)}
-                          className="text-sm text-brand-700 hover:text-brand-800 font-medium">
-                          Daha Fazla Göster ({merged.length - paymentsShown} adet daha)
-                        </button>
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
-            );
-          })()}
+          {/* Önceki ödemeler (tahsilatlar + çekler): ilk 10 satır, tamamı /customers/[id]/odemeler */}
+          <PartyMovements side="customer" party={customer} payments={customer.payments || []} cekler={cekler}
+            limit={10} fullHref={`/customers/${customer.id}/odemeler`}
+            title={t('customerDetail', 'previousPayments')} emptyText={t('customerDetail', 'noPayments')} onChanged={load} />
         </div>
 
         {/* Return Invoices */}
@@ -1455,7 +1343,6 @@ export default function CustomerDetailPage() {
           onSaved={() => { setShowBakiyeDuzelt(false); load(); }}
         />
       )}
-      {editPayment && <PaymentEditModal payment={editPayment} onClose={() => setEditPayment(null)} onSaved={load} />}
       {confirmModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/40" onClick={() => setConfirmModal(null)} />

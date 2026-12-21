@@ -36,6 +36,8 @@ export type DocView = Omit<PdfDoc, 'lines'> & {
   manage?: { editHref: Href; deletePath: string; locked?: boolean };
   /** Cari kartının altına eklenen kart (örn. e-Belge) */
   extra?: ReactNode;
+  /** Eylem düğmelerinin altına eklenenler (örn. satış kopyalama) */
+  actions?: ReactNode;
 };
 
 /** Satış, iade ve alış belgelerinin ortak detay görünümü */
@@ -154,6 +156,7 @@ export function DocumentView({ doc, refreshing, onRefresh }: { doc: DocView; ref
       {canDelete && doc.manage?.locked ? (
         <Button title="Sil (GİB portalında silindiyse)" icon="trash" variant="danger" onPress={remove} loading={deleting} testID="doc-delete-gib" />
       ) : null}
+      {canWrite ? doc.actions : null}
     </Screen>
   );
 }

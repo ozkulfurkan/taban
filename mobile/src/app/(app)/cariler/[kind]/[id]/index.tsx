@@ -16,6 +16,8 @@ import { useApi } from '@/core/query';
 import { useLinkSheet } from '@/components/link-sheet';
 import type { PartyKind } from '@/core/statement';
 import { useTheme } from '@/hooks/use-theme';
+import { RiskBar } from '@/components/customer-insights';
+import { PartyReminders } from '@/components/reminders';
 
 type Doc = { id: string; invoiceNo: string | null; date: string; total: number; currency?: string | null; isReturn?: boolean; status?: string };
 type Payment = { id: string; date: string; amount: number; method?: string | null; notes?: string | null; currency?: string | null };
@@ -26,6 +28,8 @@ type Party = {
   invoices?: Doc[]; returns?: Doc[]; purchases?: Doc[]; payments?: Payment[];
   /** Müşteriden alınan çekler (yalnız müşteride) */
   cekler?: PartyCekInput[];
+  /** Risk limiti (müşteri dövizinde) ve risk: bakiye + tahsil edilmemiş çekler */
+  riskLimit?: number | null; risk?: number; pendingCheques?: number;
 };
 type ListKey = 'docs' | 'returns' | 'payments';
 
@@ -97,6 +101,9 @@ export default function PartyDetail() {
           <T variant="moneyLarge" color={c.strongText} testID="party-balance">{money(p.balance, cur)}</T>
           <T variant="small" color={settled ? c.strongText : (p.balance > 0) === positiveIsGood ? c.strongPositive : c.strongNegative}>{balanceNote}</T>
         </Card>
+        {k === 'customer' && p.riskLimit ? (
+          <Card><RiskBar limit={p.riskLimit} risk={p.risk ?? p.balance} currency={cur} /></Card>
+        ) : null}
 
         <View style={styles.actions}>
           {canWrite ? (
@@ -149,6 +156,7 @@ export default function PartyDetail() {
             />
           ) : null}
           <Button title="Ekstre" icon="doc" variant="secondary" onPress={() => router.push(`/cariler/${k}/${id}/ekstre`)} style={styles.action} />
+          <Button title="Makbuzlar" icon="doc" variant="secondary" onPress={() => router.push(`/cariler/${k}/${id}/makbuzlar`)} style={styles.action} testID="party-receipts" />
           {k === 'customer' && seesSamples ? (
             <Button title="Numuneler" icon="send" variant="secondary" style={styles.action} testID="party-samples"
               onPress={() => router.push(`/numune?customerId=${id}`)} />
@@ -210,6 +218,8 @@ export default function PartyDetail() {
             </Card>
           ) : null
         ) : null}
+
+        <PartyReminders party={{ kind: k, id: p.id, name: p.name, currency: cur }} />
 
         {(p.phone || p.email || p.address || p.isForeign) ? (
           <Section title="İletişim">

@@ -9,10 +9,11 @@ import { formatDate } from '@/lib/time';
 import {
   TrendingUp, TrendingDown, BarChart2, DollarSign,
   ScrollText, ChevronRight, Loader2, AlertCircle,
-  Users, Package, FileText, Layers, ClipboardList, AlertTriangle, Settings, CheckCircle,
+  Users, Package, FileText, Layers, ClipboardList, AlertTriangle, Settings, CheckCircle, Bell,
 } from '@/app/components/icons';
 import Link from 'next/link';
 import PendingOrdersWidget from '@/app/components/pending-orders-widget';
+import { RemindersWidget } from '@/app/components/reminders';
 import { WidgetShell, SortablePairShell } from '@/app/components/widget-shell';
 import {
   DndContext, closestCenter, PointerSensor,
@@ -40,7 +41,7 @@ const CEK_DURUM_COLOR: Record<string, string> = {
   BANKAYA_VERILDI: 'bg-brand-100 text-brand-800',
 };
 
-const DEFAULT_ORDER = ['kpi', 'pair', 'orders'];
+const DEFAULT_ORDER = ['kpi', 'reminders', 'pair', 'orders'];
 const STORAGE_KEY = 'dashboard_layout_v1';
 
 interface LayoutState {
@@ -55,10 +56,13 @@ function loadLayout(): LayoutState {
     if (raw) {
       const parsed = JSON.parse(raw);
       // Ensure all default widgets are present
-      const order = [
-        ...parsed.order.filter((id: string) => DEFAULT_ORDER.includes(id)),
-        ...DEFAULT_ORDER.filter(id => !parsed.order.includes(id)),
-      ];
+      // Yeni eklenen widget'lar varsayılan sıradaki yerine yerleşir (ör. Hatırlatıcılar Finansal Özet'in altına)
+      const order: string[] = parsed.order.filter((id: string) => DEFAULT_ORDER.includes(id));
+      DEFAULT_ORDER.forEach((id, i) => {
+        if (order.includes(id)) return;
+        const prev = DEFAULT_ORDER.slice(0, i).reverse().find(p => order.includes(p));
+        order.splice(prev ? order.indexOf(prev) + 1 : 0, 0, id);
+      });
       return { order, collapsed: parsed.collapsed ?? [] };
     }
   } catch {}
@@ -272,6 +276,11 @@ export default function DashboardPage() {
       icon: <BarChart2 className="w-4 h-4" />,
       content: <KpiContent data={data} />,
     },
+    reminders: {
+      title: 'Hatırlatıcılar',
+      icon: <Bell className="w-4 h-4 text-brand-600" />,
+      content: <RemindersWidget />,
+    },
     orders: {
       title: 'Bekleyen Siparişler',
       icon: <ClipboardList className="w-4 h-4 text-brand-600" />,
@@ -300,28 +309,6 @@ export default function DashboardPage() {
 
         {/* Başlarken (B-1): adımlar tamamlandıkça işaretlenir, hepsi bitince kart kaybolur */}
         <OnboardingSteps />
-
-        {/* Eksi stok uyarısı */}
-        {(data?.negativeStock?.materials?.length > 0 || data?.negativeStock?.products?.length > 0) && (
-          <div role="status" className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-sm text-red-800 space-y-2">
-            <p className="flex items-center gap-2 font-semibold">
-              <AlertTriangle className="w-4 h-4 flex-shrink-0" />
-              Eksi stokta kalemler var. Satışlar stoktan fazla yapılmış olabilir; stok düzeltmesi ya da alış girin.
-            </p>
-            <div className="flex flex-wrap gap-2 pl-6">
-              {data.negativeStock.products.map((p: any) => (
-                <Link key={p.id} href={`/products/${p.id}`} className="px-2.5 py-1 rounded-lg bg-white border border-red-200 hover:bg-red-100">
-                  {p.code ? `${p.code} · ` : ''}{p.name}: <b>{p.stock.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} {p.unit}</b>
-                </Link>
-              ))}
-              {data.negativeStock.materials.map((m: any) => (
-                <Link key={m.id} href={`/materials/${m.id}`} className="px-2.5 py-1 rounded-lg bg-white border border-red-200 hover:bg-red-100">
-                  {m.name}: <b>{m.stock.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} kg</b>
-                </Link>
-              ))}
-            </div>
-          </div>
-        )}
 
         {/* Kur alınamadı uyarısı */}
         {savedRates && (

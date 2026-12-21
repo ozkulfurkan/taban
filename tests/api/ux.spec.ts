@@ -45,12 +45,13 @@ test('aynı adlı tedarikçi de onay ister', async () => {
   expect((await A.owner.post('/api/suppliers', { data: { name, currency: 'USD' } })).status()).toBe(409);
 });
 
-test('ana sayfa eksi stoktaki ürünleri listeler', async () => {
+// Eksi stok uyarısı ana sayfadan kaldırıldı: alan eski mobil sürümler için boş listelerle döner
+test('ana sayfa eksi stok listesi boş döner', async () => {
   const p = await (await A.owner.post('/api/products', { data: { name: `Eksi Ürün ${RUN}`, stock: 2 } })).json();
   const c = await (await A.owner.post('/api/customers', { data: { name: `Stok Müşteri ${RUN}`, currency: 'TRY' } })).json();
   await A.owner.post('/api/invoices', { data: { customerId: c.id, items: [{ description: 'x', productId: p.id, quantity: 5, unitPrice: 1 }] } });
   const d = await (await A.owner.get('/api/dashboard')).json();
-  expect(d.negativeStock.products).toEqual([expect.objectContaining({ id: p.id, stock: -3 })]);
+  expect(d.negativeStock).toEqual({ materials: [], products: [] });
 });
 
 test('işlem kayıtları ve yönetim sayfası firma sahibine yetkisiz ekranı gösterir', async () => {

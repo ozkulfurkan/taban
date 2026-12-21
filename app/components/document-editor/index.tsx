@@ -17,6 +17,9 @@ import QuickAddModal from './quick-add-modal';
 import StockConfirm, { stockImpact, type Deduction, type Shortage } from './stock-confirm';
 import { ACCENTS, type Accent, useDocText, fmtMoney } from './shared';
 import { materialUnit } from '@/lib/material-units';
+import { recentFirst } from '@/lib/recent-products';
+import { riskStatus } from '@/lib/money';
+import { RiskBanner, lastBoughtNote, useCustomerRisk, useRecentProducts } from '@/app/components/customer-insights';
 
 export interface DocHeader {
   partyId: string;
@@ -181,16 +184,32 @@ export default function DocumentEditor({
 
   const { guard } = useLeaveGuard(!saving && (touched || (mode === 'new' && lines.length > 0)));
 
-  // Arama: satışta ürünler, alışta hammadde + ürün
+  // Satışta: müşterinin son aldığı ürünler aramada öne alınır; risk limiti uyarısı (engellemez)
+  const isSale = kind === 'sale';
+  const recent = useRecentProducts(isSale ? header.partyId : null);
+  const recentMap = useMemo(() => new Map(recent.map(r => [r.productId, r])), [recent]);
+  const risk = useCustomerRisk(isSale ? header.partyId : null);
+  // Düzenlemede belge zaten bakiyede; yalnız yeni satışın tutarı riske eklenir (cari dövizinde)
+  const riskExtra = isSale && mode === 'new' && risk && header.currency === risk.currency ? totals.total : 0;
+  const riskOver = !!risk?.limit && riskStatus(risk.limit, risk.risk, riskExtra).level === 'over';
+  const [riskAck, setRiskAck] = useState(false);
+  useEffect(() => { setRiskAck(false); }, [header.partyId]);
+
+  // Arama: satışta ürünler, alışta hammadde + ürün. Satışta arama boşken son aldıkları listelenir.
   const results = useMemo(() => {
     const q = search.trim();
-    if (q.length < 2) return [];
+    if (q.length < 2) {
+      if (!isSale || q.length > 0 || !recent.length) return [];
+      const byId = new Map(products.map(p => [p.id, p]));
+      return recent.map(r => byId.get(r.productId)).filter(Boolean).slice(0, 8).map(ref => ({ type: 'product' as const, ref }));
+    }
     const hit = (x: any) => matchesText(x.name, q) || (x.code && matchesText(x.code, q)) || (x.barcode && String(x.barcode) === q);
     const list: Array<{ type: 'product' | 'material'; ref: any }> = [];
     if (isPurchase) for (const m of materials) if (hit(m)) list.push({ type: 'material', ref: m });
     for (const p of products) if (hit(p)) list.push({ type: 'product', ref: p });
-    return list.slice(0, 30);
-  }, [search, products, materials, isPurchase]);
+    return (isSale ? recentFirst(list, recent, r => (r.type === 'product' ? r.ref.id : '')) : list).slice(0, 30);
+  }, [search, products, materials, isPurchase, isSale, recent]);
+  const showRecentHead = isSale && search.trim().length === 0 && results.length > 0;
 
   useEffect(() => { setHighlight(-1); }, [search]);
 
@@ -264,6 +283,13 @@ export default function DocumentEditor({
       setSaveError(`Döviz kuru girilmemiş: 1 ${header.currency} = 1 TL kabul ediliyor. Ayarlar sayfasından kuru güncelleyin ya da yine de kaydetmek için tekrar Kaydet'e basın.`);
       return;
     }
+    // Risk limiti aşılıyorsa bir kez uyarılır; ikinci Kaydet'te kaydedilir (engellemez)
+    if (riskOver && !riskAck) {
+      setRiskAck(true);
+      setSaveError('Bu satışla müşterinin risk limiti aşılıyor. Yine de kaydetmek için tekrar Kaydet\'e basın.');
+      window.scrollTo?.({ top: 0, behavior: 'smooth' });
+      return;
+    }
     if (confirmStock) {
       const impact = stockImpact(lines, products, materials);
       if (impact.deductions.length || impact.shortages.length) { setStock(impact); return; }
@@ -301,6 +327,8 @@ export default function DocumentEditor({
           <Info className="w-4 h-4 flex-shrink-0 mt-0.5" /> {notice}
         </div>
       )}
+
+      {isSale && <RiskBanner risk={risk} extra={riskExtra} tid="doc-risk" />}
 
       <div className="flex gap-4 items-start flex-col lg:flex-row">
         {/* SOL: belge bilgileri */}
@@ -438,9 +466,10 @@ export default function DocumentEditor({
                 aria-label={isPurchase ? tx('searchProductsMaterials') : tx('searchProducts')}
                 className={`w-full px-3 py-2.5 border-2 border-ink-200 ${a.border} rounded-lg text-sm outline-none`}
               />
-              {showResults && search.trim().length > 0 && (
-                <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-ink-200 rounded-lg shadow-lg z-20 max-h-64 overflow-y-auto" role="listbox">
-                  {search.trim().length < 2 ? (
+              {showResults && (search.trim().length > 0 || showRecentHead) && (
+                <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-ink-200 rounded-lg shadow-lg z-20 max-h-64 overflow-y-auto" role="listbox" data-testid="doc-search-results">
+                  {showRecentHead && <div className="px-4 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-brand-700 bg-brand-50/60" data-testid="doc-recent-head">Son aldıkları</div>}
+                  {search.trim().length > 0 && search.trim().length < 2 ? (
                     <div className="px-4 py-3 text-sm text-ink-400">{tx('typeMore')}</div>
                   ) : results.length === 0 ? (
                     <div className="px-4 py-3 text-sm text-ink-400">{tx('noResults')}</div>
@@ -456,6 +485,9 @@ export default function DocumentEditor({
                         )}
                         <span className="font-medium text-ink-800">{r.ref.name}</span>
                         {r.ref.code && <span className="ml-1.5 text-xs text-ink-400">{r.ref.code}</span>}
+                        {isSale && r.type === 'product' && recentMap.has(r.ref.id) && (
+                          <span className="block text-xs text-brand-700" data-testid="doc-recent-note">{lastBoughtNote(recentMap.get(r.ref.id)!)}</span>
+                        )}
                       </span>
                       <span className="text-xs text-ink-400 flex-shrink-0 tabular-nums">
                         {fmtQty(r.ref.stock ?? 0)} {r.type === 'material' ? materialUnit(r.ref) : r.ref.unit ?? ''}

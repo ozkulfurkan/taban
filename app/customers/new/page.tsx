@@ -18,7 +18,7 @@ export default function NewCustomerPage() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [showMore, setShowMore] = useState(false);
-  const [form, setForm] = useState({ name: '', taxId: '', taxOffice: '', email: '', phone: '', address: '', city: '', district: '', postalCode: '', currency: 'TRY', notes: '', isForeign: false, country: '' });
+  const [form, setForm] = useState({ name: '', taxId: '', taxOffice: '', email: '', phone: '', address: '', city: '', district: '', postalCode: '', currency: 'TRY', notes: '', isForeign: false, country: '', riskLimit: '' });
   const [categoryId, setCategoryId] = useState('');
   const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
   const [showAddCat, setShowAddCat] = useState(false);
@@ -190,6 +190,12 @@ export default function NewCustomerPage() {
               <label className="block text-xs font-medium text-ink-600 mb-1" htmlFor="cust-postal">Posta Kodu</label>
               <input id="cust-postal" inputMode={form.isForeign ? 'text' : 'numeric'} maxLength={form.isForeign ? 20 : 5} placeholder={form.isForeign ? '' : (suggestPostalCode(form.city) || 'ör. 34000')} value={form.postalCode} onChange={e => set('postalCode', form.isForeign ? e.target.value : e.target.value.replace(/\D/g, ''))} className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" data-testid="cust-postal" />
               <p className="mt-0.5 text-[11px] text-ink-400">e-İrsaliye teslimat adresi için gerekli.</p>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-ink-600 mb-1" htmlFor="cust-risk">Risk limiti ({form.currency})</label>
+              <input id="cust-risk" inputMode="decimal" value={form.riskLimit} onChange={e => set('riskLimit', e.target.value)} placeholder="Boş: limit yok" data-testid="cust-risk-limit"
+                className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" />
+              <p className="mt-0.5 text-[11px] text-ink-400">Aşılınca uyarı verilir, satış engellenmez.</p>
             </div>
             <div className="sm:col-span-2">
               <label className="block text-xs font-medium text-ink-600 mb-1">{t('customers', 'notes')}</label>

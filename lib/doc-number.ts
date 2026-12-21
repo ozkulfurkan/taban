@@ -14,6 +14,7 @@ const SOURCES = {
   ticket: { table: 'SupportTicket', column: 'ticketNo' },
   dispatch: { table: 'Dispatch', column: 'no' },
   sample: { table: 'Sample', column: 'no' },
+  receipt: { table: 'Receipt', column: 'no' },
 } as const;
 
 export type DocumentKind = keyof typeof SOURCES;

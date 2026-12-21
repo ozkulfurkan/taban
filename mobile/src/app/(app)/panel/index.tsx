@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { router, type Href } from 'expo-router';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -5,7 +6,8 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { BrandMark } from '@/components/brand-mark';
 import { Icon, type IconName } from '@/components/icon';
 import { BellButton } from '@/components/notification-inbox';
-import { Card, T } from '@/components/ui';
+import { RemindersCard } from '@/components/reminders';
+import { T } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useAuth, useCanWrite, useModuleOff, useOrderAccess } from '@/core/auth';
 import { useIsManager, useLinks } from '@/core/network';
@@ -14,13 +16,6 @@ import { useApi } from '@/core/query';
 import { pendingCount, type IncomingList } from '@/core/einvoice';
 import { homeRates } from '@/core/rates';
 import { useTheme } from '@/hooks/use-theme';
-
-type Dashboard = {
-  dailyCiro: number; monthlyCiro: number; totalReceivables: number; totalPayables: number;
-  assets: { kasa: number; pos: number; cek: number; stok: number };
-  upcomingChecks: { id: string; borclu: string; tutar: number; currency: string; vadesi: string; customer?: { name: string } | null }[];
-  negativeStock: { materials: unknown[]; products: unknown[] };
-};
 
 type Tone = 'primary' | 'success' | 'warning' | 'danger' | 'neutral';
 // module: web'deki modül anahtarı (lib/modules.ts); firma kapattıysa kutucuk gizlenir
@@ -54,10 +49,9 @@ export default function Home() {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const canWrite = useCanWrite();
-  // Panel izni olmayan kullanıcıda özet 403 döner; menü yine de çalışır
+  // Kısıtlı profil (usta): yalnız izinli kutucuklar; hatırlatıcılar gösterilmez
   const { restricted } = useOrderAccess();
-  const q = useApi<Dashboard>(restricted ? null : '/api/dashboard');
-  const d = q.data;
+  const qc = useQueryClient();
   // Merkez Bankası döviz satış kuru (alınamazsa firmanın kayıtlı kuru)
   const tcmb = useApi<{ usd: number; eur: number }>('/api/tcmb-rates', undefined, { staleTime: 30 * 60 * 1000, retry: false });
   const saved = useApi<{ usdToTry?: number; eurToTry?: number }>(tcmb.isError ? '/api/company' : null);
@@ -87,7 +81,6 @@ export default function Home() {
     danger: { fg: c.danger, bg: c.dangerSoft },
     neutral: { fg: c.textSecondary, bg: c.border },
   };
-  const negative = d ? d.negativeStock.materials.length + d.negativeStock.products.length : 0;
   // Onay bekleyen firma ağı istekleri (yalnızca onaylayabilecek kullanıcıya rozet)
   const links = useLinks(null, manager);
   const unread = useUnreadCount();
@@ -97,7 +90,7 @@ export default function Home() {
     <SafeAreaView edges={['left', 'right']} style={{ flex: 1, backgroundColor: c.background }}>
       <ScrollView
         contentContainerStyle={{ paddingBottom: Spacing.six }}
-        refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { void q.refetch(); void tcmb.refetch(); void unread.refetch(); void incoming.refetch(); if (manager) void links.refetch(); }} />}
+        refreshControl={<RefreshControl refreshing={tcmb.isRefetching} onRefresh={() => { void qc.invalidateQueries({ queryKey: ['/api/reminders'] }); void tcmb.refetch(); void unread.refetch(); void incoming.refetch(); if (manager) void links.refetch(); }} />}
       >
         {/* Bordo karşılama bandı: durum çubuğunun arkasına kadar uzanır */}
         <View style={[styles.hero, { backgroundColor: c.strong, paddingTop: insets.top + Spacing.three }]}>
@@ -147,17 +140,8 @@ export default function Home() {
           })}
         </View>
 
-        {negative > 0 ? (
-          <Card
-            onPress={() => router.push(d?.negativeStock.products.length ? '/stok?negative=1' : '/stok?kind=material&negative=1')}
-            testID="home-negative-stock"
-            style={{ backgroundColor: c.warningSoft, borderColor: c.warningSoft, flexDirection: 'row', alignItems: 'center', gap: 12 }}
-          >
-            <Icon name="alert" color={c.warning} />
-            <T style={{ flex: 1 }}>{negative} kalemde stok eksiye düşmüş.</T>
-            <Icon name="chevron" size={14} color={c.warning} />
-          </Card>
-        ) : null}
+        {/* Ödeme hatırlatıcıları (eksi stok uyarısı Panel'den kaldırıldı; Stok ekranında süzülebilir) */}
+        {!restricted ? <RemindersCard /> : null}
         </View>
       </ScrollView>
     </SafeAreaView>

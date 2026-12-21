@@ -4,7 +4,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
 import { logAction, getIp } from '@/lib/audit-logger';
-import { customerBalance } from '@/lib/money';
+import { customerBalance, parseRiskLimit, PENDING_CEK_DURUM, round2 } from '@/lib/money';
 import { partyInputError } from '@/lib/party-input';
 import { countryName } from '@/lib/countries';
 
@@ -38,6 +38,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
   const returnInvoices = customer.invoices.filter((inv: any) => inv.isReturn);
 
   const { totalInvoiced, totalPaid, totalCek, balance } = customerBalance(customer.invoices as any, customer.payments as any, cekler as any);
+  const pendingCheques = round2(cekler.filter(c => (PENDING_CEK_DURUM as readonly string[]).includes(c.durum as string)).reduce((s, c) => s + (c.customerAmount ?? c.tutar), 0));
 
   return NextResponse.json({
     ...customer,
@@ -47,6 +48,9 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
     totalPaid,
     totalCek,
     balance,
+    // Risk: bakiye + tahsil edilmemiş çekler (portföyde / bankada)
+    pendingCheques,
+    risk: round2(balance + pendingCheques),
     // Mobil cari ekranı Ödemeler sekmesinde müşteriden alınan çekleri de listeler
     cekler: cekler.map(c => ({
       id: c.id, islemTarihi: c.islemTarihi, vadesi: c.vadesi, tutar: c.tutar, currency: c.currency,
@@ -64,6 +68,8 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
   const body = await req.json();
   const inputError = partyInputError(body, { requireName: false });
   if (inputError) return NextResponse.json({ error: inputError }, { status: 400 });
+  const riskLimit = parseRiskLimit(body.riskLimit);
+  if (body.riskLimit !== undefined && riskLimit === undefined) return NextResponse.json({ error: 'Risk limiti geçersiz' }, { status: 400 });
   try {
     // currency değiştirilmesine izin verme — oluşturulurken belirlenir, sonradan değişmez
     const contactErr = contactError(body);
@@ -83,6 +89,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
         ...(body.isForeign !== undefined ? { isForeign: body.isForeign === true, country: body.isForeign === true ? countryName(body.country) : 'Türkiye' } : {}),
         ...(body.isForeign === true ? { taxOffice: null } : {}),
         notes: body.notes || null,
+        ...(body.riskLimit !== undefined ? { riskLimit } : {}),
       },
     });
     await logAction({

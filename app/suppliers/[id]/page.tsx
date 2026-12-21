@@ -3,15 +3,16 @@
 import { amountInput, rateInput, round2, round4 } from '@/lib/money';
 import { SupplierUnbilledDespatches } from '@/app/components/unbilled-despatches';
 const fmtMoney = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-import PaymentEditModal, { type EditablePayment } from '@/app/components/payment-edit-modal';
 import { useEffect, useRef, useState } from 'react';
 import { postJson, showSaveError } from '@/app/components/post-json';
 import { useParams, useRouter } from 'next/navigation';
 import AppShell from '@/app/components/app-shell';
-import { Loader2, Pencil, Save, X, Phone, Mail, MapPin, Hash, Download, RotateCcw, Banknote, CheckCircle2, ShoppingBag, Plus, Trash2, Search, ChevronDown, FileText, PlusCircle, AlertTriangle } from '@/app/components/icons';
+import { Loader2, Pencil, Save, X, Phone, Mail, MapPin, Hash, Download, RotateCcw, Banknote, CheckCircle2, ShoppingBag, Plus, Trash2, Search, ChevronDown, FileText, PlusCircle, AlertTriangle , Printer } from '@/app/components/icons';
 import { motion } from 'framer-motion';
 import Link from 'next/link';
 import { formatDate, toDateInputValue } from '@/lib/time';
+import PartyMovements from '@/app/components/party-movements';
+import { ReceiptAlsoCheckbox, issueReceiptFor, useReceiptAlso } from '@/app/components/receipt-auto';
 import { useLanguage } from '@/lib/i18n/language-context';
 import { matchesText } from '@/lib/search';
 import FitText from '@/app/components/fit-text';
@@ -23,6 +24,7 @@ import { convertAmount, type Rates } from '@/lib/fx';
 import { totalsByCurrency } from '@/lib/cek';
 import { purchaseLineUnit } from '@/lib/material-units';
 import { addJsPdfFooter } from '@/lib/pdf-footer';
+import { PartyReminders } from '@/app/components/reminders';
 
 function nowIstanbulISO(): string {
   const now = new Date();
@@ -116,6 +118,7 @@ function OdemeModal({ supplier, onClose, onSaved }: {
     setForm(p => ({ ...p, recordedAmount: v, exchangeRate: (amt > 0 && rec > 0) ? rateInput(amt / rec) : p.exchangeRate }));
   };
 
+  const [receiptAlso, setReceiptAlso] = useReceiptAlso();
   const handle = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.accountId || amt <= 0 || (!isSameCurrency && finalRecorded <= 0)) return;
@@ -127,7 +130,7 @@ function OdemeModal({ supplier, onClose, onSaved }: {
         const rateNote = `${fmtMoney(amt)} ${form.paymentCurrency} | Kur: 1 ${supplier.currency} = ${round4(parseFloat(form.exchangeRate) || 0).toLocaleString('tr-TR', { maximumFractionDigits: 4 })} ${form.paymentCurrency}`;
         notes = notes ? `${notes} | ${rateNote}` : rateNote;
       }
-      await postJson('/api/payments', {
+      const payment = await postJson<{ id: string }>('/api/payments', {
           supplierId: supplier.id,
           accountId: form.accountId,
           amount: savedAmt,
@@ -138,6 +141,7 @@ function OdemeModal({ supplier, onClose, onSaved }: {
           date: form.date || nowIstanbulISO(),
           notes,
         });
+      if (receiptAlso) await issueReceiptFor({ type: 'TEDIYE', supplierId: supplier.id, paymentIds: [payment.id], date: form.date || null });
       onSaved(savedAmt);
     } catch (err) { showSaveError(err); }
     finally { setSaving(false); }
@@ -206,6 +210,7 @@ function OdemeModal({ supplier, onClose, onSaved }: {
             <input value={form.notes} onChange={e => set('notes', e.target.value)}
               className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" />
           </div>
+          <ReceiptAlsoCheckbox checked={receiptAlso} onChange={setReceiptAlso} />
           <div className="flex gap-3 pt-1">
             <button type="button" onClick={onClose}
               className="flex-1 py-2 border border-ink-200 rounded-lg text-sm text-ink-600 hover:bg-ink-50">{t('common', 'cancel')}</button>
@@ -625,10 +630,14 @@ function TedarikciCekModal({ supplier, onClose, onSaved }: {
     });
   };
 
+  const [receiptAlso, setReceiptAlso] = useReceiptAlso();
   const handleSave = async () => {
     if (!allChecks.length) return;
     setSaving(true);
     try {
+      // Makbuz da kes: tediye makbuzu çek ödemelerinden kesilir
+      const paymentIds: string[] = [];
+      const keep = (p: Promise<{ id: string }>) => p.then(x => { paymentIds.push(x.id); return x; });
       await Promise.all([
         // Kendi çekleri → çek kaydı oluştur + ödeme kaydı
         // lineNo: aynı içerikli iki çek/ödeme satırı mükerrer sayılmasın (lib/request-dedup.ts)
@@ -651,7 +660,7 @@ function TedarikciCekModal({ supplier, onClose, onSaved }: {
         ...kendiCekler.map((c, i) => {
           const fxAmt = fxAmounts[c.id] ? parseFloat(fxAmounts[c.id]) : 0;
           const hasFx = supplier.currency !== 'TRY' && fxAmt > 0;
-          return postJson('/api/payments', {
+          return keep(postJson<{ id: string }>('/api/payments', {
               lineNo: `KP${i}`,
               supplierId: supplier.id,
               amount: hasFx ? fxAmt : parseFloat(c.tutar),
@@ -668,7 +677,7 @@ function TedarikciCekModal({ supplier, onClose, onSaved }: {
                 `Vade: ${fmtDateC(c.vadesi)}`,
                 aciklama,
               ].filter(Boolean).join(' | '),
-          });
+          }));
         }),
         // Portföy çekleri → durumu güncelle + ödeme kaydı
         ...portfoyCekler.map(c =>
@@ -682,7 +691,7 @@ function TedarikciCekModal({ supplier, onClose, onSaved }: {
         ...portfoyCekler.map((c, i) => {
           const fxAmt = fxAmounts[c.id] ? parseFloat(fxAmounts[c.id]) : 0;
           const hasFx = supplier.currency !== 'TRY' && fxAmt > 0;
-          return postJson('/api/payments', {
+          return keep(postJson<{ id: string }>('/api/payments', {
               lineNo: `PP${i}`,
               supplierId: supplier.id,
               amount: hasFx ? fxAmt : parseFloat(c.tutar),
@@ -700,9 +709,10 @@ function TedarikciCekModal({ supplier, onClose, onSaved }: {
                 (c.cekSahibi || c.borclu) ? `Sahibi: ${c.cekSahibi || c.borclu}` : '',
                 aciklama,
               ].filter(Boolean).join(' | '),
-          });
+          }));
         }),
       ]);
+      if (receiptAlso) await issueReceiptFor({ type: 'TEDIYE', supplierId: supplier.id, paymentIds });
       onSaved();
       onClose();
     } catch (err) { showSaveError(err); }
@@ -824,7 +834,8 @@ function TedarikciCekModal({ supplier, onClose, onSaved }: {
             </div>
           </div>
 
-          <div className="flex gap-3 p-5 border-t flex-shrink-0">
+          <div className="flex flex-wrap gap-3 p-5 border-t flex-shrink-0">
+            <div className="w-full"><ReceiptAlsoCheckbox checked={receiptAlso} onChange={setReceiptAlso} /></div>
             <button onClick={onClose}
               className="flex-1 py-2 border border-ink-200 rounded-lg text-sm text-ink-600 hover:bg-ink-50">İptal</button>
             <button data-submit onClick={handleSave} disabled={saving || allChecks.length === 0}
@@ -865,25 +876,25 @@ export default function SupplierDetailPage() {
   const [deleting, setDeleting] = useState(false);
   const [deleteWarning, setDeleteWarning] = useState('');
   const [confirmModal, setConfirmModal] = useState<{ message: string; onConfirm: () => void } | null>(null);
-  const [editPayment, setEditPayment] = useState<EditablePayment | null>(null);
   const [showOdeme, setShowOdeme] = useState(false);
   const [showBorcFis, setShowBorcFis] = useState(false);
   const [showBakiyeDuzelt, setShowBakiyeDuzelt] = useState(false);
   const [showTedarikciCek, setShowTedarikciCek] = useState(false);
   const [odemeDropdown, setOdemeDropdown] = useState(false);
   const [successAmount, setSuccessAmount] = useState<number | null>(null);
-  const [cekPortfoyToast, setCekPortfoyToast] = useState(false);
   const [purchasesShown, setPurchasesShown] = useState(10);
   const [expandedPurchaseId, setExpandedPurchaseId] = useState<string | null>(null);
-  const [paymentsShown, setPaymentsShown] = useState(10);
+  const [supplierCekler, setSupplierCekler] = useState<any[]>([]);
 
 
   const load = () => {
     if (!params?.id) return;
     setLoading(true);
-    fetch(`/api/suppliers/${params.id}`)
-      .then(r => r.json())
-      .then(d => { setSupplier(d); setForm(d); })
+    Promise.all([
+      fetch(`/api/suppliers/${params.id}`).then(r => r.json()),
+      fetch(`/api/cek?supplierId=${params.id}&all=true`).then(r => r.json()).catch(() => ({})),
+    ])
+      .then(([d, cekData]) => { setSupplier(d); setForm(d); setSupplierCekler(cekData?.cekler || []); })
       .catch(console.error)
       .finally(() => setLoading(false));
   };
@@ -925,21 +936,6 @@ export default function SupplierDetailPage() {
         const data = await res.json().catch(() => ({}));
         setDeleteWarning(data.error ?? 'Tedarikçi silinemedi.');
       }
-    }});
-  };
-
-  const handleDeletePayment = async (id: string, method?: string) => {
-    const isCek = method === 'Çek';
-    const msg = isCek
-      ? 'Bu çek ödemesi silinecek ve çek portföye geri dönecek. Emin misiniz?'
-      : 'Bu ödeme silinecek. Emin misiniz?';
-    setConfirmModal({ message: msg, onConfirm: async () => {
-      await fetch(`/api/payments/${id}`, { method: 'DELETE' });
-      if (isCek) {
-        setCekPortfoyToast(true);
-        setTimeout(() => setCekPortfoyToast(false), 3500);
-      }
-      load();
     }});
   };
 
@@ -1091,6 +1087,8 @@ export default function SupplierDetailPage() {
 
         <SupplierNetworkCard supplierId={params.id as string} />
 
+        {supplier && <PartyReminders party={{ kind: 'supplier', id: supplier.id, name: supplier.name, currency: supplier.currency }} />}
+
         {/* Balance cards */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
@@ -1112,17 +1110,6 @@ export default function SupplierDetailPage() {
             <p className="text-xs opacity-70 mt-0.5">{(supplier.payments || []).length} ödeme</p>
           </motion.div>
         </div>
-
-        {/* Çek portföy toast */}
-        {cekPortfoyToast && (
-          <div className="fixed bottom-6 right-6 z-50 bg-brand-700 text-white rounded-xl shadow-xl px-5 py-3 flex items-center gap-3 animate-in slide-in-from-bottom duration-300">
-            <span className="text-lg">✓</span>
-            <div>
-              <p className="font-semibold text-sm">Çek Portföye Döndürüldü</p>
-              <p className="text-xs text-brand-100">Çek portföy ekranında görüntülenebilir</p>
-            </div>
-          </div>
-        )}
 
         {/* Success overlay */}
         {successAmount !== null && (
@@ -1153,29 +1140,29 @@ export default function SupplierDetailPage() {
             className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-ink-200 hover:bg-ink-50 text-ink-700 rounded-lg text-xs font-medium transition-colors">
             <RotateCcw className="w-3.5 h-3.5 text-amber-600" /> İade
           </Link>
-          {/* B-5: en sık iş tek tıkla; çek, fiş ve düzeltme "Diğer" altında */}
-          <button onClick={() => setShowOdeme(true)} data-testid="odeme-yap"
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-brand-700 hover:bg-brand-800 text-white rounded-lg text-xs font-medium transition-colors shadow-sm">
-            <Banknote className="w-3.5 h-3.5" /> Ödeme Yap
-          </button>
+          {/* Ödeme Yap: nakit / havale, çek, fiş ve bakiye düzeltme tek açılır menüde */}
           <div className="relative">
-            <button onClick={() => setOdemeDropdown(d => !d)} data-testid="odeme-diger"
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-ink-200 hover:bg-ink-50 text-ink-700 rounded-lg text-xs font-medium transition-colors">
-              Diğer <ChevronDown className="w-3 h-3" />
+            <button onClick={() => setOdemeDropdown(d => !d)} data-testid="odeme-yap" aria-haspopup="menu" aria-expanded={odemeDropdown}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-brand-700 hover:bg-brand-800 text-white rounded-lg text-xs font-medium transition-colors shadow-sm">
+              <Banknote className="w-3.5 h-3.5" /> Ödeme Yap <ChevronDown className="w-3 h-3" />
             </button>
             {odemeDropdown && (
               <>
                 <div className="fixed inset-0 z-10" onClick={() => setOdemeDropdown(false)} />
-                <div className="absolute left-0 top-full mt-1 bg-white rounded-xl shadow-lg border border-ink-100 z-20 min-w-[200px] overflow-hidden">
-                  <button className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50"
+                <div role="menu" className="absolute left-0 top-full mt-1 bg-white rounded-xl shadow-lg border border-ink-100 z-20 min-w-[200px] overflow-hidden">
+                  <button className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50" data-testid="odeme-nakit"
+                    onClick={() => { setShowOdeme(true); setOdemeDropdown(false); }}>
+                    <Banknote className="w-4 h-4 text-brand-600" /> Nakit / Havale / Kart
+                  </button>
+                  <button className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50" data-testid="odeme-cek"
                     onClick={() => { setShowTedarikciCek(true); setOdemeDropdown(false); }}>
                     <FileText className="w-4 h-4 text-brand-600" /> Çek ile ödeme
                   </button>
-                  <button className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50"
+                  <button className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50" data-testid="odeme-fis"
                     onClick={() => { setShowBorcFis(true); setOdemeDropdown(false); }}>
                     <FileText className="w-4 h-4 text-brand-600" /> Borç/Alacak Fişi
                   </button>
-                  <button className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50"
+                  <button className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50" data-testid="odeme-duzelt"
                     onClick={() => { setShowBakiyeDuzelt(true); setOdemeDropdown(false); }}>
                     <PlusCircle className="w-4 h-4 text-ink-500" /> Bakiye Düzelt
                   </button>
@@ -1183,6 +1170,10 @@ export default function SupplierDetailPage() {
               </>
             )}
           </div>
+          <Link href={`/suppliers/${params.id}/odemeler`} data-testid="receipt-open"
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-ink-200 hover:bg-ink-50 text-ink-700 rounded-lg text-xs font-medium transition-colors">
+            <Printer className="w-3.5 h-3.5 text-ink-500" /> Makbuzlar
+          </Link>
           <Link href={`/suppliers/${params.id}/ekstre`}
             className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-ink-200 hover:bg-ink-50 text-ink-700 rounded-lg text-xs font-medium transition-colors">
             <Download className="w-3.5 h-3.5 text-ink-500" /> {t('supplierDetail', 'accountStatement')}
@@ -1221,6 +1212,9 @@ export default function SupplierDetailPage() {
         <div className="bg-white rounded-xl shadow-card overflow-hidden border border-ink-200/80">
           <div className="flex items-center justify-between px-5 py-3 bg-ink-50 border-b border-ink-200">
             <h2 className="section-title">{t('supplierDetail', 'previousPurchases')}</h2>
+            {supplier.purchases?.length > 0 && (
+              <Link href={`/purchases?supplierId=${supplier.id}`} className="text-xs text-brand-700 hover:underline font-medium" data-testid="purchases-all">Tümünü gör →</Link>
+            )}
           </div>
           {!supplier.purchases?.length ? (
             <div className="py-8 text-center text-ink-400 text-sm">{t('supplierDetail', 'noRecords')}</div>
@@ -1323,60 +1317,10 @@ export default function SupplierDetailPage() {
           )}
         </div>
 
-        {/* Payments table */}
-        <div className="bg-white rounded-xl shadow-card overflow-hidden border border-ink-200/80">
-          <div className="flex items-center justify-between px-5 py-3 bg-ink-50 border-b border-ink-200">
-            <h2 className="section-title">{t('supplierDetail', 'previousPayments')}</h2>
-          </div>
-          {!supplier.payments?.length ? (
-            <div className="py-8 text-center text-ink-400 text-sm">{t('supplierDetail', 'noRecords')}</div>
-          ) : (
-            <>
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-xs text-ink-500 font-medium border-b bg-ink-50">
-                    <th className="px-4 py-2 text-left">{t('supplierDetail', 'date')}</th>
-                    <th className="px-4 py-2 text-right">{t('supplierDetail', 'amount')}</th>
-                    <th className="px-4 py-2 text-left">{t('supplierDetail', 'method')}</th>
-                    <th className="px-4 py-2 w-8"></th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-ink-100">
-                  {supplier.payments.slice(0, paymentsShown).map((p: any) => (
-                    <tr key={p.id} className="hover:bg-ink-50/50 group">
-                      <td className="px-4 py-2.5 text-ink-500">{new Date(p.date).toLocaleDateString('tr-TR')}</td>
-                      <td className="px-4 py-2.5 text-right font-semibold text-brand-700">
-                        {p.amount.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        <span className="text-xs font-normal text-ink-400 ml-1">{p.currency}</span>
-                      </td>
-                      <td className="px-4 py-2.5 text-ink-600">
-                        {p.method}{p.notes ? ` (${p.notes})` : ''}
-                      </td>
-                      <td className="px-2 py-2.5 text-center">
-                        <button onClick={() => setEditPayment(p)} aria-label="Düzenle" data-testid="payment-edit"
-                                className="opacity-0 group-hover:opacity-100 p-1 rounded text-ink-400 hover:text-brand-700 hover:bg-brand-50 transition-all">
-                                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
-                              </button>
-                              <button onClick={() => handleDeletePayment(p.id, p.method)}
-                          className="opacity-0 group-hover:opacity-100 p-1 rounded text-red-400 hover:text-red-600 hover:bg-red-50 transition-all">
-                          <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {supplier.payments.length > paymentsShown && (
-                <div className="px-4 py-3 border-t text-center">
-                  <button onClick={() => setPaymentsShown(p => p + 10)}
-                    className="text-sm text-brand-700 hover:text-brand-800 font-medium">
-                    Daha Fazla Göster ({supplier.payments.length - paymentsShown} adet daha)
-                  </button>
-                </div>
-              )}
-            </>
-          )}
-        </div>
+        {/* Ödemeler: ilk 10 satır, tamamı /suppliers/[id]/odemeler */}
+        <PartyMovements side="supplier" party={supplier} payments={supplier.payments || []} cekler={supplierCekler}
+          limit={10} fullHref={`/suppliers/${supplier.id}/odemeler`}
+          title={t('supplierDetail', 'previousPayments')} emptyText={t('supplierDetail', 'noRecords')} onChanged={load} />
 
         </div>{/* end grid */}
       </div>
@@ -1415,7 +1359,6 @@ export default function SupplierDetailPage() {
           onSaved={() => { setShowBakiyeDuzelt(false); load(); }}
         />
       )}
-      {editPayment && <PaymentEditModal payment={editPayment} onClose={() => setEditPayment(null)} onSaved={load} />}
       {confirmModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/40" onClick={() => setConfirmModal(null)} />

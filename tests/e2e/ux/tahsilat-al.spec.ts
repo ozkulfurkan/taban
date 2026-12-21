@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
-// B-5: müşteri kartında tek tıkla "Tahsilat Al"; kasa müşterinin para birimine göre otomatik seçilir.
-// Çek, Borç/Alacak Fişi ve Bakiye Düzelt "Diğer" altında. Tedarikçide aynı düzen ("Ödeme Yap").
+// Müşteri kartında "Tahsilat Al" açılır menü: nakit / havale, çek, Borç/Alacak Fişi, Bakiye Düzelt ("Diğer" yok).
+// Nakit tahsilatta kasa müşterinin para birimine göre otomatik seçilir. Tedarikçide aynı düzen ("Ödeme Yap").
 test('müşteri: Tahsilat Al tek tıkla, kasa otomatik seçili; eksik tutarda neden yazar', async ({ page }) => {
   const RUN = Date.now().toString(36);
   const c = await (await page.request.post('/api/customers', { data: { name: `Tahsilat ${RUN}`, currency: 'TRY' } })).json();
@@ -10,23 +10,21 @@ test('müşteri: Tahsilat Al tek tıkla, kasa otomatik seçili; eksik tutarda ne
   test.skip(!tl, 'TL hesabı yok');
   await page.goto(`/customers/${c.id}`);
   await page.getByTestId('tahsilat-al').click();
+  for (const l of ['Nakit / Havale / Kart', 'Çek ile tahsilat', 'Borç/Alacak Fişi', 'Bakiye Düzelt']) await expect(page.getByRole('button', { name: l })).toBeVisible();
+  await expect(page.getByTestId('tahsilat-diger')).toHaveCount(0);
+  await page.getByTestId('tahsilat-nakit').click();
   const form = page.locator('form').filter({ has: page.getByRole('button', { name: /Kaydet|Save/ }) }).last();
   await expect(form.locator('select').first()).toHaveValue(tl.id);
   await expect(page.getByTestId('tahsilat-why')).toContainText('Tutar');
-  // "Diğer" menüsünde çek, fiş, düzeltme
-  await page.keyboard.press('Escape');
-  await page.goto(`/customers/${c.id}`);
-  await page.getByTestId('tahsilat-diger').click();
-  for (const l of ['Çek ile tahsilat', 'Borç/Alacak Fişi', 'Bakiye Düzelt']) await expect(page.getByRole('button', { name: l })).toBeVisible();
 });
 
-test('tedarikçi: Ödeme Yap tek tıkla', async ({ page }) => {
+test('tedarikçi: Ödeme Yap açılır menü', async ({ page }) => {
   const RUN = Date.now().toString(36);
   const s = await (await page.request.post('/api/suppliers', { data: { name: `Ödeme ${RUN}`, currency: 'TRY' } })).json();
   await page.goto(`/suppliers/${s.id}`);
   await page.getByTestId('odeme-yap').click();
+  for (const l of ['Nakit / Havale / Kart', 'Çek ile ödeme', 'Borç/Alacak Fişi', 'Bakiye Düzelt']) await expect(page.getByRole('button', { name: l })).toBeVisible();
+  await expect(page.getByTestId('odeme-diger')).toHaveCount(0);
+  await page.getByTestId('odeme-nakit').click();
   await expect(page.locator('select').filter({ hasText: /Kasa|Hesap/ }).first()).not.toHaveValue('');
-  await page.goto(`/suppliers/${s.id}`);
-  await page.getByTestId('odeme-diger').click();
-  await expect(page.getByRole('button', { name: 'Çek ile ödeme' })).toBeVisible();
 });

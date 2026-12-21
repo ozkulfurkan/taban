@@ -106,7 +106,11 @@ export default function InvoicesPage() {
         </div>
 
         {customerIdParam && (
-          <div className="flex items-center gap-3 bg-brand-50 border border-brand-200 rounded-xl px-4 py-2.5">
+          <div className="flex flex-wrap items-center gap-3 bg-brand-50 border border-brand-200 rounded-xl px-4 py-2.5" data-testid="party-filter">
+            <Link href={`/customers/${customerIdParam}`} data-testid="back-to-party"
+              className="flex items-center gap-1 px-3 py-1 bg-white border border-brand-200 hover:bg-brand-100 text-brand-800 rounded-lg text-xs font-medium transition-colors">
+              ← Müşteri sayfasına dön
+            </Link>
             <span className="text-sm text-brand-900 font-medium">
               Müşteri: {invoices.find(inv => inv.customerId === customerIdParam)?.customer?.name ?? customerIdParam}
             </span>

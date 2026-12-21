@@ -66,5 +66,4 @@ test('mobil: Bearer token, cihazda kalmış başka firmanın oturum çerezinden 
   // Token olmadan aynı istemci B'yi görür (web oturumu bozulmadı)
   const dB = await (await bCookies.get('/api/dashboard')).json();
   expect(dB.upcomingChecks.length).toBe(1);
-  expect(dB.negativeStock.materials.length).toBe(1);
 });

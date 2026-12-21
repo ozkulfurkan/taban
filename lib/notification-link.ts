@@ -5,6 +5,8 @@ const RULES: Array<[RegExp, (id: string) => string, 'staff' | 'portal']> = [
   [/^\/siparis\/gelen\/([^/?#]+)$/, id => `/orders/${id}`, 'staff'],
   [/^\/siparis\/verilen\/([^/?#]+)$/, id => `/verilen-siparisler/${id}`, 'staff'],
   [/^\/siparisler\/([^/?#]+)$/, id => `/portal/orders/${id}`, 'portal'],
+  [/^\/cariler\/customer\/([^/?#]+)$/, id => `/customers/${id}`, 'staff'],
+  [/^\/cariler\/supplier\/([^/?#]+)$/, id => `/suppliers/${id}`, 'staff'],
 ];
 
 export function webUrlOf(url: string | null | undefined, portal: boolean): string | null {

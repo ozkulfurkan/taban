@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { DateField } from '@/components/date-field';
+import { Icon } from '@/components/icon';
 import { Button, Card, ErrorState, Field, Loading, Screen, T } from '@/components/ui';
 import { useCanDelete } from '@/core/auth';
 import { api } from '@/core/api';
@@ -11,6 +12,7 @@ import { confirm, notify } from '@/core/dialog';
 import { amountToInput, crossAmounts, formatAmountInput, parseAmountInput } from '@/core/amount';
 import { fmt, isoDay, money } from '@/core/format';
 import { useApi } from '@/core/query';
+import { shareReceiptPdf } from '@/core/receipts';
 import type { PartyKind } from '@/core/statement';
 import { useTheme } from '@/hooks/use-theme';
 import { crossRate } from '@shared/fx';
@@ -52,6 +54,8 @@ function HareketForm({ k, id, party, accounts, editing }: { k: PartyKind; id: st
 
   const [pickedAccountId, setAccountId] = useState<string | null>(editing?.accountId ?? null);
   const [accountsOpen, setAccountsOpen] = useState(false);
+  // Makbuz da kes: kayıttan sonra bu ödeme için makbuz kesilir ve PDF paylaşım menüsü açılır
+  const [receiptAlso, setReceiptAlso] = useState(false);
   const [amount, setAmount] = useState(editing ? amountToInput(editing.originalAmount ?? editing.amount) : '');
   // Elle girilen kur, hangi hesap için girildiğiyle birlikte tutulur (hesap değişince öneriye döner)
   const [rateEdit, setRateEdit] = useState<{ accountId: string; value: string } | null>(
@@ -142,7 +146,7 @@ function HareketForm({ k, id, party, accounts, editing }: { k: PartyKind; id: st
     setSaving(true);
     try {
       const rateNote = cross ? `${fmt(amt)} ${account.currency} | Kur: 1 ${cur} = ${amountToInput(r, 4)} ${account.currency}` : '';
-      await api('/api/payments', {
+      const created = await api<{ id: string }>('/api/payments', {
         method: 'POST',
         body: {
           [k === 'customer' ? 'customerId' : 'supplierId']: id,
@@ -156,9 +160,22 @@ function HareketForm({ k, id, party, accounts, editing }: { k: PartyKind; id: st
           notes: [notes.trim(), rateNote].filter(Boolean).join(' | ') || null,
         },
       });
+      let receiptId: string | null = null;
+      if (receiptAlso) {
+        try {
+          const r = await api<{ id: string }>('/api/receipts', {
+            method: 'POST',
+            body: { type: k === 'customer' ? 'TAHSILAT' : 'TEDIYE', [k === 'customer' ? 'customerId' : 'supplierId']: id, paymentIds: [created.id], cekIds: [], date },
+          });
+          receiptId = r.id;
+        } catch (e: any) {
+          notify('Makbuz kesilemedi', `${e?.message || ''}\nKayıt yapıldı; makbuzu cari → Makbuzlar ekranından kesebilirsiniz.`);
+        }
+      }
       await qc.invalidateQueries();
       router.back();
-      notify(`${title} kaydedildi`, `${money(recorded, cur)} — ${party.name}`);
+      if (receiptId) await shareReceiptPdf(receiptId).catch(() => {});
+      else notify(`${title} kaydedildi`, `${money(recorded, cur)} — ${party.name}`);
     } catch (e: any) {
       setError(e?.message || 'Kaydedilemedi');
     } finally {
@@ -244,6 +261,15 @@ function HareketForm({ k, id, party, accounts, editing }: { k: PartyKind; id: st
         <DateField label="Tarih" value={date} onChange={setDate} />
         <Field label="Açıklama" value={notes} onChangeText={setNotes} placeholder="İsteğe bağlı" multiline style={{ minHeight: 70, paddingTop: 12 }} />
 
+        {editing ? null : (
+          <Pressable onPress={() => setReceiptAlso(v => !v)} accessibilityRole="checkbox" accessibilityState={{ checked: receiptAlso }}
+            style={styles.check} testID="payment-receipt-also">
+            <Icon name={receiptAlso ? 'checkbox' : 'circle'} size={22} color={receiptAlso ? c.primary : c.textMuted} />
+            <T>Makbuz da kes</T>
+            <T variant="small">(PDF olarak paylaşılır)</T>
+          </Pressable>
+        )}
+
         {error ? <T color={c.danger} testID="payment-error">{error}</T> : null}
         <Button title={editing ? 'Değişiklikleri kaydet' : `${k === 'customer' ? 'Tahsilatı' : 'Ödemeyi'} kaydet${recorded > 0 ? ` · ${fmt(recorded)} ${cur}` : ''}`} onPress={save} loading={saving} testID="payment-save" />
         {editing && canDelete ? <Button title="Kaydı sil" icon="trash" variant="ghost" onPress={() => { void remove(); }} loading={deleting} testID="payment-delete" /> : null}
@@ -253,6 +279,7 @@ function HareketForm({ k, id, party, accounts, editing }: { k: PartyKind; id: st
 }
 
 const styles = StyleSheet.create({
+  check: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
   dropdown: { borderWidth: 1.5, borderRadius: 12, overflow: 'hidden' },
   dropdownHead: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12 },
   option: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth },
