@@ -1,0 +1,87 @@
+# Yedek sunucu imajı (Dockerfile) derlenebiliyor ve ayağa kalkıyor mu? Vercel çökerse Render bu imajı kullanır (docs/KURTARMA.md).
+# main'e her push'ta, haftada bir ve imajı etkileyen PR'larda çalışır. İmaj hiçbir yere gönderilmez.
+name: Yedek sunucu imajı
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths: [Dockerfile, .dockerignore, render.yaml, next.config.js, package.json, package-lock.json, prisma/schema.prisma, app/api/health/**, .github/workflows/docker.yml]
+  schedule:
+    - cron: '0 4 * * 1' # pazartesi TSİ 07:00
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: taban_docker
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    # Sadece bu deneme için; gerçek ortam bilgisi değildir
+    env:
+      DB: postgresql://postgres:postgres@localhost:5432/taban_docker
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: İmajı derle
+        run: docker build -t solecost:ci .
+
+      - name: Şemayı kur
+        run: |
+          npm ci --no-audit --no-fund --ignore-scripts
+          DATABASE_URL=$DB DIRECT_URL=$DB npx prisma migrate deploy
+
+      - name: Konteyneri başlat ve sağlık ucunu bekle
+        run: |
+          docker run -d --name app --network host \
+            -e DATABASE_URL=$DB -e DIRECT_URL=$DB \
+            -e NEXTAUTH_SECRET=docker-ci-only -e NEXTAUTH_URL=http://localhost:3000 \
+            -e CRON_SECRET=docker-ci-only -e RATES_OFFLINE=1 solecost:ci
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /tmp/h.json -w '%{http_code}' http://localhost:3000/api/health || true)
+            [ "$code" = 200 ] && break; sleep 2
+          done
+          cat /tmp/h.json; echo
+          [ "$code" = 200 ] || { docker logs app; exit 1; }
+          grep -q '"db":"ok"' /tmp/h.json
+          # Giriş sayfası açılıyor, korumalı API oturumsuz 401
+          [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/login)" = 200 ]
+          [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/api/customers)" = 401 ]
+          # Zamanlanmış iş ucu: anahtarsız 401, anahtarla 200
+          [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/api/cron/account-deletions)" = 401 ]
+          [ "$(curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer docker-ci-only' http://localhost:3000/api/cron/account-deletions)" = 200 ]
+
+      - name: Veritabanı yokken 503
+        run: |
+          docker rm -f app
+          docker run -d --name app2 --network host \
+            -e DATABASE_URL=postgresql://postgres:postgres@localhost:5999/yok -e DIRECT_URL=postgresql://postgres:postgres@localhost:5999/yok \
+            -e NEXTAUTH_SECRET=docker-ci-only -e NEXTAUTH_URL=http://localhost:3000 solecost:ci
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /tmp/h.json -w '%{http_code}' http://localhost:3000/api/health || true)
+            [ -n "$code" ] && [ "$code" != 000 ] && break; sleep 2
+          done
+          cat /tmp/h.json; echo
+          [ "$code" = 503 ]
+
+      - name: Günlükler
+        if: failure()
+        run: docker logs app 2>/dev/null || docker logs app2 2>/dev/null || true

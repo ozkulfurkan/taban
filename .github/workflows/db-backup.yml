@@ -1,4 +1,4 @@
-# Production veritabanının (Neon) gece yedeği: her gece 03:00 (Türkiye) pg_dump → gpg ile şifrele → Google Drive / OneDrive (rclone).
+# Production veritabanının (Neon) yedeği: günde 4 kez, TSİ 03:00 / 09:00 / 15:00 / 21:00 pg_dump → gpg ile şifrele → Google Drive / OneDrive (rclone).
 # Kurulum ve geri yükleme: docs/YEDEKLEME.md
 #
 # Gerekli GitHub Secrets:
@@ -10,7 +10,7 @@ name: Veritabanı yedeği
 
 on:
   schedule:
-    - cron: '0 0 * * *' # UTC 00:00 = TSİ 03:00
+    - cron: '0 0,6,12,18 * * *' # UTC 00/06/12/18 = TSİ 03/09/15/21 (en fazla ~6 saatlik veri kaybı)
   workflow_dispatch:
 
 concurrency:
@@ -83,8 +83,8 @@ jobs:
           local_size=$(stat -c %s "$F")
           remote_size=$(rclone size --json "$REMOTE:$DIR/gunluk/$F" | sed -n 's/.*"bytes":\([0-9]*\).*/\1/p')
           [ "$local_size" = "$remote_size" ] || { echo "::error::Yükleme doğrulanamadı ($local_size / $remote_size)"; exit 1; }
-          # Ayın 1'i: aylık kopya
-          if [ "$(TZ=Europe/Istanbul date +%d)" = "01" ]; then rclone copy "$F" "$REMOTE:$DIR/aylik/"; fi
+          # Ayın 1'i, gece yedeği: aylık kopya (gün içindeki diğer yedekler aylığa kopyalanmaz)
+          if [ "$(TZ=Europe/Istanbul date +%d)" = "01" ] && [ "$(TZ=Europe/Istanbul date +%H)" -lt 6 ]; then rclone copy "$F" "$REMOTE:$DIR/aylik/"; fi
           # Saklama: günlük 30 gün, aylık 12 ay (yalnız bugünkü yükleme doğrulandıktan sonra)
           rclone mkdir "$REMOTE:$DIR/aylik"
           rclone delete "$REMOTE:$DIR/gunluk/" --min-age 30d
