@@ -1,6 +1,7 @@
 // Satış faturasını e-Fatura / e-Arşiv olarak entegratöre gönderir.
 // Akış: eksik kontrolü → tür seçimi (mükellef → e-Fatura, değil → e-Arşiv) → EDocument (QUEUED) → sağlayıcı → SENT ya da ERROR.
 // Hata alan belge aynı UUID ve numarayla yeniden denenir (entegratöre ulaşmışsa aynı UUID mükerrer kaydı önler).
+import { bankInfoLines } from '@/lib/bank-info';
 import { FOREIGN_BUYER_VKN, isTurkey } from '@/lib/countries';
 import { randomUUID } from 'crypto';
 import { Prisma } from '@prisma/client';
@@ -136,7 +137,8 @@ export async function docInput(inv: Loaded, settings: any, doc: { kind: DocKind;
     const bal = await customerBalanceOf(co.id, c.id);
     notes.push(`Güncel bakiye: ${bal.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${c.currency}`);
   }
-  if ((settings?.showBankInfo ?? true) && co.bankInfo) notes.push(co.bankInfo);
+  // Banka bilgisi Ayarlar'da JSON saklanır; faturada her hesap okunur bir satır olarak yazılır
+  if ((settings?.showBankInfo ?? true) && co.bankInfo) notes.push(...bankInfoLines(co.bankInfo));
   const exportDoc = doc.kind === 'EFATURA' && c.isForeign && inv.einvoiceScenario === 'IHRACAT' && !inv.isReturn;
   if (c.isForeign && !exportDoc) notes.push(`Alıcı: ${c.name}${c.taxId ? ` · Tax No: ${c.taxId}` : ''} · ${[c.city, c.country].filter(Boolean).join(' / ')}`);
   // Yasal açıklama (istisna / ihraç kayıtlı / tevkifat) notların başına

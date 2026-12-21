@@ -212,3 +212,20 @@ test('GİB portalında silindi onayıyla e-belgeli satış silinir: stok geri, e
   const doc2 = await (await send(inv2)).json();
   expect(doc2.documentNo).not.toBe(doc.documentNo);
 });
+
+test('banka bilgisi faturada okunur satırlar olarak yazılır (ham JSON değil)', async () => {
+  await prisma.company.update({
+    where: { id: A.companyId },
+    data: { bankInfo: JSON.stringify([
+      { bankName: 'Örnek Bank TL', iban: 'TR000000000000000000000001', accountName: 'Deneme Taban Ltd' },
+      { bankName: 'Örnek Bank USD', iban: 'TR000000000000000000000002', accountName: '' },
+    ]) },
+  });
+  const d = await (await send(await sale((await customer('2222222221')).id))).json();
+  expect(d.status).toBe('SENT');
+  const xml = await (await A.owner.get(`/api/einvoice/${d.id}/xml`)).text();
+  expect(xml).not.toContain('bankName');
+  expect(xml).toContain('Banka: Örnek Bank TL · IBAN: TR00 0000 0000 0000 0000 0000 01 · Alıcı: Deneme Taban Ltd');
+  expect(xml).toContain('Banka: Örnek Bank USD · IBAN: TR00 0000 0000 0000 0000 0000 02');
+  await prisma.company.update({ where: { id: A.companyId }, data: { bankInfo: null } });
+});

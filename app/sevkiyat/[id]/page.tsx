@@ -10,6 +10,7 @@ import { CheckCircle, Loader2, Truck, AlertTriangle, Edit2, Trash2, Send } from 
 import { DispatchPreview } from '@/app/components/dispatch-preview';
 import { formatQty } from '@/lib/order-units';
 import PrintMenu from '@/app/components/print-menu';
+import DocMailButton from '@/app/components/doc-mail-button';
 import EDespatchCard, { GIB_DESPATCH_DELETE_CONFIRM, despatchLocked } from '@/app/sevkiyat/edespatch-card';
 import { leftTexts, qtyTotalText } from '@/lib/dispatch-print-html';
 
@@ -73,6 +74,9 @@ function Detail() {
             </>}
             <PrintMenu onPrint={() => setPreview(true)} eLabel="e-İrsaliye yazdır" eHref={ePdf} testId="sv-print" align="right"
               className="inline-flex items-center gap-2 px-4 py-2 border border-ink-200 bg-white hover:bg-ink-50 rounded-lg text-sm font-medium" />
+            {ePdf && <DocMailButton endpoint={`/api/dispatches/${id}/mail`} testId="despatch-email" email={d.customer?.email}
+              editHref={d.customerId ? `/customers/${d.customerId}` : undefined} what={`${d.edocument?.documentNo ?? d.no} numaralı e-İrsaliye`}
+              className="inline-flex items-center gap-2 px-4 py-2 border border-ink-200 bg-white hover:bg-ink-50 rounded-lg text-sm font-medium" />}
           </div>
         </div>
       </div>

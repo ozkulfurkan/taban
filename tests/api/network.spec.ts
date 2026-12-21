@@ -39,7 +39,7 @@ test.afterAll(async () => {
 });
 
 const order = (link: string, productId: string, extra: any = {}) => A.owner.post(`/api/network/links/${link}/orders`, {
-  data: { orderItems: [{ productId, color: 'Siyah', sizeDistribution: { '38': 12, '39': 6 }, totalQuantity: 999 }], requestedDeliveryDate: '2026-12-20', notes: 'Ağ siparişi', ...extra },
+  data: { orderItems: [{ productId, color: 'Siyah', sizeDistribution: { '38': 12, '39': 6 }, totalQuantity: 999 }], requestedDeliveryDate: new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10), notes: 'Ağ siparişi', ...extra },
 });
 
 test('kod biçimi ve yenileme yalnızca yönetici', async () => {
