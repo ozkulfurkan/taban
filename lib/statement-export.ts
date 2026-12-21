@@ -53,7 +53,16 @@ export function exportStatementCsv(p: StatementExportInput) {
   download(blob, `${p.partyName || 'ekstre'}_hesap_ekstresi.csv`);
 }
 
+/** Ekstre PDF'ini indirir (tarayıcı) */
 export async function exportStatementPdf(p: StatementExportInput) {
+  const doc = await statementPdfDoc(p);
+  doc.save(statementPdfName(p.partyName));
+}
+
+export const statementPdfName = (partyName: string) => `${ascii(partyName || 'ekstre')}_hesap_ekstresi.pdf`;
+
+/** Ekstre PDF belgesi: tarayıcıda indirilir, sunucuda (Node) e-postaya eklenir */
+export async function statementPdfDoc(p: StatementExportInput) {
   const { default: jsPDF } = await import('jspdf');
   const cur = p.currency;
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
@@ -108,5 +117,5 @@ export async function exportStatementPdf(p: StatementExportInput) {
   doc.setFont('helvetica', 'bold');
   doc.text(`Toplam Borc: ${fmt(p.totalBorc)} ${cur}  |  Toplam Alacak: ${fmt(p.totalAlacak)} ${cur}  |  Bakiye: ${fmt(p.lastBalance)} ${cur}`, M, y);
   addJsPdfFooter(doc);
-  doc.save(`${ascii(p.partyName || 'ekstre')}_hesap_ekstresi.pdf`);
+  return doc;
 }

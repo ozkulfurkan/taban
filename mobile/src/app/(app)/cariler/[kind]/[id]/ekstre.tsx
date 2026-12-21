@@ -7,6 +7,7 @@ import { useAuth, useCanWrite } from '@/core/auth';
 import { formatDate, isoDay, money } from '@/core/format';
 import { useLinkSheet } from '@/components/link-sheet';
 import { notify } from '@/core/dialog';
+import { sendDocMail } from '@/core/doc-mail';
 import { shareStatementPdf, useStatement, type PartyKind } from '@/core/statement';
 import { useTheme } from '@/hooks/use-theme';
 import type { StatementRow } from '@shared/statement-rows';
@@ -32,6 +33,7 @@ export default function Ekstre() {
   const title = link ? 'Karşı ekstre' : 'Ekstre';
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
+  const [mailing, setMailing] = useState(false);
   const canWrite = useCanWrite();
   const linkSheet = useLinkSheet(k, id, st.party?.name ?? '', canWrite);
 
@@ -81,6 +83,18 @@ export default function Ekstre() {
 
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <Button title="PDF" icon="pdf" variant="secondary" onPress={pdf} loading={busy} style={{ flex: 1 }} />
+          {link ? null : <Button title="E-posta" icon="mail" variant="secondary" loading={mailing} style={{ flex: 1 }} testID="statement-email"
+            onPress={async () => {
+              setMailing(true);
+              try {
+                await sendDocMail({
+                  path: '/api/statement-mail',
+                  body: { [k === 'customer' ? 'customerId' : 'supplierId']: id, from, to },
+                  what: `${formatDate(from)} – ${formatDate(to)} hesap ekstresi`,
+                  email: (st.party as { email?: string | null } | undefined)?.email,
+                });
+              } finally { setMailing(false); }
+            }} />}
           {link ? null : <Button title="Link Gönder" icon="link" variant="secondary" onPress={linkSheet.open} loading={linkSheet.busy} style={{ flex: 1 }} testID="statement-link" />}
         </View>
         {link ? null : <Button title="Link seçenekleri (kopyala, yenile, kapat)" variant="ghost" onPress={linkSheet.manage} testID="link-manage" />}

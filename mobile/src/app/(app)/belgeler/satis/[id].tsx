@@ -6,6 +6,7 @@ import { DocumentView } from '@/components/document-view';
 import { EDocCard } from '@/components/edoc-card';
 import { Picker } from '@/components/picker';
 import { Button, ErrorState, Loading } from '@/components/ui';
+import { sendDocMail } from '@/core/doc-mail';
 import { isLocked, type EDoc } from '@/core/einvoice';
 import { useApi } from '@/core/query';
 
@@ -16,7 +17,7 @@ type Invoice = {
   withholdingCode?: string | null; withholdingRate?: number | null; withholdingAmount?: number;
   /** İhracat: teslim şartı (Incoterms) ve kap */
   exportDeliveryTerms?: string | null; exportPackageCount?: number | null;
-  customer: { id: string; name: string; currency?: string | null };
+  customer: { id: string; name: string; currency?: string | null; email?: string | null };
   /** Müşterinin güncel cari bakiyesi (tahsilatlar faturaya bağlanmaz, G-11) */
   customerBalance?: number | null;
   /** Gönderilmiş e-Fatura / e-Arşiv (G-28a) */
@@ -76,7 +77,10 @@ export default function InvoiceDetail() {
           } : undefined,
           manage: { editHref: `/belgeler/duzenle?type=satis&id=${inv.id}`, deletePath: `/api/invoices/${inv.id}`, locked: isLocked(edoc) },
           extra: edoc || despatch ? <>{edoc ? <EDocCard doc={edoc} /> : null}{despatch ? <EDocCard doc={despatch} showLock={false} /> : null}</> : undefined,
-          actions: inv.isReturn ? undefined : <CopyActions invoiceId={inv.id} customerId={inv.customer.id} />,
+          actions: <>
+            <MailActions inv={inv} despatchId={despatch && inv.dispatch ? inv.dispatch.id : null} />
+            {inv.isReturn ? null : <CopyActions invoiceId={inv.id} customerId={inv.customer.id} />}
+          </>,
           followUp: inv.isReturn ? undefined : {
             label: 'İade al',
             href: inCariler ? `/cariler/customer/${inv.customer.id}/yeni?doc=return` : `/belgeler/yeni?kind=return&partyId=${inv.customer.id}`,
@@ -84,6 +88,27 @@ export default function InvoiceDetail() {
         }}
       />
     </>
+  );
+}
+
+/** E-postayla gönder: fatura (e-Belge varsa resmi PDF) ve kesilmiş e-İrsaliye, carinin kayıtlı adresine */
+function MailActions({ inv, despatchId }: { inv: Invoice; despatchId: string | null }) {
+  const [busy, setBusy] = useState<'inv' | 'desp' | null>(null);
+  const run = async (which: 'inv' | 'desp') => {
+    setBusy(which);
+    try {
+      await sendDocMail(which === 'inv'
+        ? { path: `/api/invoices/${inv.id}/mail`, what: `${inv.invoiceNo} numaralı ${inv.isReturn ? 'iade faturası' : 'fatura'}`, email: inv.customer.email }
+        : { path: `/api/dispatches/${despatchId}/mail`, what: 'e-İrsaliye', email: inv.customer.email });
+    } finally { setBusy(null); }
+  };
+  return (
+    <View style={{ flexDirection: 'row', gap: 8 }}>
+      <Button title={inv.isReturn ? 'İadeyi e-postala' : 'Faturayı e-postala'} icon="mail" variant="secondary" style={{ flex: 1 }}
+        testID="invoice-email" loading={busy === 'inv'} onPress={() => { void run('inv'); }} />
+      {despatchId ? <Button title="İrsaliyeyi e-postala" icon="mail" variant="secondary" style={{ flex: 1 }}
+        testID="despatch-email" loading={busy === 'desp'} onPress={() => { void run('desp'); }} /> : null}
+    </View>
   );
 }
 
