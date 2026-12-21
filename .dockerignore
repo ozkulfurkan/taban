@@ -1,0 +1,14 @@
+.git
+.github
+node_modules
+.next
+mobile
+tests
+test-results
+playwright-report
+tools
+docs
+.env
+.env.*
+!.env.example
+*.log

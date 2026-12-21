@@ -1,0 +1,82 @@
+# Render Blueprint: SoleCost yedek sunucusu (Vercel kullanılamazsa). Kılavuz: docs/KURTARMA.md
+# Kurulum: Render → New → Blueprint → bu repo. Gizli değerler (sync: false) Render panelinde girilir, repoya yazılmaz.
+# Servis normalde askıda (Suspended) bekler; kriz anında Resume / Manual Deploy edilir.
+services:
+  - type: web
+    name: solecost-yedek
+    runtime: docker
+    region: frankfurt
+    plan: starter
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: false
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: NEXTAUTH_SECRET
+        sync: false
+      - key: NEXTAUTH_URL
+        value: https://www.solecost.com
+      - key: EINVOICE_SECRET_KEY
+        sync: false
+      - key: CRON_SECRET
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: SMTP_FROM
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_SECURE
+        sync: false
+      - key: EXPO_ACCESS_TOKEN
+        sync: false
+      - key: EDESPATCH_TEMPLATE_CODE
+        sync: false
+      - key: NEXT_PUBLIC_SUPPORT_EMAIL
+        sync: false
+      - key: NEXT_PUBLIC_PLAY_STORE_URL
+        sync: false
+      - key: NEXT_PUBLIC_APP_STORE_URL
+        sync: false
+      - key: NEXT_PUBLIC_LEGAL_ENTITY
+        sync: false
+      - key: NEXT_PUBLIC_LEGAL_ADDRESS
+        sync: false
+
+  # vercel.json'daki zamanlanmış işlerin karşılığı (saatler UTC, Vercel ile aynı)
+  - type: cron
+    name: solecost-yedek-kur
+    runtime: image
+    image:
+      url: docker.io/curlimages/curl:8.11.1
+    region: frankfurt
+    plan: starter
+    schedule: "0 7 * * *"
+    dockerCommand: sh -c 'curl -fsS -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/update-rates"'
+    envVars:
+      - key: CRON_SECRET
+        sync: false
+      - key: APP_URL
+        value: https://www.solecost.com
+
+  - type: cron
+    name: solecost-yedek-hesap-silme
+    runtime: image
+    image:
+      url: docker.io/curlimages/curl:8.11.1
+    region: frankfurt
+    plan: starter
+    schedule: "0 3 * * *"
+    dockerCommand: sh -c 'curl -fsS -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/account-deletions"'
+    envVars:
+      - key: CRON_SECRET
+        sync: false
+      - key: APP_URL
+        value: https://www.solecost.com

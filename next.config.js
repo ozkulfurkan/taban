@@ -23,6 +23,8 @@ const CSP = [
 const isProd = process.env.NODE_ENV === 'production';
 
 const nextConfig = {
+  // Yedek sunucu (Docker / Render) için bağımsız çıktı; Vercel derlemesi bu değişkeni kullanmaz (docs/KURTARMA.md)
+  ...(process.env.STANDALONE === '1' ? { output: 'standalone' } : {}),
   eslint: {
     ignoreDuringBuilds: true,
   },
