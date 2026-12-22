@@ -40,7 +40,7 @@ export default function Sidebar() {
         { href: '/dashboard', label: t('nav', 'home'), icon: LayoutDashboard },
         ...(isMaterial
           ? [{ href: '/hesaplayici', label: t('nav', 'calculator'), icon: Calculator, special: true }]
-          : [{ href: '/products/new?from=maliyet', label: t('nav', 'costCalc'), icon: Calculator, special: true }]
+          : [{ href: '/maliyet', label: t('nav', 'costCalc'), icon: Calculator, special: true }]
         ),
       ],
     },
@@ -99,7 +99,6 @@ export default function Sidebar() {
   ];
 
   const isActive = (href: string) => {
-    if (href === '/products/new?from=maliyet') return pathname === '/products/new';
     if (href === '/quotes/new') return pathname === href || pathname?.startsWith('/quotes');
     if (href === '/purchases' && pathname?.startsWith('/purchases/incoming')) return false;
     return pathname === href || pathname?.startsWith(href + '/');

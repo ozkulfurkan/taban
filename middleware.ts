@@ -134,6 +134,8 @@ export const config = {
     '/destek-merkezi',
     '/hesaplayici/:path*',
     '/hesaplayici',
+    '/maliyet/:path*',
+    '/maliyet',
     '/logs/:path*',
     '/logs',
     '/yetkisiz',

@@ -25,6 +25,8 @@ export const PAGE_KEYS: Array<[string, string | string[]]> = [
   // Makbuzlar (tahsilat / tediye / çek iade): çek portföyü ya da cari izni
   ['/makbuzlar', ['cek-portfolyo', 'customers', 'suppliers', 'payments']],
   ['/calculations', 'calculations'],
+  // Maliyet Hesaplama ürün kartındaki reçeteyi yazar: Ürünler izni
+  ['/maliyet', 'products'],
   ['/settings', 'settings'],
   ['/subcontractors', 'fason'],
   ['/subcontractor-orders', 'fason'],
@@ -53,6 +55,7 @@ const API_PAGE_KEYS: Array<[string, string | string[]]> = [
   // Sevk fişi: Sevkiyat ekranı (nakliyeci) ve sipariş detayındaki sevkiyat (Siparişler izni)
   ['/api/dispatches', ['sevkiyat', 'orders']],
   ['/api/reports', 'reports'],
+  ['/api/product-costs', 'products'],
   // Ödeme hatırlatıcıları: ana sayfa ya da cari izni
   ['/api/reminders', ['dashboard', 'customers', 'suppliers']],
   ['/api/samples', ['samples', 'orders']],

@@ -12,9 +12,8 @@ test.describe('Maliyet hesaplayıcı (hammaddeci)', () => {
   test('miktar ve fiyatta virgüllü ondalık yazılabilir; KDV karşılığı hesaplanır', async ({ page }) => {
     await page.route('**/api/tcmb-rates', r => r.fulfill({ json: { usd: 40, eur: 45 } }));
     await page.goto('/hesaplayici/new');
-    const nums = page.locator('input[inputmode=decimal]');
-    await expect(nums).toHaveCount(8); // kur USD, kur EUR, vade %, vade ay, miktar, KDV hariç, KDV dahil, işçilik
-    const qty = nums.nth(4), ex = nums.nth(5), inc = nums.nth(6);
+    await expect(page.getByTestId('calc-usd')).toHaveValue('40'); // yeni hesapta kur kendiliğinden gelir
+    const qty = page.getByTestId('calc-qty-0'), ex = page.getByTestId('calc-ex-0'), inc = page.getByTestId('calc-inc-0');
     await qty.click(); await page.keyboard.type('12,5');
     await expect(qty).toHaveValue('12.5');
     await ex.click(); await page.keyboard.type('0,0625');
@@ -29,12 +28,11 @@ test.describe('Maliyet hesaplayıcı (hammaddeci)', () => {
     await page.route('**/api/tcmb-rates', r => r.fulfill({ json: { usd: 40, eur: 45 } }));
     await page.goto('/hesaplayici/new');
     await page.getByPlaceholder('Örn: Beyaz Taban Formülü #1').fill(`Vadeli ${Date.now()}`);
-    const nums = page.locator('input[inputmode=decimal]');
-    await nums.nth(0).fill('40'); // USD kuru
+    await expect(page.getByTestId('calc-usd')).toHaveValue('40');
     await page.locator('input[placeholder="Malzeme adı"]').first().fill('PU');
-    await nums.nth(4).fill('1');
-    await page.locator('select').nth(1).selectOption('USD'); // satır dövizi (0: KDV, 2: işçilik)
-    await nums.nth(5).fill('2'); // KDV hariç 2 $ → KDV dahil 2,40 $
+    await page.getByTestId('calc-qty-0').fill('1');
+    await page.getByLabel('1. satır dövizi').selectOption('USD');
+    await page.getByTestId('calc-ex-0').fill('2'); // KDV hariç 2 $ → KDV dahil 2,40 $
     await expect(page.getByTestId('vade-result')).toHaveCount(0);
 
     await page.getByTestId('vade-oran').fill('4');
@@ -51,5 +49,27 @@ test.describe('Maliyet hesaplayıcı (hammaddeci)', () => {
     await expect(page.getByTestId('vade-oran')).toHaveValue('4');
     await expect(page.getByTestId('vade-ay')).toHaveValue('7');
     await expect(page.getByTestId('vade-usd')).toHaveText('3,0720 $');
+  });
+
+  test('kazan görseli payları gösterir; adsız satır kayıttan sessizce düşmez', async ({ page }) => {
+    await page.route('**/api/tcmb-rates', r => r.fulfill({ json: { usd: 40, eur: 45 } }));
+    await page.goto('/hesaplayici/new');
+    await page.getByPlaceholder('Örn: Beyaz Taban Formülü #1').fill(`Karışım ${Date.now()}`);
+    await page.getByPlaceholder('Malzeme adı').first().fill('SBS');
+    await page.getByTestId('calc-qty-0').fill('3');
+    await page.getByTestId('calc-ex-0').fill('100');
+    await page.getByTestId('calc-add').click();
+    await page.getByTestId('calc-qty-1').fill('1');
+    await page.getByTestId('calc-ex-1').fill('20');
+    await expect(page.getByTestId('calc-share-0')).toHaveText('%75');
+    await expect(page.getByTestId('cost-layers').locator('li')).toHaveCount(2);
+    await expect(page.getByTestId('calc-tl-kg')).toHaveText('96,00 ₺'); // (300 + 20) × 1,2 / 4
+    await page.getByRole('button', { name: 'Kaydet', exact: true }).click();
+    await expect(page.getByTestId('calc-error')).toContainText('2. satırda malzeme adı yok');
+    await page.getByPlaceholder('Malzeme adı').nth(1).fill('Kalsit');
+    await page.waitForTimeout(1100); // çift dokunma koruması (SubmitGuard) aynı düğmeyi 1 sn kilitler
+    await page.getByRole('button', { name: 'Kaydet', exact: true }).click();
+    await page.waitForURL(/\/hesaplayici\/(?!new)[^/]+$/);
+    await expect(page.getByTestId('calc-tl-kg')).toHaveText('96,00 ₺');
   });
 });
