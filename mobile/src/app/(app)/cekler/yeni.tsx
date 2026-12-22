@@ -14,6 +14,7 @@ import { useApi } from '@/core/query';
 import { useTheme } from '@/hooks/use-theme';
 import { convertAmount } from '@shared/fx';
 import { CURRENCIES, round2 } from '@shared/money';
+import { KUR_DOVIZLER, kurKarsiligi, todayRate } from '@shared/cek-kur';
 
 type Party = { id: string; name: string; currency?: string };
 
@@ -27,6 +28,9 @@ export default function NewCek() {
   const [borclu, setBorclu] = useState('');
   const [cekSahibi, setCekSahibi] = useState('');
   const [faturali, setFaturali] = useState(false);
+  const [kurTakip, setKurTakip] = useState(false);
+  const [kurDoviz, setKurDoviz] = useState<string>('USD');
+  const [kurEdit, setKurEdit] = useState<string | null>(null);
   const [bankasi, setBankasi] = useState('');
   const [seriNo, setSeriNo] = useState('');
   const [tutar, setTutar] = useState('');
@@ -49,6 +53,11 @@ export default function NewCek() {
   const suggested = cross && amount > 0 && rates.data ? convertAmount(amount, cur, custCur, rates.data) : null;
   const customerAmountText = customerAmountEdit ?? (suggested != null ? amountToInput(suggested) : '');
   const customerAmount = parseAmountInput(customerAmountText);
+  // Kur takibi yalnız TL çekte; alış kuru bugünkü TCMB kuruyla önerilir, değiştirilebilir
+  const kurOn = kurTakip && cur === 'TRY';
+  const kurSuggested = todayRate(rates.data, kurDoviz);
+  const kurText = kurEdit ?? (kurSuggested ? amountToInput(kurSuggested, 4) : '');
+  const kurNum = parseAmountInput(kurText);
 
   const save = async () => {
     setError('');
@@ -57,6 +66,7 @@ export default function NewCek() {
     if (!(amount > 0)) return setError('Çek tutarını girin.');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(vadesi)) return setError('Vade tarihini seçin.');
     if (cross && !(customerAmount > 0)) return setError(`Müşteriye yansıyacak ${custCur} tutarını girin.`);
+    if (kurOn && !(kurNum > 0)) return setError('Alış kurunu girin.');
     setSaving(true);
     try {
       await api('/api/cek', {
@@ -75,6 +85,7 @@ export default function NewCek() {
           customerAmount: cross ? round2(customerAmount) : null,
           customerCurrency: cross ? custCur : null,
           aciklama: aciklama.trim() || null,
+          ...(kurOn ? { kurTakip: true, kurDoviz, kurAlisKuru: kurNum } : {}),
         },
       });
       await qc.invalidateQueries();
@@ -142,6 +153,37 @@ export default function NewCek() {
           </View>
           <Switch value={faturali} onValueChange={setFaturali} trackColor={{ true: c.primary }} testID="cek-faturali" />
         </View>
+        {cur === 'TRY' ? (
+          <View style={[styles.row, { alignItems: 'center', justifyContent: 'space-between' }]}>
+            <View style={{ flex: 1 }}>
+              <T style={{ fontWeight: '600' }}>Kur takipli</T>
+              <T variant="small">Değeri dövize bağlı izlenir; portföyde ayrı listelenir</T>
+            </View>
+            <Switch value={kurTakip} onValueChange={setKurTakip} trackColor={{ true: c.primary }} testID="cek-kur-takip" />
+          </View>
+        ) : null}
+        {kurOn ? (
+          <Card>
+            <View style={styles.row}>
+              {KUR_DOVIZLER.map(k => {
+                const on = k === kurDoviz;
+                return (
+                  <Pressable key={k} onPress={() => { setKurDoviz(k); setKurEdit(null); }} accessibilityRole="radio" accessibilityState={{ selected: on }}
+                    testID={`cek-kur-${k}`}
+                    style={[styles.chip, { borderColor: on ? c.primary : c.border, backgroundColor: on ? c.primarySoft : c.card }]}>
+                    <T color={on ? c.primary : c.text} style={{ fontWeight: '600' }}>{k}</T>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <Field label={`Alış kuru (1 ${kurDoviz} = ? TL)`} value={kurText} onChangeText={v => setKurEdit(formatAmountInput(v, 4))}
+              keyboardType="decimal-pad" testID="cek-kur-alis" />
+            <T variant="small">
+              {kurNum > 0 && amount > 0 ? `≈ ${money(kurKarsiligi(amount, kurNum) ?? 0, kurDoviz)} · ` : ''}
+              {kurSuggested ? 'Bugünkü TCMB kuruyla önerildi.' : 'Kur alınamadı; elle girin.'}
+            </T>
+          </Card>
+        ) : null}
         {error ? <T color={c.danger} testID="cek-error">{error}</T> : null}
         <Button title="Çeki kaydet" onPress={save} loading={saving} testID="cek-save" />
       </Screen>

@@ -11,6 +11,8 @@ import { exportStatementCsv, exportStatementPdf, type StatementExportInput } fro
 import StatementShareButton from '@/app/components/statement-share';
 import FitText from '@/app/components/fit-text';
 import BackLink from '@/app/components/back-link';
+import StatementLegend from '@/app/components/statement-legend';
+import { hareketTone, rowTones } from '@/lib/statement-colors';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtDate = formatDate;
@@ -46,6 +48,7 @@ export default function SupplierEkstrePage() {
   // Cari döviz cinsi (USD/EUR carilerde TL yazılmasın)
   const cur: string = data?.supplier?.currency || 'TRY';
   const { rows, totalBorc, totalAlacak, lastBalance } = buildSupplierRows(data);
+  const tones = rowTones(rows);
   const exportInput = (): StatementExportInput => ({
     rows, totalBorc, totalAlacak, lastBalance,
     partyName: data?.supplier?.name || 'ekstre', currency: cur, from, to,
@@ -126,7 +129,8 @@ export default function SupplierEkstrePage() {
               <div className="bg-white rounded-xl shadow-card py-16 text-center text-ink-400 border border-ink-200/80">
                 Bu tarih aralığında işlem bulunamadı
               </div>
-            ) : (
+            ) : (<>
+              <StatementLegend rows={rows} />
               <div className="bg-white rounded-xl shadow-card overflow-hidden border border-ink-200/80">
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm min-w-[700px]">
@@ -142,19 +146,12 @@ export default function SupplierEkstrePage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {rows.map(r => (
-                        <tr key={r.id} className="border-b border-ink-100 hover:bg-ink-50/50">
+                      {rows.map(r => { const tone = tones.get(r.id) ?? hareketTone(r.hareket); return (
+                        <tr key={r.id} data-group={tone.group}
+                          className={`border-b border-white border-l-4 ${tone.bar} ${r.isSubRow ? tone.sub : tone.row} hover:brightness-[0.97]`}>
                           <td className="px-3 py-2 text-ink-500 whitespace-nowrap">{fmtDate(r.date)}</td>
                           <td className="px-3 py-2 whitespace-nowrap">
-                            <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
-                              r.hareket === 'Alış' ? 'bg-brand-100 text-brand-800' :
-                              r.hareket === 'Ödeme' ? 'bg-brand-100 text-brand-800' :
-                              r.hareket === 'İade' ? 'bg-red-100 text-red-700' :
-                              r.hareket === 'Borç Fişi' ? 'bg-amber-100 text-amber-700' :
-                              r.hareket === 'Alacak Fişi' ? 'bg-brand-100 text-brand-800' :
-                              r.hareket === 'Bakiye Düzeltme' ? 'bg-ink-100 text-ink-600' :
-                              'bg-amber-100 text-amber-700'
-                            }`}>{r.hareket}</span>
+                            <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${tone.badge}`}>{r.hareket}</span>
                           </td>
                           <td className="px-3 py-2 font-medium text-ink-700">{r.belgeNo || '—'}</td>
                           <td className="px-3 py-2 text-ink-600 max-w-[200px] truncate">{r.aciklama}</td>
@@ -168,7 +165,7 @@ export default function SupplierEkstrePage() {
                             {fmt(r.bakiye)} {cur}
                           </td>
                         </tr>
-                      ))}
+                      ); })}
                     </tbody>
                     <tfoot>
                       <tr className="bg-ink-100 font-bold text-sm">
@@ -181,7 +178,7 @@ export default function SupplierEkstrePage() {
                   </table>
                 </div>
               </div>
-            )}
+            </>)}
           </>
         )}
       </div>

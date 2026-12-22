@@ -715,6 +715,10 @@ model Cek {
   paymentId        String? // tahsil edilince kasa girişi, tedarikçiye verilince tedarikçi ödemesi
   bankAccountId    String? // bankaya verildiyse hangi hesaba (tahsilde varsayılan)
   bankAccount      Account?  @relation("CekBankAccount", fields: [bankAccountId], references: [id], onDelete: SetNull)
+  /// Kur takipli çek: TL tutarın değeri dövize bağlı izlenir (alındığı günkü kur ve döviz saklanır)
+  kurTakip         Boolean   @default(false)
+  kurDoviz         String? // USD | EUR
+  kurAlisKuru      Float? // çekin alındığı günkü kur (1 döviz = x TL)
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
@@ -723,6 +727,7 @@ model Cek {
   @@index([supplierId])
   @@index([bankAccountId])
   @@index([companyId, faturali, makbuzKesildi])
+  @@index([companyId, kurTakip])
 }
 
 // ─── B2B Customer Portal ───────────────────────────────────────────────────
@@ -1201,6 +1206,9 @@ model MaterialCalculation {
   kdvRate    Float                     @default(0.20)
   laborPerKg Float                     @default(0)
   laborCur   String                    @default("TRY")
+  /// Aylık vade farkı (%), örn. 4; vadeli maliyet = kg maliyeti × (1 + oran/100 × vadeAy)
+  vadeOrani  Float                     @default(0)
+  vadeAy     Int                       @default(0)
   createdAt  DateTime                  @default(now())
   updatedAt  DateTime                  @updatedAt
   items      MaterialCalculationItem[]
@@ -1864,4 +1872,13 @@ model SupplierItemMap {
 
   @@unique([supplierId, itemKey])
   @@index([companyId])
+}
+
+// Platform geneli ayarlar (firmaya bağlı değil); yalnız platform yöneticisi (ADMIN) değiştirir.
+// support.notifyEmails: yeni destek talebinde bildirim gidecek adresler (ilki Kime, diğerleri CC)
+model PlatformSetting {
+  key           String   @id
+  value         Json
+  updatedAt     DateTime @updatedAt
+  updatedByName String?
 }

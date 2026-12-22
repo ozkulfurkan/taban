@@ -13,6 +13,10 @@ export type Cek = {
   faturali?: boolean;
   makbuzKesildi?: boolean;
   makbuzAt?: string | null;
+  /** Kur takipli çek: döviz ve alındığı günkü kur */
+  kurTakip?: boolean;
+  kurDoviz?: string | null;
+  kurAlisKuru?: number | null;
   bankasi?: string | null;
   seriNo?: string | null;
   tutar: number;

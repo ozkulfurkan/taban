@@ -7,6 +7,8 @@ import { parseDocDate, parseDateInput } from '@/lib/time';
 import { logAction, getIp } from '@/lib/audit-logger';
 import { rejectForeignRefs } from '@/lib/tenant';
 import { bearerToken } from '@/lib/mobile-auth';
+import { parseKurTakip } from '@/lib/cek-kur';
+import { rateOn } from '@/lib/exchange-rates';
 
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
@@ -24,6 +26,8 @@ export async function GET(req: NextRequest) {
   if (durum) where.durum = durum;
   if (customerId) where.customerId = customerId;
   if (supplierId) where.supplierId = supplierId;
+  // Kur takipli çekler: durumdan bağımsız (tedarikçiye verilse, tahsil edilse de listelenir)
+  if (searchParams.get('kurTakip') === '1') where.kurTakip = true;
   // Arama: borçlu, çek sahibi, seri no, banka, açıklama
   const q = (searchParams.get('q') || '').trim().slice(0, 100);
   if (q) {
@@ -85,7 +89,25 @@ export async function GET(req: NextRequest) {
     .sort((a, b) => a.currency.localeCompare(b.currency))
     .map(e => ({ currency: e.currency, count: e.count, total: Math.round(e.total * 100) / 100, avgVadeMs: e.total > 0 ? e.w / e.total : null }));
 
-  return NextResponse.json({ cekler, total, page, pages: Math.ceil(total / limit), totalTutar, avgVadeMs, totals });
+  // Kur takipli sekmesi: döviz bazında TL toplamı ve alış kuruyla döviz karşılığı (iptaller hariç)
+  let kurTotals: { doviz: string; count: number; tutar: number; dovizTutar: number }[] | undefined;
+  if (where.kurTakip) {
+    const ks = await prisma.cek.findMany({
+      where: { ...where, durum: where.durum ?? { not: 'IPTAL' } },
+      select: { tutar: true, kurDoviz: true, kurAlisKuru: true },
+    });
+    const m = new Map<string, { doviz: string; count: number; tutar: number; dovizTutar: number }>();
+    for (const k of ks) {
+      if (!k.kurDoviz || !k.kurAlisKuru) continue;
+      const e = m.get(k.kurDoviz) ?? { doviz: k.kurDoviz, count: 0, tutar: 0, dovizTutar: 0 };
+      e.count += 1; e.tutar += k.tutar; e.dovizTutar += k.tutar / k.kurAlisKuru;
+      m.set(k.kurDoviz, e);
+    }
+    kurTotals = Array.from(m.values()).sort((a, b) => a.doviz.localeCompare(b.doviz))
+      .map(e => ({ ...e, tutar: Math.round(e.tutar * 100) / 100, dovizTutar: Math.round(e.dovizTutar * 100) / 100 }));
+  }
+
+  return NextResponse.json({ cekler, total, page, pages: Math.ceil(total / limit), totalTutar, avgVadeMs, totals, kurTotals });
 }
 
 async function create(req: NextRequest) {
@@ -103,6 +125,15 @@ async function create(req: NextRequest) {
   const foreign = await rejectForeignRefs(user.companyId, { customer: customerId, supplier: supplierId });
   if (foreign) return foreign;
 
+  // Kur takibi: yalnız müşteriden alınan TL çekte; kur boşsa çekin alındığı günün kuru
+  const kur = parseKurTakip(supplierId ? {} : body, currency || 'TRY');
+  if (!kur.ok) return NextResponse.json({ error: kur.error }, { status: 400 });
+  const islemAt = parseDocDate(islemTarihi) ?? new Date();
+  if (kur.value.kurTakip && kur.value.kurAlisKuru == null) {
+    kur.value.kurAlisKuru = await rateOn(kur.value.kurDoviz!, islemAt.toISOString().slice(0, 10)).catch(() => null);
+    if (!kur.value.kurAlisKuru) return NextResponse.json({ error: 'Alış kurunu girin' }, { status: 400 });
+  }
+
   const cek = await (prisma.cek.create as any)({
     data: {
       companyId: user.companyId,
@@ -113,7 +144,7 @@ async function create(req: NextRequest) {
       faturali: !supplierId && body.faturali === true,
       islem: islem || 'Müşteriden Alınan Çek Kaydı',
       aciklama: aciklama || null,
-      islemTarihi: parseDocDate(islemTarihi) ?? new Date(),
+      islemTarihi: islemAt,
       vadesi: parseDateInput(vadesi) ?? new Date(),
       tutar: parseFloat(tutar),
       currency: currency || 'TRY',
@@ -121,6 +152,7 @@ async function create(req: NextRequest) {
       customerCurrency: customerCurrency || null,
       seriNo: seriNo || null,
       bankasi: bankasi || null,
+      ...kur.value,
     },
   });
 
@@ -132,7 +164,7 @@ async function create(req: NextRequest) {
     entity: 'Cek',
     entityId: (cek as any).id,
     detail: `Çek kaydedildi — ${borclu} ${tutar} ${currency || 'TRY'}`,
-    meta: { tutar, currency, borclu, cekSahibi: cekSahibi || null, seriNo },
+    meta: { tutar, currency, borclu, cekSahibi: cekSahibi || null, seriNo, ...(kur.value.kurTakip ? kur.value : {}) },
     ip: getIp(req),
   });
   return NextResponse.json(cek, { status: 201 });

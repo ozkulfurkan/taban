@@ -1,13 +1,15 @@
 # Veritabanı yedekleme ve geri yükleme
 
+> Vercel ya da Neon çökerse adım adım kurtarma: [`KURTARMA.md`](KURTARMA.md).
+
 Production veritabanı (Neon) iki katmanla korunur:
 
 | Katman | Ne | Ne kadar geriye | Ne zaman kullanılır |
 | --- | --- | --- | --- |
 | Neon geçmişe dönüş (PITR) | Neon'un kendi kaydı | Free planda birkaç saat (Launch: 7 gün) | Az önce yanlış silinen / bozulan veri |
-| Gece yedeği | `pg_dump` → AES-256 şifreli → Google Drive | Günlük 30 gün, aylık 12 ay | Geç fark edilen hata, Neon hesabı / Neon sorunu, başka sağlayıcıya geçiş |
+| Düzenli yedek (günde 4 kez) | `pg_dump` → AES-256 şifreli → Google Drive | Günlükler 30 gün, aylık 12 ay | Geç fark edilen hata, Neon hesabı / Neon sorunu, başka sağlayıcıya geçiş |
 
-- **Gece yedeği:** her gece TSİ 03:00, `.github/workflows/db-backup.yml`. Hata olursa GitHub e-posta gönderir.
+- **Düzenli yedek:** günde 4 kez, TSİ 03:00 / 09:00 / 15:00 / 21:00, `.github/workflows/db-backup.yml`. Ayın 1'indeki gece yedeği aylık klasöre de kopyalanır. Hata olursa GitHub e-posta gönderir.
 - **Geri yükleme denemesi:** ayda bir, `.github/workflows/db-restore-test.yml`. Son yedeği geçici bir PostgreSQL'e açar, tablo ve satır sayılarını yazar. Canlı veritabanına dokunmaz.
 - **Kapsam:** Görseller, PDF'ler ve e-belge XML'leri veritabanında tutulduğu için yedeğin içindedir.
 
@@ -98,7 +100,7 @@ Yedek standart PostgreSQL biçimindedir. PostgreSQL 15+ çalıştıran her yere 
    - Değişkenleri güncelle → Redeploy.
 4. `db-backup.yml` için `PROD_DATABASE_URL` secret'ını yeni adresle güncelle.
 
-Kayıp: son gece yedeğinden sonraki veri (en fazla ~24 saat).
+Kayıp: son yedekten sonraki veri (en fazla ~6 saat).
 
 ## Dev'i production'la eşitleme
 Deneme ortamı `dev`'dir; `staging` kullanılmıyor. Akış: `CLAUDE.md` → Geliştirme akışı.
