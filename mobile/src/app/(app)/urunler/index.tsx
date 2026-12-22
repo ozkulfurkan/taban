@@ -4,7 +4,7 @@ import { FlatList, Platform, Pressable, RefreshControl, StyleSheet, View } from 
 
 import { Icon } from '@/components/icon';
 import { ProductThumb } from '@/components/product-image';
-import { Button, Empty, ErrorState, Field, Loading, T } from '@/components/ui';
+import { Button, Empty, ErrorState, Field, LinkCard, Loading, T } from '@/components/ui';
 import { useCanWrite } from '@/core/auth';
 import { notify } from '@/core/dialog';
 import { setPortalVisibility } from '@/core/portal-visibility';
@@ -82,11 +82,15 @@ export default function Urunler() {
         style={{ backgroundColor: c.background }}
         data={products.isLoading || products.error ? [] : rows}
         keyExtractor={r => r.id}
-        ListHeaderComponent={Platform.OS === 'web' ? (
-          <View style={{ padding: 16 }}>
-            <Field label="Ara" value={search} onChangeText={setSearch} placeholder="Ad, kod veya kategori" testID="product-search" />
+        ListHeaderComponent={
+          <View style={{ padding: 16, gap: 12 }}>
+            {selecting ? null : (
+              <LinkCard icon="catalog" title="Katalog hazırla" subtitle="Seçtiğiniz ürünlerden fotoğraflı PDF"
+                onPress={() => router.push('/katalog')} testID="product-catalog" />
+            )}
+            {Platform.OS === 'web' ? <Field label="Ara" value={search} onChangeText={setSearch} placeholder="Ad, kod veya kategori" testID="product-search" /> : null}
           </View>
-        ) : undefined}
+        }
         ListEmptyComponent={
           products.isLoading ? <Loading /> : products.error
             ? <ErrorState message={(products.error as Error).message} onRetry={() => { void products.refetch(); }} />
