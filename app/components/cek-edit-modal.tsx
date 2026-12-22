@@ -19,6 +19,7 @@ export type EditableCek = {
   islemTarihi: string | Date; vadesi: string | Date; tutar: number; currency: string;
   customerAmount?: number | null; customerCurrency?: string | null; customerId?: string | null; supplierId?: string | null;
   durum?: string; faturali?: boolean; aciklama?: string | null; paymentId?: string | null;
+  kurTakip?: boolean; kurDoviz?: string | null; kurAlisKuru?: number | null;
 };
 
 const num = (s: string) => { const t = String(s).trim(); return Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t); };
@@ -32,6 +33,7 @@ export default function CekEditModal({ cek, onClose, onSaved }: { cek: EditableC
     seriNo: cek.seriNo ?? '', bankasi: cek.bankasi ?? '', cekSahibi: cek.cekSahibi ?? '', borclu: cek.borclu ?? '',
     tutar: str(cek.tutar), currency: cek.currency || 'TRY', customerAmount: str(cek.customerAmount),
     faturali: !!cek.faturali, aciklama: cek.aciklama ?? '', paymentAmount: '',
+    kurTakip: !!cek.kurTakip, kurDoviz: cek.kurDoviz || 'USD', kurAlisKuru: str(cek.kurAlisKuru),
   };
   const [form, setForm] = useState(init);
   const [busy, setBusy] = useState(false);
@@ -51,6 +53,10 @@ export default function CekEditModal({ cek, onClose, onSaved }: { cek: EditableC
     });
     if (form.faturali !== init.faturali) body.faturali = form.faturali;
     if (form.tutar !== init.tutar) body.tutar = num(form.tutar);
+    if (form.kurTakip !== init.kurTakip || form.kurDoviz !== init.kurDoviz || form.kurAlisKuru !== init.kurAlisKuru) {
+      body.kurTakip = form.kurTakip && form.currency === 'TRY';
+      if (body.kurTakip) { body.kurDoviz = form.kurDoviz; body.kurAlisKuru = form.kurAlisKuru.trim() ? num(form.kurAlisKuru) : null; }
+    }
     if (cross && form.customerAmount !== init.customerAmount) body.customerAmount = form.customerAmount ? num(form.customerAmount) : null;
     if (form.paymentAmount.trim()) body.paymentAmount = num(form.paymentAmount);
     if (Object.keys(body).length === 0) { onClose(); return; }
@@ -106,6 +112,23 @@ export default function CekEditModal({ cek, onClose, onSaved }: { cek: EditableC
             <label className="col-span-2 flex items-center gap-2 text-sm text-ink-700">
               <input type="checkbox" checked={form.faturali} onChange={e => set('faturali', e.target.checked)} /> Faturalı (makbuz kesilecek)
             </label>
+          )}
+          {!cek.supplierId && form.currency === 'TRY' && (
+            <>
+              <label className="col-span-2 flex items-center gap-2 text-sm text-ink-700">
+                <input type="checkbox" checked={form.kurTakip} onChange={e => set('kurTakip', e.target.checked)} data-testid="ce-kur-takip" /> Kur takipli
+              </label>
+              {form.kurTakip && (
+                <>
+                  <div><label className={label} htmlFor="ce-kur-doviz">Döviz</label>
+                    <select id="ce-kur-doviz" value={form.kurDoviz} onChange={e => set('kurDoviz', e.target.value)} className={input}>
+                      <option>USD</option><option>EUR</option>
+                    </select></div>
+                  <div><label className={label} htmlFor="ce-kur-alis">Alış kuru (boş: o günün kuru)</label>
+                    <input id="ce-kur-alis" value={form.kurAlisKuru} onChange={e => set('kurAlisKuru', e.target.value)} inputMode="decimal" className={`${input} text-right`} /></div>
+                </>
+              )}
+            </>
           )}
           <div className="col-span-2"><label className={label} htmlFor="ce-acik">Açıklama</label>
             <input id="ce-acik" value={form.aciklama} onChange={e => set('aciklama', e.target.value)} className={input} /></div>

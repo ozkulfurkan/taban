@@ -14,9 +14,14 @@ import ReceiptModal from '@/app/components/receipt-modal';
 import { returnSide } from '@/lib/receipt-doc';
 import MakbuzList from './makbuz-list';
 import CekEditModal, { type EditableCek } from '@/app/components/cek-edit-modal';
+import KurBadge from '@/app/components/kur-badge';
+import { kurFarki, kurKarsiligi, todayRate } from '@/lib/cek-kur';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtDate = formatDate;
+// Kur takipli çekler sekmesi: durumdan bağımsız, işaretli tüm çekler
+const KUR_TAB = 'KUR';
+const fmtKur = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 
 type SortDir = 'asc' | 'desc';
 
@@ -140,6 +145,7 @@ function ImportModal({ onClose, onDone }: { onClose: () => void; onDone: () => v
 export default function CekPortfoyuPage() {
   const { t } = useLanguage();
   const [tab, setTab] = useState('PORTFOY');
+  const isKur = tab === KUR_TAB;
   const [page, setPage] = useState(1);
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -185,6 +191,7 @@ export default function CekPortfoyuPage() {
 
   const TABS = [
     { key: '', label: t('checks', 'all') },
+    { key: KUR_TAB, label: t('checks', 'kurTracked') },
     { key: 'PORTFOY', label: t('checks', 'inPortfolio') },
     { key: 'TEDARIKCI_VERILDI', label: t('checks', 'sentToSupplier') },
     { key: 'BANKAYA_VERILDI', label: t('checks', 'sentToBank') },
@@ -207,7 +214,8 @@ export default function CekPortfoyuPage() {
     setLoading(true);
     try {
       const qs = new URLSearchParams({ page: String(page), sortBy, sortDir });
-      if (tab) qs.set('durum', tab);
+      if (tab === KUR_TAB) qs.set('kurTakip', '1');
+      else if (tab) qs.set('durum', tab);
       if (vadeFilter) qs.set('vade', vadeFilter);
       if (q) qs.set('q', q);
       const res = await fetch(`/api/cek?${qs}`);
@@ -422,6 +430,26 @@ export default function CekPortfoyuPage() {
           ))}
         </div>
 
+        {isKur && (data?.kurTotals?.length ?? 0) > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4" data-testid="kur-summary">
+            {data.kurTotals.map((k: any) => {
+              const today = todayRate(rates, k.doviz);
+              const bugunTl = today ? k.dovizTutar * today : null;
+              const fark = bugunTl != null ? bugunTl - k.tutar : null;
+              return (
+                <div key={k.doviz} className="bg-violet-50 border border-violet-200 rounded-xl p-4">
+                  <p className="text-xs font-medium text-violet-800 mb-1">Kur takipli · {k.doviz} · {k.count} çek</p>
+                  <p className="text-lg font-bold text-ink-800">{fmt(k.tutar)} TL <span className="text-sm font-semibold text-violet-800">≈ {fmt(k.dovizTutar)} {k.doviz}</span></p>
+                  <p className="text-xs text-ink-600 mt-1">
+                    Bugünkü kurla ({today ? fmtKur(today) : '—'}): {bugunTl != null ? `${fmt(bugunTl)} TL` : '—'}
+                    {fark != null && <span className={`ml-1 font-semibold ${fark >= 0 ? 'text-emerald-700' : 'text-red-600'}`}>({fark >= 0 ? '+' : ''}{fmt(fark)} TL)</span>}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
         {/* Search + Refresh */}
         <div className="flex gap-2">
           <input value={search} onChange={e => setSearch(e.target.value)} placeholder={t('checks', 'searchPlaceholder')}
@@ -464,7 +492,7 @@ export default function CekPortfoyuPage() {
                       { label: t('checks', 'maturity'), field: 'vadesi', align: 'left' },
                       { label: t('checks', 'bank'), field: 'bankasi', align: 'left' },
                       { label: t('checks', 'no'), field: 'seriNo', align: 'left' },
-                      { label: t('checks', 'description'), field: '', align: 'left' },
+                      { label: isKur ? 'Kur (alış → bugün)' : t('checks', 'description'), field: '', align: 'left' },
                       { label: t('checks', 'amount'), field: 'tutar', align: 'right' },
                       { label: t('checks', 'status'), field: 'durum', align: 'center' },
                       { label: t('checks', 'actions'), field: '', align: 'center' },
@@ -482,6 +510,7 @@ export default function CekPortfoyuPage() {
                 <tbody>
                   {filtered.map(c => {
                     const tone = vadeTone(c);
+                    const kf = isKur ? kurFarki(c.tutar, c.kurAlisKuru, todayRate(rates, c.kurDoviz)) : null;
                     return (
                     <tr key={c.id} data-vade={tone}
                       className={`border-b border-ink-100 ${selected.has(c.id) ? 'bg-brand-50' : tone === 'overdue' ? 'bg-red-50/60 hover:bg-red-50' : 'hover:bg-ink-50/50'}`}>
@@ -490,7 +519,7 @@ export default function CekPortfoyuPage() {
                           className="w-4 h-4 rounded border-ink-300 accent-brand-700" />
                       </td>
                       <td className={`px-2 py-2 font-medium max-w-0 truncate ${tone === 'overdue' ? 'text-red-700' : 'text-ink-800'}`} title={c.cekSahibi ? `${c.borclu} — ${t('checks', 'owner')}: ${c.cekSahibi}` : c.borclu}>
-                        {c.borclu}
+                        {c.borclu}{tab !== KUR_TAB && <KurBadge cek={c} />}
                         {c.cekSahibi && c.cekSahibi !== c.borclu && <span className="block text-[11px] font-normal text-ink-500 truncate" data-testid="cek-owner">{t('checks', 'owner')}: {c.cekSahibi}</span>}
                       </td>
                       <td className="px-2 py-2 text-ink-500 whitespace-nowrap">{fmtDate(c.islemTarihi)}</td>
@@ -500,10 +529,26 @@ export default function CekPortfoyuPage() {
                       </td>
                       <td className="px-2 py-2 text-ink-500 truncate max-w-0" title={c.bankasi || ''}>{c.bankasi || '—'}</td>
                       <td className="px-2 py-2 text-ink-600 font-medium truncate max-w-0">{c.seriNo || '—'}</td>
+                      {isKur ? (
+                        <td className="px-2 py-2 text-xs text-ink-600" data-testid="kur-cell">
+                          {c.kurDoviz && c.kurAlisKuru ? <>
+                            <span className="block font-semibold text-violet-800">{fmt(kurKarsiligi(c.tutar, c.kurAlisKuru) ?? 0)} {c.kurDoviz}</span>
+                            <span className="block whitespace-nowrap">{fmtKur(c.kurAlisKuru)} → {todayRate(rates, c.kurDoviz) ? fmtKur(todayRate(rates, c.kurDoviz)!) : '—'}</span>
+                          </> : '—'}
+                        </td>
+                      ) : (
                       <td className="px-2 py-2 text-ink-500 truncate max-w-0" title={c.aciklama || c.islem}>
                         {c.durum === 'BANKAYA_VERILDI' && c.bankAccount ? `${c.bankAccount.name} — ` : ''}{c.aciklama || c.islem}
                       </td>
-                      <td className={`px-2 py-2 text-right font-semibold whitespace-nowrap ${tone === 'overdue' ? 'text-red-700' : 'text-ink-800'}`}>{fmt(c.tutar)} {c.currency}</td>
+                      )}
+                      <td className={`px-2 py-2 text-right font-semibold whitespace-nowrap ${tone === 'overdue' ? 'text-red-700' : 'text-ink-800'}`}>
+                        {fmt(c.tutar)} {c.currency}
+                        {isKur && kf && (
+                          <span data-testid="kur-fark" className={`block text-[11px] ${kf.farkTl >= 0 ? 'text-emerald-700' : 'text-red-600'}`}>
+                            {kf.farkTl >= 0 ? '+' : ''}{fmt(kf.farkTl)} TL ({kf.farkYuzde >= 0 ? '+' : ''}{kf.farkYuzde.toLocaleString('tr-TR')}%)
+                          </span>
+                        )}
+                      </td>
                       <td className="px-2 py-2 text-center">
                         <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${DURUM_COLOR[c.durum] || 'bg-ink-100 text-ink-600'}`}>
                           {DURUM_LABEL[c.durum] || c.durum}
@@ -553,6 +598,13 @@ export default function CekPortfoyuPage() {
                           <span className={`px-2 py-0.5 rounded-full font-semibold ${DURUM_COLOR[c.durum] || 'bg-ink-100 text-ink-600'}`}>{DURUM_LABEL[c.durum] || c.durum}</span>
                         </div>
                         <p className="text-xs text-ink-400 truncate mt-0.5">{[c.bankasi, c.seriNo].filter(Boolean).join(' · ') || '—'}</p>
+                        {c.kurTakip && (() => {
+                          const kf = kurFarki(c.tutar, c.kurAlisKuru, todayRate(rates, c.kurDoviz));
+                          const dv = kurKarsiligi(c.tutar, c.kurAlisKuru);
+                          return <p className="text-xs text-violet-800 mt-0.5">Kur takipli · {c.kurDoviz} {c.kurAlisKuru ? fmtKur(c.kurAlisKuru) : ''}
+                            {dv != null ? <> · ≈ {fmt(dv)} {c.kurDoviz}</> : null}
+                            {kf ? <> · <span className={kf.farkTl >= 0 ? 'text-emerald-700' : 'text-red-600'}>{kf.farkTl >= 0 ? '+' : ''}{fmt(kf.farkTl)} TL</span></> : null}</p>;
+                        })()}
                       </div>
                       <button aria-label="İşlemler"
                         onClick={(e) => { setMenuPos(menuAt(e.currentTarget as HTMLElement)); setOpenDropdown(c.id); }}

@@ -8,6 +8,8 @@ import { parsePaymentNotes } from '@/lib/receipt-doc';
 import { withChequeNotes } from '@/lib/cek-edit';
 import { receiptBlockMessage, ReceiptError } from '@/lib/receipts';
 import { round2, isCurrency } from '@/lib/money';
+import { parseKurTakip, type KurTakipInput } from '@/lib/cek-kur';
+import { rateOn } from '@/lib/exchange-rates';
 
 type Tx = Prisma.TransactionClient;
 type Db = Tx | typeof prisma;
@@ -52,6 +54,8 @@ export type ChequeEdit = {
   /** Ödeme tarafındaki açıklama (çek alanları dışındaki kısım); verilmezse eski açıklama korunur */
   paymentNote?: string | null;
   paymentDate?: Date;
+  /** Kur takibi (gönderildiyse); kur boşsa mevcut kur korunur ya da o günün kuru yazılır */
+  kur?: KurTakipInput;
 };
 
 /**
@@ -104,6 +108,21 @@ export async function applyChequeEdit(tx: Tx, companyId: string, cek: Cek | null
     if (e.customerAmount !== undefined) data.customerAmount = e.customerAmount;
     // Döviz cariyle aynı olursa çapraz döviz karşılığı anlamsızlaşır
     if (cek.customerCurrency && currency === cek.customerCurrency) data.customerAmount = null;
+    if (e.kur) {
+      if (e.kur.kurTakip && currency !== 'TRY') throw new ReceiptError('Kur takibi yalnız TL çeklerde yapılır');
+      let kur = e.kur.kurAlisKuru;
+      if (e.kur.kurTakip && kur == null) {
+        kur = cek.kurTakip && cek.kurDoviz === e.kur.kurDoviz && cek.kurAlisKuru ? cek.kurAlisKuru
+          : await rateOn(e.kur.kurDoviz!, (e.islemTarihi ?? cek.islemTarihi).toISOString().slice(0, 10)).catch(() => null);
+        if (!kur) throw new ReceiptError('Alış kurunu girin');
+      }
+      data.kurTakip = e.kur.kurTakip;
+      data.kurDoviz = e.kur.kurTakip ? e.kur.kurDoviz : null;
+      data.kurAlisKuru = e.kur.kurTakip ? kur : null;
+    } else if (cek.kurTakip && currency !== 'TRY') {
+      // Çek dövize çevrildi: kur takibi anlamsızlaşır
+      data.kurTakip = false; data.kurDoviz = null; data.kurAlisKuru = null;
+    }
     await tx.cek.update({ where: { id: cek.id }, data });
   }
 
@@ -154,6 +173,12 @@ export function parseChequeEdit(b: any, parse: { amount: (v: unknown) => number;
     e.borclu = v;
   }
   if (has('faturali')) e.faturali = b.faturali === true;
+  if (has('kurTakip')) {
+    // Döviz kontrolü applyChequeEdit'te (son döviz belli olunca) yapılır
+    const k = parseKurTakip(b, 'TRY');
+    if (!k.ok) return { error: k.error };
+    e.kur = k.value;
+  }
   if (has('currency')) {
     if (!isCurrency(b.currency)) return { error: 'Döviz geçersiz' };
     e.currency = b.currency;

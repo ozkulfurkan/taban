@@ -9,7 +9,8 @@ import { useLinkSheet } from '@/components/link-sheet';
 import { notify } from '@/core/dialog';
 import { sendDocMail } from '@/core/doc-mail';
 import { shareStatementPdf, useStatement, type PartyKind } from '@/core/statement';
-import { useTheme } from '@/hooks/use-theme';
+import { useScheme, useTheme } from '@/hooks/use-theme';
+import { hareketTone } from '@shared/statement-colors';
 import type { StatementRow } from '@shared/statement-rows';
 
 type Range = '1' | '3' | '6' | '12' | 'year';
@@ -22,6 +23,7 @@ function rangeFrom(r: Range) {
 
 export default function Ekstre() {
   const c = useTheme();
+  const dark = useScheme() === 'dark';
   const { user } = useAuth();
   // link: firma ağı karşı ekstresi (bağlı firmanın sizin için tuttuğu kayıtlar)
   const { kind, id, link } = useLocalSearchParams<{ kind: PartyKind; id: string; link?: string }>();
@@ -102,11 +104,13 @@ export default function Ekstre() {
         {main.length === 0 ? <Empty message="Bu dönemde hareket yok." /> : main.map(r => {
           const sub = items[r.id];
           const isOpen = !!open[r.id];
+          const tone = hareketTone(r.hareket).hex;
           return (
-            <Card key={r.id} testID={`row-${r.id}`}>
+            <Card key={r.id} testID={`row-${r.id}`}
+              style={{ borderLeftWidth: 4, borderLeftColor: tone.bar, ...(dark ? null : { backgroundColor: tone.bg }) }}>
               <View style={styles.rowHead}>
                 <View style={{ flex: 1, minWidth: 0 }}>
-                  <T style={{ fontWeight: '600' }}>{r.hareket}{r.belgeNo ? ` · ${r.belgeNo}` : ''}</T>
+                  <T style={{ fontWeight: '600' }}><T style={{ fontWeight: '700' }} color={dark ? tone.bar : tone.text}>{r.hareket}</T>{r.belgeNo ? ` · ${r.belgeNo}` : ''}</T>
                   <T variant="small">{formatDate(r.date)}{r.dueDate ? ` · Vade ${formatDate(r.dueDate)}` : ''}</T>
                 </View>
                 <T variant="money" color={r.borc > 0 ? c.text : c.success}>
