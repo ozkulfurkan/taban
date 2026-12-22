@@ -9,7 +9,7 @@ mobil uygulamayı etkileyen **10 iş** (hata düzeltmesi ya da yeni geliştirme)
 - Her derlemeden sonra sayaç sıfırlanır ve aşağıya not edilir.
 - **Sürüm numarası:** App Store'da yayınlanan sürüme yeni derleme gönderilemez. Her mağaza derlemesinden önce `mobile/app.json` içindeki `version` artırılır (1.0.1, 1.0.2…). Derleme numarasını EAS kendisi artırır.
 
-## Derleme bekleyen mobil işler: 7 / 10
+## Derleme bekleyen mobil işler: 8 / 10
 
 | İş | Açıklama | PR |
 | --- | --- | --- |
@@ -20,6 +20,7 @@ mobil uygulamayı etkileyen **10 iş** (hata düzeltmesi ya da yeni geliştirme)
 | G-65 | Mobilde ekstre, fatura ve e-İrsaliyeyi e-postayla PDF gönderme | [#196](https://github.com/ozkulfurkan/taban/pull/196) |
 | G-68, G-69 | Mobil ekstrede renkli kartlar; kur takipli çek ekleme ve "Kur takipli" sekmesi | [#200](https://github.com/ozkulfurkan/taban/pull/200) |
 | G-71 | Mobilde Maliyet Hesaplama (tabancı ve hammaddeci), animasyonlu görsel | [#203](https://github.com/ozkulfurkan/taban/pull/203) |
+| G-72 | Ana sayfa kutucukları gruplandı ve sadeleşti | [#204](https://github.com/ozkulfurkan/taban/pull/204) |
 
 Not: İlk Android derlemesi (Google Play dahili test, [#42](https://github.com/ozkulfurkan/taban/pull/42)) sayaçtan bağımsız yapılır; o derleme yukarıdaki işleri de Android'e getirir.
 
