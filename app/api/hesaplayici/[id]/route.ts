@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
+import { parseVade } from '@/lib/material-calc';
 
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
@@ -29,6 +30,8 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 
   const body = await req.json();
   const { name, notes, kurUsd, kurEur, kdvRate, laborPerKg, laborCur, items } = body;
+  const vade = parseVade(body);
+  if (!vade.ok) return NextResponse.json({ error: vade.error }, { status: 400 });
 
   await prisma.materialCalculationItem.deleteMany({ where: { calculationId: params.id } });
 
@@ -42,6 +45,8 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
       kdvRate: parseFloat(kdvRate) || 0.20,
       laborPerKg: parseFloat(laborPerKg) || 0,
       laborCur: laborCur || 'TRY',
+      ...(vade.vadeOrani !== undefined ? { vadeOrani: vade.vadeOrani } : {}),
+      ...(vade.vadeAy !== undefined ? { vadeAy: vade.vadeAy } : {}),
       items: {
         // Boş adlı satırlar kaydedilmez
         create: (items || []).filter((item: any) => String(item?.name ?? '').trim()).map((item: any, idx: number) => ({

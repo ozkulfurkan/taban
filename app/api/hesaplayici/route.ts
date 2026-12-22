@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
+import { parseVade } from '@/lib/material-calc';
 
 export async function GET() {
   const session = await getServerSession(authOptions);
@@ -24,6 +25,8 @@ export async function POST(req: NextRequest) {
 
   const body = await req.json();
   const { name, notes, kurUsd, kurEur, kdvRate, laborPerKg, laborCur, items } = body;
+  const vade = parseVade(body);
+  if (!vade.ok) return NextResponse.json({ error: vade.error }, { status: 400 });
 
   if (!name?.trim()) return NextResponse.json({ error: 'Ad zorunludur' }, { status: 400 });
 
@@ -37,6 +40,8 @@ export async function POST(req: NextRequest) {
       kdvRate: parseFloat(kdvRate) || 0.20,
       laborPerKg: parseFloat(laborPerKg) || 0,
       laborCur: laborCur || 'TRY',
+      vadeOrani: vade.vadeOrani ?? 0,
+      vadeAy: vade.vadeAy ?? 0,
       items: {
         // Boş adlı satırlar kaydedilmez
         create: (items || []).filter((item: any) => String(item?.name ?? '').trim()).map((item: any, idx: number) => ({

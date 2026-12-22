@@ -6,24 +6,8 @@ import { useSession } from 'next-auth/react';
 import AppShell from '@/app/components/app-shell';
 import Link from 'next/link';
 import { Calculator, Plus, Loader2, Trash2, ChevronRight, AlertTriangle } from '@/app/components/icons';
+import { calcSaved } from '@/lib/material-calc';
 
-function rowCostTL(qty: number, price: number, currency: string, kurUsd: number, kurEur: number) {
-  const m = currency === 'USD' ? kurUsd : currency === 'EUR' ? kurEur : 1;
-  return qty * price * m;
-}
-
-function calcPerKg(calc: any): { perKgTL: number; perKgUSD: number } {
-  const items: any[] = calc.items || [];
-  const totalWeight = items.reduce((s: number, i: any) => s + (i.qty || 0), 0);
-  const matCostExVat = items.reduce((s: number, i: any) =>
-    s + rowCostTL(i.qty || 0, i.unitPriceExVat || 0, i.currency, calc.kurUsd, calc.kurEur), 0);
-  const matCostInVat = matCostExVat * (1 + (calc.kdvRate || 0));
-  const laborMult = calc.laborCur === 'USD' ? calc.kurUsd : calc.laborCur === 'EUR' ? calc.kurEur : 1;
-  const laborTL = (calc.laborPerKg || 0) * totalWeight * laborMult;
-  const perKgTL = totalWeight > 0 ? (matCostInVat + laborTL) / totalWeight : 0;
-  const perKgUSD = calc.kurUsd > 0 ? perKgTL / calc.kurUsd : 0;
-  return { perKgTL, perKgUSD };
-}
 
 export default function HesaplayiciPage() {
   const { data: session } = useSession();
@@ -92,7 +76,7 @@ export default function HesaplayiciPage() {
             </div>
             <div className="divide-y divide-ink-100">
               {calculations.map(c => {
-                const { perKgTL, perKgUSD } = calcPerKg(c);
+                const { perKgTL, perKgUSD, vadeli, vadeliPerKgUSD } = calcSaved(c);
                 return (
                   <div key={c.id} className="grid grid-cols-[1fr_160px_160px_48px] items-center hover:bg-ink-50/80 transition-colors group">
                     <Link href={`/hesaplayici/${c.id}`} className="px-4 py-3 flex items-center gap-2 min-w-0">
@@ -113,6 +97,11 @@ export default function HesaplayiciPage() {
                       <span className="text-sm font-semibold text-ink-600">
                         {perKgUSD.toLocaleString('tr-TR', { minimumFractionDigits: 4, maximumFractionDigits: 4 })} $
                       </span>
+                      {vadeli && (
+                        <span className="block text-[11px] text-brand-700" data-testid="vade-list">
+                          {c.vadeAy} ay vadeli: {vadeliPerKgUSD.toLocaleString('tr-TR', { minimumFractionDigits: 4, maximumFractionDigits: 4 })} $
+                        </span>
+                      )}
                     </div>
                     <div className="flex items-center justify-center">
                       <button
