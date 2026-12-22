@@ -17,7 +17,7 @@ import { useTheme } from '@/hooks/use-theme';
 const CURRENCIES = ['TRY', 'USD', 'EUR'] as const;
 type Category = { id: string; name: string };
 
-// Yeni ürün (web /products/new ile aynı alanlar ve uç). Reçete/maliyet web'de ürün detayından girilir.
+// Yeni ürün (web /products/new ile aynı alanlar ve uç). Reçete/maliyet /maliyet ekranından girilir.
 export default function NewProduct() {
   const c = useTheme();
   const qc = useQueryClient();
@@ -90,7 +90,7 @@ export default function NewProduct() {
         </View>
 
         <Field label="Açıklama" value={f.description} onChangeText={set('description')} multiline style={{ minHeight: 60, paddingTop: 12 }} />
-        {!isMaterial ? <T variant="small">Reçete (hammadde, gramaj) ve maliyet hesabı web&apos;de ürün sayfasından eklenir.</T> : null}
+        {!isMaterial ? <T variant="small">Reçete (hammadde, gramaj) ve kâr için Ana sayfa → Maliyet Hesaplama&apos;yı kullanın; ürün oradan da oluşturulabilir.</T> : null}
         {error ? <T color={c.danger} testID="product-error">{error}</T> : null}
         <Button title="Kaydet" onPress={save} loading={saving} testID="product-save" />
       </Screen>

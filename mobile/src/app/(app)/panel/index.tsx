@@ -26,6 +26,8 @@ const TILES: Tile[] = [
   { label: 'Müşteriler', icon: 'people', href: '/cariler?kind=customer', tone: 'primary', testID: 'home-customers' },
   { label: 'Tedarikçiler', icon: 'truck', href: '/cariler?kind=supplier', tone: 'primary', testID: 'home-suppliers' },
   { label: 'Ürünler', icon: 'tag', href: '/urunler', tone: 'primary', testID: 'home-products' },
+  // Tabancıda ürün reçetesini yazar (Ürünler izni); hammaddecide izin aranmaz (aşağıda costOn)
+  { label: 'Maliyet Hesaplama', icon: 'calculator', href: '/maliyet', tone: 'warning', testID: 'home-cost' },
   { label: 'Katalog', icon: 'catalog', href: '/katalog', tone: 'success', testID: 'home-catalog' },
   { label: 'Satışlar', icon: 'doc', href: '/belgeler?tab=sale', tone: 'success', testID: 'home-sales' },
   { label: 'Alışlar', icon: 'cart', href: '/belgeler?tab=purchase', tone: 'warning', testID: 'home-purchases' },
@@ -71,7 +73,8 @@ export default function Home() {
   const incomingOn = !!incoming.data?.configured;
   // G-15: Firma Ağı kutucuğu yalnız firma sahibi / yöneticide
   const manager = useIsManager();
-  const tiles = TILES.filter(t => (t.testID !== 'home-incoming' || incomingOn) && (t.testID !== 'home-network' || manager) && (!t.module || !moduleOff(t.module)) && (!t.write || canWrite) && (restricted
+  const costOn = owner || has('products') || (user?.type === 'staff' && user.companyType === 'MATERIAL_SUPPLIER');
+  const tiles = TILES.filter(t => (t.testID !== 'home-cost' || costOn) && (t.testID !== 'home-incoming' || incomingOn) && (t.testID !== 'home-network' || manager) && (!t.module || !moduleOff(t.module)) && (!t.write || canWrite) && (restricted
     ? (t.page ? has(t.page) : t.testID === 'home-settings')
     : (!t.page || owner || has(t.page))));
   const tones: Record<Tone, { fg: string; bg: string }> = {

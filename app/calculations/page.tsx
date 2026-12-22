@@ -46,14 +46,14 @@ export default function CalculationsPage() {
             <h1 className="page-title">{t('calculation', 'history')}</h1>
             <p className="text-ink-500 text-sm">{t('calculation', 'title')}</p>
           </div>
-          <Link href="/products/new?from=maliyet" data-testid="calc-new-product" className="flex items-center gap-2 px-4 py-2.5 bg-brand-700 hover:bg-brand-800 text-white rounded-lg font-medium transition-colors shadow-sm">
+          <Link href="/maliyet/yeni" data-testid="calc-new-product" className="flex items-center gap-2 px-4 py-2.5 bg-brand-700 hover:bg-brand-800 text-white rounded-lg font-medium transition-colors shadow-sm">
             <Calculator className="w-4 h-4" />
-            Yeni ürün ve maliyet
+            Yeni maliyet hesabı
           </Link>
         </div>
         {/* B-3: maliyet tek yerde, ürün kartında; eski hesaplamalar burada okunur ve ürüne dönüştürülür */}
         <div className="bg-brand-50 border border-brand-200 rounded-xl px-4 py-3 text-sm text-brand-900" data-testid="calc-info">
-          Maliyet hesabı artık <strong>ürün kartında</strong> yapılır: ürünü kaydedin, parçalarını (hammadde ve gram) ekleyin; maliyet ve satış fiyatı orada hesaplanır.
+          Maliyet hesabı artık <strong><Link href="/maliyet" className="underline">Maliyet Hesaplama</Link></strong> ekranında yapılır ve ürün kartına kaydedilir.
           Aşağıdaki eski hesaplamaları açıp <strong>&quot;Bu hesaplamadan ürün oluştur&quot;</strong> ile ürüne dönüştürebilirsiniz.
         </div>
 

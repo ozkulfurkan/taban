@@ -1,4 +1,4 @@
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Switch, View } from 'react-native';
 
@@ -8,7 +8,7 @@ import { Button, Card, ErrorState, Field, ListRow, Loading, Screen, Section, T }
 import { api } from '@/core/api';
 import { isPairUnit } from '@/core/portal';
 import { splitColors } from '@shared/product-colors';
-import { useCanWrite } from '@/core/auth';
+import { useAuth, useCanSee, useCanWrite } from '@/core/auth';
 import { notify } from '@/core/dialog';
 import { uploadProductImage } from '@/core/product-image';
 import { setPortalVisibility } from '@/core/portal-visibility';
@@ -33,6 +33,8 @@ const MAX_ROWS = 50;
 export default function StockDetail() {
   const c = useTheme();
   const canWrite = useCanWrite();
+  const { user } = useAuth();
+  const canCost = useCanSee('products') && user?.type === 'staff' && user.companyType !== 'MATERIAL_SUPPLIER';
   const { kind: k, id } = useLocalSearchParams<{ kind: StockKind; id: string }>();
   const kind: StockKind = k === 'material' ? 'material' : 'product';
   const q = useApi<Ekstre>(`/api/${KIND_PATH[kind]}/${id}/ekstre`);
@@ -105,6 +107,10 @@ export default function StockDetail() {
               <Button title="Sayım" icon="edit" variant="secondary" onPress={() => setAdjust('count')} style={styles.action} testID="stock-count" />
             ) : null}
           </View>
+        ) : null}
+
+        {kind === 'product' && canCost ? (
+          <Button title="Maliyet ve kâr" icon="calculator" variant="secondary" onPress={() => router.push(`/maliyet/${id}`)} testID="product-cost" />
         ) : null}
 
         <Section title="Hareketler">
