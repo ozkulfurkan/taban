@@ -3,6 +3,8 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { Loader2, FileDown, RefreshCw, ChevronDown, ChevronRight, Phone, MapPin, LinkIcon, ArrowRight } from '@/app/components/icons';
 import { BrandMark } from '@/app/components/brand-mark';
+import StatementLegend from '@/app/components/statement-legend';
+import { hareketTone } from '@/lib/statement-colors';
 import { formatDate, toDateInputValue } from '@/lib/time';
 import { buildCustomerRows, buildSupplierRows, type StatementRow } from '@/lib/statement-rows';
 import { exportStatementPdf } from '@/lib/statement-export';
@@ -175,6 +177,7 @@ export function SharedStatement({ endpoint, embedded, invalidOn404, footer, prom
           </div>
         ) : (
           <>
+            <StatementLegend rows={mainRows} />
             {/* Masaüstü tablo */}
             <div className="hidden md:block bg-white rounded-2xl shadow-card border border-ink-200 overflow-hidden">
               <table className="w-full text-sm">
@@ -192,14 +195,15 @@ export function SharedStatement({ endpoint, embedded, invalidOn404, footer, prom
                   {mainRows.map(r => {
                     const sub = items[r.id];
                     const isOpen = !!open[r.id];
+                    const tone = hareketTone(r.hareket);
                     return (
                       <Fragment key={r.id}>
-                        <tr className={sub ? 'cursor-pointer hover:bg-ink-50' : ''} onClick={sub ? () => toggle(r.id) : undefined}>
+                        <tr data-group={tone.group} className={`border-l-4 ${tone.bar} ${tone.row} ${sub ? 'cursor-pointer hover:brightness-[0.97]' : ''}`} onClick={sub ? () => toggle(r.id) : undefined}>
                           <td className="px-4 py-3 whitespace-nowrap text-ink-700">
                             {formatDate(r.date)}
                             {r.dueDate && <div className="text-xs text-ink-400">Vade {formatDate(r.dueDate)}</div>}
                           </td>
-                          <td className="px-4 py-3 whitespace-nowrap font-medium text-ink-800">{r.hareket}</td>
+                          <td className="px-4 py-3 whitespace-nowrap"><span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${tone.badge}`}>{r.hareket}</span></td>
                           <td className="px-4 py-3 text-ink-600">
                             <div className="flex items-start gap-1">
                               {sub && (isOpen ? <ChevronDown className="w-4 h-4 mt-0.5 text-ink-400 shrink-0" /> : <ChevronRight className="w-4 h-4 mt-0.5 text-ink-400 shrink-0" />)}
@@ -216,7 +220,7 @@ export function SharedStatement({ endpoint, embedded, invalidOn404, footer, prom
                           <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap font-semibold text-ink-900">{fmt(r.bakiye)}</td>
                         </tr>
                         {sub && isOpen && (
-                          <tr className="bg-amber-50/60">
+                          <tr className={`border-l-4 ${tone.bar} ${tone.sub}`}>
                             <td />
                             <td colSpan={5} className="px-4 pb-3 pt-1">
                               <ItemTable items={sub} />
@@ -243,8 +247,9 @@ export function SharedStatement({ endpoint, embedded, invalidOn404, footer, prom
               {mainRows.map(r => {
                 const sub = items[r.id];
                 const isOpen = !!open[r.id];
+                const tone = hareketTone(r.hareket);
                 return (
-                  <div key={r.id} className="bg-white rounded-xl shadow-card border border-ink-200 p-4">
+                  <div key={r.id} data-group={tone.group} className={`rounded-xl shadow-card border border-ink-200 border-l-4 ${tone.bar} ${tone.row} p-4`}>
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <p className="font-semibold text-ink-800">{r.hareket}{r.belgeNo ? ` · ${r.belgeNo}` : ''}</p>

@@ -19,9 +19,11 @@ import { useLanguage } from '@/lib/i18n/language-context';
 import FitText from '@/app/components/fit-text';
 import MoreMenu from '@/app/components/more-menu';
 import DecimalInput from '@/app/components/decimal-input';
+import KurBadge from '@/app/components/kur-badge';
 import BackLink from '@/app/components/back-link';
 import { CustomerNetworkCard } from '@/app/components/network';
 import { totalsByCurrency } from '@/lib/cek';
+import { KUR_DOVIZLER, kurKarsiligi, todayRate } from '@/lib/cek-kur';
 import { COUNTRIES } from '@/lib/countries';
 import { addJsPdfFooter } from '@/lib/pdf-footer';
 
@@ -491,17 +493,34 @@ function CekTanimModal({ borclu: defaultBorclu, customerCurrency, onClose, onAdd
     customerAmount: '',
     seriNo: '',
     bankasi: '',
+    kurTakip: false,
+    kurDoviz: 'USD',
+    kurAlisKuru: '',
   });
+  const [rates, setRates] = useState<{ usd?: number; eur?: number }>({});
+  useEffect(() => { fetch('/api/exchange-rates').then(r => r.json()).then(d => { if (d?.usd || d?.eur) setRates(d); }).catch(() => {}); }, []);
 
   const set = (k: string, v: string | boolean) => setForm(f => ({ ...f, [k]: v }));
   const isCrossCurrency = form.currency !== customerCurrency;
-  const ready = !!form.vadesi && !!form.tutar && !!form.cekSahibi.trim() && (!isCrossCurrency || !!form.customerAmount);
+  const kurOn = form.kurTakip && form.currency === 'TRY';
+  const kurNum = parseFloat(String(form.kurAlisKuru).replace(',', '.'));
+  // Kur kutusu açılınca / döviz değişince bugünkü kur önerilir (kullanıcı değiştirebilir)
+  useEffect(() => {
+    if (!form.kurTakip) return;
+    const r = todayRate(rates, form.kurDoviz);
+    if (r) setForm(f => ({ ...f, kurAlisKuru: r.toFixed(4) }));
+  }, [form.kurTakip, form.kurDoviz, rates]);
+  const ready = !!form.vadesi && !!form.tutar && !!form.cekSahibi.trim() && (!isCrossCurrency || !!form.customerAmount)
+    && (!kurOn || kurNum > 0);
 
   const handleAdd = () => {
     if (!ready) return;
     if (isCrossCurrency && !form.customerAmount) return;
     onAdd({
       ...form,
+      kurTakip: kurOn,
+      kurDoviz: kurOn ? form.kurDoviz : null,
+      kurAlisKuru: kurOn ? kurNum : null,
       customerAmount: isCrossCurrency ? parseFloat(form.customerAmount) : null,
       customerCurrency: isCrossCurrency ? customerCurrency : null,
       id: Math.random().toString(36).slice(2),
@@ -587,6 +606,38 @@ function CekTanimModal({ borclu: defaultBorclu, customerCurrency, onClose, onAdd
               className="w-4 h-4 accent-brand-700" data-testid="cek-faturali" />
             Faturalı <span className="text-xs text-ink-400">(makbuz kesilecek çekler listesine düşer)</span>
           </label>
+          {form.currency === 'TRY' && (
+            <div className={`rounded-xl ${form.kurTakip ? 'bg-violet-50 border border-violet-200 p-3 space-y-2' : ''}`}>
+              <label className="flex items-center gap-2 text-sm text-ink-700 cursor-pointer">
+                <input type="checkbox" checked={form.kurTakip} onChange={e => set('kurTakip', e.target.checked)}
+                  className="w-4 h-4 accent-violet-700" data-testid="cek-kur-takip" />
+                Kur takipli <span className="text-xs text-ink-400">(değeri dövize bağlı izlenir)</span>
+              </label>
+              {form.kurTakip && (
+                <>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label htmlFor="cek-kur-doviz" className="text-xs font-medium text-violet-800 mb-1 block">Döviz</label>
+                      <select id="cek-kur-doviz" value={form.kurDoviz} onChange={e => set('kurDoviz', e.target.value)} data-testid="cek-kur-doviz"
+                        className="w-full px-3 py-2 border border-violet-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-violet-500 bg-white">
+                        {KUR_DOVIZLER.map(d => <option key={d}>{d}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="cek-kur-alis" className="text-xs font-medium text-violet-800 mb-1 block">Alış kuru (1 {form.kurDoviz} = ? TL) *</label>
+                      <DecimalInput id="cek-kur-alis" value={form.kurAlisKuru} onChange={e => set('kurAlisKuru', e.target.value)} data-testid="cek-kur-alis"
+                        className="w-full px-3 py-2 border border-violet-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-violet-500 text-right bg-white" />
+                    </div>
+                  </div>
+                  {kurNum > 0 && parseFloat(form.tutar) > 0 && (
+                    <p className="text-xs text-violet-800" data-testid="cek-kur-karsilik">
+                      ≈ {fmt(kurKarsiligi(parseFloat(form.tutar), kurNum) ?? 0)} {form.kurDoviz} (çekin alındığı günkü kurla)
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
+          )}
           <div className="flex justify-end gap-2 pt-2">
             <button onClick={onClose} className="px-4 py-2 text-sm text-ink-600 border border-ink-200 rounded-lg hover:bg-ink-50">{t('common', 'cancel')}</button>
             <button onClick={handleAdd} disabled={!ready} data-testid="cek-tanim-ok"
@@ -631,6 +682,9 @@ function CekKayitModal({ customer, onClose, onSaved }: { customer: any; onClose:
             customerCurrency: c.customerCurrency ?? null,
             seriNo: c.seriNo || null,
             bankasi: c.bankasi || null,
+            kurTakip: !!c.kurTakip,
+            kurDoviz: c.kurDoviz ?? null,
+            kurAlisKuru: c.kurAlisKuru ?? null,
           })
       ));
       if (receiptAlso) await issueReceiptFor({ type: 'TAHSILAT', customerId: customer.id, cekIds: saved.map(c => c.id) });
@@ -690,7 +744,7 @@ function CekKayitModal({ customer, onClose, onSaved }: { customer: any; onClose:
                     {checks.map(c => (
                       <tr key={c.id} className="border-t border-ink-100">
                         <td className="px-3 py-2 font-medium">{fmt(parseFloat(c.tutar))} {c.currency}</td>
-                        <td className="px-3 py-2 text-ink-700 max-w-[140px] truncate" title={c.cekSahibi}>{c.cekSahibi}{c.faturali && <span className="ml-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">Faturalı</span>}</td>
+                        <td className="px-3 py-2 text-ink-700 max-w-[140px] truncate" title={c.cekSahibi}>{c.cekSahibi}{c.faturali && <span className="ml-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">Faturalı</span>}<KurBadge cek={c} /></td>
                         <td className="px-3 py-2 text-ink-500">{fmtDate(c.vadesi)}</td>
                         <td className="px-3 py-2 text-ink-500">{c.bankasi || '—'}</td>
                         <td className="px-3 py-2 text-ink-500">{c.seriNo || '—'}</td>

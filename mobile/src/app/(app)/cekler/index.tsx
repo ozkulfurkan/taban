@@ -16,6 +16,7 @@ import { formatDate, money } from '@/core/format';
 import { useApi } from '@/core/query';
 import { useTheme } from '@/hooks/use-theme';
 import { daysToVade, totalsByCurrency, vadeTone, weightedAvgVade } from '@shared/cek';
+import { kurFarki, kurKarsiligi, todayRate } from '@shared/cek-kur';
 
 type Page = { cekler: Cek[]; page: number; pages: number; totals: { currency: string; count: number; total: number; avgVadeMs: number | null }[] };
 
@@ -26,6 +27,8 @@ const TABS: { key: string; label: string }[] = [
   { key: 'ODENDI', label: 'Ödendi' },
   { key: '', label: 'Tümü' },
 ];
+/** "Kur takipli" sekmesi: işaretli çekler, durumdan bağımsız (tedarikçiye verilse de listelenir) */
+const KUR = 'KUR';
 /** "Makbuz" sekmesi: faturalı, makbuzu kesilmemiş çekler (web'deki "Makbuz kesilecek çekler") */
 const MAKBUZ = 'MAKBUZ';
 
@@ -45,6 +48,7 @@ export default function Cekler() {
   const [term, setTerm] = useState('');
   useEffect(() => { const t = setTimeout(() => setTerm(search.trim()), 350); return () => clearTimeout(t); }, [search]);
   const makbuz = durum === MAKBUZ;
+  const kur = durum === KUR;
   const pending = useApi<Page & { total: number }>('/api/cek', { makbuz: 'bekleyen', page: 1 });
   const pendingCount = pending.data?.total ?? 0;
   const [marking, setMarking] = useState<string | null>(null);
@@ -53,7 +57,9 @@ export default function Cekler() {
     queryKey: ['cekler', durum, vade, term],
     initialPageParam: 1,
     queryFn: ({ pageParam, signal }) => api<Page>('/api/cek', {
-      query: makbuz ? { page: pageParam, makbuz: 'bekleyen', vade, q: term } : { page: pageParam, durum, vade, q: term }, signal,
+      query: makbuz ? { page: pageParam, makbuz: 'bekleyen', vade, q: term }
+        : kur ? { page: pageParam, kurTakip: '1', vade, q: term }
+        : { page: pageParam, durum, vade, q: term }, signal,
     }),
     getNextPageParam: last => (last.page < last.pages ? last.page + 1 : undefined),
   });
@@ -100,6 +106,7 @@ export default function Cekler() {
         <View style={{ gap: 12, paddingVertical: 12 }}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}>
             {TABS.map(t => <Chip key={t.key} label={t.label} on={durum === t.key} onPress={() => changeTab(t.key)} />)}
+            <Chip label="Kur takipli" on={kur} onPress={() => changeTab(KUR)} testID="cek-tab-kur" />
             <Chip label={pendingCount ? `Makbuz (${pendingCount})` : 'Makbuz'} on={makbuz} tone="warning" onPress={() => changeTab(MAKBUZ)} testID="cek-tab-makbuz" />
           </ScrollView>
           <View style={{ paddingHorizontal: 16 }}>
@@ -134,6 +141,7 @@ export default function Cekler() {
       renderItem={({ item }) => (
         <CekRow
           cek={item}
+          rates={rates.data}
           selecting={selecting}
           checked={!!selected[item.id]}
           onPress={() => (selecting ? toggle(item) : setDetail(item))}
@@ -229,6 +237,16 @@ export default function Cekler() {
             <T variant="small">Vade: {formatDate(detail.vadesi)}{detail.islemTarihi ? ` · İşlem: ${formatDate(detail.islemTarihi)}` : ''}</T>
             {detail.bankasi || detail.seriNo ? <T variant="small">{[detail.bankasi, detail.seriNo ? `Seri ${detail.seriNo}` : ''].filter(Boolean).join(' · ')}</T> : null}
             {detail.customerAmount ? <T variant="small">Müşteriye yansıyan: {money(detail.customerAmount, '').trim()}</T> : null}
+            {detail.kurTakip ? (() => {
+              const today = todayRate(rates.data, detail.kurDoviz);
+              const kf = kurFarki(detail.tutar, detail.kurAlisKuru, today);
+              return (
+                <T variant="small" testID="cek-detail-kur">
+                  Kur takipli · {detail.kurDoviz} · alış kuru {detail.kurAlisKuru?.toLocaleString('tr-TR', { maximumFractionDigits: 4 })}
+                  {kf ? ` · bugün ${today!.toLocaleString('tr-TR', { maximumFractionDigits: 4 })} · ≈ ${money(kf.dovizTutar, detail.kurDoviz || '')} · fark ${kf.farkTl >= 0 ? '+' : ''}${money(kf.farkTl, 'TRY')} (%${kf.farkYuzde.toLocaleString('tr-TR')})` : ''}
+                </T>
+              );
+            })() : null}
             {detail.aciklama ? <T variant="small">{detail.aciklama}</T> : null}
           </View>
         ) : null}
@@ -237,8 +255,8 @@ export default function Cekler() {
   );
 }
 
-function CekRow({ cek, selecting, checked, onPress, onLongPress, onReceipt, receiptBusy }: {
-  cek: Cek; selecting: boolean; checked: boolean; onPress: () => void; onLongPress?: () => void;
+function CekRow({ cek, rates, selecting, checked, onPress, onLongPress, onReceipt, receiptBusy }: {
+  cek: Cek; rates?: { usd?: number; eur?: number } | null; selecting: boolean; checked: boolean; onPress: () => void; onLongPress?: () => void;
   /** Makbuz sekmesinde "Kesildi" */
   onReceipt?: () => void; receiptBusy?: boolean;
 }) {
@@ -271,6 +289,16 @@ function CekRow({ cek, selecting, checked, onPress, onLongPress, onReceipt, rece
           <T variant="small" numberOfLines={1} testID={`cek-owner-${cek.id}`}>Çek sahibi: {cek.cekSahibi}</T>
         ) : null}
         <T variant="small" numberOfLines={1}>{[cek.bankasi, cek.seriNo].filter(Boolean).join(' · ') || cek.borclu}</T>
+        {cek.kurTakip ? (() => {
+          const kf = kurFarki(cek.tutar, cek.kurAlisKuru, todayRate(rates, cek.kurDoviz));
+          return (
+            <T variant="small" color={c.primary} numberOfLines={2} testID={`cek-kur-${cek.id}`}>
+              Kur takipli · {cek.kurDoviz} {cek.kurAlisKuru?.toLocaleString('tr-TR', { maximumFractionDigits: 4 })}
+              {kurKarsiligi(cek.tutar, cek.kurAlisKuru) != null ? ` · ≈ ${money(kurKarsiligi(cek.tutar, cek.kurAlisKuru)!, cek.kurDoviz || '')}` : ''}
+              {kf ? ` · ${kf.farkTl >= 0 ? '+' : ''}${money(kf.farkTl, 'TRY')}` : ''}
+            </T>
+          );
+        })() : null}
         <T variant="small" color={vadeColor} testID={`cek-vade-${cek.id}`}>
           Vade {formatDate(cek.vadesi)}
           {active ? ` · ${d < 0 ? `${-d} gün geçti` : d === 0 ? 'bugün' : `${d} gün kaldı`}` : ''}
