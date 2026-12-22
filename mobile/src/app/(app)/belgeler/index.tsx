@@ -5,9 +5,10 @@ import { FlatList, Platform, Pressable, RefreshControl, View } from 'react-nativ
 
 import { Icon } from '@/components/icon';
 import { Sheet } from '@/components/sheet';
-import { Empty, ErrorState, Field, ListRow, Loading, Segmented } from '@/components/ui';
+import { Empty, ErrorState, Field, LinkCard, ListRow, Loading, Segmented } from '@/components/ui';
 import { api } from '@/core/api';
 import { useCanWrite } from '@/core/auth';
+import { pendingCount, type IncomingList } from '@/core/einvoice';
 import { formatDate, money } from '@/core/format';
 import { useApi } from '@/core/query';
 import { useTheme } from '@/hooks/use-theme';
@@ -38,6 +39,10 @@ export default function Belgeler() {
     getNextPageParam: last => (last.page < last.totalPages ? last.page + 1 : undefined),
   });
   const purchases = useApi<Purchase[]>(tab === 'purchase' ? '/api/purchases' : null);
+
+  // Gelen e-Faturalar buradan açılır; yalnız e-Fatura ayarı yapılmış firmada (n11faturam'a gitmez)
+  const incoming = useApi<IncomingList>(tab === 'purchase' ? '/api/einvoice/incoming' : null, { status: 'NEW' }, { retry: false });
+  const incomingCount = pendingCount(incoming.data);
 
   type Row = { id: string; href: Href; no: string; party: string; date: string; total: number; currency: string; badge?: { label: string } };
   const rows = useMemo((): Row[] => {
@@ -83,6 +88,11 @@ export default function Belgeler() {
           <View style={{ padding: 16, gap: 12 }}>
             <Segmented value={tab} onChange={setTab}
               options={[{ value: 'sale', label: 'Satış' }, { value: 'return', label: 'İade' }, { value: 'purchase', label: 'Alış' }]} />
+            {tab === 'purchase' && incoming.data?.configured ? (
+              <LinkCard icon="inbox" title="Gelen e-Faturalar" count={incomingCount} testID="doc-incoming"
+                subtitle={incomingCount ? 'Alışa kaydedilmemiş faturalar var' : 'Tedarikçilerden gelen e-faturalar'}
+                onPress={() => router.push('/gelen-faturalar')} />
+            ) : null}
             {Platform.OS === 'web' ? <Field label="Ara" value={search} onChangeText={setSearch} placeholder="Belge no ya da cari" testID="doc-search" /> : null}
           </View>
         }
@@ -105,7 +115,7 @@ export default function Belgeler() {
         )}
         onEndReachedThreshold={0.4}
         onEndReached={() => { if (tab !== 'purchase' && invoices.hasNextPage && !invoices.isFetchingNextPage) void invoices.fetchNextPage(); }}
-        refreshControl={<RefreshControl refreshing={active.isRefetching} onRefresh={() => { void active.refetch(); }} />}
+        refreshControl={<RefreshControl refreshing={active.isRefetching} onRefresh={() => { void active.refetch(); if (tab === 'purchase') void incoming.refetch(); }} />}
       />
       <Sheet
         visible={newOpen}
