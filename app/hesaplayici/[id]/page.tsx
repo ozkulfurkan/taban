@@ -7,25 +7,10 @@ import { Plus, Trash2, Loader2, ArrowLeft, Check, AlertTriangle, RefreshCw } fro
 import Link from 'next/link';
 import NumberInput from '@/app/components/number-input';
 import { MATERIAL_NAMES_ID, MaterialNamesList, useMaterialNames } from '../name-suggestions';
+import { calcResults } from '@/lib/material-calc';
+import { VadeFields, VadeResult } from '../vade';
 
 type Item = { name: string; qty: number; currency: string; unitPriceExVat: number; unitPriceInVat: number };
-
-function rowCostTL(qty: number, price: number, currency: string, kurUsd: number, kurEur: number) {
-  const m = currency === 'USD' ? kurUsd : currency === 'EUR' ? kurEur : 1;
-  return qty * price * m;
-}
-
-function calcResults(items: Item[], kurUsd: number, kurEur: number, kdvRate: number, laborPerKg: number, laborCur: string) {
-  const totalWeight = items.reduce((s, i) => s + (i.qty || 0), 0);
-  const matCostExVat = items.reduce((s, i) => s + rowCostTL(i.qty || 0, i.unitPriceExVat || 0, i.currency, kurUsd, kurEur), 0);
-  const kdvAmount = matCostExVat * kdvRate;
-  const matCostInVat = matCostExVat + kdvAmount;
-  const laborMult = laborCur === 'USD' ? kurUsd : laborCur === 'EUR' ? kurEur : 1;
-  const laborTL = (laborPerKg || 0) * totalWeight * laborMult;
-  const perKgTL = totalWeight > 0 ? (matCostInVat + laborTL) / totalWeight : 0;
-  const perKgUSD = kurUsd > 0 ? perKgTL / kurUsd : 0;
-  return { totalWeight, matCostExVat, kdvAmount, matCostInVat, laborTL, perKgTL, perKgUSD };
-}
 
 const fmt2 = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmt4 = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 4, maximumFractionDigits: 4 });
@@ -46,6 +31,8 @@ export default function HesaplayiciDetailPage() {
   const [kdvRate, setKdvRate] = useState(0.20);
   const [laborPerKg, setLaborPerKg] = useState(0);
   const [laborCur, setLaborCur] = useState('TRY');
+  const [vadeOrani, setVadeOrani] = useState(0);
+  const [vadeAy, setVadeAy] = useState(0);
   const [items, setItems] = useState<Item[]>([]);
   const [saving, setSaving] = useState(false);
   const [kurFetching, setKurFetching] = useState(false);
@@ -76,6 +63,8 @@ export default function HesaplayiciDetailPage() {
         setKdvRate(d.kdvRate ?? 0.20);
         setLaborPerKg(d.laborPerKg || 0);
         setLaborCur(d.laborCur || 'TRY');
+        setVadeOrani(d.vadeOrani || 0);
+        setVadeAy(d.vadeAy || 0);
         setItems((d.items || []).map((i: any) => ({
           name: i.name,
           qty: i.qty,
@@ -114,7 +103,7 @@ export default function HesaplayiciDetailPage() {
     setItems(prev => prev.map(item => ({ ...item, unitPriceInVat: item.unitPriceExVat * (1 + rate) })));
   };
 
-  const results = calcResults(items, kurUsd, kurEur, kdvRate, laborPerKg, laborCur);
+  const results = calcResults(items, kurUsd, kurEur, kdvRate, laborPerKg, laborCur, vadeOrani, vadeAy);
 
   const handleSave = async () => {
     if (!name.trim()) { setError('Hesaplama adı zorunludur'); return; }
@@ -124,7 +113,7 @@ export default function HesaplayiciDetailPage() {
       const res = await fetch(`/api/hesaplayici/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, notes, kurUsd, kurEur, kdvRate, laborPerKg, laborCur, items }),
+        body: JSON.stringify({ name, notes, kurUsd, kurEur, kdvRate, laborPerKg, laborCur, vadeOrani, vadeAy, items }),
       });
       const data = await res.json();
       if (!res.ok) { setError(data.error || 'Kayıt hatası'); return; }
@@ -255,6 +244,7 @@ export default function HesaplayiciDetailPage() {
                 className="w-full border border-ink-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-brand-600 outline-none"
               />
             </div>
+            <VadeFields oran={vadeOrani} ay={vadeAy} onOran={setVadeOrani} onAy={setVadeAy} />
           </div>
         </div>
 
@@ -380,6 +370,7 @@ export default function HesaplayiciDetailPage() {
               <p className="text-2xl font-bold">{fmt4(results.perKgUSD)} $</p>
             </div>
           </div>
+          <VadeResult r={results} ay={vadeAy} />
         </div>
 
         <div className="flex justify-between pb-4">

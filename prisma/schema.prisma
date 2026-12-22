@@ -1206,6 +1206,9 @@ model MaterialCalculation {
   kdvRate    Float                     @default(0.20)
   laborPerKg Float                     @default(0)
   laborCur   String                    @default("TRY")
+  /// Aylık vade farkı (%), örn. 4; vadeli maliyet = kg maliyeti × (1 + oran/100 × vadeAy)
+  vadeOrani  Float                     @default(0)
+  vadeAy     Int                       @default(0)
   createdAt  DateTime                  @default(now())
   updatedAt  DateTime                  @updatedAt
   items      MaterialCalculationItem[]
