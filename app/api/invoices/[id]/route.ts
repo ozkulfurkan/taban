@@ -33,6 +33,7 @@ async function getInvoice(id: string, companyId: string) {
       },
       payments: { orderBy: { date: 'desc' } },
       edocument: true,
+      proforma: { select: { id: true, no: true } },
       // Faturanın sevk fişi ve gönderilmiş e-irsaliyesi (Yazdır → e-İrsaliye yazdır)
       dispatch: { select: { id: true, no: true, fromInvoice: true, edocument: { select: { id: true, kind: true, documentNo: true, status: true, message: true, sentAt: true } } } },
     },
