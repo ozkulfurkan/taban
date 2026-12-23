@@ -8,6 +8,7 @@ import Link from 'next/link';
 import { useLanguage } from '@/lib/i18n/language-context';
 import { AuthShell } from '@/app/components/auth-shell';
 import { BrandMark } from '@/app/components/brand-mark';
+import CompanyTypePicker from '@/app/components/company-type-picker';
 
 function SuccessModal({
   email,
@@ -223,9 +224,9 @@ function PasswordRule({ ok, text }: { ok: boolean; text: string }) {
 }
 
 export default function RegisterPage() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const router = useRouter();
-  const [form, setForm] = useState({ email: '', password: '', name: '', companyName: '' });
+  const [form, setForm] = useState({ email: '', password: '', name: '', companyName: '', companyType: '' });
   const [showPass, setShowPass] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -244,6 +245,7 @@ export default function RegisterPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    if (!form.companyType) return setError(t('auth', 'companyTypeRequired'));
     setLoading(true);
     try {
       const res = await fetch('/api/signup', {
@@ -336,6 +338,11 @@ export default function RegisterPage() {
                 className="input py-2.5 text-[15px]"
                 required
               />
+            </div>
+            <div>
+              <p id="reg-type" className="block text-sm font-medium text-ink-700">{t('auth', 'companyType')}</p>
+              <p className="text-xs text-ink-500 mb-1.5">{t('auth', 'companyTypeHint')}</p>
+              <CompanyTypePicker labelledBy="reg-type" value={form.companyType} onChange={v => { updateField('companyType', v); setError(''); }} language={language} />
             </div>
             <div>
               <label htmlFor="reg-email" className="block text-sm font-medium text-ink-700 mb-1.5">{t('auth', 'email')}</label>

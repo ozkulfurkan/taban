@@ -1,5 +1,6 @@
 // Proforma fatura: ortak tipler, durum ve belge metinleri. Veritabanına erişmez; web, mobil (@shared/proforma) ve PDF kullanır.
 // Proforma bakiyeye ve stoğa yansımaz; "Satışa çevir" ile açılan satış yansır.
+import { unitEn } from './units';
 
 export type ProformaItem = {
   productId: string | null; code: string | null; description: string;
@@ -50,12 +51,9 @@ export const PROFORMA_TEXT = {
   },
 } as const;
 
-const UNIT_EN: Record<string, string> = {
-  'çift': 'pairs', adet: 'pcs', kg: 'kg', ton: 'tons', lt: 'L', litre: 'L', metre: 'm', paket: 'packs', koli: 'cartons', 'kutu': 'boxes', takım: 'sets', set: 'sets', rulo: 'rolls',
-};
 export function proformaUnit(unit: string | null | undefined, lang: ProformaLang) {
   const u = (unit ?? '').trim();
-  return lang === 'en' ? UNIT_EN[u.toLocaleLowerCase('tr')] ?? u : u;
+  return lang === 'en' ? unitEn(u) : u;
 }
 
 /** Numara dağılımı: "38: 2 · 39: 4" */

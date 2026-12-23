@@ -11,6 +11,7 @@ import { CompanyCodeCard } from '@/app/components/network';
 import { ChangePasswordCard } from '@/app/components/change-password-card';
 import { DailySummaryCard } from '@/app/components/daily-summary-card';
 import { ModulesCard } from '@/app/components/modules-card';
+import CompanyTypePicker from '@/app/components/company-type-picker';
 
 interface BankEntry {
   bankName: string;
@@ -43,7 +44,7 @@ export default function SettingsPage() {
   const [vatRate, setVatRate] = useState('20');
   const [logoUrl, setLogoUrl] = useState('');
   const [banks, setBanks] = useState<BankEntry[]>([]);
-  const [companyType, setCompanyType] = useState('SOLE_MANUFACTURER');
+  const [companyType, setCompanyType] = useState<string>('SOLE_MANUFACTURER');
   const [companyLoading, setCompanyLoading] = useState(true);
   const [membership, setMembership] = useState<{ status: string; trialEndsAt: string | null } | null>(null);
 
@@ -119,6 +120,7 @@ export default function SettingsPage() {
         }),
       });
       if (res.ok) {
+        await update?.(); // firma tipi menüyü değiştirir
         setCompanySuccess(true);
         setTimeout(() => setCompanySuccess(false), 3000);
       } else {
@@ -385,28 +387,9 @@ export default function SettingsPage() {
 
             {/* Company Type */}
             <div>
-              <label className="block text-sm font-medium text-ink-700 mb-2">Şirket Tipi</label>
-              <div className="flex gap-3">
-                {[
-                  { value: 'SOLE_MANUFACTURER', label: 'Taban Üreticisi', desc: 'Parçalar, numara, maliyet hesaplama' },
-                  { value: 'MATERIAL_SUPPLIER', label: 'Hammaddeci', desc: 'Kg bazlı katalog, direkt satış' },
-                ].map(opt => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    disabled={!canEditCompany}
-                    onClick={() => setCompanyType(opt.value)}
-                    className={`flex-1 px-4 py-3 rounded-xl border-2 text-left transition-all disabled:cursor-not-allowed ${
-                      companyType === opt.value
-                        ? 'border-brand-600 bg-brand-50'
-                        : 'border-ink-200 hover:border-ink-300'
-                    }`}
-                  >
-                    <div className="font-medium text-sm text-ink-800">{opt.label}</div>
-                    <div className="text-xs text-ink-500 mt-0.5">{opt.desc}</div>
-                  </button>
-                ))}
-              </div>
+              <p id="company-type-label" className="block text-sm font-medium text-ink-700 mb-2">Firma Tipi</p>
+              <CompanyTypePicker labelledBy="company-type-label" value={companyType} onChange={setCompanyType} disabled={!canEditCompany} language={language} />
+              <p className="text-xs text-ink-500 mt-2">Tipi değiştirmek kayıtlarınızı silmez; menüyü, ekranları ve yeni ürünlerin varsayılanlarını değiştirir.</p>
             </div>
 
             {/* Bank Info */}

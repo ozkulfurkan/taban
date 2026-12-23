@@ -1,5 +1,6 @@
 'use client';
 
+import { companyProfile } from '@/lib/company-profile';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
@@ -10,7 +11,7 @@ import SampleForm from '../sample-form';
 export default function NewSamplePage() {
   const router = useRouter();
   const { data: session, status } = useSession();
-  const material = (session?.user as any)?.companyType === 'MATERIAL_SUPPLIER';
+  const material = companyProfile((session?.user as any)?.companyType).calculator;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 

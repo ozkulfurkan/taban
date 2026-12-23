@@ -4,6 +4,7 @@
 import { lineTotal, round2 } from '@/lib/money';
 import { amountInWords } from './amount-words';
 import { NON_EXEMPT_ZERO_VAT, codeName, forcesZeroVat, hasExemptionCode, vatNotCollected, withholdingAmount, type EInvoiceScenario, type EInvoiceType, type ExportInfo } from './codes';
+import { unitCode } from '../units';
 
 export type DocParty = {
   taxId: string;
@@ -66,26 +67,8 @@ export type DocInput = {
   exportInfo?: ExportInfo | null;
 };
 
-// Birim → UN/ECE Rec 20 kodu (GİB birim kod listesi)
-const UNIT_CODES: Record<string, string> = {
-  'çift': 'PR', cift: 'PR', pr: 'PR',
-  adet: 'C62', ad: 'C62', c62: 'C62',
-  kg: 'KGM', kilogram: 'KGM',
-  gr: 'GRM', g: 'GRM', gram: 'GRM',
-  ton: 'TNE',
-  metre: 'MTR', m: 'MTR', mt: 'MTR',
-  cm: 'CMT',
-  'm²': 'MTK', m2: 'MTK', 'metrekare': 'MTK',
-  lt: 'LTR', litre: 'LTR', l: 'LTR',
-  paket: 'PA', pk: 'PA',
-  koli: 'CT',
-  takım: 'SET', takim: 'SET',
-};
-
-export function unitCode(unit?: string | null): string {
-  if (!unit) return 'C62';
-  return UNIT_CODES[unit.trim().toLocaleLowerCase('tr-TR')] || 'C62';
-}
+// Birim → UN/ECE kodu (GİB birim kod listesi): lib/units.ts
+export { unitCode };
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 type Node = string | number | null | undefined | false | Node[] | { [tag: string]: Node };

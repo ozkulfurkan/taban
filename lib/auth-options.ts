@@ -9,6 +9,7 @@ import { LIMITS, clientIp, normEmail, isLimited, recordAttempt, clearAttempts } 
 import { matchPortalAccounts, pickPortalAccount } from '@/lib/portal-login';
 import { esc } from '@/lib/order-email';
 import { sendCancelledMail } from '@/lib/account-deletion';
+import { buysProducts } from '@/lib/company-profile';
 
 const sameList = (a: unknown, b: unknown) =>
   JSON.stringify([...((a as string[]) ?? [])].sort()) === JSON.stringify([...((b as string[]) ?? [])].sort());
@@ -57,6 +58,10 @@ async function assertTokenStillValid(token: any) {
   token.companyName = dbUser.company?.name ?? token.companyName;
   token.companyType = dbUser.company?.companyType ?? token.companyType;
   token.disabledModules = dbUser.company?.disabledModules ?? [];
+  // Al-sat firmasında Hammaddeler menüsü yalnız eskiden kalan hammadde kaydı varsa görünür
+  token.hasMaterials = buysProducts(token.companyType as string) && token.companyId
+    ? !!(await prisma.material.findFirst({ where: { companyId: token.companyId as string }, select: { id: true } }))
+    : false;
 }
 
 export async function authorizePortalCustomer(credentials: Record<string, string> | undefined, req?: any) {
@@ -279,6 +284,7 @@ export const authOptions: NextAuthOptions = {
           session.user.companyName = token.companyName;
           (session.user as any).companyType = token.companyType ?? 'SOLE_MANUFACTURER';
           (session.user as any).disabledModules = (token as any).disabledModules ?? [];
+          (session.user as any).hasMaterials = !!(token as any).hasMaterials;
           session.user.language = token.language;
           session.user.currency = token.currency;
           (session.user as any).allowedPages = token.allowedPages ?? [];

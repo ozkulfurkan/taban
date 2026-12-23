@@ -6,6 +6,9 @@ import { fromPriceInput, normalizePriceInput, blockDot } from '@/lib/price-input
 import { CURRENCIES } from '@/lib/money';
 import { ACCENTS, type Accent, useDocText } from './shared';
 import { MATERIAL_UNITS } from '@/lib/material-units';
+import { useSession } from 'next-auth/react';
+import UnitSelect from '@/app/components/unit-select';
+import { companyProfile } from '@/lib/company-profile';
 
 // Kataloğa yeni ürün ya da hammadde ekler; eklenen kayıt doğrudan kaleme dönüşür.
 export default function QuickAddModal({
@@ -20,8 +23,10 @@ export default function QuickAddModal({
 }) {
   const tx = useDocText();
   const a = ACCENTS[accent];
+  const { data: session } = useSession() || {};
+  const profile = companyProfile((session?.user as any)?.companyType);
   const [type, setType] = useState<'product' | 'material'>(allowMaterial ? defaultType : 'product');
-  const [form, setForm] = useState({ name: '', code: '', categoryId: '', unit: 'çift', matUnit: 'kg', price: '', currency });
+  const [form, setForm] = useState({ name: '', code: '', categoryId: '', unit: profile.defaultUnit, matUnit: 'kg', price: '', currency });
   const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -80,9 +85,7 @@ export default function QuickAddModal({
           {type === 'material' && (
             <div>
               <label className="block text-xs font-medium text-ink-500 mb-1">{tx('unit')}</label>
-              <select value={form.matUnit} onChange={e => set('matUnit', e.target.value)} className={`${input} bg-white`} data-testid="quick-material-unit">
-                {MATERIAL_UNITS.map(u => <option key={u}>{u}</option>)}
-              </select>
+              <UnitSelect value={form.matUnit} units={MATERIAL_UNITS} onChange={u => set('matUnit', u)} className={`${input} bg-white`} testid="quick-material-unit" />
             </div>
           )}
           {type === 'product' && (
@@ -93,9 +96,7 @@ export default function QuickAddModal({
               </div>
               <div>
                 <label className="block text-xs font-medium text-ink-500 mb-1">{tx('unit')}</label>
-                <select value={form.unit} onChange={e => set('unit', e.target.value)} className={`${input} bg-white`}>
-                  {['çift', 'adet', 'kg', 'metre', 'paket'].map(u => <option key={u}>{u}</option>)}
-                </select>
+                <UnitSelect value={form.unit} units={profile.units} onChange={u => set('unit', u)} className={`${input} bg-white`} testid="quick-product-unit" />
               </div>
               {categories.length > 0 && (
                 <div className="col-span-2">

@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { MAX_LOGO_BYTES, decodeImage, toDataUrl } from '@/lib/product-image';
 import { getAuthSession, unauthorized } from '@/lib/helpers';
+import { isCompanyType } from '@/lib/company-profile';
 
 export async function GET(req: NextRequest) {
   try {
@@ -51,7 +52,7 @@ export async function PUT(req: NextRequest) {
       }
     }
 
-    const VALID_COMPANY_TYPES = ['SOLE_MANUFACTURER', 'MATERIAL_SUPPLIER'];
+    if (companyType !== undefined && !isCompanyType(companyType)) return NextResponse.json({ error: 'Geçersiz firma tipi' }, { status: 400 });
     const updated = await prisma.company.update({
       where: { id: companyId },
       data: {
@@ -67,7 +68,7 @@ export async function PUT(req: NextRequest) {
         ...(typeof dailySummaryEmail === 'boolean' ? { dailySummaryEmail } : {}),
         ...(typeof portalShowPrices === 'boolean' ? { portalShowPrices } : {}),
         ...(disabledModules !== undefined ? { disabledModules: cleanModules(disabledModules) } : {}),
-        ...(companyType !== undefined && VALID_COMPANY_TYPES.includes(companyType) ? { companyType } : {}),
+        ...(isCompanyType(companyType) ? { companyType } : {}),
       },
     });
 

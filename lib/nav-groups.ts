@@ -2,12 +2,13 @@
 // Görünürlük erişim kurallarından gelir (lib/access.ts); burada yalnız düzen vardır.
 import { canSeePage, type AccessUser } from './access';
 import { hiddenByModule } from './modules';
+import { buysProducts, companyProfile } from './company-profile';
 
 /** label: translations.ts → nav anahtarı */
 export type NavLinkDef = { href: string; label: string };
 export type NavGroup = { key: string; label: string; links: NavLinkDef[] };
 export type NavItem = ({ type: 'link' } & NavLinkDef) | ({ type: 'group' } & NavGroup);
-export type NavUser = AccessUser & { companyType?: string; disabledModules?: string[] };
+export type NavUser = AccessUser & { companyType?: string; disabledModules?: string[]; hasMaterials?: boolean };
 
 /** Bu kadar ya da daha az sayfa gören kullanıcıda (usta, nakliyeci) gruplama yapılmaz */
 export const FLAT_LIMIT = 6;
@@ -19,7 +20,7 @@ const group = (key: string, label: string, links: Array<[string, string] | false
 export function buildNav(user: NavUser | null | undefined): { main: NavItem[]; footer: NavItem[] } {
   const isAdmin = user?.role === 'ADMIN';
   const manages = isAdmin || user?.role === 'COMPANY_OWNER';
-  const isMaterial = user?.companyType === 'MATERIAL_SUPPLIER';
+  const profile = companyProfile(user?.companyType);
 
   const main: NavItem[] = [
     link('/dashboard', 'home'),
@@ -39,8 +40,15 @@ export function buildNav(user: NavUser | null | undefined): { main: NavItem[]; f
       // Bağlı SoleCost tedarikçilerine verilen siparişler
       ['/verilen-siparisler', 'networkOrders'],
     ]),
-    isMaterial
-      ? group('production', 'products', [['/products', 'products'], ['/hesaplayici', 'calculator']])
+    !profile.recipe
+      ? group('production', 'products', [
+        ['/products', 'products'],
+        profile.calculator && ['/hesaplayici', 'calculator'],
+        // Al-sat firması: fason modülü açıldıysa ve eskiden kalan hammadde varsa
+        buysProducts(profile.type) && !!user?.hasMaterials && ['/materials', 'rawMaterials'],
+        buysProducts(profile.type) && ['/subcontractors', 'subcontractors'],
+        buysProducts(profile.type) && ['/subcontractor-orders', 'subcontractorOrders'],
+      ])
       : group('production', 'groupProduction', [
         ['/products', 'products'],
         ['/materials', 'rawMaterials'],

@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic';
 
+import { companyProfile } from '@/lib/company-profile';
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
@@ -41,9 +42,9 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const user = await staff();
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  // Hammaddeci firmalar ürün sayfasındaki barkod etiketini kullanır
-  if (user.companyType === 'MATERIAL_SUPPLIER') {
-    return NextResponse.json({ error: 'Koli etiketi tabancı ve ayakkabıcı firmalar içindir' }, { status: 403 });
+  // Hammaddeci ve al-sat firmaları ürün sayfasındaki barkod etiketini kullanır
+  if (!companyProfile(user.companyType).recipe) {
+    return NextResponse.json({ error: 'Koli etiketi üretici firmalar içindir' }, { status: 403 });
   }
   const body = await req.json().catch(() => ({}));
 

@@ -13,6 +13,8 @@ import { getProvider } from './provider';
 import { IncomingError, findSupplierByTaxId } from './incoming';
 import { parseDespatchLines, parseDespatchRefs, parseInvoiceLines, type IncomingLine } from './ubl-lines';
 import { itemKey, suggest, unitFactor, unitFromCode, type MatchAction, type Suggestion } from './item-match';
+import { buysProducts } from '@/lib/company-profile';
+import { cleanUnit } from '@/lib/units';
 
 type Tx = Prisma.TransactionClient;
 export type DespatchMatch = { action: MatchAction; materialId?: string | null; productId?: string | null; factor: number; qtyIn?: number };
@@ -48,6 +50,7 @@ export async function despatchView(companyId: string, docId: string, settings: a
   let linesError: string | null = null;
   try { lines = await ensureDespatchLines(doc, settings); } catch (e: any) { linesError = e?.message || 'İrsaliye kalemleri alınamadı'; }
   const supplier = await findSupplierByTaxId(prisma, companyId, doc.senderTaxId);
+  const trade = buysProducts((await prisma.company.findUnique({ where: { id: companyId }, select: { companyType: true } }))?.companyType);
   const [materials, products, memory] = await Promise.all([
     prisma.material.findMany({ where: { companyId }, select: { id: true, name: true, unit: true, stock: true }, orderBy: { name: 'asc' } }),
     prisma.product.findMany({ where: { companyId }, select: { id: true, name: true, code: true, unit: true }, orderBy: { name: 'asc' } }),
@@ -71,10 +74,12 @@ export async function despatchView(companyId: string, docId: string, settings: a
     lines: lines.map(l => ({
       ...l,
       unit: unitFromCode(l.unitCode),
-      suggestion: (received && l.match ? { ...l.match, source: 'saved' } : suggest(l, memory, materials, products)) as Suggestion | (DespatchMatch & { source: 'saved' }),
+      suggestion: (received && l.match ? { ...l.match, source: 'saved' } : suggest(l, memory, materials, products, trade ? 'newProduct' : 'new')) as Suggestion | (DespatchMatch & { source: 'saved' }),
     })),
     materials,
     products,
+    /** Al-sat firması: yeni kalem hammadde değil ürün olarak açılır */
+    trade,
   };
 }
 
@@ -102,15 +107,17 @@ export async function receiveDespatch(companyId: string, docId: string, input: R
   for (const l of lines) {
     const x = byI.get(l.i);
     if (!x) throw new IncomingError(`${l.i}. kalem (${l.name}) için seçim yapın`, 400);
-    if (!['material', 'product', 'new', 'skip'].includes(x.action)) throw new IncomingError(`${l.i}. kalem: geçersiz seçim`, 400);
+    if (!['material', 'product', 'new', 'newProduct', 'skip'].includes(x.action)) throw new IncomingError(`${l.i}. kalem: geçersiz seçim`, 400);
     if (x.action === 'skip') continue;
     if (!(l.qty > 0)) throw new IncomingError(`${l.i}. kalemin miktarı yok; stoğa girmesin seçin`, 400);
     if (x.action === 'material' && !x.materialId) throw new IncomingError(`${l.i}. kalem: hammadde seçin`, 400);
     if (x.action === 'product' && !x.productId) throw new IncomingError(`${l.i}. kalem: ürün seçin`, 400);
     if (x.action === 'new' && !(x.newName || '').trim()) throw new IncomingError(`${l.i}. kalem: hammadde adı girin`, 400);
+    if (x.action === 'newProduct' && !(x.newName || '').trim()) throw new IncomingError(`${l.i}. kalem: ürün adı girin`, 400);
+    if (x.action === 'newProduct' && x.newUnit && !cleanUnit(x.newUnit)) throw new IncomingError(`${l.i}. kalem: geçersiz birim`, 400);
     if (x.action === 'new' && x.newUnit && !isMaterialUnit(x.newUnit)) throw new IncomingError(`${l.i}. kalem: geçersiz birim`, 400);
     const f = Number(String(x.factor ?? 1).replace(',', '.'));
-    if (x.action !== 'new' && !(f > 0 && f < 1e6)) throw new IncomingError(`${l.i}. kalem: dönüşüm miktarı geçersiz`, 400);
+    if (x.action !== 'new' && x.action !== 'newProduct' && !(f > 0 && f < 1e6)) throw new IncomingError(`${l.i}. kalem: dönüşüm miktarı geçersiz`, 400);
   }
 
   return prisma.$transaction(async (tx: Tx) => {
@@ -136,7 +143,7 @@ export async function receiveDespatch(companyId: string, docId: string, input: R
     if (mats !== ids('material').length || prods !== ids('product').length) throw new IncomingError('Seçilen hammadde / ürün bulunamadı', 404);
 
     const stored: DespatchLine[] = [];
-    const created: string[] = [];
+    const created: string[] = [], createdProducts: string[] = [];
     let stockLines = 0;
     for (const l of lines) {
       const x = byI.get(l.i)!;
@@ -151,10 +158,16 @@ export async function receiveDespatch(companyId: string, docId: string, input: R
           const m = await tx.material.create({ data: { companyId, name: x.newName!.trim().slice(0, 200), unit, currency: 'TRY', pricePerKg: 0, stock: 0 } });
           materialId = m.id;
           created.push(m.name);
+        } else if (x.action === 'newProduct') {
+          const unit = cleanUnit(x.newUnit) ?? unitFromCode(l.unitCode) ?? 'adet';
+          factor = unitFactor(unitFromCode(l.unitCode), unit) ?? (factor > 0 ? factor : 1);
+          const np = await tx.product.create({ data: { companyId, name: x.newName!.trim().slice(0, 200), code: l.code?.slice(0, 100) || null, unit, currency: 'TRY', laborCurrency: 'TRY', koliCurrency: 'TRY', stock: 0 } });
+          productId = np.id;
+          createdProducts.push(np.name);
         } else if (x.action === 'material') materialId = x.materialId!;
         else productId = x.productId!;
         const qtyIn = r(l.qty * factor, 4);
-        match = { action: x.action === 'new' ? 'material' : x.action, materialId, productId, factor, qtyIn };
+        match = { action: x.action === 'new' ? 'material' : x.action === 'newProduct' ? 'product' : x.action, materialId, productId, factor, qtyIn };
         await changeStock(tx, companyId, match, qtyIn);
         stockLines++;
       }
@@ -166,7 +179,7 @@ export async function receiveDespatch(companyId: string, docId: string, input: R
       });
     }
     await tx.incomingDocument.update({ where: { id: doc.id }, data: { lines: stored as any, matchedAt: new Date() } });
-    return { stockLines, skipped: lines.length - stockLines, createdMaterials: created, supplierId: supplier.id, supplierCreated };
+    return { stockLines, skipped: lines.length - stockLines, createdMaterials: created, createdProducts, supplierId: supplier.id, supplierCreated };
   });
 }
 

@@ -1,18 +1,17 @@
 // Gelen e-fatura kalemini hammaddeye / ürüne eşleştirmenin saf kuralları (istemci ve sunucu ortak):
 // birim kodu → stok birimi, birimler arası çarpan, hafıza anahtarı, ad benzerliği ve öneri.
 import type { IncomingLine } from './ubl-lines';
+import { unitFromCode } from '../units';
 
-/** UN/ECE birim kodu → SoleCost birimi (hammadde birimleri ve "çift") */
-const CODE_UNIT: Record<string, string> = {
-  KGM: 'kg', GRM: 'gr', TNE: 'ton', LTR: 'lt', MTR: 'metre', CMT: 'cm', MTK: 'm²',
-  C62: 'adet', NIU: 'adet', H87: 'adet', EA: 'adet', PA: 'paket', PK: 'paket', PR: 'çift', CT: 'paket', SET: 'adet',
-};
-export const unitFromCode = (code: string | null | undefined) => (code ? CODE_UNIT[code.toUpperCase()] ?? null : null);
+export { unitFromCode };
 
 // Aynı boyuttaki birimler arası çevirme (temel birime göre)
 const BASE: Record<string, [string, number]> = {
   kg: ['kütle', 1], gr: ['kütle', 0.001], ton: ['kütle', 1000],
   metre: ['uzunluk', 1], cm: ['uzunluk', 0.01],
+  lt: ['hacim', 1], ml: ['hacim', 0.001], 'm³': ['hacim', 1000],
+  'm²': ['alan', 1], 'dm²': ['alan', 0.01],
+  adet: ['sayı', 1], 'düzine': ['sayı', 12],
 };
 /** Fatura birimindeki 1 miktar kaç stok birimi eder; çevrilemiyorsa null (aynı birim 1) */
 export function unitFactor(from: string | null, to: string | null): number | null {
@@ -44,7 +43,7 @@ export function nameScore(a: string, b: string): number {
   return common / Math.max(wa.size, wb.size);
 }
 
-export type MatchAction = 'material' | 'product' | 'new' | 'skip';
+export type MatchAction = 'material' | 'product' | 'new' | 'newProduct' | 'skip';
 export type Candidate = { id: string; name: string; unit: string | null };
 export type ItemMemory = { itemKey: string; materialId: string | null; productId: string | null; skip: boolean; factor: number };
 export type Suggestion = {
@@ -53,8 +52,8 @@ export type Suggestion = {
   source: 'memory' | 'name' | 'new' | 'service';
 };
 
-/** Bir kalem için öneri: önce hafıza, sonra adı benzeyen hammadde/ürün, hizmet görünüyorsa stok dışı, yoksa yeni hammadde */
-export function suggest(line: IncomingLine, memory: ItemMemory[], materials: Candidate[], products: Candidate[]): Suggestion {
+/** Bir kalem için öneri: önce hafıza, sonra adı benzeyen hammadde/ürün, hizmet görünüyorsa stok dışı, yoksa yeni hammadde (al-sat firmasında yeni ürün) */
+export function suggest(line: IncomingLine, memory: ItemMemory[], materials: Candidate[], products: Candidate[], createAs: 'new' | 'newProduct' = 'new'): Suggestion {
   const mem = memory.find(m => m.itemKey === itemKey(line));
   if (mem) {
     if (mem.skip) return { action: 'skip', factor: 1, source: 'memory' };
@@ -67,7 +66,7 @@ export function suggest(line: IncomingLine, memory: ItemMemory[], materials: Can
   const unit = unitFromCode(line.unitCode);
   if (m && m.s >= 0.6 && (!p || m.s >= p.s)) return { action: 'material', materialId: m.c.id, factor: unitFactor(unit, m.c.unit) ?? 1, source: 'name' };
   if (p && p.s >= 0.6) return { action: 'product', productId: p.c.id, factor: unitFactor(unit, p.c.unit) ?? 1, source: 'name' };
-  return { action: 'new', factor: 1, source: 'new' };
+  return { action: createAs, factor: 1, source: 'new' };
 }
 
 /** Fatura ve irsaliye kalemlerinin miktar farkları (kod ya da ad, aynı birim). Hizmet kalemleri sayılmaz. Saf: istemci ve testler kullanır. */

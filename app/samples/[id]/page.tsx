@@ -1,6 +1,7 @@
 'use client';
 
 // Numune detayı: alıcı, kalemler, gönderim bilgisi, durum işlemleri, geri bildirim, siparişe / müşteriye çevirme.
+import { companyProfile } from '@/lib/company-profile';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -27,7 +28,7 @@ export default function SampleDetailPage({ params }: { params: { id: string } })
   const router = useRouter();
   const { data: session } = useSession();
   const user = session?.user as any;
-  const material = user?.companyType === 'MATERIAL_SUPPLIER';
+  const material = companyProfile(user?.companyType).calculator;
   const canWrite = user?.role !== 'VIEWER';
   const canDelete = canWrite && user?.role !== 'EDITOR';
   const [s, setS] = useState<any>(null);

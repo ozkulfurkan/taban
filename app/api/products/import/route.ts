@@ -1,3 +1,5 @@
+import { companyProfile } from '@/lib/company-profile';
+import { cleanUnit } from '@/lib/units';
 import { NextRequest, NextResponse } from 'next/server';
 import { importTooLarge, IMPORT_TOO_LARGE_MESSAGE } from '@/lib/upload-limit';
 import { getServerSession } from 'next-auth';
@@ -66,12 +68,19 @@ export async function POST(req: NextRequest) {
     const unitPrice = rawPrice !== '' && rawPrice != null ? Number(rawPrice) : 0;
     const rawStock = row['Stok'];
     const stock = rawStock !== '' && rawStock != null ? Number(rawStock) : 0;
-    const unit = String(row['Birim'] ?? '').trim() || (user.companyType === 'MATERIAL_SUPPLIER' ? 'kg' : 'çift');
+    const rawUnit = String(row['Birim'] ?? '').trim();
+    const unit = rawUnit ? cleanUnit(rawUnit) : companyProfile(user.companyType).defaultUnit;
     const rawCurrency = String(row['Para Birimi'] ?? '').trim().toUpperCase();
     const currency = VALID_CURRENCIES.includes(rawCurrency) ? rawCurrency : 'TRY';
 
     if (isNaN(unitPrice) || isNaN(stock)) {
       results.errors.push(`Satır ${rowNum} (${name}): Birim Fiyat veya Stok sayısal değil`);
+      results.skipped++;
+      continue;
+    }
+
+    if (!unit) {
+      results.errors.push(`Satır ${rowNum} (${name}): "${rawUnit}" birimi tanınmıyor`);
       results.skipped++;
       continue;
     }

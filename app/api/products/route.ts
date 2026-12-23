@@ -1,3 +1,5 @@
+import { companyProfile } from '@/lib/company-profile';
+import { cleanUnit } from '@/lib/units';
 import { NextRequest, NextResponse } from 'next/server';
 import { normalizeGtip } from '@/lib/einvoice/codes';
 import { getServerSession } from 'next-auth';
@@ -58,6 +60,9 @@ export async function POST(req: NextRequest) {
   const body = await req.json();
   const foreign = await rejectForeignRefs(user.companyId, { productCategory: body?.categoryId });
   if (foreign) return foreign;
+  const profile = companyProfile(user.companyType);
+  const unit = body.unit ? cleanUnit(body.unit) : profile.defaultUnit;
+  if (!unit) return NextResponse.json({ error: 'Geçersiz birim' }, { status: 400 });
   const product = await prisma.product.create({
     data: {
       companyId: user.companyId,
@@ -65,9 +70,11 @@ export async function POST(req: NextRequest) {
       code: body.code || null,
       gtip: normalizeGtip(body.gtip),
       description: body.description || null,
-      unit: body.unit || 'çift',
+      unit,
       unitPrice: parseFloat(body.unitPrice) || 0,
-      currency: body.currency || 'USD',
+      currency: body.currency || profile.costCurrency,
+      laborCurrency: profile.costCurrency,
+      koliCurrency: profile.costCurrency,
       stock: parseFloat(body.stock) || 0,
       notes: body.notes || null,
       categoryId: body.categoryId || null,
