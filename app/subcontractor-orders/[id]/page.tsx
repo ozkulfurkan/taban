@@ -1,5 +1,7 @@
 'use client';
 
+import { materialUnit } from '@/lib/material-units';
+import { allKg } from '@/lib/material-needs';
 import { useEffect, useState, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import AppShell from '@/app/components/app-shell';
@@ -137,6 +139,8 @@ export default function SubcontractorOrderDetailPage() {
   const canReceive = ['IN_PRODUCTION', 'IN_PROGRESS', 'COMPLETED'].includes(order.status);
   const shipped = order.status === 'COMPLETED' && (order.productionUpdates ?? []).some((u: any) => u.notes === SHIP_NOTE);
   const lastDone = (order.productionUpdates ?? []).find((u: any) => u.completedPairs != null)?.completedPairs ?? null;
+  // Bütün satırlar kg ise birim başlıkta, değilse her satırda yazar
+  const reqUnit = (r: any) => (allKg(requirements) ? '' : ` ${r.unit}`);
   const selMat = matList.find((m: any) => m.id === transferForm.materialId);
   const qtyNum = parseFloat(String(transferForm.quantity).replace(',', '.')) || 0;
   const overStock = !!selMat && qtyNum > (selMat.stock ?? 0);
@@ -221,7 +225,7 @@ export default function SubcontractorOrderDetailPage() {
                       <tr className="bg-ink-50 border-b text-xs font-semibold text-ink-500">
                         <th className="px-3 py-2 text-left">Parça</th>
                         <th className="px-3 py-2 text-left">Hammadde / Varyant</th>
-                        <th className="px-3 py-2 text-right">Gereken (kg)</th>
+                        <th className="px-3 py-2 text-right">Gereken{allKg(requirements) ? ' (kg)' : ''}</th>
                         <th className="px-3 py-2 text-right">Bu siparişe gönderilen</th>
                         <th className="px-3 py-2 text-right">Fasoncu zimmeti</th>
                       </tr>
@@ -237,15 +241,15 @@ export default function SubcontractorOrderDetailPage() {
                               <p className="font-medium text-ink-700">{r.materialName}</p>
                             </td>
                             <td className="px-3 py-2.5 text-right font-semibold text-ink-800">
-                              {kg(r.kgRequired)}
+                              {kg(r.kgRequired)}{reqUnit(r)}
                             </td>
                             <td className="px-3 py-2.5 text-right">
-                              <span className="font-semibold text-ink-700">{kg(r.sentToOrder ?? 0)}</span>
-                              {(r.remainingToSend ?? 0) > 0 && <p className="text-xs text-amber-700 mt-0.5">{kg(r.remainingToSend)} gönderilecek</p>}
+                              <span className="font-semibold text-ink-700">{kg(r.sentToOrder ?? 0)}{reqUnit(r)}</span>
+                              {(r.remainingToSend ?? 0) > 0 && <p className="text-xs text-amber-700 mt-0.5">{kg(r.remainingToSend)}{reqUnit(r)} gönderilecek</p>}
                             </td>
                             <td className="px-3 py-2.5 text-right">
                               <span className={`font-semibold ${stockOk ? 'text-emerald-600' : stockLow ? 'text-yellow-600' : 'text-red-500'}`}>
-                                {kg(r.currentSubcontractorStock)}
+                                {kg(r.currentSubcontractorStock)}{reqUnit(r)}
                               </span>
                             </td>
                           </tr>
@@ -291,17 +295,17 @@ export default function SubcontractorOrderDetailPage() {
                   <select value={transferForm.materialId} onChange={e => setTransferForm(p => ({ ...p, materialId: e.target.value }))}
                     className="w-full px-2 py-1.5 border border-ink-200 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-brand-500">
                     <option value="">— Hammadde Seçin —</option>
-                    {matList.map((m: any) => <option key={m.id} value={m.id}>{m.name} (depoda {kg(m.stock ?? 0)} kg)</option>)}
+                    {matList.map((m: any) => <option key={m.id} value={m.id}>{m.name} (depoda {kg(m.stock ?? 0)} {materialUnit(m)})</option>)}
                   </select>
                   <div className="flex gap-2">
                     <DecimalInput min="0" step="0.001" value={transferForm.quantity} onChange={e => setTransferForm(p => ({ ...p, quantity: e.target.value }))}
-                      placeholder="Miktar (kg)" className="flex-1 px-2 py-1.5 border border-ink-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-brand-500" />
+                      placeholder={`Miktar (${materialUnit(selMat)})`} className="flex-1 px-2 py-1.5 border border-ink-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-brand-500" />
                     <input value={transferForm.notes} onChange={e => setTransferForm(p => ({ ...p, notes: e.target.value }))}
                       placeholder="Not" className="flex-1 px-2 py-1.5 border border-ink-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-brand-500" />
                   </div>
                   {overStock && (
                     <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5" data-testid="transfer-stock-warning">
-                      Depoda {kg(selMat.stock ?? 0)} kg var; gönderirseniz depo stoğu eksiye düşer.
+                      Depoda {kg(selMat.stock ?? 0)} {materialUnit(selMat)} var; gönderirseniz depo stoğu eksiye düşer.
                     </p>
                   )}
                   <button onClick={handleTransfer} disabled={transferSaving || !transferForm.materialId || !transferForm.quantity}
@@ -345,7 +349,7 @@ export default function SubcontractorOrderDetailPage() {
                         <span className="font-medium text-ink-700">{t.material?.name}</span>
                         <span className="text-ink-400 ml-2">{new Date(t.createdAt).toLocaleDateString('tr-TR')}</span>
                       </div>
-                      <span className={`font-semibold ${t.direction === 'INCOMING' ? 'text-emerald-700' : 'text-ink-800'}`}>{t.direction === 'INCOMING' ? '−' : ''}{kg(t.quantity)} kg</span>
+                      <span className={`font-semibold ${t.direction === 'INCOMING' ? 'text-emerald-700' : 'text-ink-800'}`}>{t.direction === 'INCOMING' ? '−' : ''}{kg(t.quantity)} {materialUnit(t.material)}</span>
                     </div>
                   ))}
                 </div>
@@ -361,7 +365,7 @@ export default function SubcontractorOrderDetailPage() {
                 {order.scraps.map((s: any) => (
                   <div key={s.id} className="flex items-center justify-between text-xs">
                     <span className="text-ink-600">{s.material?.name} — {s.reason || 'sebep belirtilmemiş'}</span>
-                    <span className="font-semibold text-red-600">−{kg(s.quantity)} kg</span>
+                    <span className="font-semibold text-red-600">−{kg(s.quantity)} {materialUnit(s.material)}</span>
                   </div>
                 ))}
               </div>

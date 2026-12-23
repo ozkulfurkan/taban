@@ -1,5 +1,6 @@
 'use client';
 
+import { materialUnit } from '@/lib/material-units';
 import { useEffect, useState, useCallback } from 'react';
 import { useParams } from 'next/navigation';
 import AppShell from '@/app/components/app-shell';
@@ -186,7 +187,7 @@ export default function SubcontractorDetailPage() {
                     <tr key={s.id} className={s.quantity <= 0 ? 'bg-red-50/30' : ''}>
                       <td className="px-4 py-3 font-medium text-ink-700">{s.material?.name}</td>
                       <td className="px-4 py-3 text-right font-semibold text-ink-700">
-                        {s.quantity.toLocaleString('tr-TR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} kg
+                        {s.quantity.toLocaleString('tr-TR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} {materialUnit(s.material)}
                       </td>
                     </tr>
                   ))}
@@ -259,7 +260,7 @@ export default function SubcontractorDetailPage() {
                         </span>
                       </td>
                       <td className="px-4 py-3 text-right font-semibold text-ink-700">
-                        {t.quantity.toLocaleString('tr-TR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} kg
+                        {t.quantity.toLocaleString('tr-TR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} {materialUnit(t.material)}
                       </td>
                     </tr>
                   ))}

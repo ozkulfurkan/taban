@@ -1,5 +1,6 @@
 // Fason (fasoncu) iş kuralları: numara dağılımı, durum geçişleri, sevk kaydı ve hammadde tüketimi.
 import type { Prisma } from '@prisma/client';
+import { partNeed, type RecipeAmount } from './material-needs';
 
 export const SHIP_NOTE = 'Ürünler sevk edildi.';
 /** Kapanmış siparişte hammadde gönderilmez, fire girilmez, teslim alınmaz */
@@ -38,23 +39,19 @@ export function cleanSizeDistribution(raw: unknown): { sizes: Record<string, num
   return { sizes, total };
 }
 
-/** Reçeteye göre hammadde ihtiyacı (kg): gram × (1 + fire%) × çift / 1000 */
-export const kgFor = (part: { gramsPerPiece: number; wasteRate: number }, pairs: number) =>
-  (part.gramsPerPiece * (1 + part.wasteRate / 100) * pairs) / 1000;
-
 /** Teslim alınan çift için reçetedeki hammaddeyi fasoncu zimmetinden düşer (zimmet eksiye inmez) */
 export async function consumeFromSubcontractorStock(
   tx: Prisma.TransactionClient,
   subcontractorId: string,
-  parts: { materialId: string | null; gramsPerPiece: number; wasteRate: number }[],
+  parts: (RecipeAmount & { materialId: string | null })[],
   pairs: number,
 ) {
   if (!pairs) return;
   for (const part of parts) {
     if (!part.materialId) continue;
-    const kg = kgFor(part, pairs);
+    const used = partNeed(part, pairs);
     const ss = await tx.subcontractorStock.findFirst({ where: { subcontractorId, materialId: part.materialId } });
-    if (ss) await tx.subcontractorStock.update({ where: { id: ss.id }, data: { quantity: Math.max(0, ss.quantity - kg) } });
+    if (ss) await tx.subcontractorStock.update({ where: { id: ss.id }, data: { quantity: Math.max(0, ss.quantity - used) } });
   }
 }
 

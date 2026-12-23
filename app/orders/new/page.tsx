@@ -13,8 +13,7 @@ import { AlertTriangle, Plus, Trash2, X, Package } from '@/app/components/icons'
 import PartColorPicker from '@/app/components/part-color-picker';
 import { colorSlots } from '@/lib/part-colors';
 import { formatQty, isPairUnit, orderUnit, unitDecimals } from '@/lib/order-units';
-import { fmtKg, partNeedKg } from '@/lib/material-needs';
-import { isWeightMaterial } from '@/lib/material-units';
+import { fitsPart, fmtNeed, partNeed, partUnit } from '@/lib/material-needs';
 import {
   type EntryLine, type EntryProduct, buildOrderBody, bump, fillRange, lineTotal, linesFromOrder, newLine,
   orderBrief, productColors, productSizes,
@@ -336,20 +335,21 @@ export default function NewOrderPage() {
                 const selectedMatId = partMaterials[part.id] ?? '';
                 const selectedMat = materials.find((m: any) => m.id === selectedMatId);
                 const stock = selectedMat?.stock ?? part.material?.stock ?? null;
-                const need = selectedMatId && singleTotal > 0 ? Math.round(partNeedKg(part, singleTotal) * 1000) / 1000 : null;
+                const need = selectedMatId && singleTotal > 0 ? Math.round(partNeed(part, singleTotal) * 1000) / 1000 : null;
+                const unit = partUnit(part, selectedMat ?? part.material);
                 return (
                   <div key={part.id} className="space-y-1.5">
                     <span className="text-xs font-semibold text-ink-600 uppercase tracking-wide">{part.name}</span>
                     <select value={selectedMatId} onChange={e => setPartMaterials(prev => ({ ...prev, [part.id]: e.target.value }))}
                       className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none bg-white">
                       <option value="">— Seç —</option>
-                      {materials.filter((m: any) => isWeightMaterial(m) || m.id === selectedMatId).map((m: any) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                      {materials.filter((m: any) => fitsPart(part, part.material, m) || m.id === selectedMatId).map((m: any) => <option key={m.id} value={m.id}>{m.name}</option>)}
                     </select>
                     {need != null && (
                       <p className="text-xs text-ink-600" data-testid="new-order-material-need">
-                        Gerekli: <b>{fmtKg(need)}</b>
-                        {stock !== null && need > stock && <span className="text-red-600"> · Eksik: {fmtKg(Math.round((need - stock) * 1000) / 1000)}</span>}
-                        {stock !== null && <span className="text-ink-400"> · Stok: {fmtKg(stock)}</span>}
+                        Gerekli: <b>{fmtNeed(need, unit)}</b>
+                        {stock !== null && need > stock && <span className="text-red-600"> · Eksik: {fmtNeed(Math.round((need - stock) * 1000) / 1000, unit)}</span>}
+                        {stock !== null && <span className="text-ink-400"> · Stok: {fmtNeed(stock, unit)}</span>}
                       </p>
                     )}
                   </div>

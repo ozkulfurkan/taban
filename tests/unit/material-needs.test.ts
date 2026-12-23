@@ -1,11 +1,11 @@
 // G-17: siparişin hammadde ihtiyacı (kg). Çalıştırma: npm run test:unit
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { materialNeeds, orderJobs, partNeedKg } from '../../lib/material-needs';
+import { fitsPart, materialNeeds, materialUsage, orderJobs, partNeed } from '../../lib/material-needs';
 
 test('parça ihtiyacı: gram × (1 + fire) × miktar', () => {
-  assert.equal(partNeedKg({ gramsPerPiece: 200, wasteRate: 5 }, 250), 52.5); // 200 g × 1,05 × 250 = 52,5 kg
-  assert.equal(partNeedKg({ gramsPerPiece: 0, wasteRate: 10 }, 100), 0);
+  assert.equal(partNeed({ gramsPerPiece: 200, wasteRate: 5 }, 250), 52.5); // 200 g × 1,05 × 250 = 52,5 kg
+  assert.equal(partNeed({ gramsPerPiece: 0, wasteRate: 10 }, 100), 0);
 });
 
 test('hammadde başına toplam, seçilen hammadde, stok ve eksik', () => {
@@ -37,4 +37,14 @@ test('paket sipariş: kalem kalem ürün reçetesi', () => {
   };
   const r = materialNeeds(orderJobs(order), null, [{ id: 'm1', name: 'TERMO', stock: 0 }]);
   assert.equal(r[0].requiredKg, 20); // 100×0,1 + 50×0,2
+});
+
+test('miktarlı satır hammaddenin kendi biriminde; değiştirilen hammadde kullanılır', () => {
+  assert.ok(Math.abs(partNeed({ gramsPerPiece: 0, wasteRate: 10, quantity: 2 }, 50) - 110) < 1e-9);
+  assert.equal(partNeed({ gramsPerPiece: 500, wasteRate: 0, quantity: 0 }, 50), 0); // 0 miktar grama dönmez
+  const parts = [{ id: 'p1', materialId: 'm1', gramsPerPiece: 0, wasteRate: 0, quantity: 2 }, { id: 'p2', materialId: 'm3', gramsPerPiece: 100, wasteRate: 0, quantity: null }];
+  const mats = [{ id: 'm1', name: 'Keten', unit: 'metre', stock: 5 }, { id: 'm2', name: 'Pamuk', unit: 'metre', stock: 5 }, { id: 'm3', name: 'Dolgu', stock: 5 }];
+  assert.deepEqual(materialNeeds([{ parts, qty: 10 }], [{ partId: 'p1', materialId: 'm2' }], mats).map(n => [n.name, n.requiredKg, n.unit, n.shortKg]), [['Pamuk', 20, 'metre', 15], ['Dolgu', 1, 'kg', 0]]);
+  assert.deepEqual(Array.from(materialUsage([{ productId: 'x', quantity: 3, partVariantsData: [{ partId: 'p1', materialId: 'm2' }] }, { productId: null, quantity: 9 }], () => parts)).map(([id, n]) => [id, Math.round(n * 1000) / 1000]), [['m2', 6], ['m3', 0.3]]);
+  assert.deepEqual([fitsPart(parts[0], mats[0], mats[1]), fitsPart(parts[0], mats[0], mats[2]), fitsPart(parts[1], mats[2], mats[0])], [true, false, false]);
 });

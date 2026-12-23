@@ -33,7 +33,7 @@ export default function MaliyetPage() {
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div>
             <h1 className="page-title">Maliyet Hesaplama</h1>
-            <p className="text-ink-500 text-sm">Çift maliyeti, satış fiyatı ve kâr. <Link href="/calculations" className="underline">Eski hesaplamalar</Link></p>
+            <p className="text-ink-500 text-sm">{companyProfile(user?.companyType).recipeQuantity ? 'Ürün maliyeti' : 'Çift maliyeti'}, satış fiyatı ve kâr. <Link href="/calculations" className="underline">Eski hesaplamalar</Link></p>
           </div>
           {user?.role !== 'VIEWER' && (
             <Link href="/maliyet/yeni" data-testid="cost-new" className="flex items-center gap-2 px-4 py-2.5 bg-brand-700 hover:bg-brand-800 text-white rounded-lg font-medium shadow-sm">

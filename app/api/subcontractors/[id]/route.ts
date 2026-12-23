@@ -13,7 +13,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
     include: {
       materialStocks: {
         include: {
-          material: { select: { id: true, name: true } },
+          material: { select: { id: true, name: true, unit: true } },
         },
         orderBy: { updatedAt: 'desc' },
       },
@@ -24,7 +24,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
       },
       materialTransfers: {
         include: {
-          material: { select: { id: true, name: true } },
+          material: { select: { id: true, name: true, unit: true } },
         },
         orderBy: { createdAt: 'desc' },
         take: 20,

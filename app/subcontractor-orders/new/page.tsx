@@ -6,7 +6,7 @@ import AppShell from '@/app/components/app-shell';
 import SizeTable from '@/app/portal/components/size-table';
 import { ChevronLeft, ChevronRight, Loader2, Factory, CheckCircle2, Package } from '@/app/components/icons';
 import BackLink from '@/app/components/back-link';
-import { isWeightMaterial } from '@/lib/material-units';
+import { allKg, fitsPart, partNeed, partUnit } from '@/lib/material-needs';
 
 const STEPS = ['Fasoncu & Ürün', 'Numara Dağılımı', 'Hammadde Gereksinimi', 'Termin & Notlar'];
 
@@ -85,13 +85,14 @@ export default function NewSubcontractorOrderPage() {
     const matName = materialId
       ? (materials.find((m: any) => m.id === materialId)?.name ?? part.material?.name ?? '—')
       : '—';
-    const kgRequired = Math.round((part.gramsPerPiece * (1 + part.wasteRate / 100) * totalPairs) / 1000 * 1000) / 1000;
+    const kgRequired = Math.round(partNeed(part, totalPairs) * 1000) / 1000;
     return {
       partId: part.id,
       name: part.name,
       materialId,
       material: matName,
       kgRequired,
+      unit: partUnit(part, materials.find((m: any) => m.id === materialId) ?? part.material),
       subcontractorStock: materialId ? (subStock[materialId] ?? null) : null,
     };
   }) ?? [];
@@ -193,10 +194,10 @@ export default function NewSubcontractorOrderPage() {
                       const sameCategory = part.material?.category;
                       const grouped = sameCategory
                         ? [
-                            ...materials.filter((m: any) => m.category === sameCategory && (isWeightMaterial(m) || m.id === selectedMatId)),
-                            ...materials.filter((m: any) => m.category !== sameCategory && (isWeightMaterial(m) || m.id === selectedMatId)),
+                            ...materials.filter((m: any) => m.category === sameCategory && (fitsPart(part, part.material, m) || m.id === selectedMatId)),
+                            ...materials.filter((m: any) => m.category !== sameCategory && (fitsPart(part, part.material, m) || m.id === selectedMatId)),
                           ]
-                        : materials.filter((m: any) => isWeightMaterial(m) || m.id === selectedMatId);
+                        : materials.filter((m: any) => fitsPart(part, part.material, m) || m.id === selectedMatId);
                       return (
                         <div key={part.id} className="flex items-center gap-3">
                           <span className="text-sm text-ink-500 w-28 flex-shrink-0 truncate" title={part.name}>{part.name}</span>
@@ -234,8 +235,8 @@ export default function NewSubcontractorOrderPage() {
                     <tr className="bg-ink-50 border-b text-xs font-semibold text-ink-500">
                       <th className="px-3 py-2 text-left">Parça</th>
                       <th className="px-3 py-2 text-left">Hammadde</th>
-                      <th className="px-3 py-2 text-right">Gereken (kg)</th>
-                      <th className="px-3 py-2 text-right">Fasoncu Stoğu (kg)</th>
+                      <th className="px-3 py-2 text-right">Gereken{allKg(bomReqs) ? ' (kg)' : ''}</th>
+                      <th className="px-3 py-2 text-right">Fasoncu Stoğu{allKg(bomReqs) ? ' (kg)' : ''}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-ink-100">
@@ -246,13 +247,13 @@ export default function NewSubcontractorOrderPage() {
                         <tr key={i} className="align-top">
                           <td className="px-3 py-2.5 text-ink-700 font-medium">{r.name}</td>
                           <td className="px-3 py-2.5 text-ink-700 font-medium">{r.material}</td>
-                          <td className="px-3 py-2.5 text-right font-semibold text-amber-600">{r.kgRequired.toFixed(3)}</td>
+                          <td className="px-3 py-2.5 text-right font-semibold text-amber-600">{r.kgRequired.toFixed(3)}{allKg(bomReqs) ? '' : ` ${r.unit}`}</td>
                           <td className="px-3 py-2.5 text-right">
                             {r.subcontractorStock === null ? (
                               <span className="text-ink-300 text-xs">—</span>
                             ) : (
                               <span className={`font-semibold ${stockOk ? 'text-emerald-600' : stockLow ? 'text-yellow-600' : 'text-red-500'}`}>
-                                {r.subcontractorStock.toFixed(3)}
+                                {r.subcontractorStock.toFixed(3)}{allKg(bomReqs) ? '' : ` ${r.unit}`}
                               </span>
                             )}
                           </td>

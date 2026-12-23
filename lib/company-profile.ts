@@ -18,6 +18,8 @@ export type CompanyProfile = {
   costCurrency: 'USD' | 'TRY';
   /** Hammadde ve reçete ile üretir: reçete, maliyet hesaplama, satışta hammadde düşümü */
   recipe: boolean;
+  /** Reçetede kg dışındaki hammaddeler de kullanılır (2 metre kumaş, 7 düğme); taban üreticisinde yalnız gram */
+  recipeQuantity: boolean;
   /** Hammaddecinin kg bazlı maliyet hesaplayıcısı */
   calculator: boolean;
   /** Shore (sertlik) alanı */
@@ -33,7 +35,7 @@ const PROFILES: Record<CompanyTypeKey, CompanyProfile> = {
     label: { tr: 'Taban Üreticisi', en: 'Sole manufacturer' },
     desc: { tr: 'Çift ve numara, gramajlı reçete, maliyet hesaplama', en: 'Pairs and sizes, gram-based recipes, costing' },
     units: ['çift', 'adet', 'kg', 'metre', 'paket'], editUnits: ['çift', 'adet', 'kg', 'ton', 'lt', 'metre', 'paket'],
-    defaultUnit: 'çift', costCurrency: 'USD', recipe: true, calculator: false, shore: true, disabledModules: [],
+    defaultUnit: 'çift', costCurrency: 'USD', recipe: true, recipeQuantity: false, calculator: false, shore: true, disabledModules: [],
     examples: { name: 'Campus Taban', code: 'TBN-001' },
   },
   MATERIAL_SUPPLIER: {
@@ -41,7 +43,7 @@ const PROFILES: Record<CompanyTypeKey, CompanyProfile> = {
     label: { tr: 'Hammaddeci', en: 'Raw material supplier' },
     desc: { tr: 'Kg bazlı katalog, doğrudan satış, hesaplayıcı', en: 'Kg-based catalogue, direct sales, calculator' },
     units: ['kg', 'ton', 'lt', 'adet'], editUnits: ['kg', 'ton', 'lt', 'adet'],
-    defaultUnit: 'kg', costCurrency: 'USD', recipe: false, calculator: true, shore: true, disabledModules: [],
+    defaultUnit: 'kg', costCurrency: 'USD', recipe: false, recipeQuantity: false, calculator: true, shore: true, disabledModules: [],
     examples: { name: '701 Krep Termogranül', code: 'GRN-001' },
   },
   SHOE_MANUFACTURER: {
@@ -49,7 +51,7 @@ const PROFILES: Record<CompanyTypeKey, CompanyProfile> = {
     label: { tr: 'Ayakkabı Üreticisi', en: 'Shoe manufacturer' },
     desc: { tr: 'Numaralı sipariş, saya ve taban malzemeli reçete, maliyet', en: 'Sized orders, upper and sole materials, costing' },
     units: ALL_UNIT_KEYS, editUnits: ALL_UNIT_KEYS,
-    defaultUnit: 'çift', costCurrency: 'TRY', recipe: true, calculator: false, shore: false, disabledModules: [],
+    defaultUnit: 'çift', costCurrency: 'TRY', recipe: true, recipeQuantity: true, calculator: false, shore: false, disabledModules: [],
     examples: { name: 'Klasik Erkek Ayakkabı', code: 'AYK-001' },
   },
   GENERAL_MANUFACTURER: {
@@ -57,7 +59,7 @@ const PROFILES: Record<CompanyTypeKey, CompanyProfile> = {
     label: { tr: 'Genel Üretim', en: 'General manufacturing' },
     desc: { tr: 'Tekstil, mobilya, gıda ve diğer üreticiler: reçete, maliyet, her birim', en: 'Textile, furniture, food and more: recipes, costing, any unit' },
     units: ALL_UNIT_KEYS, editUnits: ALL_UNIT_KEYS,
-    defaultUnit: 'adet', costCurrency: 'TRY', recipe: true, calculator: false, shore: false, disabledModules: [],
+    defaultUnit: 'adet', costCurrency: 'TRY', recipe: true, recipeQuantity: true, calculator: false, shore: false, disabledModules: [],
     examples: { name: 'Keten Gömlek', code: 'URN-001' },
   },
   TRADE_SERVICE: {
@@ -65,7 +67,7 @@ const PROFILES: Record<CompanyTypeKey, CompanyProfile> = {
     label: { tr: 'Alım-Satım / Hizmet', en: 'Trade / services' },
     desc: { tr: 'Toptan, perakende ve hizmet firmaları: ürün alıp satma, her birim', en: 'Wholesale, retail and services: buy and sell in any unit' },
     units: ALL_UNIT_KEYS, editUnits: ALL_UNIT_KEYS,
-    defaultUnit: 'adet', costCurrency: 'TRY', recipe: false, calculator: false, shore: false, disabledModules: ['fason', 'numune'],
+    defaultUnit: 'adet', costCurrency: 'TRY', recipe: false, recipeQuantity: false, calculator: false, shore: false, disabledModules: ['fason', 'numune'],
     examples: { name: 'Pamuklu Kumaş', code: 'URN-001' },
   },
 };

@@ -12,7 +12,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
   const order = await prisma.subcontractorOrder.findFirst({
     where: { id: params.id, companyId: user.companyId },
-    include: { product: { select: { parts: { select: { materialId: true, gramsPerPiece: true, wasteRate: true } } } } },
+    include: { product: { select: { parts: { select: { materialId: true, gramsPerPiece: true, wasteRate: true, quantity: true } } } } },
   });
   if (!order) return NextResponse.json({ error: 'Sipariş bulunamadı' }, { status: 404 });
   if (isClosed(order.status)) {

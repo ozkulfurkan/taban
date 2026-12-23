@@ -14,7 +14,9 @@ import DecimalInput from '@/app/components/decimal-input';
 import Link from 'next/link';
 import BackLink from '@/app/components/back-link';
 import { ProductImageEditor } from '@/app/components/product-image';
-import { isWeightMaterial } from '@/lib/material-units';
+import { MATERIAL_UNITS, isWeightMaterial, materialUnit } from '@/lib/material-units';
+import { isQuantityPart, partUnit, usesQuantity } from '@/lib/material-needs';
+import { unitLabel } from '@/lib/units';
 import { calcProductCost, costInputOf } from '@/lib/product-cost';
 import UnitSelect from '@/app/components/unit-select';
 import { companyProfile } from '@/lib/company-profile';
@@ -38,7 +40,8 @@ const CURRENCIES = ['USD', 'EUR', 'TRY'];
 const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 const fmt2 = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-function emptyPart() { return { materialId: '', name: '', gramsPerPiece: '', wasteRate: '0' }; }
+// quantity doluysa satır hammaddenin kendi biriminde (metre, adet…), boşsa (null) gramla girilir
+function emptyPart() { return { materialId: '', name: '', gramsPerPiece: '', wasteRate: '0', quantity: null as string | null }; }
 function emptyExtra() { return { name: '', amount: '', currency: 'TRY' }; }
 
 export default function ProductDetailPage() {
@@ -64,7 +67,7 @@ export default function ProductDetailPage() {
   // New material modal
   const [showMatModal, setShowMatModal] = useState(false);
   const [matModalRow, setMatModalRow] = useState<number | null>(null);
-  const [newMatForm, setNewMatForm] = useState({ name: '', pricePerKg: '', currency: 'TRY' });
+  const [newMatForm, setNewMatForm] = useState({ name: '', pricePerKg: '', currency: 'TRY', unit: 'kg' });
   const [savingMat, setSavingMat] = useState(false);
   const [showCost, setShowCost] = useState(false);
   const [priceWarning, setPriceWarning] = useState<{ totalCost: number; currency: string } | null>(null);
@@ -160,6 +163,7 @@ export default function ProductDetailPage() {
           name: p.name,
           gramsPerPiece: String(p.gramsPerPiece),
           wasteRate: String(p.wasteRate),
+          quantity: isQuantityPart(p) ? String(p.quantity) : null,
         })));
         setEditExtras((prod.extraCosts || []).map((e: any) => ({
           name: e.name,
@@ -275,7 +279,7 @@ export default function ProductDetailPage() {
           laborCostPerPair: fromPriceInput(editForm.laborCostPerPair),
           koliFiyati: fromPriceInput(editForm.koliFiyati),
           categoryId: editForm.categoryId || null,
-          parts: editParts,
+          parts: editParts.map(p => ({ ...p, quantity: p.quantity === null ? null : p.quantity || '0' })),
           extraCosts: editExtras.map((e: any) => ({ ...e, amount: fromPriceInput(e.amount) })),
           sizes: editSizes,
           // Yazılıp Ekle'ye basılmamış renk de kaybolmasın
@@ -284,6 +288,7 @@ export default function ProductDetailPage() {
       });
       const updated = await res.json();
       if (!updated?.error) { setProduct(updated); setEditing(false); }
+      else setErrorMsg(updated.error);
     } finally { setSaving(false); }
   };
 
@@ -338,8 +343,15 @@ export default function ProductDetailPage() {
   const setPart = (i: number, f: string, v: string) =>
     setEditParts(p => p.map((row, idx) => idx === i ? { ...row, [f]: v } : row));
 
-  const onMaterialSelect = (i: number, matId: string) => {
-    setEditParts(p => p.map((row, idx) => idx === i ? { ...row, materialId: matId } : row));
+  const onMaterialSelect = (i: number, matId: string, created?: any) => {
+    const mat = created ?? materials.find(m => m.id === matId);
+    setEditParts(p => p.map((row, idx) => {
+      if (idx !== i) return row;
+      const next = { ...row, materialId: matId };
+      // Gram ↔ miktar değişiyorsa eski sayı anlamını yitirir (200 gr, 200 metre değildir)
+      if (mat && usesQuantity(mat) !== isQuantityPart(row)) return { ...next, gramsPerPiece: '', quantity: usesQuantity(mat) ? '' : null };
+      return next;
+    }));
   };
 
   const addExtra = () => setEditExtras(p => [...p, emptyExtra()]);
@@ -358,15 +370,16 @@ export default function ProductDetailPage() {
           name: newMatForm.name,
           pricePerKg: fromPriceInput(newMatForm.pricePerKg),
           currency: newMatForm.currency,
+          unit: newMatForm.unit,
         }),
       });
       const newMat = await res.json();
       if (newMat.id) {
         const mats = await fetch('/api/materials').then(r => r.json());
         setMaterials(Array.isArray(mats) ? mats : []);
-        if (matModalRow !== null) onMaterialSelect(matModalRow, newMat.id);
+        if (matModalRow !== null) onMaterialSelect(matModalRow, newMat.id, newMat);
         setShowMatModal(false);
-        setNewMatForm({ name: '', pricePerKg: '', currency: 'TRY' });
+        setNewMatForm({ name: '', pricePerKg: '', currency: 'TRY', unit: 'kg' });
         setMatModalRow(null);
       }
     } finally { setSavingMat(false); }
@@ -376,6 +389,9 @@ export default function ProductDetailPage() {
   if (!product) return <AppShell><div className="text-center py-16 text-ink-400">Ürün bulunamadı</div></AppShell>;
 
   const parts: any[] = product.parts || [];
+  // Taban üreticisinde hesap çift içindir; diğerlerinde ürünün birimi yazar
+  const per = profile.recipeQuantity ? unitLabel((editing ? editForm.unit : product.unit) || profile.defaultUnit) : 'çift';
+  const perCap = per.charAt(0).toLocaleUpperCase('tr-TR') + per.slice(1);
   const totalGrams = parts.reduce((s: number, p: any) => s + p.gramsPerPiece, 0);
 
   return (
@@ -715,7 +731,7 @@ export default function ProductDetailPage() {
                       <span className="font-medium">{fmt2(costs.laborCost)} {costs.toCurrency}</span>
                     </div>
                     <div className="flex justify-between text-ink-600">
-                      <span>Koli Maliyeti (çift başına)</span>
+                      <span>Koli Maliyeti ({per} başına)</span>
                       <span className="font-medium">{fmt2(costs.packagingCostPerPair)} {costs.toCurrency}</span>
                     </div>
                     {costs.extraConverted.map((e: any) => (
@@ -807,9 +823,9 @@ export default function ProductDetailPage() {
                       <th className="px-3 py-2.5 text-left w-8">#</th>
                       <th className="px-3 py-2.5 text-left">Hammadde</th>
                       <th className="px-3 py-2.5 text-left">Parça Adı</th>
-                      <th className="px-3 py-2.5 text-right">Net Gram</th>
+                      <th className="px-3 py-2.5 text-right">{profile.recipeQuantity ? 'Net miktar' : 'Net Gram'}</th>
                       <th className="px-3 py-2.5 text-right">Fire %</th>
-                      <th className="px-3 py-2.5 text-right">Brüt Gram</th>
+                      <th className="px-3 py-2.5 text-right">{profile.recipeQuantity ? 'Fire dahil' : 'Brüt Gram'}</th>
                       {!editing && <th className="px-3 py-2.5 text-right">Maliyet</th>}
                       {editing && <th className="w-8"></th>}
                     </tr>
@@ -819,7 +835,9 @@ export default function ProductDetailPage() {
                       editParts.length === 0 ? (
                         <tr><td colSpan={7} className="px-4 py-8 text-center text-ink-400 text-sm">Henüz parça eklenmedi.</td></tr>
                       ) : editParts.map((part, idx) => {
-                        const net = parseFloat(part.gramsPerPiece) || 0;
+                        const byQty = part.quantity !== null;
+                        const unit = byQty ? unitLabel(materialUnit(materials.find(m => m.id === part.materialId))) : 'gr';
+                        const net = parseFloat(byQty ? part.quantity : part.gramsPerPiece) || 0;
                         const fire = parseFloat(part.wasteRate) || 0;
                         const brut = net * (1 + fire / 100);
                         const nameEmpty = !part.name.trim();
@@ -830,8 +848,8 @@ export default function ProductDetailPage() {
                               <select value={part.materialId} onChange={e => onMaterialSelect(idx, e.target.value)}
                                 className="w-full px-2 py-1 border border-ink-200 rounded text-sm bg-white outline-none focus:ring-1 focus:ring-brand-500">
                                 <option value="">— Seç —</option>
-                                {materials.filter(m => isWeightMaterial(m) || m.id === part.materialId).map(m => (
-                                  <option key={m.id} value={m.id}>{m.name} ({fmt(m.pricePerKg)} {m.currency}/kg)</option>
+                                {materials.filter(m => profile.recipeQuantity || isWeightMaterial(m) || m.id === part.materialId).map(m => (
+                                  <option key={m.id} value={m.id}>{m.name} ({fmt(m.pricePerKg)} {m.currency}/{unitLabel(materialUnit(m))})</option>
                                 ))}
                               </select>
                               <button
@@ -848,10 +866,13 @@ export default function ProductDetailPage() {
                                 className={`w-full px-2 py-1 border rounded text-sm outline-none focus:ring-1 focus:ring-brand-500 ${nameEmpty ? 'border-red-300 bg-red-50' : 'border-ink-200'}`} />
                             </td>
                             <td className="px-3 py-2">
-                              <DecimalInput step="0.01" min="0" value={part.gramsPerPiece}
-                                onChange={e => setPart(idx, 'gramsPerPiece', e.target.value)}
-                                placeholder="0"
-                                className="w-20 px-2 py-1 border border-ink-200 rounded text-sm text-right outline-none focus:ring-1 focus:ring-brand-500" />
+                              <div className="flex items-center gap-1 justify-end">
+                                <DecimalInput step="0.01" min="0" value={byQty ? part.quantity : part.gramsPerPiece}
+                                  onChange={e => setPart(idx, byQty ? 'quantity' : 'gramsPerPiece', e.target.value)}
+                                  placeholder="0" aria-label={`${idx + 1}. parça miktarı`} data-testid={`part-amount-${idx}`}
+                                  className="w-20 px-2 py-1 border border-ink-200 rounded text-sm text-right outline-none focus:ring-1 focus:ring-brand-500" />
+                                {profile.recipeQuantity && <span className="text-xs text-ink-500 w-12 truncate" data-testid={`part-unit-${idx}`}>{unit}</span>}
+                              </div>
                             </td>
                             <td className="px-3 py-2">
                               <div className="flex items-center gap-1 justify-end">
@@ -861,7 +882,7 @@ export default function ProductDetailPage() {
                                 <span className="text-xs text-ink-400">%</span>
                               </div>
                             </td>
-                            <td className="px-3 py-2 text-right text-ink-600 font-medium">{brut > 0 ? fmt2(brut) : '—'}</td>
+                            <td className="px-3 py-2 text-right text-ink-600 font-medium whitespace-nowrap">{brut > 0 ? `${fmt2(brut)}${profile.recipeQuantity ? ` ${unit}` : ''}` : '—'}</td>
                             <td className="px-3 py-2">
                               <button onClick={() => removePart(idx)} className="p-1 text-red-400 hover:text-red-600">
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -874,8 +895,10 @@ export default function ProductDetailPage() {
                       parts.length === 0 ? (
                         <tr><td colSpan={7} className="px-4 py-10 text-center text-ink-300 text-sm">Parça eklenmemiş</td></tr>
                       ) : parts.map((part: any, idx: number) => {
-                        const netGrams = part.gramsPerPiece; // user-entered net
-                        const brutGrams = netGrams * (1 + part.wasteRate / 100); // calculated
+                        const byQty = isQuantityPart(part);
+                        const unit = byQty ? unitLabel(partUnit(part, part.material)) : 'gr';
+                        const net = byQty ? part.quantity : part.gramsPerPiece;
+                        const brut = net * (1 + part.wasteRate / 100);
                         const partCost = costs?.partCosts?.[idx]?.cost ?? 0;
                         return (
                           <tr key={part.id} className="hover:bg-ink-50/50">
@@ -884,12 +907,12 @@ export default function ProductDetailPage() {
                               <p className="font-medium text-ink-700">
                                 {part.material?.name || '—'}
                               </p>
-                              {part.material && <p className="text-xs text-ink-400">{fmt(part.material.pricePerKg)} {part.material.currency}/kg</p>}
+                              {part.material && <p className="text-xs text-ink-400">{fmt(part.material.pricePerKg)} {part.material.currency}/{unitLabel(materialUnit(part.material))}</p>}
                             </td>
                             <td className="px-3 py-2.5 text-ink-600">{part.name}</td>
-                            <td className="px-3 py-2.5 text-right text-ink-600">{fmt2(netGrams)} gr</td>
+                            <td className="px-3 py-2.5 text-right text-ink-600">{fmt2(net)} {unit}</td>
                             <td className="px-3 py-2.5 text-right text-ink-500">%{part.wasteRate}</td>
-                            <td className="px-3 py-2.5 text-right text-ink-700 font-medium">{fmt2(brutGrams)} gr</td>
+                            <td className="px-3 py-2.5 text-right text-ink-700 font-medium">{fmt2(brut)} {unit}</td>
                             <td className="px-3 py-2.5 text-right font-semibold text-brand-800">
                               {costs ? `${fmt2(partCost)} ${costs.toCurrency}` : '—'}
                             </td>
@@ -902,10 +925,10 @@ export default function ProductDetailPage() {
                     <tfoot>
                       <tr className="bg-brand-50 border-t-2 border-brand-200 font-bold">
                         <td colSpan={3} className="px-3 py-2.5 text-brand-900 text-sm">TOPLAM</td>
-                        <td className="px-3 py-2.5 text-right text-brand-900">{fmt2(totalGrams)} gr</td>
+                        <td className="px-3 py-2.5 text-right text-brand-900">{totalGrams > 0 || !profile.recipeQuantity ? `${fmt2(totalGrams)} gr` : ''}</td>
                         <td></td>
                         <td className="px-3 py-2.5 text-right text-brand-900">
-                          {fmt2(parts.reduce((s: number, p: any) => s + p.gramsPerPiece * (1 + p.wasteRate / 100), 0))} gr
+                          {totalGrams > 0 || !profile.recipeQuantity ? `${fmt2(parts.reduce((s: number, p: any) => s + p.gramsPerPiece * (1 + p.wasteRate / 100), 0))} gr` : ''}
                         </td>
                         <td className="px-3 py-2.5 text-right text-brand-800">{fmt2(costs.totalMaterialCost)} {costs.toCurrency}</td>
                       </tr>
@@ -924,7 +947,7 @@ export default function ProductDetailPage() {
                 {editing ? (
                   <div className="flex items-center gap-3 flex-wrap">
                     <div>
-                      <label className="block text-xs font-medium text-ink-500 mb-1">Çift Başına İşçilik</label>
+                      <label className="block text-xs font-medium text-ink-500 mb-1">{perCap} Başına İşçilik</label>
                       <input type="text" inputMode="decimal" value={editForm.laborCostPerPair}
                         onChange={e => setEditForm((p: any) => ({ ...p, laborCostPerPair: normalizePriceInput(e.target.value) }))}
                         onKeyDown={blockDot}
@@ -942,7 +965,7 @@ export default function ProductDetailPage() {
                   </div>
                 ) : (
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-ink-500">Çift başına işçilik maliyeti</span>
+                    <span className="text-sm text-ink-500">{perCap} başına işçilik maliyeti</span>
                     <span className="font-bold text-emerald-700 text-base">
                       {fmt2(product.laborCostPerPair)} {product.laborCurrency}
                       {costs && product.laborCurrency !== product.currency && (
@@ -965,7 +988,7 @@ export default function ProductDetailPage() {
                 {editing ? (
                   <div className="flex items-center gap-3 flex-wrap">
                     <div>
-                      <label className="block text-xs font-medium text-ink-500 mb-1">Kolide Çift Sayısı</label>
+                      <label className="block text-xs font-medium text-ink-500 mb-1">Kolide {perCap} Sayısı</label>
                       <DecimalInput integer step="1" min="0" value={editForm.ciftPerKoli}
                         onChange={e => setEditForm((p: any) => ({ ...p, ciftPerKoli: e.target.value }))}
                         placeholder="0"
@@ -991,15 +1014,15 @@ export default function ProductDetailPage() {
                 ) : (
                   <div className="grid grid-cols-3 gap-4 text-sm">
                     <div>
-                      <p className="text-xs text-ink-400 mb-0.5">Kolide Çift</p>
-                      <p className="font-semibold text-ink-700">{product.ciftPerKoli} çift</p>
+                      <p className="text-xs text-ink-400 mb-0.5">Kolide {perCap}</p>
+                      <p className="font-semibold text-ink-700">{product.ciftPerKoli} {per}</p>
                     </div>
                     <div>
                       <p className="text-xs text-ink-400 mb-0.5">Koli Fiyatı</p>
                       <p className="font-semibold text-ink-700">{fmt2(product.koliFiyati)} {product.koliCurrency}</p>
                     </div>
                     <div>
-                      <p className="text-xs text-ink-400 mb-0.5">Çift Başına Koli</p>
+                      <p className="text-xs text-ink-400 mb-0.5">{perCap} Başına Koli</p>
                       <p className="font-bold text-amber-600">
                         {costs && product.ciftPerKoli > 0
                           ? `${fmt2(costs.packagingCostPerPair)} ${product.currency}`
@@ -1344,9 +1367,14 @@ export default function ProductDetailPage() {
                   className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-brand-500"
                 />
               </div>
+              {profile.recipeQuantity && (
+                <label className="block"><span className="block text-xs font-medium text-ink-500 mb-1">Birim</span>
+                  <UnitSelect value={newMatForm.unit} units={MATERIAL_UNITS} onChange={u => setNewMatForm(f => ({ ...f, unit: u }))} testid="new-material-unit"
+                    className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-brand-500" /></label>
+              )}
               <div className="flex gap-3">
                 <div className="flex-1">
-                  <label className="block text-xs font-medium text-ink-500 mb-1">Kg Fiyatı *</label>
+                  <label className="block text-xs font-medium text-ink-500 mb-1">{newMatForm.unit === 'kg' ? 'Kg Fiyatı' : `${unitLabel(newMatForm.unit)} fiyatı`} *</label>
                   <input
                     type="text"
                     inputMode="decimal"

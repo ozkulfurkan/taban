@@ -31,7 +31,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       product: {
         include: {
           parts: {
-            include: { material: { select: { id: true, name: true, stock: true } } },
+            include: { material: { select: { id: true, name: true, stock: true, unit: true } } },
             orderBy: { sortOrder: 'asc' },
           },
         },
@@ -56,7 +56,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
         where: { id: { in: itemIds }, companyId: user.companyId },
         select: {
           id: true, name: true, code: true, unit: true, unitPrice: true, sizes: true,
-          parts: { include: { material: { select: { id: true, name: true, stock: true } } }, orderBy: { sortOrder: 'asc' } },
+          parts: { include: { material: { select: { id: true, name: true, stock: true, unit: true } } }, orderBy: { sortOrder: 'asc' } },
         },
       })
     : [];

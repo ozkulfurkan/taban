@@ -1,3 +1,4 @@
+import { partNeed, partUnit } from '@/lib/material-needs';
 import { NextRequest, NextResponse } from 'next/server';
 import { esc } from '@/lib/order-email';
 import { getServerSession } from 'next-auth';
@@ -19,7 +20,7 @@ export async function POST(_: NextRequest, { params }: { params: { id: string } 
         include: {
           parts: {
             include: {
-              material: { select: { name: true } },
+              material: { select: { name: true, unit: true } },
             },
             orderBy: { sortOrder: 'asc' },
           },
@@ -39,11 +40,11 @@ export async function POST(_: NextRequest, { params }: { params: { id: string } 
     .join('');
 
   const bomRows = order.product?.parts.map(part => {
-    const kgRequired = (part.gramsPerPiece * (1 + part.wasteRate / 100) * order.totalPairs) / 1000;
+    const kgRequired = partNeed(part, order.totalPairs);
     return `<tr>
       <td style="padding:4px 12px;border:1px solid #E7E1D9;">${esc(part.name)}</td>
       <td style="padding:4px 12px;border:1px solid #E7E1D9;">${esc(part.material?.name ?? '—')}</td>
-      <td style="padding:4px 12px;border:1px solid #E7E1D9;text-align:right;">${kgRequired.toFixed(3)} kg</td>
+      <td style="padding:4px 12px;border:1px solid #E7E1D9;text-align:right;">${kgRequired.toFixed(3)} ${esc(partUnit(part, part.material))}</td>
     </tr>`;
   }).join('') ?? '';
 

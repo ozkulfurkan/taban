@@ -19,21 +19,21 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
         select: {
           id: true, code: true, name: true, unit: true, sizes: true, renk: true, shore: true,
           parts: {
-            select: { id: true, name: true, materialId: true, gramsPerPiece: true, wasteRate: true, material: { select: { id: true, name: true } } },
+            select: { id: true, name: true, materialId: true, gramsPerPiece: true, wasteRate: true, quantity: true, material: { select: { id: true, name: true, unit: true } } },
             orderBy: { sortOrder: 'asc' },
           },
         },
       },
       materialTransfers: {
         include: {
-          material: { select: { id: true, name: true } },
+          material: { select: { id: true, name: true, unit: true } },
         },
         orderBy: { createdAt: 'desc' },
       },
       productionUpdates: { orderBy: { createdAt: 'asc' } },
       scraps: {
         include: {
-          material: { select: { id: true, name: true } },
+          material: { select: { id: true, name: true, unit: true } },
         },
         orderBy: { createdAt: 'desc' },
       },
