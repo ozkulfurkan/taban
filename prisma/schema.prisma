@@ -1508,6 +1508,8 @@ model RecurringSale {
   name          String
   /// Satış kalemleri (/api/invoices items gövdesi)
   items         Json
+  /// Fiyatların para birimi; müşterininki sonradan değişirse satış kesilmez, hata gösterilir
+  currency      String
   vatRate       Float     @default(0)
   notes         String?
   /// Kaç ayda bir

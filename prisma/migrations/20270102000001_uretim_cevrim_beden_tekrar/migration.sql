@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS "RecurringSale" (
   "customerId" TEXT NOT NULL,
   "name" TEXT NOT NULL,
   "items" JSONB NOT NULL,
+  "currency" TEXT NOT NULL,
   "vatRate" DOUBLE PRECISION NOT NULL DEFAULT 0,
   "notes" TEXT,
   "everyMonths" INTEGER NOT NULL DEFAULT 1,
