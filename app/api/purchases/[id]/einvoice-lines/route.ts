@@ -28,7 +28,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     await logAction({
       companyId: r.user.companyId, userId: r.user.id, userName: r.user.name,
       action: 'UPDATE', entity: 'Purchase', entityId: params.id,
-      detail: `Gelen e-fatura kalemleri eşleştirildi: ${out.stockLines} kalem stoğa, ${out.skipped} kalem stok dışı${out.createdMaterials.length ? `; yeni hammadde: ${out.createdMaterials.join(', ')}` : ''}`,
+      detail: `Gelen e-fatura kalemleri eşleştirildi: ${out.stockLines} kalem stoğa, ${out.skipped} kalem stok dışı${out.createdMaterials.length ? `; yeni hammadde: ${out.createdMaterials.join(', ')}` : ''}${out.createdProducts.length ? `; yeni ürün: ${out.createdProducts.join(', ')}` : ''}`,
       meta: out, ip: getIp(req),
     });
     return NextResponse.json(out);

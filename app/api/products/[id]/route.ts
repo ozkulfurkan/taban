@@ -6,6 +6,7 @@ import { prisma } from '@/lib/prisma';
 import { rejectForeignRefs } from '@/lib/tenant';
 import { parseAmount } from '@/lib/money';
 import { normColors } from '@/lib/product-colors';
+import { cleanUnit } from '@/lib/units';
 
 export async function GET(_: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
@@ -38,13 +39,17 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
   const { parts, extraCosts, ...productFields } = body;
 
   // Ürün bu firmaya ait değilse parça/ekstra maliyet işlemlerine hiç girme
-  const owned = await prisma.product.findFirst({ where: { id: params.id, companyId: user.companyId }, select: { id: true } });
+  const owned = await prisma.product.findFirst({ where: { id: params.id, companyId: user.companyId }, select: { id: true, unit: true } });
   if (!owned) return NextResponse.json({ error: 'Ürün bulunamadı' }, { status: 404 });
   const foreign = await rejectForeignRefs(user.companyId, {
     productCategory: productFields.categoryId,
     material: Array.isArray(parts) ? parts.map((p: any) => p?.materialId) : [],
   });
   if (foreign) return foreign;
+
+  // Birim listeden seçilir; kaydın eski (listede olmayan) birimi değişmediyse korunur
+  const unit = !productFields.unit || productFields.unit === owned.unit ? owned.unit : cleanUnit(productFields.unit);
+  if (!unit) return NextResponse.json({ error: 'Geçersiz birim' }, { status: 400 });
 
   // Stok: form yüklendiğindeki değer (stockLoaded) geldiyse sadece kullanıcının yaptığı
   // değişiklik uygulanır; aradaki fatura/stok hareketleri ezilmez.
@@ -64,7 +69,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
         code: productFields.code || null,
         ...(productFields.gtip !== undefined ? { gtip: normalizeGtip(productFields.gtip) } : {}),
         description: productFields.description || null,
-        unit: productFields.unit || 'çift',
+        unit,
         unitPrice: parseFloat(productFields.unitPrice) || 0,
         currency: productFields.currency || 'USD',
         ...stockChange,

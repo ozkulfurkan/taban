@@ -1,5 +1,6 @@
 'use client';
 
+import { companyProfile } from '@/lib/company-profile';
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -62,7 +63,7 @@ export default function MaliyetFormPage() {
   const [newMatFor, setNewMatFor] = useState<number | null>(null);
   const { guard } = useLeaveGuard(dirty && !saving);
 
-  useEffect(() => { if (user?.companyType === 'MATERIAL_SUPPLIER') router.replace('/hesaplayici'); }, [user, router]);
+  useEffect(() => { const p = companyProfile(user?.companyType); if (user && !p.recipe) router.replace(p.calculator ? '/hesaplayici' : '/products'); }, [user, router]);
   useEffect(() => {
     const get = (u: string) => fetch(u).then(async r => { const d = await r.json(); if (!r.ok) throw new Error(d.error || 'Bilgiler alınamadı'); return d; });
     Promise.all([get('/api/materials'), get('/api/company'), isNew ? null : get(`/api/products/${id}`)]).then(([mats, comp, p]) => {

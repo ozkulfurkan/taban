@@ -9,20 +9,21 @@ import { fromPriceInput, blockDot, normalizePriceInput } from '@/lib/price-input
 import DecimalInput from '@/app/components/decimal-input';
 import BackLink from '@/app/components/back-link';
 import Link from 'next/link';
+import UnitSelect from '@/app/components/unit-select';
+import { companyProfile } from '@/lib/company-profile';
 
 const CURRENCIES = ['USD', 'EUR', 'TRY'];
 
 export default function NewProductPage() {
   const router = useRouter();
   const { data: session } = useSession();
-  const companyType = (session?.user as any)?.companyType ?? 'SOLE_MANUFACTURER';
-  const isMaterial = companyType === 'MATERIAL_SUPPLIER';
+  const profile = companyProfile((session?.user as any)?.companyType);
 
   const [saving, setSaving] = useState(false);
   const [categories, setCategories] = useState<any[]>([]);
   const [form, setForm] = useState({
     name: '', code: '', gtip: '', description: '',
-    unit: isMaterial ? 'kg' : 'çift',
+    unit: profile.defaultUnit,
     unitPrice: '', currency: 'TRY', stock: '', notes: '',
     categoryId: '',
   });
@@ -31,12 +32,11 @@ export default function NewProductPage() {
     fetch('/api/product-categories').then(r => r.json()).then(d => setCategories(Array.isArray(d) ? d : []));
   }, []);
 
-  // Sync unit default when session loads
+  // Oturum sonradan yüklenince seçili gelen birim firma tipine göre ayarlanır; kullanıcının seçimi ezilmez
+  const [unitTouched, setUnitTouched] = useState(false);
   useEffect(() => {
-    if (isMaterial) setForm(f => ({ ...f, unit: f.unit === 'çift' ? 'kg' : f.unit }));
-  }, [isMaterial]);
-
-  const UNITS = isMaterial ? ['kg', 'ton', 'lt', 'adet'] : ['çift', 'adet', 'kg', 'metre', 'paket'];
+    if (!unitTouched) setForm(f => ({ ...f, unit: profile.defaultUnit }));
+  }, [profile.defaultUnit, unitTouched]);
 
   const set = (field: string, val: string) => setForm(prev => ({ ...prev, [field]: val }));
 
@@ -72,15 +72,15 @@ export default function NewProductPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="sm:col-span-2">
               <label className="block text-xs font-medium text-ink-600 mb-1">Ürün Adı *</label>
-              <input required value={form.name} onChange={e => set('name', e.target.value)} placeholder={isMaterial ? 'ör. 701 Krep Termogranül' : 'ör. Campus Taban'} className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" />
+              <input required value={form.name} onChange={e => set('name', e.target.value)} placeholder={`ör. ${profile.examples.name}`} className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" />
             </div>
             <div>
               <label className="block text-xs font-medium text-ink-600 mb-1">Ürün Kodu</label>
-              <input value={form.code} onChange={e => set('code', e.target.value)} placeholder={isMaterial ? 'ör. GRN-001' : 'ör. TBN-001'} className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" />
+              <input value={form.code} onChange={e => set('code', e.target.value)} placeholder={`ör. ${profile.examples.code}`} className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" />
             </div>
             <div>
               <label className="block text-xs font-medium text-ink-600 mb-1">GTİP</label>
-              <input value={form.gtip} onChange={e => set('gtip', e.target.value)} placeholder="ör. 6406.20.10.00.00 (ihraç kayıtlı fatura için)" inputMode="numeric" className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" data-testid="product-gtip" />
+              <input value={form.gtip} onChange={e => set('gtip', e.target.value)} placeholder={`${profile.shore ? 'ör. 6406.20.10.00.00' : '12 haneli kod'} (ihraç kayıtlı fatura için)`} inputMode="numeric" className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" data-testid="product-gtip" />
             </div>
             <div>
               <label className="block text-xs font-medium text-ink-600 mb-1">Kategori</label>
@@ -91,9 +91,8 @@ export default function NewProductPage() {
             </div>
             <div>
               <label className="block text-xs font-medium text-ink-600 mb-1">Birim</label>
-              <select value={form.unit} onChange={e => set('unit', e.target.value)} className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none bg-white">
-                {UNITS.map(u => <option key={u} value={u}>{u}</option>)}
-              </select>
+              <UnitSelect value={form.unit} units={profile.units} testid="product-unit" onChange={u => { setUnitTouched(true); set('unit', u); }}
+                className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none bg-white" />
             </div>
             <div>
               <label className="block text-xs font-medium text-ink-600 mb-1">Birim Fiyat</label>
@@ -106,7 +105,7 @@ export default function NewProductPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-ink-600 mb-1">Mevcut Stok {isMaterial ? `(${form.unit})` : ''}</label>
+              <label className="block text-xs font-medium text-ink-600 mb-1">Mevcut Stok {profile.type === 'SOLE_MANUFACTURER' ? '' : `(${form.unit})`}</label>
               <DecimalInput step="any" min="0" value={form.stock} onChange={e => set('stock', e.target.value)} placeholder="0" className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" />
             </div>
             <div className="sm:col-span-2">

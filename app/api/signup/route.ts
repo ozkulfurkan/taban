@@ -9,6 +9,7 @@ import { prisma } from '@/lib/prisma';
 import { sendMail } from '@/lib/mail';
 import { rateLimit, getRateLimitKey } from '@/lib/rate-limit';
 import { passwordError } from '@/lib/password';
+import { companyProfile, isCompanyType } from '@/lib/company-profile';
 
 export async function POST(req: NextRequest) {
   const rl = rateLimit(getRateLimitKey(req, 'signup'), { limit: 5, windowMs: 60_000 });
@@ -21,7 +22,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json();
-    const { email: rawEmail, password, name, companyName } = body ?? {};
+    const { email: rawEmail, password, name, companyName, companyType } = body ?? {};
     // Yeni kayıtlar küçük harfle saklanır; aynı adres farklı harf büyüklüğüyle ikinci kez kaydedilemez
     const email = normalizeEmail(rawEmail);
 
@@ -32,6 +33,11 @@ export async function POST(req: NextRequest) {
     if ((typeof name === 'string' && name.trim().length > 120) || (typeof companyName === 'string' && companyName.trim().length > 120)) {
       return NextResponse.json({ error: 'Ad ve firma adı en fazla 120 karakter olabilir' }, { status: 400 });
     }
+    // Tip gönderilmezse (eski istemci) taban üreticisi; tanınmayan tip kabul edilmez
+    if (companyType != null && !isCompanyType(companyType)) {
+      return NextResponse.json({ error: 'Geçersiz firma tipi' }, { status: 400 });
+    }
+    const profile = companyProfile(companyType);
     const pwErr = passwordError(password, { email });
     if (pwErr) return NextResponse.json({ error: pwErr }, { status: 400 });
 
@@ -50,6 +56,8 @@ export async function POST(req: NextRequest) {
         name: companyName || `${name || email}'s Company`,
         subscriptionStatus: 'TRIAL',
         trialEndsAt: trialEnd,
+        companyType: profile.type,
+        disabledModules: [...profile.disabledModules],
       },
     });
 

@@ -1,4 +1,5 @@
 // Numune takibi: kayıt, durum işlemleri (stok / satış faturası), liste ve rapor sorguları.
+import { companyProfile } from '@/lib/company-profile';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
@@ -21,7 +22,7 @@ type Fail = { ok: false; error: string; status: number };
 type User = { id: string; companyId: string; name?: string | null };
 
 const isMaterialCompany = async (companyId: string) =>
-  (await prisma.company.findUnique({ where: { id: companyId }, select: { companyType: true } }))?.companyType === 'MATERIAL_SUPPLIER';
+  companyProfile((await prisma.company.findUnique({ where: { id: companyId }, select: { companyType: true } }))?.companyType).calculator;
 
 const str = (v: unknown, max = 500) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
 

@@ -17,7 +17,7 @@ const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2,
 // Tek kalem penceresi: satış, iade ve alışta aynı. Belge türüne göre
 // hammadde seçimi (alış), parça hammaddesi (satış) ve iskonto (satış/iade) açılır.
 export default function LineModal({
-  kind, accent, initial, isNew, currency, products, materials, customerPrices, onConfirm, onClose,
+  kind, accent, initial, isNew, currency, products, materials, customerPrices, allowMaterial = true, onConfirm, onClose,
 }: {
   kind: DocKind;
   accent: Accent;
@@ -27,6 +27,8 @@ export default function LineModal({
   products: any[];
   materials: any[];
   customerPrices?: Record<string, { unitPrice: number; currency: string }>;
+  /** Alışta hammadde / ürün seçimi; al-sat firmasında yalnız ürün */
+  allowMaterial?: boolean;
   onConfirm: (line: DocLine) => void;
   onClose: () => void;
 }) {
@@ -138,7 +140,7 @@ export default function LineModal({
         </div>
 
         <div className="p-5 space-y-4 overflow-y-auto flex-1">
-          {isPurchase && (
+          {isPurchase && allowMaterial && (
             <div className="inline-flex rounded-lg border border-ink-200 overflow-hidden text-sm" role="tablist">
               {(['material', 'product'] as const).map(type => (
                 <button key={type} type="button" role="tab" aria-selected={catalogType === type}

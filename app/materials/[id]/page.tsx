@@ -10,6 +10,7 @@ import { stockTextClass } from '@/lib/stock-display';
 import DecimalInput from '@/app/components/decimal-input';
 import BackLink from '@/app/components/back-link';
 import { MATERIAL_UNITS, materialUnit } from '@/lib/material-units';
+import UnitSelect from '@/app/components/unit-select';
 
 const CURRENCY_SYMBOLS: Record<string, string> = { USD: '$', EUR: '€', TRY: '₺' };
 
@@ -582,10 +583,8 @@ export default function MaterialDetailPage() {
               </div>
               <div>
                 <label className="block text-xs font-medium text-ink-600 mb-1">Birim</label>
-                <select value={editForm.unit} onChange={e => setEditForm(p => ({ ...p, unit: e.target.value }))} data-testid="material-unit"
-                  className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-brand-600">
-                  {MATERIAL_UNITS.map(u => <option key={u} value={u}>{u}</option>)}
-                </select>
+                <UnitSelect value={editForm.unit} units={MATERIAL_UNITS} current={material.unit} onChange={unit => setEditForm(p => ({ ...p, unit }))} testid="material-unit"
+                  className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-brand-600" />
                 {material.unit !== editForm.unit && (material.stock !== 0 || totalSubStock !== 0) && (
                   <p className="text-xs text-amber-600 mt-1">Mevcut stok ve geçmiş kayıtlar çevrilmez; yalnız birim adı değişir.</p>
                 )}

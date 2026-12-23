@@ -1,10 +1,13 @@
 // Hammadde birimleri: stok, alış miktarı ve fiyat bu birimde tutulur (eski kayıtlar kg).
 // Veritabanı alan adları (pricePerKg, kgAmount) geçmişten kalır; anlamları "birim fiyatı" ve "miktar"dır.
-export const MATERIAL_UNITS = ['kg', 'gr', 'ton', 'lt', 'metre', 'cm', 'm²', 'adet', 'paket'] as const;
-export type MaterialUnit = (typeof MATERIAL_UNITS)[number];
+// Hizmet süresi (saat, gün, ay) dışındaki bütün birimler (lib/units.ts); sık kullanılanlar başta.
+import { UNITS } from './units';
 
-export function isMaterialUnit(u: unknown): u is MaterialUnit {
-  return typeof u === 'string' && (MATERIAL_UNITS as readonly string[]).includes(u);
+const COMMON = ['kg', 'gr', 'ton', 'lt', 'metre', 'cm', 'm²', 'adet', 'paket'];
+export const MATERIAL_UNITS: readonly string[] = [...COMMON, ...UNITS.filter(u => u.group !== 'time' && !COMMON.includes(u.key)).map(u => u.key)];
+
+export function isMaterialUnit(u: unknown): u is string {
+  return typeof u === 'string' && MATERIAL_UNITS.includes(u);
 }
 
 /** Hammaddenin birimi (alan yoksa kg) */

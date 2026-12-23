@@ -1,5 +1,6 @@
 'use client';
 
+import { companyProfile } from '@/lib/company-profile';
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -19,7 +20,7 @@ export default function MaliyetPage() {
   const [error, setError] = useState('');
   const [q, setQ] = useState('');
 
-  useEffect(() => { if (user?.companyType === 'MATERIAL_SUPPLIER') router.replace('/hesaplayici'); }, [user, router]);
+  useEffect(() => { const p = companyProfile(user?.companyType); if (user && !p.recipe) router.replace(p.calculator ? '/hesaplayici' : '/products'); }, [user, router]);
   useEffect(() => {
     fetch('/api/product-costs').then(async r => { const d = await r.json(); if (!r.ok) throw new Error(d.error); setRows(d.items); })
       .catch(e => { setError(e?.message || 'Liste alınamadı'); setRows([]); });

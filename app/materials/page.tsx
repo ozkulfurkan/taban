@@ -11,6 +11,7 @@ import { toPriceInput, fromPriceInput, blockDot, normalizePriceInput } from '@/l
 import { motion } from 'framer-motion';
 import { stockTextClass } from '@/lib/stock-display';
 import { MATERIAL_UNITS, materialUnit } from '@/lib/material-units';
+import UnitSelect from '@/app/components/unit-select';
 
 export default function MaterialsPage() {
   const router = useRouter();
@@ -189,9 +190,7 @@ export default function MaterialsPage() {
           </div>
           <div>
             <label htmlFor="mat-unit" className="block text-sm font-medium text-ink-700 mb-1">Birim</label>
-            <select id="mat-unit" value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} className="w-full px-3 py-2.5 border border-ink-200 rounded-lg focus:ring-2 focus:ring-brand-600 outline-none bg-white">
-              {MATERIAL_UNITS.map(u => <option key={u} value={u}>{u}</option>)}
-            </select>
+            <UnitSelect id="mat-unit" value={form.unit} units={MATERIAL_UNITS} onChange={unit => setForm({ ...form, unit })} className="w-full px-3 py-2.5 border border-ink-200 rounded-lg focus:ring-2 focus:ring-brand-600 outline-none bg-white" />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>

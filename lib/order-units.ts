@@ -1,13 +1,13 @@
 // Sipariş birimleri: taban (çift) beden asortisiyle, diğerleri miktarla sipariş edilir.
 // Saf modül: web, sunucu ve mobil (@shared/order-units) aynı kuralı kullanır.
 
-/** Ondalıklı miktar alan birimler (en fazla 3 ondalık) */
-export const DECIMAL_UNITS = ['kg', 'ton', 'lt', 'metre'];
+import { isDecimalUnit } from './units';
 
 /** Birim boş ya da "çift" ise beden asortisiyle sipariş edilir */
 export const isPairUnit = (unit?: string | null) => !unit || unit.trim().toLocaleLowerCase('tr') === 'çift';
 
-export const unitDecimals = (unit?: string | null) => (unit && DECIMAL_UNITS.includes(unit.trim().toLocaleLowerCase('tr')) ? 3 : 0);
+/** Ağırlık, hacim, uzunluk, alan ve süre birimleri en fazla 3 ondalık alır; adet, kutu gibi birimler tam sayıdır */
+export const unitDecimals = (unit?: string | null) => (isDecimalUnit(unit) ? 3 : 0);
 
 export const orderUnit = (unit?: string | null) => (isPairUnit(unit) ? 'çift' : unit!.trim());
 

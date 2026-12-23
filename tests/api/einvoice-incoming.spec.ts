@@ -94,7 +94,7 @@ test('kalemler: alışa kaydederken saklanır; eşleştirme stok ekler, toplamı
   const name = `PU Granül ${RUN}`;
   const ok = await A.owner.post(url, { data: { lines: [{ i: 1, action: 'new', newName: name }, { i: 2, action: 'skip' }], updatePrices: true } });
   expect(ok.status(), await ok.text()).toBe(200);
-  expect(await ok.json()).toEqual({ stockLines: 1, skipped: 1, createdMaterials: [name] });
+  expect(await ok.json()).toEqual({ stockLines: 1, skipped: 1, createdMaterials: [name], createdProducts: [] });
   const m = await prisma.material.findFirstOrThrow({ where: { companyId: A.companyId, name } });
   expect(m).toMatchObject({ stock: 400, unit: 'kg', pricePerKg: 2, currency: 'TRY' });
   const p = await prisma.purchase.findUniqueOrThrow({ where: { id: purchaseId }, include: { purchaseMaterials: true } });
@@ -235,4 +235,28 @@ test('PDF/XML; yetki: düzenleyici görür ama işleyemez; başka firma 404; al�
 
   const salesOnly = await loggedIn(await createUser(A.companyId, `inc-sales-${RUN}`, 'EDITOR', ['invoices']));
   expect((await salesOnly.get('/api/einvoice/incoming')).status()).toBe(403);
+});
+
+test('al-sat firması: faturadaki yeni kalem hammadde değil ürün olarak açılır; silince stok geri alınır', async () => {
+  const T = await createCompany('incoming-trade');
+  await T.owner.put('/api/company', { data: { companyType: 'TRADE_SERVICE' } });
+  await T.owner.put('/api/settings/einvoice', { data: { integrator: { password: `p-${RUN}`, corporateCode: 'TSTFIRMA03' } } });
+  await T.owner.post('/api/einvoice/incoming/sync', { data: {} });
+  const doc = await byNo('DNM2026000000101', T.companyId);
+  const { purchaseId } = await (await T.owner.post(`/api/einvoice/incoming/${doc.id}/link`, { data: { createSupplier: true } })).json();
+  const url = `/api/purchases/${purchaseId}/einvoice-lines`;
+  const v = await (await T.owner.get(url)).json();
+  expect([v.trade, v.lines[0].suggestion.action]).toEqual([true, 'newProduct']);
+  const lines = (over: object) => ({ data: { lines: [{ i: 1, action: 'newProduct', newName: 'Granül', newUnit: 'kg', ...over }, { i: 2, action: 'skip' }] } });
+  expect((await T.owner.post(url, lines({ newName: ' ' }))).status()).toBe(400);
+  expect((await T.owner.post(url, lines({ newUnit: 'furlong' }))).status()).toBe(400);
+  const ok = await T.owner.post(url, lines({}));
+  expect(await ok.json()).toEqual({ stockLines: 1, skipped: 1, createdMaterials: [], createdProducts: ['Granül'] });
+  const p = await prisma.product.findFirstOrThrow({ where: { companyId: T.companyId } });
+  expect(p).toMatchObject({ name: 'Granül', unit: 'kg', stock: 400, code: 'PU-SYH-25' });
+  expect(await prisma.material.count({ where: { companyId: T.companyId } })).toBe(0);
+  // Yeniden açınca ürün seçili gelir; alış silinince stok sıfırlanır
+  expect((await (await T.owner.get(url)).json()).lines[0].suggestion).toMatchObject({ action: 'product', productId: p.id });
+  expect((await T.owner.delete(`/api/purchases/${purchaseId}`)).ok()).toBeTruthy();
+  expect((await prisma.product.findUniqueOrThrow({ where: { id: p.id } })).stock).toBe(0);
 });

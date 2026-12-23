@@ -16,8 +16,9 @@ import BackLink from '@/app/components/back-link';
 import { ProductImageEditor } from '@/app/components/product-image';
 import { isWeightMaterial } from '@/lib/material-units';
 import { calcProductCost, costInputOf } from '@/lib/product-cost';
+import UnitSelect from '@/app/components/unit-select';
+import { companyProfile } from '@/lib/company-profile';
 
-const ALL_UNITS = ['çift', 'adet', 'kg', 'ton', 'lt', 'metre', 'paket'];
 
 function parseSizeInput(input: string): string[] {
   const result: string[] = [];
@@ -47,8 +48,9 @@ export default function ProductDetailPage() {
   const { data: session } = useSession();
   const companyType = (session?.user as any)?.companyType ?? 'SOLE_MANUFACTURER';
   const canEditImage = !!(session?.user as any)?.role && (session?.user as any)?.role !== 'VIEWER';
-  const isMaterial = companyType === 'MATERIAL_SUPPLIER';
-  const UNITS = isMaterial ? ['kg', 'ton', 'lt', 'adet'] : ALL_UNITS;
+  const profile = companyProfile(companyType);
+  // Reçetesiz firma (hammaddeci, al-sat): maliyet bölümleri yerine stok hareketleri ve barkod etiketi
+  const isMaterial = !profile.recipe;
 
   const [product, setProduct] = useState<any>(null);
   const [categories, setCategories] = useState<any[]>([]);
@@ -220,9 +222,9 @@ export default function ProductDetailPage() {
       productCode: product?.code || '',
       logoUrl: company?.logoUrl || '',
       date: `${dd}/${mm}/${yyyy}`,
-      shore: product?.shore || '65±2',
+      shore: product?.shore || (profile.shore ? '65±2' : ''),
       qtyPerPack: s.defaultQtyPerPack ?? '1',
-      qtyUnit: s.defaultQtyUnit ?? 'adet',
+      qtyUnit: profile.shore ? (s.defaultQtyUnit ?? 'adet') : (product?.unit || profile.defaultUnit),
       labelCount: '1',
       addToStock: true,
     });
@@ -385,7 +387,7 @@ export default function ProductDetailPage() {
 
         {searchParams?.get('created') === '1' && (
           <div role="status" className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg px-4 py-3 text-sm" data-testid="product-created">
-            <strong>Ürün kaydedildi.</strong> Maliyetini görmek için aşağıdan parçalarını (hammadde ve gramaj) ekleyin; isterseniz şimdilik bu adımı atlayabilirsiniz.
+            <strong>Ürün kaydedildi.</strong> {isMaterial ? 'İsterseniz fotoğraf ve kategori ekleyebilirsiniz.' : 'Maliyetini görmek için aşağıdan parçalarını (hammadde ve gramaj) ekleyin; isterseniz şimdilik bu adımı atlayabilirsiniz.'}
           </div>
         )}
 
@@ -486,13 +488,12 @@ export default function ProductDetailPage() {
                     <span className="text-xs font-semibold text-ink-500 w-24 flex-shrink-0">{row.label}</span>
                     {editing ? (
                       row.type === 'sel-unit' ? (
-                        <select value={editForm[row.field]} onChange={e => setEditForm((p: any) => ({ ...p, [row.field]: e.target.value }))}
-                          className="flex-1 px-2 py-1 border border-ink-200 rounded text-sm bg-white outline-none">
-                          {UNITS.map(u => <option key={u}>{u}</option>)}
-                        </select>
+                        <UnitSelect value={editForm[row.field]} units={profile.editUnits} current={product.unit} testid="product-unit"
+                          onChange={unit => setEditForm((p: any) => ({ ...p, [row.field]: unit }))}
+                          className="flex-1 min-w-0 px-2 py-1 border border-ink-200 rounded text-sm bg-white outline-none" />
                       ) : row.type === 'sel-cur' ? (
                         <select value={editForm[row.field]} onChange={e => setEditForm((p: any) => ({ ...p, [row.field]: e.target.value }))}
-                          className="flex-1 px-2 py-1 border border-ink-200 rounded text-sm bg-white outline-none">
+                          className="flex-1 min-w-0 px-2 py-1 border border-ink-200 rounded text-sm bg-white outline-none">
                           {CURRENCIES.map(c => <option key={c}>{c}</option>)}
                         </select>
                       ) : row.field === 'unitPrice' ? (
@@ -500,12 +501,12 @@ export default function ProductDetailPage() {
                           value={editForm[row.field]}
                           onChange={e => setEditForm((p: any) => ({ ...p, [row.field]: normalizePriceInput(e.target.value) }))}
                           onKeyDown={blockDot}
-                          className="flex-1 px-2 py-1 border border-ink-200 rounded text-sm outline-none focus:ring-1 focus:ring-brand-500" />
+                          className="flex-1 min-w-0 px-2 py-1 border border-ink-200 rounded text-sm outline-none focus:ring-1 focus:ring-brand-500" />
                       ) : (
                         <input type={row.type === 'number' ? 'number' : 'text'} step="0.01"
                           value={editForm[row.field]}
                           onChange={e => setEditForm((p: any) => ({ ...p, [row.field]: e.target.value }))}
-                          className="flex-1 px-2 py-1 border border-ink-200 rounded text-sm outline-none focus:ring-1 focus:ring-brand-500" />
+                          className="flex-1 min-w-0 px-2 py-1 border border-ink-200 rounded text-sm outline-none focus:ring-1 focus:ring-brand-500" />
                       )
                     ) : (
                       <span className="text-sm text-ink-700 font-medium">{row.value}</span>
@@ -532,7 +533,7 @@ export default function ProductDetailPage() {
                         <input value={colorInput} onChange={e => setColorInput(e.target.value)} data-testid="product-color-input"
                           onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addColors(); } }}
                           placeholder="Siyah, Beyaz, Taba"
-                          className="flex-1 px-2 py-1 border border-ink-200 rounded text-sm outline-none focus:ring-1 focus:ring-brand-500" />
+                          className="flex-1 min-w-0 px-2 py-1 border border-ink-200 rounded text-sm outline-none focus:ring-1 focus:ring-brand-500" />
                         <button type="button" onClick={addColors} data-testid="product-color-add"
                           className="px-2 py-1 bg-brand-700 hover:bg-brand-800 text-white rounded text-xs font-medium">Ekle</button>
                       </div>
@@ -559,15 +560,15 @@ export default function ProductDetailPage() {
                     </div>
                   )}
                 </div>
-                <div className="px-4 py-2.5 flex items-center">
+                {(profile.shore || product.shore) && <div className="px-4 py-2.5 flex items-center">
                   <span className="text-xs font-semibold text-ink-500 w-24 flex-shrink-0">Shore</span>
                   {editing ? (
                     <input type="text" value={editForm.shore} onChange={e => setEditForm((p: any) => ({ ...p, shore: e.target.value }))}
-                      className="flex-1 px-2 py-1 border border-ink-200 rounded text-sm outline-none focus:ring-1 focus:ring-brand-500" />
+                      className="flex-1 min-w-0 px-2 py-1 border border-ink-200 rounded text-sm outline-none focus:ring-1 focus:ring-brand-500" />
                   ) : (
                     <span className="text-sm text-ink-700">{product.shore || <span className="text-ink-300 italic">—</span>}</span>
                   )}
-                </div>
+                </div>}
                 <div className="px-4 py-2.5">
                   <span className="text-xs font-semibold text-ink-500 block mb-1">Notlar</span>
                   {editing ? (
@@ -600,7 +601,7 @@ export default function ProductDetailPage() {
                             }
                           }}
                           placeholder="36-40 veya 36,37,38 veya S,M,L"
-                          className="flex-1 px-2 py-1 border border-ink-200 rounded text-sm outline-none focus:ring-1 focus:ring-brand-500"
+                          className="flex-1 min-w-0 px-2 py-1 border border-ink-200 rounded text-sm outline-none focus:ring-1 focus:ring-brand-500"
                         />
                         <button
                           type="button"
@@ -1201,12 +1202,12 @@ export default function ProductDetailPage() {
                     className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-brand-500" />
                 </div>
               </div>
-              <div>
+              {profile.shore && <div>
                 <label className="block text-xs font-medium text-ink-500 mb-1">Shore</label>
                 <input type="text" value={barcodeForm.shore}
                   onChange={e => setBarcodeForm(f => ({ ...f, shore: e.target.value }))}
                   className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-brand-500" />
-              </div>
+              </div>}
               <div>
                 <label className="block text-xs font-medium text-ink-500 mb-1">Tarih</label>
                 <input type="text" value={barcodeForm.date}
@@ -1222,12 +1223,9 @@ export default function ProductDetailPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-ink-500 mb-1">Birim</label>
-                  <select value={barcodeForm.qtyUnit} onChange={e => setBarcodeForm(f => ({ ...f, qtyUnit: e.target.value }))}
-                    className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-brand-500">
-                    <option value="adet">adet</option>
-                    <option value="çift">çift</option>
-                    <option value="kg">kg</option>
-                  </select>
+                  <UnitSelect value={barcodeForm.qtyUnit} units={profile.shore ? ['adet', 'çift', 'kg'] : profile.units} current={barcodeForm.qtyUnit}
+                    onChange={qtyUnit => setBarcodeForm(f => ({ ...f, qtyUnit }))}
+                    className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-brand-500" />
                 </div>
               </div>
               <div>

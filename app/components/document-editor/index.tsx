@@ -20,6 +20,8 @@ import { materialUnit } from '@/lib/material-units';
 import { recentFirst } from '@/lib/recent-products';
 import { riskStatus } from '@/lib/money';
 import { RiskBanner, lastBoughtNote, useCustomerRisk, useRecentProducts } from '@/app/components/customer-insights';
+import { useSession } from 'next-auth/react';
+import { buysProducts } from '@/lib/company-profile';
 
 export interface DocHeader {
   partyId: string;
@@ -101,6 +103,15 @@ export default function DocumentEditor({
   const [parties, setParties] = useState<any[]>([]);
   const [products, setProducts] = useState<any[]>([]);
   const [materials, setMaterials] = useState<any[]>([]);
+  const { data: session } = useSession() || {};
+  // Miktarın yanında yazılan birim; çift yazılmaz (bugünkü görünüm)
+  const unitOf = (l: DocLine) => {
+    if (l.itemType === 'material') return materialUnit(materials.find(m => m.id === l.materialId));
+    const u = l.productId ? products.find(p => p.id === l.productId)?.unit : null;
+    return isPairUnit(u) ? '' : u;
+  };
+  // Al-sat firması alışta ürün girer; hammadde seçeneği yalnız eskiden kalan hammaddesi varsa görünür
+  const materialLines = isPurchase && (!buysProducts((session?.user as any)?.companyType) || materials.length > 0);
   const [subcontractors, setSubcontractors] = useState<any[]>([]);
   const [customerPrices, setCustomerPrices] = useState<Record<string, { unitPrice: number; currency: string }>>({});
   const [lineModal, setLineModal] = useState<{ line: DocLine; index: number | null } | null>(null);
@@ -254,7 +265,7 @@ export default function DocumentEditor({
     setTouched(true);
   };
 
-  const openManual = () => setLineModal({ index: null, line: emptyLine({ itemType: isPurchase ? 'material' : 'free' }) });
+  const openManual = () => setLineModal({ index: null, line: emptyLine({ itemType: isPurchase ? (materialLines ? 'material' : 'product') : 'free' }) });
 
   const confirmLine = (line: DocLine) => {
     setLines(prev => (lineModal?.index == null ? [...prev, line] : prev.map((l, i) => (i === lineModal.index ? line : l))));
@@ -475,8 +486,8 @@ export default function DocumentEditor({
                     if (r) openFromCatalog(r.type, r.ref);
                   }
                 }}
-                placeholder={isPurchase ? tx('searchProductsMaterials') : tx('searchProducts')}
-                aria-label={isPurchase ? tx('searchProductsMaterials') : tx('searchProducts')}
+                placeholder={materialLines ? tx('searchProductsMaterials') : tx('searchProducts')}
+                aria-label={materialLines ? tx('searchProductsMaterials') : tx('searchProducts')}
                 className={`w-full px-3 py-2.5 border-2 border-ink-200 ${a.border} rounded-lg text-sm outline-none`}
               />
               {showResults && (search.trim().length > 0 || showRecentHead) && (
@@ -523,7 +534,7 @@ export default function DocumentEditor({
             {lines.length === 0 ? (
               <div className={`text-center py-10 border-2 border-dashed rounded-xl text-sm ${errors.lines ? 'border-red-300 bg-red-50 text-red-500' : 'border-ink-200 text-ink-400'}`}>
                 {errors.lines ? <span className="inline-flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" />{errors.lines}</span>
-                  : isPurchase ? tx('emptyLinesPurchase') : tx('emptyLines')}
+                  : materialLines ? tx('emptyLinesPurchase') : tx('emptyLines')}
               </div>
             ) : (
               <>
@@ -548,7 +559,7 @@ export default function DocumentEditor({
                             <input type="text" inputMode="decimal" value={l.quantity} onChange={e => updateLine(i, 'quantity', e.target.value)} onKeyDown={blockDot}
                               aria-label={`${tx('qty')} ${i + 1}`} data-testid={`line-qty-${i}`}
                               className="w-20 px-2 py-1 border border-ink-200 rounded text-right tabular-nums outline-none focus:ring-2 focus:ring-brand-600" />
-                            {l.itemType === 'material' ? <span className="ml-1 text-xs text-ink-400">{materialUnit(materials.find(m => m.id === l.materialId))}</span> : null}
+                            {unitOf(l) ? <span className="ml-1 text-xs text-ink-400">{unitOf(l)}</span> : null}
                           </td>
                           <td className="py-1.5 px-2 text-right">
                             <input type="text" inputMode="decimal" value={l.unitPrice} onChange={e => updateLine(i, 'unitPrice', e.target.value)} onKeyDown={blockDot}
@@ -576,7 +587,7 @@ export default function DocumentEditor({
                         <button type="button" className="min-w-0 text-left flex-1" onClick={() => setLineModal({ index: i, line: l })}>
                           <LineName l={l} kind={kind} products={products} tx={tx} />
                           <p className="text-xs text-ink-500 mt-1 tabular-nums">
-                            {fmtQty(fromPriceInput(l.quantity))}{l.itemType === 'material' ? ` ${materialUnit(materials.find(m => m.id === l.materialId))}` : ''} × {fmtMoney(fromPriceInput(l.unitPrice))}
+                            {fmtQty(fromPriceInput(l.quantity))}{unitOf(l) ? ` ${unitOf(l)}` : ''} × {fmtMoney(fromPriceInput(l.unitPrice))}
                             {fromPriceInput(l.discount) > 0 ? ` · %${l.discount}` : ''}
                           </p>
                         </button>
@@ -629,13 +640,13 @@ export default function DocumentEditor({
       {lineModal && (
         <LineModal
           kind={kind} accent={accent} initial={lineModal.line} isNew={lineModal.index == null}
-          currency={header.currency} products={products} materials={materials} customerPrices={customerPrices}
+          currency={header.currency} products={products} materials={materials} customerPrices={customerPrices} allowMaterial={materialLines}
           onConfirm={confirmLine} onClose={() => setLineModal(null)}
         />
       )}
       {quickAdd && (
         <QuickAddModal
-          accent={accent} allowMaterial={isPurchase} defaultType={isPurchase ? 'material' : 'product'} currency={header.currency}
+          accent={accent} allowMaterial={materialLines} defaultType={materialLines ? 'material' : 'product'} currency={header.currency}
           onClose={() => setQuickAdd(false)}
           onCreated={(type, rec) => {
             if (type === 'material') setMaterials(p => [...p, rec]); else setProducts(p => [...p, rec]);

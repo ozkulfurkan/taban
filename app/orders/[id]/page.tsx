@@ -1,5 +1,6 @@
 'use client';
 
+import { companyProfile } from '@/lib/company-profile';
 import { canEditOrders, hasFullAccess, hidesOrderCustomer } from '@/lib/access';
 import { formatQty, isPairUnit } from '@/lib/order-units';
 import { nextStatuses, statusLabel } from '@/lib/order-status';
@@ -61,7 +62,7 @@ export default function OrderDetailPage() {
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [showKoli, setShowKoli] = useState(false);
   const { data: session } = useSession() || {};
-  const isMaterial = (session?.user as any)?.companyType === 'MATERIAL_SUPPLIER';
+  const isMaterial = companyProfile((session?.user as any)?.companyType).calculator;
   // Salt okunur (usta): durum, sevkiyat, onay, iptal, fason, satış ve mesaj işlemleri gizlenir
   const editable = canEditOrders(session?.user as any);
   // Usta için "müşteri adını gizle": irsaliye (müşteri bilgisi taşır) gösterilmez
