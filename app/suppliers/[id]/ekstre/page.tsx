@@ -52,7 +52,7 @@ export default function SupplierEkstrePage() {
   const exportInput = (): StatementExportInput => ({
     rows, totalBorc, totalAlacak, lastBalance,
     partyName: data?.supplier?.name || 'ekstre', currency: cur, from, to,
-    detailed: false, color: [13, 148, 136],
+    detailed: false, kind: 'supplier', company: data?.company,
   });
   const handleExcel = () => { if (data) exportStatementCsv(exportInput()); };
   const handlePdf = async () => { if (data) await exportStatementPdf(exportInput()); };

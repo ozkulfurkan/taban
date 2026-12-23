@@ -105,7 +105,7 @@ export function SharedStatement({ endpoint, embedded, invalidOn404, footer, prom
 
   const pdf = () => exportStatementPdf({
     ...result, partyName: data.party.name, currency: cur, from, to, detailed,
-    color: [30, 41, 59], company,
+    kind: data.kind, company,
   });
 
   const toggle = (id: string) => setOpen(o => ({ ...o, [id]: !o[id] }));
