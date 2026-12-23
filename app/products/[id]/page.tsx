@@ -5,7 +5,7 @@ import { isSized } from '@/lib/sizes';
 import SizeListInput from '@/app/components/size-list-input';
 import RelatedSamples from '@/app/samples/related-samples';
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { useParams, useSearchParams } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import AppShell from '@/app/components/app-shell';
 import { normColors, splitColors } from '@/lib/product-colors';
@@ -14,7 +14,8 @@ import { toPriceInput, fromPriceInput, blockDot, normalizePriceInput } from '@/l
 import { buildPrintHtml, type BarcodeTemplateSettings } from '@/lib/barcode-print';
 import { KoliLabelModal } from '@/app/components/koli-label-modal';
 import DecimalInput from '@/app/components/decimal-input';
-import Link from 'next/link';
+import DetailHeader, { PRIMARY_BTN, SECONDARY_BTN } from '@/app/components/detail-header';
+import MoreMenu from '@/app/components/more-menu';
 import BackLink from '@/app/components/back-link';
 import { ProductImageEditor } from '@/app/components/product-image';
 import { MATERIAL_UNITS, isWeightMaterial, materialUnit } from '@/lib/material-units';
@@ -39,6 +40,7 @@ function emptyExtra() { return { name: '', amount: '', currency: 'TRY' }; }
 
 export default function ProductDetailPage() {
   const params = useParams();
+  const router = useRouter();
   const searchParams = useSearchParams();
   const costRef = useRef<HTMLDivElement>(null);
   const { data: session } = useSession();
@@ -388,6 +390,20 @@ export default function ProductDetailPage() {
   const perCap = per.charAt(0).toLocaleUpperCase('tr-TR') + per.slice(1);
   const totalGrams = parts.reduce((s: number, p: any) => s + p.gramsPerPiece, 0);
 
+  const openCost = () => {
+    setShowCost(true);
+    setTimeout(() => costRef.current?.scrollIntoView({ behavior: 'smooth' }), 50);
+    if (costs && product && costs.totalCost > product.unitPrice) {
+      setNewPrice(toPriceInput(costs.totalCost.toFixed(4)));
+      setPriceWarning({ totalCost: costs.totalCost, currency: costs.toCurrency });
+    }
+  };
+  // Fotoğraf varsa başlığın altında, yoksa (yükleme daveti) bilgilerin altında durur
+  const imageEditor = (
+    <ProductImageEditor productId={product.id} imageUpdatedAt={product.imageUpdatedAt ?? null} canEdit={canEditImage}
+            onChange={v => setProduct((p: any) => ({ ...p, imageUpdatedAt: v }))} />
+  );
+
   return (
     <AppShell>
       <div className="space-y-4">
@@ -401,82 +417,41 @@ export default function ProductDetailPage() {
           </div>
         )}
 
-        {product && (
-          <ProductImageEditor productId={product.id} imageUpdatedAt={product.imageUpdatedAt ?? null} canEdit={canEditImage}
-            onChange={v => setProduct((p: any) => ({ ...p, imageUpdatedAt: v }))} />
-        )}
 
-        {!isMaterial && !showCost && (
-          <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-sm text-amber-800">
-            Ürün bilgilerini girdikten sonra Maliyet Hesapla butonuna tıklayın.
-          </div>
-        )}
-
-        {/* Action buttons */}
-        <div className="flex flex-wrap gap-2">
-          {isMaterial ? (
-          <button onClick={handleBarcodeOpen}
-            className="flex items-center gap-2 px-4 py-2 bg-brand-700 hover:bg-brand-800 text-white rounded-lg text-sm font-semibold shadow-md">
-            <QrCode className="w-4 h-4" /> Barkod Yazdır
-          </button>
-          ) : (
-          <button onClick={() => setShowKoli(true)} data-testid="koli-open"
-            className="flex items-center gap-2 px-4 py-2 bg-brand-700 hover:bg-brand-800 text-white rounded-lg text-sm font-semibold shadow-md">
-            <QrCode className="w-4 h-4" /> Koli Etiketi
-          </button>
-          )}
-          {!isMaterial && (
-          <button onClick={() => {
-            setShowCost(true);
-            setTimeout(() => costRef.current?.scrollIntoView({ behavior: 'smooth' }), 50);
-            if (costs && product && costs.totalCost > product.unitPrice) {
-              setNewPrice(toPriceInput(costs.totalCost.toFixed(4)));
-              setPriceWarning({ totalCost: costs.totalCost, currency: costs.toCurrency });
-            }
-          }}
-            className="flex items-center gap-2 px-4 py-2 bg-brand-700 hover:bg-brand-800 text-white rounded-lg text-sm font-semibold shadow-md">
-            <Calculator className="w-4 h-4" /> Maliyet Hesapla
-          </button>
-          )}
-          {!isMaterial && !editing && (
-            <Link href={`/maliyet/${product.id}`} data-testid="product-cost-link"
-              className="flex items-center gap-2 px-3 py-1.5 border border-brand-200 text-brand-700 hover:bg-brand-50 rounded-lg text-sm font-medium">
-              <TrendingUp className="w-4 h-4" /> Canlı hesapla
-            </Link>
-          )}
-          {!editing ? (
-            <button onClick={() => setEditing(true)}
-              className="flex items-center gap-2 px-3 py-1.5 bg-yellow-400 hover:bg-yellow-500 text-white rounded-lg text-sm font-medium">
-              <Pencil className="w-4 h-4" /> Düzenle
-            </button>
-          ) : (
+        <DetailHeader title={product.name} detail={[product.code ? `Kod: ${product.code}` : '', `${fmt2(product.unitPrice)} ${product.currency}`].filter(Boolean).join(' · ')}
+          amount={product.trackStock === false ? 'Hizmet' : `Stok: ${Number(product.stock).toLocaleString('tr-TR')} ${product.unit}`}>
+          {editing ? (
             <>
-              <button onClick={handleSave} disabled={saving}
-                className="flex items-center gap-2 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-medium disabled:opacity-60">
+              <button onClick={handleSave} disabled={saving} className={`${PRIMARY_BTN} disabled:opacity-60`}>
                 {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Kaydet
               </button>
-              <button onClick={() => { setEditing(false); load(); }}
-                className="flex items-center gap-2 px-3 py-1.5 bg-ink-200 hover:bg-ink-300 text-ink-700 rounded-lg text-sm font-medium">
+              <button onClick={() => { setEditing(false); load(); }} className={SECONDARY_BTN}>
                 <X className="w-4 h-4" /> Vazgeç
               </button>
             </>
+          ) : (
+            <>
+              <button onClick={() => setEditing(true)} className={PRIMARY_BTN}><Pencil className="w-4 h-4" /> Düzenle</button>
+              {isMaterial
+                ? <button onClick={handleBarcodeOpen} className={SECONDARY_BTN}><QrCode className="w-4 h-4" /> Barkod yazdır</button>
+                : <>
+                    <button onClick={openCost} className={SECONDARY_BTN}><Calculator className="w-4 h-4" /> Maliyet hesapla</button>
+                    <MoreMenu text="Diğer" align="left" testId="product-more" items={[
+                      { label: 'Fiyatı deneyerek hesapla', icon: TrendingUp, testId: 'product-cost-link', onClick: () => router.push(`/maliyet/${product.id}`) },
+                      { label: 'Koli etiketi yazdır', icon: QrCode, testId: 'koli-open', onClick: () => setShowKoli(true) },
+                    ]} />
+                  </>}
+            </>
           )}
-        </div>
+        </DetailHeader>
+
+        {product.imageUpdatedAt && imageEditor}
 
         {/* Two-column layout */}
         <div className={`grid grid-cols-1 ${isMaterial ? 'lg:grid-cols-[300px_1fr]' : 'lg:grid-cols-3'} gap-4`}>
 
           {/* LEFT: Product info + cost summary */}
           <div className="space-y-3">
-            {/* Product header */}
-            <div className="bg-brand-800 rounded-xl px-4 py-3 flex items-center justify-between">
-              <div>
-                <p className="text-white font-bold text-sm">{product.name}</p>
-                {product.code && <p className="text-brand-200 text-xs mt-0.5">Kod: {product.code}</p>}
-              </div>
-              <Package className="w-5 h-5 text-brand-300" />
-            </div>
-
             {/* Product meta */}
             <div className="bg-white rounded-xl shadow-card overflow-hidden border border-ink-200/80">
               {editing && (
@@ -702,6 +677,8 @@ export default function ProductDetailPage() {
                 )}
               </div>
             )}
+
+            {!product.imageUpdatedAt && imageEditor}
           </div>
 
           {/* RIGHT: stok hareketleri (isMaterial) OR cost sections (!isMaterial) */}

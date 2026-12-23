@@ -20,7 +20,7 @@ export type ProformaPdfInput = {
   company: PdfCompany;
   lang: ProformaLang;
   /** Satış belgesi (lib/invoice-pdf.ts): başlık, alt açıklama, ek toplam satırları; verilmezse proforma */
-  sale?: { title: string; legal: string; dueLabel: string; extraRows: [string, string][]; totalLabel?: string; terms: [string, string | null][] };
+  sale?: { title: string; legal: string; partyLabel?: string; dueLabel: string; extraRows: [string, string][]; totalLabel?: string; terms: [string, string | null][] };
 };
 
 /** Kayıttaki Türkçe ülke adının İngilizcesi ("Almanya" → "Germany"); bilinmiyorsa yazıldığı gibi */
@@ -78,7 +78,7 @@ export async function proformaPdf({ proforma: p, company, lang, sale }: Proforma
   const cardH = Math.max(11 + cName.length * 4.8 + cLines.length * 3.8 + 3, 11 + termsH + 1, 28);
   doc.setFillColor(...SOFT); doc.roundedRect(M, y, cw, cardH, 2.2, 2.2, 'F'); doc.roundedRect(tx, y, tw, cardH, 2.2, 2.2, 'F');
   doc.setFillColor(...BORDO); doc.rect(M, y + 3, 0.9, cardH - 6, 'F');
-  label(t.customer, M + 6, y + 6.5); label(sale ? 'BELGE BİLGİLERİ' : t.terms, tx + 6, y + 6.5);
+  label(sale?.partyLabel ?? t.customer, M + 6, y + 6.5); label(sale ? 'BELGE BİLGİLERİ' : t.terms, tx + 6, y + 6.5);
   let cy = y + 12.2;
   font(10.5, 'bold'); for (const s of cName) { doc.text(s, M + 6, cy); cy += 4.8; }
   font(7.8, 'normal', MUTED); for (const s of cLines) { doc.text(s, M + 6, cy); cy += 3.8; }

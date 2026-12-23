@@ -60,6 +60,7 @@ test('ekstre müşteri sayfasına döner; değişiklik varken çıkış uyarıs�
   await expect(page).toHaveURL(new RegExp(`/customers/${c.id}$`));
 
   await page.goto(`/invoices/new?customerId=${c.id}`);
+  await page.getByRole('button', { name: /^Diğer bilgiler/ }).click();
   await page.getByLabel('Notlar').fill('yarım');
   await page.getByRole('link', { name: new RegExp(`Müşteri: Ekstre Müşteri ${RUN}`) }).click();
   await expect(page.getByText('Kaydedilmemiş değişiklikler var')).toBeVisible();

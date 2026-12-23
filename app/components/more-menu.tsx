@@ -84,7 +84,7 @@ export default function MoreMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={e => { e.stopPropagation(); e.preventDefault(); toggle(); }}
-        className={`flex items-center justify-center rounded-lg text-ink-500 hover:bg-ink-100 hover:text-ink-700 transition-colors ${size === 'sm' ? 'w-8 h-8' : `h-full min-h-[30px] border border-ink-200 bg-white ${text ? 'px-3 py-1.5 gap-2 text-sm font-medium text-ink-700' : 'px-2'}`}`}
+        className={`flex items-center justify-center rounded-lg text-ink-500 hover:bg-ink-100 hover:text-ink-700 transition-colors ${size === 'sm' ? 'w-8 h-8' : `h-full min-h-[30px] border border-ink-200 bg-white ${text ? 'px-3 min-h-[40px] py-1.5 gap-2 text-sm font-medium text-ink-700' : 'px-2'}`}`}
       >
         <MoreHorizontal className="w-4 h-4" />{text}
       </button>
