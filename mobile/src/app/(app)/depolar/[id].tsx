@@ -7,6 +7,7 @@ import { DepotNameSheet } from '@/components/depot-name';
 import { Button, Card, Empty, ErrorState, ListRow, Loading, Screen, Segmented, T } from '@/components/ui';
 import { api } from '@/core/api';
 import { useCanWrite } from '@/core/auth';
+import { useDepots } from '@/core/depots';
 import { confirm, notify } from '@/core/dialog';
 import { formatDate } from '@/core/format';
 import { useApi } from '@/core/query';
@@ -25,6 +26,7 @@ export default function DepoDetay() {
   const canWrite = useCanWrite();
   const { id } = useLocalSearchParams<{ id: string }>();
   const q = useApi<View_>(`/api/warehouses/${id}`);
+  const others = useDepots();
   const [tab, setTab] = useState<'stok' | 'hareket'>('stok');
   const [renaming, setRenaming] = useState(false);
   if (q.isLoading) return <><Stack.Screen options={{ title: 'Depo' }} /><Loading /></>;
@@ -43,7 +45,7 @@ export default function DepoDetay() {
     <>
       <Stack.Screen options={{ title: d.name }} />
       <Screen refreshing={q.isRefetching} onRefresh={() => { void q.refetch(); }}>
-        {canWrite && d.stock.length ? <Button title="Başka depoya taşı" icon="transfer" onPress={() => router.push(`/depolar/tasi?nereden=${d.id}`)} testID="depot-move" /> : null}
+        {canWrite && d.stock.length && (!d.main || others.length) ? <Button title="Başka depoya taşı" icon="transfer" onPress={() => router.push(`/depolar/tasi?nereden=${d.id}`)} testID="depot-move" /> : null}
         <Segmented value={tab} onChange={setTab} options={[{ value: 'stok', label: 'Depodakiler' }, { value: 'hareket', label: 'Giren ve çıkanlar' }]} />
         {tab === 'stok' ? (d.stock.length ? (
           <Card style={{ padding: 0, gap: 0 }} testID="depot-stock">

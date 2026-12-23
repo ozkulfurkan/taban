@@ -126,7 +126,7 @@ export function DocumentView({ doc, refreshing, onRefresh }: { doc: DocView; ref
       {canWrite ? doc.primary : null}
       {doc.extra}
 
-      <Section title={`Kalemler (${doc.lines.length})`}>
+      {doc.lines.length ? <Section title={`Kalemler (${doc.lines.length})`}>
         <Card style={{ gap: 0, paddingVertical: 4 }}>
           {doc.lines.map((l, i) => (
             <View key={i} style={[styles.line, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }]}>
@@ -143,7 +143,7 @@ export function DocumentView({ doc, refreshing, onRefresh }: { doc: DocView; ref
             </View>
           ))}
         </Card>
-      </Section>
+      </Section> : null}
 
       <Card>
         {doc.vatRate ? (

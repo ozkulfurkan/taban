@@ -6,7 +6,7 @@ import { Pressable, View } from 'react-native';
 import { Chips } from '@/components/chips';
 import { DateField } from '@/components/date-field';
 import { Picker } from '@/components/picker';
-import { Button, Card, Field, Screen, Section, T } from '@/components/ui';
+import { Button, Card, Empty, Field, Screen, Section, T } from '@/components/ui';
 import { amountToInput, formatAmountInput, parseAmountInput } from '@/core/amount';
 import { api } from '@/core/api';
 import { MAIN_ID, MAIN_NAME, useDepots } from '@/core/depots';
@@ -24,6 +24,7 @@ export default function DepoTasi() {
   const qc = useQueryClient();
   const params = useLocalSearchParams<{ nereden?: string; urun?: string }>();
   const depots = [{ id: MAIN_ID, name: MAIN_NAME }, ...useDepots()];
+  const loaded = useApi('/api/warehouses', undefined, { retry: false }).isFetched;
   const [from, setFrom] = useState(params.nereden || MAIN_ID);
   const [to, setTo] = useState('');
   const source = useApi<{ stock: Stock[] }>(`/api/warehouses/${from}`);
@@ -65,6 +66,9 @@ export default function DepoTasi() {
     } catch (e: any) { setError(e?.message || 'Kaydedilemedi'); } finally { setSaving(false); }
   };
 
+  if (loaded && depots.length < 2) {
+    return <><Stack.Screen options={{ title: 'Ürün taşı' }} /><Screen><Empty message="Taşımak için önce ikinci bir depo açın." /><Button title="Depolara git" onPress={() => router.replace('/depolar')} /></Screen></>;
+  }
   return (
     <>
       <Stack.Screen options={{ title: 'Ürün taşı' }} />
