@@ -24,7 +24,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   if ('res' in r) return r.res;
   const body = await req.json().catch(() => ({}));
   try {
-    const out = await applyMatch(r.user.companyId, params.id, { lines: Array.isArray(body?.lines) ? body.lines : [], updatePrices: body?.updatePrices === true }, r.settings);
+    const out = await applyMatch(r.user.companyId, params.id, { lines: Array.isArray(body?.lines) ? body.lines : [], updatePrices: body?.updatePrices === true, warehouseId: body?.warehouseId }, r.settings);
     await logAction({
       companyId: r.user.companyId, userId: r.user.id, userName: r.user.name,
       action: 'UPDATE', entity: 'Purchase', entityId: params.id,

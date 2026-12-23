@@ -2,6 +2,7 @@
 //  - Kalemler faturanın XML'inden okunur ve gelen faturada saklanır (alışa kaydederken; eski kayıtlarda ilk açılışta).
 //  - Eşleştirme alışa hammadde/ürün kalemi ekler ve stoğu değiştirir; alış toplamı (fatura tutarı) değişmez.
 //  - Tekrar eşleştirmede önceki kalemlerin stok etkisi geri alınır. Seçimler tedarikçi bazında hatırlanır.
+import { readWarehouseId } from '@/lib/warehouses';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { applyPurchaseLines, reversePurchaseLines, type PurchaseLine } from '@/lib/purchase-lines';
@@ -33,7 +34,7 @@ export async function ensureLines(doc: { id: string; uuid: string; lines: unknow
 async function loadPurchase(companyId: string, purchaseId: string) {
   const p = await prisma.purchase.findFirst({
     where: { id: purchaseId, companyId },
-    select: { id: true, currency: true, total: true, isReturn: true, supplierId: true, stockViaDespatch: true, incomingDocument: true },
+    select: { id: true, currency: true, total: true, isReturn: true, supplierId: true, stockViaDespatch: true, warehouseId: true, warehouse: { select: { id: true, name: true } }, incomingDocument: true },
   });
   if (!p) throw new IncomingError('Alış bulunamadı', 404);
   if (!p.incomingDocument) throw new IncomingError('Bu alış gelen e-faturadan kaydedilmedi', 400);
@@ -67,6 +68,7 @@ export async function matchView(companyId: string, purchaseId: string, settings:
     matchedAt: p.incomingDocument.matchedAt,
     /** Stok bağlı irsaliyelerin mal kabulüyle girdi: eşleştirme stoğu değiştirmez */
     stockViaDespatch: p.stockViaDespatch,
+    warehouse: p.warehouse,
     lines: lines.map(l => ({
       ...l,
       unit: unitFromCode(l.unitCode),
@@ -82,6 +84,8 @@ export async function matchView(companyId: string, purchaseId: string, settings:
 export type MatchInput = {
   lines: Array<{ i: number; action: MatchAction; materialId?: string | null; productId?: string | null; factor?: unknown; newName?: string; newUnit?: string }>;
   updatePrices?: boolean;
+  /** Malın girdiği depo; gönderilmezse alıştaki depo kalır */
+  warehouseId?: unknown;
 };
 
 const r = (n: number, d: number) => Math.round(n * 10 ** d) / 10 ** d;
@@ -114,6 +118,7 @@ export async function applyMatch(companyId: string, purchaseId: string, input: M
     if (x.action !== 'new' && x.action !== 'newProduct' && !(f > 0 && f < 1e6)) throw new IncomingError(`${l.i}. kalem: dönüşüm miktarı geçersiz`, 400);
   }
 
+  const warehouseId = await readWarehouseId(prisma, companyId, input?.warehouseId, p.warehouseId);
   return prisma.$transaction(async (tx: Tx) => {
     const ids = <T extends 'material' | 'product'>(kind: T) => Array.from(new Set(lines.map(l => byI.get(l.i)!).filter(x => x.action === kind).map(x => (kind === 'material' ? x.materialId : x.productId) as string)));
     const mats = await tx.material.findMany({ where: { companyId, id: { in: ids('material') } }, select: { id: true, unit: true, currency: true } });
@@ -121,6 +126,7 @@ export async function applyMatch(companyId: string, purchaseId: string, input: M
     if (mats.length !== ids('material').length || prods.length !== ids('product').length) throw new IncomingError('Seçilen hammadde / ürün bulunamadı', 404);
 
     await reversePurchaseLines(tx, companyId, purchaseId, dir);
+    if (warehouseId !== undefined && warehouseId !== p.warehouseId) await tx.purchase.update({ where: { id: purchaseId }, data: { warehouseId } });
 
     const out: PurchaseLine[] = [];
     const stored: StoredLine[] = [];

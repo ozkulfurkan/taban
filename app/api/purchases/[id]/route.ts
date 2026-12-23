@@ -1,3 +1,4 @@
+import { bodyWarehouse } from '@/lib/warehouse-route';
 import { NextRequest, NextResponse } from 'next/server';
 import { supplierBalanceOf } from '@/lib/party-balance';
 import { getServerSession } from 'next-auth';
@@ -28,6 +29,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
           despatches: { select: { id: true, documentNo: true, issueDate: true, stockAppliedAt: true }, orderBy: { issueDate: 'asc' } },
         },
       },
+      warehouse: { select: { id: true, name: true } },
       purchaseMaterials: {
         orderBy: { createdAt: 'asc' },
         include: {
@@ -72,6 +74,10 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
     validated = v;
   }
 
+  // Depo yalnız kalemlerle birlikte değişir; gönderilmezse (eski mobil sürüm) aynı kalır
+  const depot = await bodyWarehouse(user.companyId, validated ? body.warehouseId : undefined, existing.warehouseId);
+  if ('res' in depot) return depot.res;
+
   let newDate: Date | undefined;
   if (date) {
     // Gün değişirse eski saat korunur
@@ -91,6 +97,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
     if (validated) {
       const dir = existing.isReturn ? -1 : 1;
       await reversePurchaseLines(tx, user.companyId, existing.id, dir);
+      if (depot.id !== undefined && depot.id !== existing.warehouseId) await tx.purchase.update({ where: { id: existing.id }, data: { warehouseId: depot.id } });
       await applyPurchaseLines(tx, user.companyId, existing.id, validated.lines, dir);
     }
     await tx.purchase.update({

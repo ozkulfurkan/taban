@@ -1,5 +1,6 @@
 'use client';
 
+import DepotSelect, { useDepots } from '@/app/components/depot-select';
 import ProductOptions from '@/app/components/product-options';
 import SizeListInput from '@/app/components/size-list-input';
 import { isSized } from '@/lib/sizes';
@@ -23,6 +24,8 @@ export default function NewProductPage() {
   const { data: session } = useSession();
   const profile = companyProfile((session?.user as any)?.companyType);
 
+  const depots = useDepots();
+  const [depotId, setDepotId] = useState('');
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [categories, setCategories] = useState<any[]>([]);
@@ -60,6 +63,7 @@ export default function NewProductPage() {
       unitPrice: fromPriceInput(form.unitPrice),
       categoryId: form.categoryId || null,
       // Seçilmediyse boş gider: çift bedenli, diğer birimler bedensiz sayılır
+      warehouseId: depotId || null,
       ...(profile.productOptions ? { sized, trackStock, packUnit: pack.unit || null, packSize: pack.size || null, sizes: isSized({ unit: form.unit, sized }) ? sizes : [], ...(trackStock ? {} : { stock: '0' }) } : {}),
     });
     if (r.ok) { router.replace(`/products/${r.id}?edit=true&created=1`); return; }
@@ -116,6 +120,7 @@ export default function NewProductPage() {
               <label className="block text-xs font-medium text-ink-600 mb-1">Mevcut Stok {profile.type === 'SOLE_MANUFACTURER' ? '' : `(${form.unit})`}</label>
               <DecimalInput step="any" min="0" value={form.stock} onChange={e => set('stock', e.target.value)} placeholder="0" className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" />
             </div>}
+            {trackStock && parseFloat(form.stock) > 0 && <DepotSelect depots={depots} value={depotId} onChange={setDepotId} label="Mevcut stok hangi depoda?" testId="product-depot" />}
             {profile.productOptions && (
               <div className="sm:col-span-2 space-y-3 rounded-lg border border-ink-200 p-3">
                 <ProductOptions unit={form.unit} sized={sized} trackStock={trackStock} onSized={setSized} onTrackStock={setTrackStock} pack={pack} onPack={setPack} />

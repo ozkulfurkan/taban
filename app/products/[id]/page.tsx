@@ -1,5 +1,8 @@
 'use client';
 
+import DepotSelect, { useDepots } from '@/app/components/depot-select';
+import DepotBreakdown from '@/app/components/depot-breakdown';
+import StockMoves from '@/app/products/[id]/stock-moves';
 import ProductOptions from '@/app/components/product-options';
 import { isSized } from '@/lib/sizes';
 import SizeListInput from '@/app/components/size-list-input';
@@ -71,11 +74,20 @@ export default function ProductDetailPage() {
 
   // Stok yönetimi
   const [stokAmt, setStokAmt] = useState('');
+  const depots = useDepots();
+  const [stokDepot, setStokDepot] = useState('');
+  const [labelDepot, setLabelDepot] = useState('');
+  const [stokError, setStokError] = useState('');
+  const [moves, setMoves] = useState(0);
+  // Stok değişince depo dağılımı ve hareketler de yenilenir
+  const onStock = useCallback((stock: number) => {
+    setProduct((p: any) => ({ ...p, stock }));
+    setMoves(n => n + 1);
+    fetch(`/api/products/${params?.id}`).then(r => (r.ok ? r.json() : null)).then(d => { if (d?.id) setProduct((p: any) => ({ ...p, stock: d.stock, depots: d.depots })); }).catch(() => {});
+  }, [params?.id]);
   const [stokLoading, setStokLoading] = useState(false);
 
   // Stok hareketleri (MATERIAL_SUPPLIER)
-  const [ekstre, setEkstre] = useState<any[]>([]);
-  const [ekstreLoading, setEkstreLoading] = useState(false);
 
   // Müşteri özel fiyatlar
   const [productPrices, setProductPrices] = useState<any[]>([]);
@@ -99,18 +111,20 @@ export default function ProductDetailPage() {
   const handleStok = async (sign: 1 | -1) => {
     const amt = parseFloat(stokAmt);
     if (!amt || amt <= 0) return;
-    setStokLoading(true);
+    setStokLoading(true); setStokError('');
     try {
       const res = await fetch(`/api/products/${params.id}/stok`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ delta: sign * amt }),
+        body: JSON.stringify({ delta: sign * amt, warehouseId: stokDepot || null }),
       });
       const data = await res.json();
       if (data.stock !== undefined) {
-        setProduct((p: any) => ({ ...p, stock: data.stock }));
+        onStock(data.stock);
         setStokAmt('');
-      }
+      } else setStokError(data.error || 'Stok değiştirilemedi');
+    } catch {
+      setStokError('Bağlantı kurulamadı, tekrar deneyin');
     } finally { setStokLoading(false); }
   };
 
@@ -185,14 +199,6 @@ export default function ProductDetailPage() {
   }, [searchParams]);
 
   useEffect(() => {
-    if (!params?.id || !isMaterial) return;
-    setEkstreLoading(true);
-    fetch(`/api/products/${params.id}/ekstre`).then(r => r.json()).then(d => {
-      setEkstre(Array.isArray(d?.entries) ? d.entries : []);
-    }).finally(() => setEkstreLoading(false));
-  }, [params?.id, isMaterial]);
-
-  useEffect(() => {
     if (!params?.id) return;
     fetch(`/api/products/${params.id}/prices`).then(r => r.json()).then(d => setProductPrices(Array.isArray(d) ? d : []));
     fetch('/api/customers?minimal=true').then(r => r.json()).then(d => setAllCustomers(Array.isArray(d) ? d : []));
@@ -247,7 +253,7 @@ export default function ProductDetailPage() {
         await fetch('/api/barcode/stock-entry', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ productId: params.id, quantity: qty }),
+          body: JSON.stringify({ productId: params.id, quantity: qty, warehouseId: labelDepot || null }),
         });
         load();
       }
@@ -404,6 +410,7 @@ export default function ProductDetailPage() {
             onChange={v => setProduct((p: any) => ({ ...p, imageUpdatedAt: v }))} />
   );
 
+  const colors: string[] = product.colors?.length ? product.colors : splitColors(product.renk || '');
   return (
     <AppShell>
       <div className="space-y-4">
@@ -467,8 +474,8 @@ export default function ProductDetailPage() {
                   { label: 'Birim', field: 'unit', type: 'sel-unit', value: product.unit },
                   { label: 'Fiyat', field: 'unitPrice', type: 'number', value: `${fmt2(product.unitPrice)} ${product.currency}` },
                   { label: 'Para Birimi', field: 'currency', type: 'sel-cur', value: product.currency },
-                  { label: 'Stok', field: 'stock', type: 'number', value: `${product.stock} ${product.unit}` },
-                ].map(row => (
+                  { label: 'Stok', field: 'stock', type: 'number', value: `${Number(product.stock).toLocaleString('tr-TR', { maximumFractionDigits: 3 })} ${product.unit}` },
+                ].filter(row => editing || row.value !== '—').map(row => (
                   <div key={row.field} className="flex items-center px-4 py-2.5">
                     <span className="text-xs font-semibold text-ink-500 w-24 flex-shrink-0">{row.label}</span>
                     {editing ? (
@@ -498,7 +505,7 @@ export default function ProductDetailPage() {
                     )}
                   </div>
                 ))}
-                <div className="px-4 py-2.5">
+                {(editing || product.category) && <div className="px-4 py-2.5">
                   <span className="text-xs font-semibold text-ink-500 block mb-1">Kategori</span>
                   {editing ? (
                     <select value={editForm.categoryId} onChange={e => setEditForm((p: any) => ({ ...p, categoryId: e.target.value }))}
@@ -507,10 +514,10 @@ export default function ProductDetailPage() {
                       {categories.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
                     </select>
                   ) : (
-                    <p className="text-sm text-ink-600">{product.category?.name || <span className="text-ink-300 italic">—</span>}</p>
+                    <p className="text-sm text-ink-600">{product.category?.name}</p>
                   )}
-                </div>
-                <div className="px-4 py-2.5" data-testid="product-colors">
+                </div>}
+                {(editing || colors.length > 0) && <div className="px-4 py-2.5" data-testid="product-colors">
                   <span className="text-xs font-semibold text-ink-500 block mb-1">Renkler</span>
                   {editing ? (
                     <div className="space-y-2">
@@ -537,14 +544,10 @@ export default function ProductDetailPage() {
                     </div>
                   ) : (
                     <div className="flex flex-wrap gap-1.5">
-                      {(product.colors?.length ? product.colors : splitColors(product.renk || '')).length === 0
-                        ? <span className="text-sm text-ink-300 italic">—</span>
-                        : (product.colors?.length ? product.colors : splitColors(product.renk || '')).map((c: string) => (
-                            <span key={c} className="px-2.5 py-0.5 bg-ink-100 text-ink-800 rounded-full text-xs font-semibold">{c}</span>
-                          ))}
+                      {colors.map((c: string) => <span key={c} className="px-2.5 py-0.5 bg-ink-100 text-ink-800 rounded-full text-xs font-semibold">{c}</span>)}
                     </div>
                   )}
-                </div>
+                </div>}
                 {(profile.shore || product.shore) && <div className="px-4 py-2.5 flex items-center">
                   <span className="text-xs font-semibold text-ink-500 w-24 flex-shrink-0">Shore</span>
                   {editing ? (
@@ -554,15 +557,15 @@ export default function ProductDetailPage() {
                     <span className="text-sm text-ink-700">{product.shore || <span className="text-ink-300 italic">—</span>}</span>
                   )}
                 </div>}
-                <div className="px-4 py-2.5">
+                {(editing || product.notes) && <div className="px-4 py-2.5">
                   <span className="text-xs font-semibold text-ink-500 block mb-1">Notlar</span>
                   {editing ? (
                     <textarea value={editForm.notes} onChange={e => setEditForm((p: any) => ({ ...p, notes: e.target.value }))} rows={2}
                       className="w-full px-2 py-1 border border-ink-200 rounded text-sm outline-none focus:ring-1 focus:ring-brand-500 resize-none" />
                   ) : (
-                    <p className="text-sm text-ink-600">{product.notes || <span className="text-ink-300 italic">—</span>}</p>
+                    <p className="text-sm text-ink-600 whitespace-pre-line">{product.notes}</p>
                   )}
-                </div>
+                </div>}
 
                 {/* Boylar */}
                 {editing && profile.productOptions && (
@@ -573,7 +576,7 @@ export default function ProductDetailPage() {
                   </div>
                 )}
                 {!editing && packOf(product) && <div className="flex items-center px-4 py-2.5" data-testid="product-pack-info"><span className="text-xs font-semibold text-ink-500 w-32">İkinci birim</span><span className="text-sm text-ink-700">1 {product.packUnit} = {Number(product.packSize).toLocaleString('tr-TR')} {product.unit}</span></div>}
-                {(!profile.productOptions || isSized(editing ? { unit: editForm.unit, sized: editForm.sized } : product)) && <div className="px-4 py-2.5">
+                {(!profile.productOptions || isSized(editing ? { unit: editForm.unit, sized: editForm.sized } : product)) && (editing || product.sizes?.length > 0) && <div className="px-4 py-2.5">
                   <span className="text-xs font-semibold text-ink-500 block mb-2">{profile.productOptions ? 'Bedenler' : 'Boylar'}</span>
                   {editing ? (
                     <SizeListInput value={editSizes} onChange={setEditSizes} general={profile.productOptions} />
@@ -601,11 +604,12 @@ export default function ProductDetailPage() {
                 <div className="flex items-center justify-between bg-brand-50 rounded-xl px-4 py-3" data-testid="product-stock">
                   <span className="text-xs font-semibold text-brand-800">Güncel Stok</span>
                   <span className="text-2xl font-bold text-brand-900">
-                    {product.stock} <span className="text-sm font-normal text-brand-700">{product.unit}</span>
+                    {Number(product.stock).toLocaleString('tr-TR', { maximumFractionDigits: 3 })} <span className="text-sm font-normal text-brand-700">{product.unit}</span>
                   </span>
                 </div>
-                {profile.recipe && <ProductionEntry product={product} onStock={stock => setProduct((p: any) => ({ ...p, stock }))} />}
-                {profile.productOptions && isSized(product) && <SizeStockCard product={product} onStock={stock => setProduct((p: any) => ({ ...p, stock }))} />}
+                <DepotBreakdown depots={product.depots} unit={product.unit} />
+                {profile.recipe && <ProductionEntry product={product} onStock={onStock} />}
+                {profile.productOptions && isSized(product) && <SizeStockCard product={product} onStock={onStock} />}
                 <div className="space-y-2">
                   {profile.recipe && <p className="text-xs font-medium text-ink-500">Elle düzeltme</p>}
                   <DecimalInput
@@ -617,6 +621,8 @@ export default function ProductDetailPage() {
                     placeholder="Miktar"
                     className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm text-right outline-none focus:ring-2 focus:ring-brand-500"
                   />
+                  <DepotSelect depots={depots} value={stokDepot} onChange={setStokDepot} label="Hangi depo?" testId="stock-depot" />
+                  {stokError && <p role="alert" className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{stokError}</p>}
                   <div className="flex gap-2">
                     <button
                       onClick={() => handleStok(1)}
@@ -683,57 +689,7 @@ export default function ProductDetailPage() {
 
           {/* RIGHT: stok hareketleri (isMaterial) OR cost sections (!isMaterial) */}
           {isMaterial ? (
-            <div className="bg-white rounded-xl shadow-card overflow-hidden self-start border border-ink-200/80">
-              <div className="bg-brand-800 px-4 py-3 flex items-center gap-2">
-                <FileText className="w-4 h-4 text-white" />
-                <h2 className="text-white font-semibold text-sm">Stok Hareketleri</h2>
-              </div>
-              {ekstreLoading ? (
-                <div className="flex justify-center py-10"><Loader2 className="w-5 h-5 animate-spin text-brand-700" /></div>
-              ) : ekstre.length === 0 ? (
-                <div className="text-center py-10 text-ink-400 text-sm">Henüz hareket kaydı yok</div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="text-xs font-semibold text-ink-500 border-b bg-ink-50">
-                        <th className="px-4 py-2.5 text-left">Tarih</th>
-                        <th className="px-4 py-2.5 text-left">İşlem</th>
-                        <th className="px-4 py-2.5 text-left">Müşteri / Tedarikçi</th>
-                        <th className="px-4 py-2.5 text-left">Fatura No</th>
-                        <th className="px-4 py-2.5 text-right">Miktar</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-ink-100">
-                      {ekstre.map((e: any) => (
-                        <tr key={e.id} className="hover:bg-ink-50/50">
-                          <td className="px-4 py-2.5 text-xs text-ink-500 whitespace-nowrap">
-                            {new Date(e.date).toLocaleDateString('tr-TR')}
-                          </td>
-                          <td className="px-4 py-2.5">
-                            {e.type === 'satis'
-                              ? <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-red-100 text-red-700 rounded-full text-xs font-semibold">Satış</span>
-                              : e.type === 'alis'
-                              ? <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-brand-100 text-brand-800 rounded-full text-xs font-semibold">Alış</span>
-                              : e.type === 'alis_iade'
-                              ? <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-amber-100 text-amber-700 rounded-full text-xs font-semibold">Alış İadesi</span>
-                              : e.type === 'iade'
-                              ? <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded-full text-xs font-semibold">İade</span>
-                              : <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-brand-100 text-brand-800 rounded-full text-xs font-semibold">Üretim</span>
-                            }
-                          </td>
-                          <td className="px-4 py-2.5 text-ink-600 text-xs">{e.party}</td>
-                          <td className="px-4 py-2.5 text-ink-400 text-xs">{e.invoiceNo ?? '—'}</td>
-                          <td className={`px-4 py-2.5 text-right font-semibold ${e.qty > 0 ? 'text-emerald-600' : 'text-red-500'}`}>
-                            {e.qty > 0 ? '+' : ''}{e.qty.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {product?.unit}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
+            <StockMoves productId={product.id} unit={product.unit} refresh={moves} />
           ) : <div className="lg:col-span-2 space-y-4">
 
             {/* ── 1. Parça / Hammadde ─────────────────────────────────────── */}
@@ -1044,6 +1000,8 @@ export default function ProductDetailPage() {
         </div>
       </div>
 
+      {!isMaterial && product.trackStock !== false && <div className="mt-6"><StockMoves productId={product.id} unit={product.unit} refresh={moves} /></div>}
+
       <div className="mt-6"><RelatedSamples productId={product.id} /></div>
 
       {/* Müşteri Özel Fiyatlar */}
@@ -1201,6 +1159,7 @@ export default function ProductDetailPage() {
                   className="w-4 h-4 rounded accent-brand-700" />
                 <span className="text-sm text-ink-600">Stoklara ekle</span>
               </label>
+              {barcodeForm.addToStock && <DepotSelect depots={depots} value={labelDepot} onChange={setLabelDepot} label="Hangi depoya girsin?" testId="barcode-depot" />}
               <div className="flex gap-3 pt-1">
                 <button onClick={() => setShowBarcode(false)}
                   className="flex-1 py-2 border border-ink-200 rounded-lg text-sm text-ink-600 hover:bg-ink-50">

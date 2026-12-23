@@ -150,7 +150,7 @@ export default function PurchaseDetailPage() {
         )}
 
         <DetailHeader title={`${purchase.isReturn ? 'Tedarikçiye iade' : 'Alış'} ${purchase.invoiceNo ?? ''}`} party={{ name: purchase.supplier?.name ?? '', href: `/suppliers/${purchase.supplierId}` }}
-          detail={fmtDate(purchase.date)} amount={`${fmt(purchase.total)} ${purchase.currency}`}>
+          detail={fmtDate(purchase.date) + (purchase.warehouse ? ` · ${purchase.warehouse.name}` : '')} amount={`${fmt(purchase.total)} ${purchase.currency}`}>
           {!purchase.isReturn && (
             <button onClick={() => setShowPayForm(v => !v)} aria-expanded={showPayForm} data-testid="purchase-pay" className={PRIMARY_BTN}>
               <CreditCard className="w-4 h-4" /> Ödeme yap
@@ -330,7 +330,7 @@ export default function PurchaseDetailPage() {
                                 {pm.subcontractor.name}
                               </span>
                             ) : (
-                              <span className="text-xs text-ink-400">Ana Depo</span>
+                              <span className="text-xs text-ink-400">{purchase.warehouse?.name ?? 'Ana Depo'}</span>
                             )}
                           </td>
                           <td className="px-4 py-3 text-right">

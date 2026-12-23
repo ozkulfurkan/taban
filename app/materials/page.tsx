@@ -7,7 +7,8 @@ import AppShell from '@/app/components/app-shell';
 import Modal from '@/app/components/modal';
 import { useLanguage } from '@/lib/i18n/language-context';
 import { useSession } from 'next-auth/react';
-import { Package, Plus, Search, Loader2, Tag } from '@/app/components/icons';
+import Link from 'next/link';
+import { Package, Plus, Search, Loader2, Tag, Warehouse } from '@/app/components/icons';
 import { toPriceInput, fromPriceInput, blockDot, normalizePriceInput } from '@/lib/price-input';
 import { motion } from 'framer-motion';
 import { stockTextClass } from '@/lib/stock-display';
@@ -73,12 +74,15 @@ export default function MaterialsPage() {
             <h1 className="page-title">{t('materials', 'title')}</h1>
             <p className="text-ink-500 text-sm">{t('common', 'materials')}</p>
           </div>
+          <div className="flex flex-wrap items-center gap-2">
+          <Link href="/products/depolar" className="flex items-center gap-2 px-4 min-h-[40px] bg-white border border-ink-200 hover:bg-ink-50 text-ink-700 rounded-lg font-medium text-sm"><Warehouse className="w-4 h-4" /> Depolar</Link>
           {canEdit && (
             <button onClick={openNew} className="flex items-center gap-2 px-4 py-2.5 bg-brand-700 hover:bg-brand-800 text-white rounded-lg font-medium transition-colors shadow-sm">
               <Plus className="w-4 h-4" />
               {t('materials', 'addMaterial')}
             </button>
           )}
+          </div>
         </div>
 
         <div className="flex gap-3">

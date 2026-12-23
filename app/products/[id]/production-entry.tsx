@@ -1,6 +1,7 @@
 'use client';
 
 // "Üretildi: 50 adet": ürün stoğunu artırır, ayara göre reçetedeki hammaddeyi düşer. Son girişler geri alınabilir.
+import DepotSelect, { useDepots } from '@/app/components/depot-select';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import DecimalInput from '@/app/components/decimal-input';
@@ -12,7 +13,7 @@ import { productSizes } from '@/lib/order-entry';
 import { compareSizes, isSized, sizeWord, sumSizes } from '@/lib/sizes';
 import { isDecimalUnit } from '@/lib/units';
 
-type Entry = { id: string; delta: number; notes: string | null; sizes: Record<string, number> | null; createdAt: string };
+type Entry = { id: string; delta: number; notes: string | null; sizes: Record<string, number> | null; createdAt: string; warehouse?: { name: string } | null };
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' });
 
 export default function ProductionEntry({ product, onStock }: { product: any; onStock: (stock: number) => void }) {
@@ -21,6 +22,9 @@ export default function ProductionEntry({ product, onStock }: { product: any; on
   const [sizes, setSizes] = useState<Record<string, number>>();
   const [date, setDate] = useState(today);
   const [notes, setNotes] = useState('');
+  const depots = useDepots();
+  const [depotId, setDepotId] = useState('');
+  const [fromId, setFromId] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState<{ deductsMaterials: boolean; entries: Entry[] } | null>(null);
@@ -53,7 +57,7 @@ export default function ProductionEntry({ product, onStock }: { product: any; on
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!(amount > 0) || busy) return;
-    if (await send('POST', url, { ...(sizes ? { sizes } : { quantity: amount }), date, notes })) {
+    if (await send('POST', url, { ...(sizes ? { sizes } : { quantity: amount }), date, notes, warehouseId: depotId || null, materialWarehouseId: fromId || null })) {
       setOpen(false); setQty(''); setSizes(undefined); setNotes(''); setDate(today());
     }
   };
@@ -85,6 +89,8 @@ export default function ProductionEntry({ product, onStock }: { product: any; on
               <input value={notes} onChange={e => setNotes(e.target.value)} maxLength={500} className={`${input} mt-1 bg-white`} />
             </label>
           </div>
+          <DepotSelect depots={depots} value={depotId} onChange={setDepotId} label="Üretilen ürün hangi depoya girsin?" testId="production-depot" />
+          {info?.deductsMaterials && parts.length > 0 && <DepotSelect depots={depots} value={fromId} onChange={setFromId} label="Hammadde hangi depodan düşsün?" testId="production-material-depot" />}
           {info && parts.length > 0 && (info.deductsMaterials ? (
             amount > 0 && (
               <ul className="text-xs text-ink-600 space-y-0.5" data-testid="production-materials">
@@ -110,7 +116,7 @@ export default function ProductionEntry({ product, onStock }: { product: any; on
           {info.entries.map(x => (
             <li key={x.id} className="flex items-center gap-2 py-1.5">
               <span className="min-w-0 flex-1">
-                <span className="font-medium text-emerald-700">+{formatQty(x.delta, product.unit)}</span> <span className="text-xs text-ink-500">{new Date(x.createdAt).toLocaleDateString('tr-TR')}{x.notes ? ` · ${x.notes}` : ''}</span>
+                <span className="font-medium text-emerald-700">+{formatQty(x.delta, product.unit)}</span> <span className="text-xs text-ink-500">{new Date(x.createdAt).toLocaleDateString('tr-TR')}{x.warehouse ? ` · ${x.warehouse.name}` : ''}{x.notes ? ` · ${x.notes}` : ''}</span>
                 {x.sizes && <span className="block text-xs text-ink-500 truncate">{Object.entries(x.sizes).sort(([a], [b]) => compareSizes(a, b)).map(([k, n]) => `${k}: ${n}`).join(' · ')}</span>}
               </span>
               <button type="button" onClick={() => undo(x)} disabled={busy} className="flex items-center gap-1 px-2 py-1 text-xs text-ink-600 hover:bg-ink-50 rounded"><RotateCcw className="w-3.5 h-3.5" /> Geri al</button>

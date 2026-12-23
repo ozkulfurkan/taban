@@ -5,6 +5,7 @@
 //  - Cari faturayla oluşur: fatura alışa kaydedilirken o tedarikçinin irsaliyeleri faturaya bağlanır.
 //    Bağlı irsaliyelerin hepsi stoğa alınmışsa alış kalemleri stoğu değiştirmez (stok iki kez girmez).
 //  - Faturaya bağlı irsaliyenin mal kabulü yapılamaz ve geri alınamaz; önce bağ kaldırılır.
+import { changeStock, readWarehouseId } from '@/lib/warehouses';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { isMaterialUnit } from '@/lib/material-units';
@@ -86,12 +87,9 @@ export async function despatchView(companyId: string, docId: string, settings: a
 export type ReceiveInput = {
   lines: Array<{ i: number; action: MatchAction; materialId?: string | null; productId?: string | null; factor?: unknown; newName?: string; newUnit?: string }>;
   createSupplier?: boolean;
+  /** Malın girdiği depo; boş: Ana Depo */
+  warehouseId?: unknown;
 };
-
-async function changeStock(tx: Tx, companyId: string, m: DespatchMatch, delta: number) {
-  if (m.productId) await tx.product.updateMany({ where: { id: m.productId, companyId, trackStock: true }, data: { stock: { increment: delta } } });
-  else if (m.materialId) await tx.material.updateMany({ where: { id: m.materialId, companyId }, data: { stock: { increment: delta } } });
-}
 
 /** Mal kabul: kalemler eşlenir, stok artar, irsaliye "stoğa girdi" olur */
 export async function receiveDespatch(companyId: string, docId: string, input: ReceiveInput, settings: any) {
@@ -120,10 +118,11 @@ export async function receiveDespatch(companyId: string, docId: string, input: R
     if (x.action !== 'new' && x.action !== 'newProduct' && !(f > 0 && f < 1e6)) throw new IncomingError(`${l.i}. kalem: dönüşüm miktarı geçersiz`, 400);
   }
 
+  const warehouseId = (await readWarehouseId(prisma, companyId, input?.warehouseId ?? null)) ?? null;
   return prisma.$transaction(async (tx: Tx) => {
     // Aynı anda iki kabul: koşullu güncelleme yalnız birine izin verir
     // Kaydedilen irsaliye "bekleyen"den çıkar (LINKED: kaydedildi)
-    const lock = await tx.incomingDocument.updateMany({ where: { id: doc.id, stockAppliedAt: null, invoiceDocId: null }, data: { stockAppliedAt: new Date(), status: 'LINKED' } });
+    const lock = await tx.incomingDocument.updateMany({ where: { id: doc.id, stockAppliedAt: null, invoiceDocId: null }, data: { stockAppliedAt: new Date(), status: 'LINKED', warehouseId } });
     if (lock.count !== 1) throw new IncomingError('Bu irsaliye zaten stoğa alındı', 409);
 
     let supplier = await findSupplierByTaxId(tx, companyId, doc.senderTaxId);
@@ -168,7 +167,7 @@ export async function receiveDespatch(companyId: string, docId: string, input: R
         else productId = x.productId!;
         const qtyIn = r(l.qty * factor, 4);
         match = { action: x.action === 'new' ? 'material' : x.action === 'newProduct' ? 'product' : x.action, materialId, productId, factor, qtyIn };
-        await changeStock(tx, companyId, match, qtyIn);
+        await changeStock(tx, companyId, match, qtyIn, warehouseId);
         stockLines++;
       }
       stored.push({ ...l, match });
@@ -196,7 +195,7 @@ export async function undoReceive(companyId: string, docId: string) {
     for (const l of lines) {
       const m = l.match;
       if (!m || m.action === 'skip' || !(m.qtyIn! > 0)) continue;
-      await changeStock(tx, companyId, m, -m.qtyIn!);
+      await changeStock(tx, companyId, m, -m.qtyIn!, doc.warehouseId);
       reversed++;
     }
     return { reversed };

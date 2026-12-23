@@ -2,6 +2,7 @@
 
 // Gelen e-faturadan kaydedilen alışın fatura kalemleri ve "Stoğa al" penceresi.
 // Eşleştirme stoğa hammadde / ürün girer; alış toplamı (fatura tutarı) değişmez.
+import DepotSelect, { useDepots, withCurrent } from '@/app/components/depot-select';
 import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { hasFullAccess } from '@/lib/access';
@@ -115,12 +116,15 @@ function MatchModal({ title, purchaseId, onClose, onSaved }: { title: string; pu
   const [choices, setChoices] = useChoices();
   const [updatePrices, setUpdatePrices] = useState(true);
   const [saving, setSaving] = useState(false);
+  const depots = withCurrent(useDepots(), view?.warehouse);
+  const [depotId, setDepotId] = useState('');
 
   useEffect(() => {
     fetch(`/api/purchases/${purchaseId}/einvoice-lines`).then(async r => {
       const d = await r.json().catch(() => ({}));
       if (!r.ok) { setError(d?.error || 'Fatura kalemleri alınamadı'); return; }
       setView(d);
+      setDepotId(d.warehouse?.id ?? '');
       setChoices(initialChoices(d.lines));
     }).catch(() => setError('Fatura kalemleri alınamadı'));
   }, [purchaseId, setChoices]);
@@ -130,7 +134,7 @@ function MatchModal({ title, purchaseId, onClose, onSaved }: { title: string; pu
     try {
       const r = await fetch(`/api/purchases/${purchaseId}/einvoice-lines`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ lines: matchPayload(view, choices), updatePrices: updatePrices && !view.isReturn }),
+        body: JSON.stringify({ lines: matchPayload(view, choices), updatePrices: updatePrices && !view.isReturn, warehouseId: depotId || null }),
       });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) { setError(d?.error || 'Eşleştirme kaydedilemedi'); return; }
@@ -160,6 +164,7 @@ function MatchModal({ title, purchaseId, onClose, onSaved }: { title: string; pu
               Stok bu faturanın irsaliyeleriyle girdi. Eşleştirme kalemleri fiyatlarıyla kaydeder, stoğu değiştirmez.
             </p>
           )}
+          {view && !view.stockViaDespatch && <DepotSelect depots={depots} value={depotId} onChange={setDepotId} testId="match-depot" className="max-w-xs" label={view.isReturn ? 'Ürünler hangi depodan çıksın?' : 'Ürünler hangi depoya girsin?'} />}
           {view && <LineMatchList view={view} choices={choices} setChoices={setChoices} sign={view.isReturn ? '−' : '+'} />}
         </div>
 

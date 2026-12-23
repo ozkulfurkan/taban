@@ -1,3 +1,5 @@
+import { bodyWarehouse } from '@/lib/warehouse-route';
+import { changeStock, itemDepots, MAIN_ID } from '@/lib/warehouses';
 import { materialUnit } from '@/lib/material-units';
 import { NextRequest, NextResponse } from 'next/server';
 import { isClosed } from '@/lib/fason';
@@ -17,7 +19,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   if (!order) return NextResponse.json({ error: 'Sipariş bulunamadı' }, { status: 404 });
   if (isClosed(order.status)) return NextResponse.json({ error: 'Teslim alınmış ya da iptal edilmiş siparişe hammadde gönderilemez' }, { status: 400 });
 
-  const { materialId, quantity, notes } = await req.json();
+  const { materialId, quantity, notes, warehouseId } = await req.json();
   const qty = parseFloat(quantity) || 0;
   if (!materialId || qty <= 0) {
     return NextResponse.json({ error: 'materialId ve quantity gerekli' }, { status: 400 });
@@ -28,12 +30,13 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   });
   if (!material) return NextResponse.json({ error: 'Hammadde bulunamadı' }, { status: 404 });
 
+  const depot = await bodyWarehouse(user.companyId, warehouseId);
+  if ('res' in depot) return depot.res;
+  const before = (await itemDepots(prisma, user.companyId, { materialId }, material.stock)).find(d => d.id === (depot.id ?? MAIN_ID))?.quantity ?? material.stock;
+
   await prisma.$transaction(async (tx) => {
-    // 1. Ana depo stoğunu düş
-    await tx.material.update({
-      where: { id: materialId },
-      data: { stock: { decrement: qty } },
-    });
+    // 1. Depo stoğunu düş
+    await changeStock(tx, user.companyId, { materialId }, -qty, depot.id);
 
     // 2. Fasoncu stoğunu artır (upsert)
     const existing = await tx.subcontractorStock.findFirst({
@@ -59,6 +62,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         materialId,
         quantity: qty,
         direction: 'OUTGOING',
+        warehouseId: depot.id ?? null,
         notes: notes || null,
       },
     });
@@ -73,8 +77,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   });
 
   // Depoda yeterli stok yoksa gönderim yine yapılır, kullanıcı uyarılır (depo stoğu eksiye düşebilir)
-  const warning = material.stock < qty
-    ? `Depoda ${material.stock.toLocaleString('tr-TR', { maximumFractionDigits: 3 })} ${materialUnit(material)} ${material.name} vardı; gönderimden sonra depo stoğu eksiye düştü.`
+  const warning = before < qty
+    ? `Depoda ${before.toLocaleString('tr-TR', { maximumFractionDigits: 3 })} ${materialUnit(material)} ${material.name} vardı; gönderimden sonra depo stoğu eksiye düştü.`
     : null;
   return NextResponse.json({ ok: true, warning });
 }

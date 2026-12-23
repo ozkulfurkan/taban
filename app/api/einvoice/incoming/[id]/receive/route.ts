@@ -28,6 +28,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     const out = await receiveDespatch(r.user.companyId, r.doc.id, {
       lines: Array.isArray(body?.lines) ? body.lines : [],
       createSupplier: body?.createSupplier === true,
+      warehouseId: body?.warehouseId,
     }, r.settings);
     await logAction({
       companyId: r.user.companyId, userId: r.user.id, userName: r.user.name,

@@ -1,3 +1,5 @@
+import { bodyWarehouse } from '@/lib/warehouse-route';
+import { changeStock } from '@/lib/warehouses';
 import { fasonUnit } from '@/lib/fason-unit';
 import { NextRequest, NextResponse } from 'next/server';
 import { consumeFromSubcontractorStock, isClosed, partMaterialIds, withPartMaterials } from '@/lib/fason';
@@ -25,11 +27,14 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     return NextResponse.json({ error: 'Bu siparişe ürün tanımlı değil' }, { status: 400 });
   }
 
-  const { receivedPairs, notes } = await req.json();
+  const { receivedPairs, notes, warehouseId } = await req.json();
   const unit = fasonUnit(order.product, user.companyType);
   const pairs = cleanQuantity(receivedPairs, unit);
   if (!pairs) return NextResponse.json({ error: unitDecimals(unit) ? 'Geçerli miktar giriniz' : 'Geçerli adet giriniz' }, { status: 400 });
   if (pairs > order.totalPairs * 2) return NextResponse.json({ error: `Teslim alınan adet sipariş adedinin (${order.totalPairs}) çok üzerinde` }, { status: 400 });
+
+  const depot = await bodyWarehouse(user.companyId, warehouseId);
+  if ('res' in depot) return depot.res;
 
   const done = await prisma.$transaction(async (tx) => {
     // 1. Sipariş durumu RECEIVED: yalnızca hâlâ açıksa (aynı anda iki teslim alma stoğu iki kez artırmasın)
@@ -40,15 +45,12 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     if (!claimed.count) return false;
 
     // 2. Ürün stoğunu artır
-    await tx.product.updateMany({
-      where: { id: order.productId!, companyId: user.companyId, trackStock: true },
-      data: { stock: { increment: pairs } },
-    });
+    await changeStock(tx, user.companyId, { productId: order.productId! }, pairs, depot.id);
     // Ürün hareketlerinde görünür; tamamı teslim alındıysa beden dağılımıyla
     if (order.product?.trackStock) {
       const sizes = order.sizeDistribution as Record<string, number>;
       await tx.productStockAdjustment.create({
-        data: { companyId: user.companyId, productId: order.productId!, delta: pairs, type: 'fason', notes: order.orderNo, ...(sumSizes(sizes) === pairs ? { sizes } : {}) },
+        data: { companyId: user.companyId, productId: order.productId!, delta: pairs, type: 'fason', notes: order.orderNo, warehouseId: depot.id ?? null, ...(sumSizes(sizes) === pairs ? { sizes } : {}) },
       });
     }
 

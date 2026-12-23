@@ -1,3 +1,4 @@
+import { changeStock } from '@/lib/warehouses';
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
@@ -84,16 +85,17 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     return NextResponse.json(entry);
   }
 
-  const [entry] = await prisma.$transaction([
-    prisma.purchaseMaterial.create({
+  const entry = await prisma.$transaction(async tx => {
+    const created = await tx.purchaseMaterial.create({
       data: { purchaseId: params.id, materialId, kgAmount: kg, unit: material.unit, pricePerKg: pricePerKg ? parseFloat(pricePerKg) : null },
       include: {
         material: { select: { id: true, name: true, currency: true, stock: true, unit: true } },
         subcontractor: { select: { id: true, name: true } },
       },
-    }),
-    prisma.material.update({ where: { id: materialId }, data: { stock: { increment: kg } } }),
-  ]);
+    });
+    await changeStock(tx, user.companyId, { materialId }, kg, purchase.warehouseId);
+    return created;
+  });
   // Recompute total after non-transactional create
   await prisma.$transaction(async (tx) => { await recomputeTotal(tx); });
   return NextResponse.json(entry);
@@ -163,14 +165,14 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
   } else if (entry.productId) {
     await prisma.$transaction(async (tx) => {
       await (tx.purchaseMaterial as any).delete({ where: { id: entryId } });
-      await tx.product.updateMany({ where: { id: entry.productId, trackStock: true }, data: { stock: { decrement: entry.kgAmount } } });
+      await changeStock(tx, user.companyId, { productId: entry.productId }, -entry.kgAmount, purchase.warehouseId);
       await recomputeTotalAfterDelete(tx);
     });
   } else {
     await prisma.$transaction(async (tx) => {
       await (tx.purchaseMaterial as any).delete({ where: { id: entryId } });
       if (entry.materialId) {
-        await tx.material.update({ where: { id: entry.materialId }, data: { stock: { decrement: entry.kgAmount } } });
+        await changeStock(tx, user.companyId, { materialId: entry.materialId }, -entry.kgAmount, purchase.warehouseId);
       }
       await recomputeTotalAfterDelete(tx);
     });

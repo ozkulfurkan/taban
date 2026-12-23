@@ -1,5 +1,6 @@
 // Satış / satış iadesi kaydı: fatura ekranı (/api/invoices) ve sevk fişi (lib/dispatch.ts) aynı kodu kullanır.
 // Belge numarası, kalem doğrulaması, ürün stoğu ve (taban üreticisinde) reçeteden hammadde düşümü burada.
+import { changeStock, depotShortages, readWarehouseId, WarehouseError } from '@/lib/warehouses';
 import type { Prisma } from '@prisma/client';
 import { deductsAtSale } from '@/lib/production';
 import { materialUsage } from '@/lib/material-needs';
@@ -49,6 +50,13 @@ export async function createSaleInvoice(
     return { ok: false, error: `${manualNo} numaralı fatura zaten var`, status: 409 };
   }
 
+  // Ürünün çıktığı (iadede girdiği) depo; boş: Ana Depo
+  let warehouseId: string | null;
+  try { warehouseId = (await readWarehouseId(prisma, companyId, rest.warehouseId ?? null)) ?? null; } catch (e) {
+    if (e instanceof WarehouseError) return { ok: false, error: e.message, status: e.status };
+    throw e;
+  }
+
   const proformaId = !isReturn && typeof rest.proformaId === 'string' && rest.proformaId ? rest.proformaId : null;
   const converted = { ok: false as const, error: 'Bu proforma zaten satışa çevrildi', status: 409 };
   if (proformaId) {
@@ -83,6 +91,7 @@ export async function createSaleInvoice(
         paidAmount: 0,
         status: 'PENDING',
         isReturn,
+        warehouseId,
         notes: rest.notes || null,
         createdById: userId || null,
         items: { create: linesWithUnit },
@@ -105,10 +114,9 @@ export async function createSaleInvoice(
 
   // Ürün stoğu (stok takibi kapalı hizmet kalemi değişmez)
   const productItems = lines.filter((i): i is typeof i & { productId: string } => !!i.productId);
-  await Promise.all(productItems.map(i => prisma.product.updateMany({
-    where: { id: i.productId, companyId, trackStock: true },
-    data: { stock: { increment: isReturn ? i.quantity : -i.quantity } },
-  })));
+  if (productItems.length) await prisma.$transaction(async tx => {
+    for (const i of productItems) await changeStock(tx, companyId, { productId: i.productId }, isReturn ? i.quantity : -i.quantity, warehouseId);
+  });
 
   // Otomatik hammadde stoğu düşümü (yalnız reçeteyle üreten ve hammaddeyi üretim girişinde düşmeyen firmada)
   const company = await prisma.company.findUnique({ where: { id: companyId }, select: { companyType: true, materialDeduction: true } });
@@ -125,11 +133,11 @@ export async function createSaleInvoice(
   }
 
   // Stok eksiye düşebilir (satış engellenmez) ama kullanıcı uyarılır
-  const negativeStock = productItems.length && !isReturn
-    ? await prisma.product.findMany({
+  // Ek depo varsa seçilen deponun miktarına, yoksa toplam stoğa bakılır
+  const short = productItems.length && !isReturn ? await depotShortages(prisma, companyId, productItems, warehouseId) : [];
+  const negativeStock = short ??  await prisma.product.findMany({
         where: { id: { in: productItems.map(i => i.productId) }, companyId, trackStock: true, stock: { lt: 0 } },
         select: { id: true, name: true, code: true, stock: true, unit: true },
-      })
-    : [];
+      });
   return { ok: true, invoice, negativeStock, collection: collect.value };
 }

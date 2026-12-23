@@ -1,5 +1,6 @@
 'use client';
 
+import { useDepots, withCurrent, type Depot } from '@/app/components/depot-select';
 import { needsRecipe } from '@/lib/product-options';
 import { isPairUnit } from '@/lib/order-units';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -39,6 +40,8 @@ export interface DocHeader {
   vatRate: string;
   notes: string;
   subcontractorId: string;
+  /** Depo; boş: Ana Depo */
+  warehouseId: string;
 }
 
 export type DocTotals = ReturnType<typeof docTotals>;
@@ -62,8 +65,10 @@ const asList = (d: any): any[] => (Array.isArray(d) ? d : d?.customers ?? d?.sup
 // Satış, iade ve alış belgelerinin (yeni ve düzenleme) ortak ekranı.
 export default function DocumentEditor({
   kind, mode, title, saveLabel, lockedPartyId, initialHeader, initialLines, prefillLines,
-  infoRows = [], notice, minLines = 1, confirmStock = false, onSubmit, extra, taxAdjust, proforma = false, top, onHeadChange, saveAndNew = false, belowTotals, dateLabel,
+  infoRows = [], notice, minLines = 1, confirmStock = false, onSubmit, extra, taxAdjust, proforma = false, top, onHeadChange, saveAndNew = false, belowTotals, dateLabel, depot,
 }: {
+  /** Düzenlenen belgenin deposu (kapatılmış olsa da seçenekte kalır) */
+  depot?: Depot | null;
   kind: DocKind;
   mode: 'new' | 'edit';
   title: string;
@@ -105,7 +110,7 @@ export default function DocumentEditor({
     const t = today();
     return {
       partyId: lockedPartyId ?? '', invoiceNo: '', date: t.date, time: t.time, dueDate: '', irsaliyeNo: '',
-      sevkTarihi: isPurchaseKind(kind) ? '' : t.date, currency: 'TRY', vatRate: '0', notes: '', subcontractorId: '',
+      sevkTarihi: isPurchaseKind(kind) ? '' : t.date, currency: 'TRY', vatRate: '0', notes: '', subcontractorId: '', warehouseId: '',
       ...initialHeader,
     };
   });
@@ -124,6 +129,7 @@ export default function DocumentEditor({
   };
   // Al-sat firması alışta ürün girer; hammadde seçeneği yalnız eskiden kalan hammaddesi varsa görünür
   const materialLines = isPurchase && (!buysProducts((session?.user as any)?.companyType) || materials.length > 0);
+  const depots = withCurrent(useDepots(!proforma), depot);
   const [subcontractors, setSubcontractors] = useState<any[]>([]);
   const [customerPrices, setCustomerPrices] = useState<Record<string, { unitPrice: number; currency: string }>>({});
   // Yeni firma tiplerinde alışta son alış fiyatı önerilir (satış fiyatı alış maliyeti sayılmaz)
@@ -449,12 +455,16 @@ export default function DocumentEditor({
                 </select>
               </div>
             </div>
-            {isPurchase && subcontractors.length > 0 && (
+            {!proforma && (depots.length > 0 || (isPurchase && subcontractors.length > 0)) && (
               <div>
-                <label className={label} htmlFor="doc-depot">{kind === 'purchaseReturn' ? tx('depotReturn') : tx('depot')}</label>
-                <select id="doc-depot" value={header.subcontractorId} onChange={e => setField('subcontractorId', e.target.value)} className={`${input} bg-white`}>
+                <label className={label} htmlFor="doc-depot">{tx(kind === 'sale' || kind === 'purchaseReturn' ? 'depotReturn' : 'depot')}</label>
+                <select id="doc-depot" value={header.subcontractorId ? `f:${header.subcontractorId}` : header.warehouseId}
+                  onChange={e => { const v = e.target.value; const f = v.startsWith('f:'); setHeader(h => ({ ...h, subcontractorId: f ? v.slice(2) : '', warehouseId: f ? '' : v })); setTouched(true); }} className={`${input} bg-white`}>
                   <option value="">{tx('mainDepot')}</option>
-                  {subcontractors.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  {depots.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+                  {isPurchase && subcontractors.length > 0 && (
+                    <optgroup label={tx('subcontractors')}>{subcontractors.map(s => <option key={s.id} value={`f:${s.id}`}>{s.name}</option>)}</optgroup>
+                  )}
                 </select>
               </div>
             )}

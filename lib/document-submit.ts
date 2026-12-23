@@ -27,6 +27,7 @@ export function saveInvoice(method: 'POST' | 'PUT', url: string, h: DocHeader, i
     currency: h.currency,
     vatRate: parseFloat(h.vatRate) || 0,
     notes: h.notes,
+    warehouseId: h.warehouseId || null,
     items,
     ...extra,
   });
@@ -45,6 +46,7 @@ export function savePurchase(method: 'POST' | 'PUT', url: string, h: DocHeader, 
     currency: h.currency,
     vatRate: parseFloat(h.vatRate) || 0,
     notes: h.notes,
+    warehouseId: h.warehouseId || null,
     ...(items ? { items } : {}),
     ...extra,
   });

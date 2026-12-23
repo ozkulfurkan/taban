@@ -1,3 +1,4 @@
+import { itemDepots } from '@/lib/warehouses';
 import { packFields } from '@/lib/pack';
 import { companyProfile } from '@/lib/company-profile';
 import { cleanSizeList } from '@/lib/sizes';
@@ -32,7 +33,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
     },
   });
   if (!product) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  return NextResponse.json(product);
+  return NextResponse.json({ ...product, depots: await itemDepots(prisma, user.companyId, { productId: product.id }, product.stock) });
 }
 
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {

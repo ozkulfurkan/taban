@@ -1,7 +1,8 @@
 // Alış kalemleri ve stok etkileri tek yerde: yeni alış, alış düzenleme ve
 // alış silme aynı kuralları kullanır.
 //  - ürün kalemi: ürün stoğu artar
-//  - hammadde kalemi: ana depo (Material.stock) ya da fasoncu deposu artar
+//  - hammadde kalemi: depo (Material.stock) ya da fasoncu deposu artar
+//  - depo alış belgesindedir (Purchase.warehouseId; boş: Ana Depo). Depo değişecekse önce kalemler geri alınır.
 // Her kalem bir PurchaseMaterial satırı olarak saklanır (kgAmount = miktar).
 import type { Prisma } from '@prisma/client';
 import { parseAmount, round2 } from './money';
@@ -9,6 +10,7 @@ import { cleanEntered, type Entered } from './pack';
 import { cleanSizes } from './shipment';
 import { sumSizes } from './sizes';
 import { materialUnits, productUnits } from './item-units';
+import { changeStock } from './warehouses';
 
 type Tx = Prisma.TransactionClient;
 
@@ -70,19 +72,14 @@ async function changeSubcontractorStock(tx: Tx, subcontractorId: string, materia
 }
 
 /** Alışın stoğu bağlı e-irsaliyelerin mal kabulüyle girdiyse kalemler stoğu değiştirmez */
-async function stockViaDespatch(tx: Tx, purchaseId: string) {
-  const p = await tx.purchase.findUnique({ where: { id: purchaseId }, select: { stockViaDespatch: true } });
-  return !!p?.stockViaDespatch;
+async function stockPlace(tx: Tx, purchaseId: string) {
+  const p = await tx.purchase.findUnique({ where: { id: purchaseId }, select: { stockViaDespatch: true, warehouseId: true } });
+  return { noStock: !!p?.stockViaDespatch, warehouseId: p?.warehouseId ?? null };
 }
 
-async function changeLineStock(tx: Tx, companyId: string, l: { productId: string | null; materialId: string | null; subcontractorId: string | null }, delta: number) {
-  if (l.productId) {
-    await tx.product.updateMany({ where: { id: l.productId, companyId, trackStock: true }, data: { stock: { increment: delta } } });
-  } else if (l.materialId && l.subcontractorId) {
-    await changeSubcontractorStock(tx, l.subcontractorId, l.materialId, delta);
-  } else if (l.materialId) {
-    await tx.material.updateMany({ where: { id: l.materialId, companyId }, data: { stock: { increment: delta } } });
-  }
+async function changeLineStock(tx: Tx, companyId: string, l: { productId: string | null; materialId: string | null; subcontractorId: string | null }, delta: number, warehouseId: string | null) {
+  if (!l.productId && l.materialId && l.subcontractorId) await changeSubcontractorStock(tx, l.subcontractorId, l.materialId, delta);
+  else await changeStock(tx, companyId, l, delta, warehouseId);
 }
 
 /**
@@ -90,11 +87,11 @@ async function changeLineStock(tx: Tx, companyId: string, l: { productId: string
  * kaldırılır (on) ya da geri eklenir (off); kalemler silinmez.
  */
 export async function setStockViaDespatch(tx: Tx, companyId: string, purchaseId: string, on: boolean) {
-  const p = await tx.purchase.findFirst({ where: { id: purchaseId, companyId }, select: { stockViaDespatch: true, isReturn: true } });
+  const p = await tx.purchase.findFirst({ where: { id: purchaseId, companyId }, select: { stockViaDespatch: true, isReturn: true, warehouseId: true } });
   if (!p || p.stockViaDespatch === on) return false;
   const dir = p.isReturn ? -1 : 1;
   const existing = await tx.purchaseMaterial.findMany({ where: { purchaseId } });
-  for (const pm of existing) await changeLineStock(tx, companyId, pm, (on ? -dir : dir) * pm.kgAmount);
+  for (const pm of existing) await changeLineStock(tx, companyId, pm, (on ? -dir : dir) * pm.kgAmount, p.warehouseId);
   await tx.purchase.update({ where: { id: purchaseId }, data: { stockViaDespatch: on } });
   return true;
 }
@@ -102,7 +99,7 @@ export async function setStockViaDespatch(tx: Tx, companyId: string, purchaseId:
 // Kalemleri kaydeder ve stoğu değiştirir: alışta artar (dir=1), alış iadesinde azalır (dir=-1).
 // Stoğu irsaliyeyle girmiş alışta (stockViaDespatch) yalnız kalemler kaydedilir.
 export async function applyPurchaseLines(tx: Tx, companyId: string, purchaseId: string, lines: PurchaseLine[], dir: 1 | -1 = 1) {
-  const noStock = await stockViaDespatch(tx, purchaseId);
+  const { noStock, warehouseId } = await stockPlace(tx, purchaseId);
   // Alış anındaki birim (raporlar): ürün ve hammadde kendi birimi
   const units = await productUnits(tx, companyId, lines.map(l => l.productId));
   const matUnits = await materialUnits(tx, companyId, lines.map(l => l.materialId));
@@ -120,15 +117,16 @@ export async function applyPurchaseLines(tx: Tx, companyId: string, purchaseId: 
         ...(l.entered ? { entered: l.entered } : {}),
       },
     });
-    if (!noStock) await changeLineStock(tx, companyId, l, dir * l.qty);
+    if (!noStock) await changeLineStock(tx, companyId, l, dir * l.qty, warehouseId);
   }
 }
 
 // Alışın (ya da iadenin, dir=-1) mevcut kalemlerinin stok etkisini geri alır ve kalemleri siler.
 export async function reversePurchaseLines(tx: Tx, companyId: string, purchaseId: string, dir: 1 | -1 = 1) {
   const existing = await tx.purchaseMaterial.findMany({ where: { purchaseId } });
-  if (!(await stockViaDespatch(tx, purchaseId))) {
-    for (const pm of existing) await changeLineStock(tx, companyId, pm, -dir * pm.kgAmount);
+  const { noStock, warehouseId } = await stockPlace(tx, purchaseId);
+  if (!noStock) {
+    for (const pm of existing) await changeLineStock(tx, companyId, pm, -dir * pm.kgAmount, warehouseId);
   }
   await tx.purchaseMaterial.deleteMany({ where: { purchaseId } });
   return existing.length;
