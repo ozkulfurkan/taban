@@ -6,7 +6,7 @@ import { TabStack } from '@/components/stack';
 export default function AppLayout() {
   return (
     <TabStack>
-      <Stack.Screen name="panel/index" options={{ headerShown: false }} />
+      <Stack.Screen name="panel/index" options={{ headerShown: false, statusBarStyle: 'light' }} />
     </TabStack>
   );
 }

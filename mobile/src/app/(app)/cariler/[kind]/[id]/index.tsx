@@ -1,7 +1,7 @@
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useIsManager } from '@/core/network';
 import { useState } from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, StyleSheet, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
 import { Sheet } from '@/components/sheet';
@@ -10,10 +10,11 @@ import { useQueryClient } from '@tanstack/react-query';
 import { api } from '@/core/api';
 import { useCanDelete, useCanSee, useCanWrite } from '@/core/auth';
 import { partyPaymentRows, type PartyCekInput } from '@/core/cek';
-import { confirm, notify } from '@/core/dialog';
+import { afterDialog, confirm, notify } from '@/core/dialog';
 import { formatDate, money } from '@/core/format';
 import { useApi } from '@/core/query';
 import { useLinkSheet } from '@/components/link-sheet';
+import { partyMainActions, partyMenu, type PartyAccess, type PartyAction } from '@/core/party-menu';
 import type { PartyKind } from '@/core/statement';
 import { useTheme } from '@/hooks/use-theme';
 import { RiskBar } from '@/components/customer-insights';
@@ -69,9 +70,18 @@ export default function PartyDetail() {
     } catch (e: any) { notify('Silinemedi', e?.message ?? ''); }
   };
   const [list, setList] = useState<ListKey | null>(null);
-  // B-5: Tahsilat Al / Ödeme Yap doğrudan forma gider (kasa cari dövizinde otomatik seçili);
-  // borç/alacak fişi "Diğer" menüsünde
-  const [payOpen, setPayOpen] = useState(false);
+  // Günlük işlemler düğme, gerisi (fişler, makbuzlar, link, portal, düzenle, sil) sağ üstteki ☰ menüsünde: core/party-menu
+  const [menuOpen, setMenuOpen] = useState(false);
+  const access: PartyAccess = {
+    kind: k, id, canWrite, canDelete, seesSamples, counterLinkId,
+    orderLink: activeLink ? { id: activeLink.id, name: activeLink.sellerCompany.name } : null,
+  };
+  const run = (a: PartyAction) => {
+    if (a.href) router.push(a.href);
+    // iOS paylaşım ve onay penceresini menü kapanmadan açmaz
+    else if (a.id === 'link') afterDialog(linkSheet.open);
+    else if (a.id === 'delete') afterDialog(archive);
+  };
 
   if (party.isLoading) return <><Stack.Screen options={{ title: k === 'customer' ? 'Müşteri' : 'Tedarikçi' }} /><Loading /></>;
   if (party.error || !party.data) return <><Stack.Screen options={{ title: k === 'customer' ? 'Müşteri' : 'Tedarikçi' }} /><ErrorState message={(party.error as Error)?.message || 'Cari bulunamadı'} onRetry={() => party.refetch()} /></>;
@@ -94,7 +104,14 @@ export default function PartyDetail() {
 
   return (
     <>
-      <Stack.Screen options={{ title: p.name }} />
+      <Stack.Screen options={{
+        title: p.name,
+        headerRight: () => (
+          <Pressable onPress={() => setMenuOpen(true)} accessibilityRole="button" accessibilityLabel="Diğer işlemler" hitSlop={10} testID="party-menu">
+            {linkSheet.busy ? <ActivityIndicator color={c.primary} /> : <Icon name="menu" size={24} color={c.primary} />}
+          </Pressable>
+        ),
+      }} />
       <Screen refreshing={party.isRefetching} onRefresh={() => { void party.refetch(); }}>
         <Card style={{ backgroundColor: c.strong, borderColor: c.strong }}>
           <T variant="small" color={c.strongText} style={{ opacity: 0.8 }}>Bakiye</T>
@@ -106,81 +123,10 @@ export default function PartyDetail() {
         ) : null}
 
         <View style={styles.actions}>
-          {canWrite ? (
-            <Button
-              title={k === 'customer' ? 'Tahsilat Al' : 'Ödeme Yap'}
-              icon={k === 'customer' ? 'arrowDown' : 'arrowUp'}
-              onPress={() => router.push(`/cariler/${k}/${id}/hareket`)}
-              style={styles.action}
-              testID="party-payment"
-            />
-          ) : null}
-          {canWrite ? (
-            <Button
-              title={k === 'customer' ? 'Satış' : 'Alış'}
-              icon="plus"
-              variant="secondary"
-              onPress={() => router.push(`/cariler/${k}/${id}/yeni`)}
-              style={styles.action}
-              testID="party-new-doc"
-            />
-          ) : null}
-          {canWrite && k === 'customer' ? (
-            <Button
-              title="Çek al"
-              icon="cheque"
-              variant="secondary"
-              onPress={() => router.push(`/cekler/yeni?customerId=${id}`)}
-              style={styles.action}
-              testID="party-new-cek"
-            />
-          ) : null}
-          {canWrite ? (
-            <Button
-              title="Diğer"
-              icon="doc"
-              variant="secondary"
-              onPress={() => setPayOpen(true)}
-              style={styles.action}
-              testID="party-more"
-            />
-          ) : null}
-          {canWrite && k === 'customer' ? (
-            <Button
-              title="Sipariş al"
-              icon="orders"
-              variant="secondary"
-              onPress={() => router.push(`/siparis/yeni?customerId=${id}`)}
-              style={styles.action}
-              testID="party-new-order"
-            />
-          ) : null}
-          <Button title="Ekstre" icon="doc" variant="secondary" onPress={() => router.push(`/cariler/${k}/${id}/ekstre`)} style={styles.action} />
-          <Button title="Makbuzlar" icon="doc" variant="secondary" onPress={() => router.push(`/cariler/${k}/${id}/makbuzlar`)} style={styles.action} testID="party-receipts" />
-          {k === 'customer' && seesSamples ? (
-            <Button title="Numuneler" icon="send" variant="secondary" style={styles.action} testID="party-samples"
-              onPress={() => router.push(`/numune?customerId=${id}`)} />
-          ) : null}
-          {counterLinkId ? (
-            <Button title="Karşı ekstre" icon="doc" variant="secondary" style={styles.action} testID="party-counter-statement"
-              onPress={() => router.push(`/cariler/${k}/${id}/ekstre?link=${counterLinkId}`)} />
-          ) : null}
-          <Button title="Link Gönder" icon="link" variant="secondary" onPress={linkSheet.open} loading={linkSheet.busy} style={styles.action} testID="party-link" />
-          {canWrite && k === 'customer' ? (
-            <Button title="Portal / davet" icon="people" variant="secondary" style={styles.action} testID="party-portal"
-              onPress={() => router.push(`/cariler/customer/${id}/portal`)} />
-          ) : null}
-          {canWrite && activeLink ? (
-            <Button title="Sipariş ver" icon="cart" variant="secondary" style={styles.action} testID="party-network-order"
-              onPress={() => router.push(`/siparis/ver?linkId=${activeLink.id}&name=${encodeURIComponent(activeLink.sellerCompany.name)}`)} />
-          ) : null}
-          {canWrite ? (
-            <Button title="Düzenle" icon="edit" variant="secondary" style={styles.action} testID="party-edit"
-              onPress={() => router.push(`/cariler/${k}/form?id=${id}`)} />
-          ) : null}
-          {canDelete ? (
-            <Button title="Sil" icon="trash" variant="ghost" style={styles.action} testID="party-delete" onPress={() => { void archive(); }} />
-          ) : null}
+          {partyMainActions(access).map((a, i) => (
+            <Button key={a.id} title={a.label} icon={a.icon} variant={i === 0 && canWrite ? 'primary' : 'secondary'} style={styles.action} testID={a.testID}
+              onPress={() => { if (a.href) router.push(a.href); }} />
+          ))}
         </View>
 
         {sellerLink ? (
@@ -277,16 +223,13 @@ export default function PartyDetail() {
         ) : null}
       </Screen>
       <Sheet
-        visible={payOpen}
-        onClose={() => setPayOpen(false)}
-        title="Diğer işlemler"
-        description={p.name}
-        actions={[
-          { label: 'Alacak fişi', icon: 'doc', testID: 'pay-credit-note',
-            onPress: () => router.push(`/cariler/${k}/${id}/fis?tip=${encodeURIComponent('Alacak Fişi')}`) },
-          { label: 'Borç fişi', icon: 'doc', testID: 'pay-debit-note',
-            onPress: () => router.push(`/cariler/${k}/${id}/fis?tip=${encodeURIComponent('Borç Fişi')}`) },
-        ]}
+        visible={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        title={p.name}
+        groups={partyMenu(access).map(g => ({
+          title: g.title,
+          actions: g.items.map(i => ({ label: i.label, icon: i.icon, destructive: i.destructive, testID: i.testID, onPress: () => run(i) })),
+        }))}
       />
       {linkSheet.sheet}
     </>

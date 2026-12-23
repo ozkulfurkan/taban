@@ -19,6 +19,7 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function RootNavigator() {
   const { ready, user } = useAuth();
+  const scheme = useScheme();
   useEffect(() => { if (ready) SplashScreen.hideAsync().catch(() => {}); }, [ready]);
 
   if (!ready) return null;
@@ -27,7 +28,7 @@ function RootNavigator() {
   return (
     <BiometricGate active={!!user}>
       <NotificationBridge />
-      <Stack screenOptions={{ headerShown: false }}>
+      <Stack screenOptions={{ headerShown: false, statusBarStyle: scheme === 'dark' ? 'light' : 'dark' }}>
         <Stack.Screen name="index" />
         <Stack.Protected guard={!user}>
           <Stack.Screen name="login" />

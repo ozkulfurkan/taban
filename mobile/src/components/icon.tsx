@@ -51,6 +51,7 @@ const ICONS = {
   close: ['xmark.circle.fill', 'cancel'],
   inbox: ['tray.and.arrow.down', 'move_to_inbox'],
   copy: ['doc.on.doc', 'content_copy'],
+  menu: ['line.3.horizontal', 'menu'],
   building: ['building.2', 'apartment'],
   badge: ['person.text.rectangle', 'badge'],
   calculator: ['plus.forwardslash.minus', 'calculate'],

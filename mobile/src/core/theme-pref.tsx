@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { useColorScheme } from 'react-native';
+import { Appearance, Platform, useColorScheme } from 'react-native';
 
 import { getItem, setItem } from './storage';
 
@@ -19,6 +19,12 @@ export function ThemePreferenceProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     getItem(KEY).then(v => { if (v === 'light' || v === 'dark' || v === 'system') setPrefState(v); }).catch(() => {});
   }, []);
+
+  // Yerel katman da (klavye, durum çubuğu, sistem pencereleri) uygulamanın temasını izlesin:
+  // telefon koyu, uygulama açıkken saat ve pil açık zeminde beyaz kalıyordu
+  useEffect(() => {
+    if (Platform.OS !== 'web') Appearance.setColorScheme(pref === 'system' ? 'unspecified' : pref);
+  }, [pref]);
 
   const setPref = useCallback((p: ThemePref) => {
     setPrefState(p);
