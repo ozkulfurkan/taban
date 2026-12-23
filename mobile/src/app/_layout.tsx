@@ -9,6 +9,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AuthProvider, useAuth } from '@/core/auth';
 import { BiometricGate } from '@/core/biometric';
+import { useIntroActive } from '@/core/intro';
 import { NotificationBridge } from '@/core/notification-bridge';
 import { ThemePreferenceProvider } from '@/core/theme-pref';
 import { DialogHost } from '@/components/dialog-host';
@@ -19,6 +20,8 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function RootNavigator() {
   const { ready, user } = useAuth();
+  const scheme = useScheme();
+  const intro = useIntroActive();
   useEffect(() => { if (ready) SplashScreen.hideAsync().catch(() => {}); }, [ready]);
 
   if (!ready) return null;
@@ -27,7 +30,7 @@ function RootNavigator() {
   return (
     <BiometricGate active={!!user}>
       <NotificationBridge />
-      <Stack screenOptions={{ headerShown: false }}>
+      <Stack screenOptions={{ headerShown: false, statusBarStyle: intro || scheme === 'dark' ? 'light' : 'dark' }}>
         <Stack.Screen name="index" />
         <Stack.Protected guard={!user}>
           <Stack.Screen name="login" />
