@@ -35,6 +35,10 @@ export type FormLine = {
   discount: string;  // yüzde
   /** Alışta fason deposuna giden kalem: mobilde gösterilmez, düzenlemede korunur */
   subcontractorId?: string | null;
+  /** Proformadan taşınan ayrıntılar: mobilde gösterilmez, kayıtta korunur (numara dağılımı miktarla tutmazsa sunucu saklamaz) */
+  sizes?: Record<string, number> | null;
+  partVariantsData?: unknown;
+  lineNotes?: string | null;
 };
 
 let seq = 0;
@@ -65,6 +69,9 @@ export function invoiceBody(p: {
       quantity: parseAmountInput(l.quantity),
       unitPrice: parseAmountInput(l.unitPrice),
       discount: parseAmountInput(l.discount),
+      ...(l.sizes ? { sizes: l.sizes } : {}),
+      ...(l.partVariantsData ? { partVariantsData: l.partVariantsData } : {}),
+      ...(l.lineNotes ? { notes: l.lineNotes } : {}),
     })),
   };
 }

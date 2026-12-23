@@ -6,12 +6,16 @@ import { validateInvoiceInput } from '@/lib/invoice-input';
 import { nextDocumentNumber, documentYear } from '@/lib/doc-number';
 import { withSaleUnits } from './item-units';
 
+/** Proforma bu sırada başka bir satışa çevrilmiş: işlem geri alınır */
+class ProformaConvertedError extends Error {}
+
 export type SaleInvoiceResult =
   | { ok: true; invoice: any; negativeStock: Array<{ id: string; name: string; code: string | null; stock: number; unit: string | null }> }
   | { ok: false; error: string; status: number };
 
 /**
- * body: /api/invoices POST gövdesi ({ customerId, items, vatRate, date, currency, invoiceNo?, irsaliyeNo?, sevkTarihi?, notes?, isReturn? }).
+ * body: /api/invoices POST gövdesi ({ customerId, items, vatRate, date, currency, invoiceNo?, irsaliyeNo?, sevkTarihi?, notes?, isReturn?, proformaId? }).
+ * proformaId: satış bir proformadan çevriliyor; bağ satışla aynı işlemde yazılır (ikinci kez çevrilemez).
  * Müşterinin para birimi kullanılır; farklı para birimi gelirse hata.
  */
 export async function createSaleInvoice(companyId: string, userId: string | null, body: any): Promise<SaleInvoiceResult> {
@@ -36,11 +40,22 @@ export async function createSaleInvoice(companyId: string, userId: string | null
     return { ok: false, error: `${manualNo} numaralı fatura zaten var`, status: 409 };
   }
 
+  const proformaId = !isReturn && typeof rest.proformaId === 'string' && rest.proformaId ? rest.proformaId : null;
+  const converted = { ok: false as const, error: 'Bu proforma zaten satışa çevrildi', status: 409 };
+  if (proformaId) {
+    const pf = await prisma.proforma.findFirst({ where: { id: proformaId, companyId }, select: { customerId: true, invoiceId: true } });
+    if (!pf) return { ok: false, error: 'Proforma bulunamadı', status: 404 };
+    if (pf.invoiceId) return converted;
+    if (pf.customerId !== rest.customerId) return { ok: false, error: 'Proforma başka bir müşteriye ait', status: 400 };
+  }
+
   // Kaleme satış anındaki birim yazılır (raporlar)
   const linesWithUnit = await withSaleUnits(prisma, companyId, lines);
-  const invoice = await prisma.$transaction(async (tx) => {
+  let invoice;
+  try {
+  invoice = await prisma.$transaction(async (tx) => {
     const resolvedInvoiceNo = manualNo ?? await nextDocumentNumber('invoice', companyId, ftrPrefix, { db: tx });
-    return tx.invoice.create({
+    const created = await tx.invoice.create({
       data: {
         companyId,
         customerId: rest.customerId,
@@ -62,7 +77,17 @@ export async function createSaleInvoice(companyId: string, userId: string | null
       },
       include: { items: true, customer: true },
     });
+    if (proformaId) {
+      // Satır kilidi: aynı anda gelen iki çevirmeden yalnız biri invoiceId'si boş kaydı bulur
+      const claimed = await tx.proforma.updateMany({ where: { id: proformaId, companyId, invoiceId: null }, data: { invoiceId: created.id } });
+      if (claimed.count !== 1) throw new ProformaConvertedError();
+    }
+    return created;
   });
+  } catch (e) {
+    if (e instanceof ProformaConvertedError) return converted;
+    throw e;
+  }
 
   // Ürün stoğu
   const productItems = lines.filter((i): i is typeof i & { productId: string } => !!i.productId);

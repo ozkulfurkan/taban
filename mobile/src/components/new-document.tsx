@@ -7,15 +7,17 @@ import { Icon } from './icon';
 import { LineEditor, type Catalog } from './line-editor';
 import { Picker } from './picker';
 import { DateField } from './date-field';
-import { Button, Card, Field, Screen, Section, T } from './ui';
+import { Button, Card, Field, Screen, Section, Segmented, T } from './ui';
 import { api } from '@/core/api';
 import { confirm, notify } from '@/core/dialog';
 import {
   DOC_TITLE, EDIT_TITLE, invoiceBody, isPurchaseKind, purchaseBody, totalsOf, validateLines, type DocKind, type FormLine,
 } from '@/core/documents';
 import { isoDay, money } from '@/core/format';
+import { proformaBody, type ProformaTerms } from '@/core/proforma';
 import { useApi } from '@/core/query';
 import { useTheme } from '@/hooks/use-theme';
+import { defaultProformaLang, defaultValidUntil, type ProformaLang } from '@shared/proforma';
 import { RiskNote, riskOver, useCustomerRisk, useRecentProducts } from './customer-insights';
 
 const VAT_RATES = [0, 1, 10, 20];
@@ -24,7 +26,7 @@ const KINDS: DocKind[] = ['sale', 'return', 'purchase', 'purchaseReturn'];
 export const parseDocKind = (v: unknown, fallback: DocKind = 'sale'): DocKind =>
   KINDS.includes(v as DocKind) ? (v as DocKind) : fallback;
 
-type Party = { id: string; name: string; currency?: string };
+type Party = { id: string; name: string; currency?: string; isForeign?: boolean };
 
 // Yeni satış, müşteri iadesi, alış ya da tedarikçiye iade. Kurallar web ile aynı API'den geçer.
 // Belgeler sekmesinden ve cari ekranından açılır; kayıttan sonra nereye gidileceğini çağıran belirler.
@@ -35,16 +37,18 @@ export type EditDoc = {
 };
 
 /** Kopyalanan satış: kalemler, KDV ve not yeni belgeye taşınır (tarih bugün, numara yeni) */
-export type DocPrefill = { lines: FormLine[]; vatRate: number; notes: string; notice?: string };
+export type DocPrefill = { lines: FormLine[]; vatRate: number; notes: string; notice?: string; /** Satışa çevrilen proforma */ proformaId?: string };
 
 // edit verilirse mevcut belge düzenlenir (PUT). Cari ve döviz düzenlemede değişmez:
 // kalem fiyatları belgenin dövizindedir.
-export function NewDocument({ kind, initialPartyId, edit, prefill, onSaved }: {
+export function NewDocument({ kind, initialPartyId, edit, prefill, proforma, onSaved }: {
   kind: DocKind;
   initialPartyId?: string;
   edit?: EditDoc;
   prefill?: DocPrefill;
-  onSaved: (doc: { id: string; purchase: boolean }) => void;
+  /** Proforma olarak başla ('new') ya da kayıtlı proformayı düzenle (koşulları); yeni satışta ekranda da seçilir */
+  proforma?: 'new' | ProformaTerms;
+  onSaved: (doc: { id: string; purchase: boolean; proforma: boolean }) => void;
 }) {
   const c = useTheme();
   const qc = useQueryClient();
@@ -58,6 +62,13 @@ export function NewDocument({ kind, initialPartyId, edit, prefill, onSaved }: {
   const [notes, setNotes] = useState(edit?.notes ?? prefill?.notes ?? '');
   const [lines, setLines] = useState<FormLine[]>(edit?.lines ?? prefill?.lines ?? []);
   const [editing, setEditing] = useState<FormLine | 'new' | null>(null);
+  const saved = typeof proforma === 'object' ? proforma : null;
+  const [asProforma, setAsProforma] = useState(!!proforma);
+  // null: kullanıcı değiştirmedi; geçerlilik belge gününden, dil müşteriden gelir
+  const [validUntil, setValidUntil] = useState<string | null>(saved?.validUntil ?? null);
+  const [paymentTerms, setPaymentTerms] = useState(saved?.paymentTerms ?? '');
+  const [deliveryTerms, setDeliveryTerms] = useState(saved?.deliveryTerms ?? '');
+  const [pickedLang, setPickedLang] = useState<ProformaLang | null>(saved?.language ?? null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -74,9 +85,11 @@ export function NewDocument({ kind, initialPartyId, edit, prefill, onSaved }: {
   // Satışta: müşterinin son aldığı ürünler kalem seçicide öne alınır; risk limiti uyarısı (engellemez)
   const isSale = kind === 'sale';
   const recent = useRecentProducts(isSale ? partyId : null);
-  const risk = useCustomerRisk(isSale ? partyId : null);
+  const risk = useCustomerRisk(isSale && !asProforma ? partyId : null);
 
   const party = partyDetail.data ?? null;
+  const language = pickedLang ?? defaultProformaLang(party);
+  const shownValid = validUntil ?? defaultValidUntil(date);
   const currency = edit?.currency || party?.currency || 'TRY';
   const catalog: Catalog = useMemo(() => ({
     products: products.data ?? [],
@@ -108,21 +121,25 @@ export function NewDocument({ kind, initialPartyId, edit, prefill, onSaved }: {
     setError('');
     if (!partyId || !party) return setError(purchase ? 'Tedarikçi seçin.' : 'Müşteri seçin.');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return setError('Tarih seçin.');
-    if (dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) return setError('Vade tarihi geçersiz.');
+    if (!asProforma && dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) return setError('Vade tarihi geçersiz.');
     const lineError = validateLines(kind, lines);
     if (lineError) return setError(lineError);
-    if (riskOver(risk, riskExtra) && !(await confirm('Risk limiti aşılıyor', 'Bu satışla müşterinin risk limiti aşılıyor. Yine de kaydedilsin mi?', 'Kaydet'))) return;
+    if (asProforma && shownValid && shownValid < date) return setError('Geçerlilik tarihi belge tarihinden önce olamaz.');
+    if (!asProforma && riskOver(risk, riskExtra) && !(await confirm('Risk limiti aşılıyor', 'Bu satışla müşterinin risk limiti aşılıyor. Yine de kaydedilsin mi?', 'Kaydet'))) return;
     setSaving(true);
     try {
       const method = edit ? 'PUT' : 'POST';
-      const doc = purchase
+      const terms: ProformaTerms = { validUntil: shownValid, paymentTerms, deliveryTerms, language };
+      const doc = asProforma
+        ? await api<any>(edit ? `/api/proformas/${edit.id}` : '/api/proformas', { method, body: proformaBody({ customerId: partyId, currency, date, vatRate, notes, lines, terms }) })
+        : purchase
         ? await api<any>(edit ? `/api/purchases/${edit.id}` : '/api/purchases', { method, body: purchaseBody({ kind, supplierId: partyId, currency, date, notes, lines }) })
-        : await api<any>(edit ? `/api/invoices/${edit.id}` : '/api/invoices', { method, body: invoiceBody({ kind, customerId: partyId, currency, date, dueDate, vatRate, notes, lines }) });
+        : await api<any>(edit ? `/api/invoices/${edit.id}` : '/api/invoices', { method, body: { ...invoiceBody({ kind, customerId: partyId, currency, date, dueDate, vatRate, notes, lines }), ...(prefill?.proformaId ? { proformaId: prefill.proformaId } : {}) } });
       await qc.invalidateQueries();
       const warnings: any[] = doc?.stockWarnings ?? [];
-      onSaved({ id: doc?.id ?? edit!.id, purchase });
+      onSaved({ id: doc?.id ?? edit!.id, purchase, proforma: asProforma });
       notify(
-        `${doc?.invoiceNo ?? 'Belge'} ${edit ? 'güncellendi' : 'kaydedildi'}`,
+        `${doc?.invoiceNo ?? doc?.no ?? 'Belge'} ${edit ? 'güncellendi' : 'kaydedildi'}`,
         warnings.length ? `Stok eksiye düştü: ${warnings.map(w => w.name).slice(0, 3).join(', ')}` : `${money(doc.total, currency)} — ${party.name}`,
       );
     } catch (e: any) {
@@ -134,15 +151,20 @@ export function NewDocument({ kind, initialPartyId, edit, prefill, onSaved }: {
 
   return (
     <>
-      <Stack.Screen options={{ title: edit ? EDIT_TITLE[kind] : DOC_TITLE[kind] }} />
+      <Stack.Screen options={{ title: asProforma ? (edit ? 'Proformayı Düzenle' : 'Yeni Proforma') : prefill?.proformaId ? 'Satışa Çevir' : edit ? EDIT_TITLE[kind] : DOC_TITLE[kind] }} />
       <Screen>
+        {isSale && !edit && !prefill?.proformaId ? (
+          <Segmented value={asProforma ? 'proforma' : 'sale'} onChange={v => setAsProforma(v === 'proforma')}
+            options={[{ value: 'sale', label: 'Satış' }, { value: 'proforma', label: 'Proforma' }]} />
+        ) : null}
+        {asProforma ? <T variant="small" testID="proforma-note">Bakiyeye ve stoğa yansımaz. Satışa çevirince yansır.</T> : null}
         <Card onPress={edit ? undefined : () => setPickingParty(true)} testID="doc-party">
           <T variant="label">{purchase ? 'Tedarikçi' : 'Müşteri'}</T>
           <T style={{ fontWeight: '600' }} color={party ? c.text : c.primary}>
             {party ? `${party.name} · ${currency}` : partyId ? 'Yükleniyor…' : 'Seçmek için dokunun'}
           </T>
         </Card>
-        {isSale ? <RiskNote risk={risk} extra={riskExtra} testID="doc-risk" /> : null}
+        {isSale && !asProforma ? <RiskNote risk={risk} extra={riskExtra} testID="doc-risk" /> : null}
         {prefill?.notice ? (
           <Card style={{ backgroundColor: c.warningSoft, borderColor: c.warningSoft }} testID="doc-copy-notice">
             <T variant="small">{prefill.notice}</T>
@@ -153,9 +175,13 @@ export function NewDocument({ kind, initialPartyId, edit, prefill, onSaved }: {
           <View style={{ flex: 1 }}>
             <DateField label="Tarih" value={date} onChange={setDate} />
           </View>
-          {kind === 'sale' ? (
+          {asProforma ? (
             <View style={{ flex: 1 }}>
-              <DateField label="Vade" value={dueDate} onChange={setDueDate} optional placeholder="İsteğe bağlı" />
+              <DateField key="valid" label="Geçerlilik" value={shownValid} onChange={setValidUntil} optional placeholder="Süresiz" testID="pf-valid" />
+            </View>
+          ) : kind === 'sale' ? (
+            <View style={{ flex: 1 }}>
+              <DateField key="due" label="Vade" value={dueDate} onChange={setDueDate} optional placeholder="İsteğe bağlı" />
             </View>
           ) : null}
         </View>
@@ -224,6 +250,16 @@ export function NewDocument({ kind, initialPartyId, edit, prefill, onSaved }: {
           <Row label="Toplam" value={money(totals.total, currency)} strong testID="doc-total" />
         </Card>
 
+        {asProforma ? (
+          <>
+            <Field label="Ödeme şekli" value={paymentTerms} onChangeText={setPaymentTerms} maxLength={200} placeholder="Örn. %50 peşin, kalanı 60 gün" testID="pf-pay" />
+            <Field label="Teslim şartı" value={deliveryTerms} onChangeText={setDeliveryTerms} maxLength={200} placeholder="Örn. Fabrika teslim, 15 iş günü" testID="pf-del" />
+            <View style={{ gap: 8 }}>
+              <T variant="label">Belge dili</T>
+              <Segmented value={language} onChange={setPickedLang} options={[{ value: 'tr', label: 'Türkçe' }, { value: 'en', label: 'İngilizce' }]} />
+            </View>
+          </>
+        ) : null}
         <Field label="Not" value={notes} onChangeText={setNotes} placeholder="İsteğe bağlı" multiline style={{ minHeight: 70, paddingTop: 12 }} />
 
         {error ? <T color={c.danger} testID="doc-error">{error}</T> : null}

@@ -144,11 +144,14 @@ export function OrderCatalog({ catalogUrl, orderUrl, title = 'Katalog', ordersKe
   // "Çık" onaylanınca koruma kalkar; geri dönüş pencere kapandıktan sonra yapılır
   // (iOS kapanmakta olan pencerenin altındaki ekranı geri almayı sessizce yok sayar)
   const [leaving, setLeaving] = useState(false);
-  usePreventRemove(cart.length > 0 && !leaving, ({ data }) => {
-    if (sent.current) return navigation.dispatch(data.action);
-    if (draftKey) {
-      notify('Taslak saklandı', 'Bu müşteriye yeni siparişte kaldığınız yerden devam edersiniz.');
-      return navigation.dispatch(data.action);
+  usePreventRemove(cart.length > 0 && !leaving, ({ data, repeat }) => {
+    // repeat() korumayı kaldırıp aynı hareketi bir kez yapar. Koruma açıkken navigation.dispatch yeniden
+    // engellenir ve bu kod sonsuz döngüye girer (ekrandan çıkılamıyordu).
+    if (sent.current || draftKey) {
+      setLeaving(true);
+      repeat();
+      if (!sent.current) notify('Taslak saklandı', 'Bu müşteriye yeni siparişte kaldığınız yerden devam edersiniz.', 'success');
+      return;
     }
     void confirm('Sepet boşaltılsın mı?', 'Gönderilmemiş sepetteki ürünler silinecek.', 'Çık', true)
       .then(ok => {

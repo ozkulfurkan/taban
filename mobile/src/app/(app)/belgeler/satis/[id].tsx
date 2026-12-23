@@ -24,6 +24,8 @@ type Invoice = {
   edocument?: EDoc | null;
   /** Satışın sevk fişi ve gönderilmiş e-irsaliyesi (G-34: e-İrsaliye PDF) */
   dispatch?: { id: string; no: string; edocument: EDoc | null } | null;
+  /** Satış bir proformadan çevrildiyse */
+  proforma?: { id: string; no: string } | null;
   items: {
     description: string; quantity: number; unitPrice: number; discount: number; total: number;
     /** Numara dağılımı (asorti, G-26) */
@@ -76,7 +78,8 @@ export default function InvoiceDetail() {
             note: balanceNote(inv.customerBalance),
           } : undefined,
           manage: { editHref: `/belgeler/duzenle?type=satis&id=${inv.id}`, deletePath: `/api/invoices/${inv.id}`, locked: isLocked(edoc) },
-          extra: edoc || despatch ? <>{edoc ? <EDocCard doc={edoc} /> : null}{despatch ? <EDocCard doc={despatch} showLock={false} /> : null}</> : undefined,
+          extra: edoc || despatch || inv.proforma ? <>{inv.proforma ? <Button title={`${inv.proforma.no} proformasından`} icon="doc" variant="secondary" testID="from-proforma"
+            onPress={() => router.push(`/belgeler/proforma/${inv.proforma!.id}`)} /> : null}{edoc ? <EDocCard doc={edoc} /> : null}{despatch ? <EDocCard doc={despatch} showLock={false} /> : null}</> : undefined,
           actions: <>
             <MailActions inv={inv} despatchId={despatch && inv.dispatch ? inv.dispatch.id : null} />
             {inv.isReturn ? null : <CopyActions invoiceId={inv.id} customerId={inv.customer.id} />}
@@ -119,6 +122,7 @@ function CopyActions({ invoiceId, customerId }: { invoiceId: string; customerId:
   const base = `/belgeler/kopyala?id=${encodeURIComponent(invoiceId)}`;
   return (
     <>
+      <Button title="Proforma oluştur" icon="doc" variant="secondary" testID="doc-to-proforma" onPress={() => router.push(`${base}&proforma=1` as any)} />
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <Button title="Aynı cariye kopyala" icon="copy" variant="secondary" style={{ flex: 1 }} testID="doc-copy-same"
           onPress={() => router.push(base as any)} />

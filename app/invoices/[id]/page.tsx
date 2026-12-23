@@ -9,7 +9,7 @@ import { formatDate, toDateInputValue } from '@/lib/time';
 
 import { postPayment } from '@/lib/post-payment';
 import { parseAmount } from '@/lib/money';
-import { Loader2, Pencil, X, CreditCard, User, Package, CheckCircle, ChevronDown, ChevronRight, Layers, AlertTriangle, Trash2 } from '@/app/components/icons';
+import { Loader2, Pencil, X, CreditCard, User, Package, CheckCircle, ChevronDown, ChevronRight, Layers, AlertTriangle, Trash2, FileText } from '@/app/components/icons';
 import DecimalInput from '@/app/components/decimal-input';
 import BackLink from '@/app/components/back-link';
 import PrintMenu from '@/app/components/print-menu';
@@ -245,6 +245,12 @@ export default function InvoiceDetailPage() {
             </button>
           </>)}
           {!invoice.isReturn && (
+            <Link href={`/invoices/new?copyFrom=${invoice.id}&proforma=1`} data-testid="invoice-to-proforma"
+              className="flex items-center gap-2 px-3 py-1.5 bg-white hover:bg-ink-50 text-ink-700 border border-ink-200 rounded-lg text-sm font-medium">
+              <FileText className="w-4 h-4" /> Proforma oluştur
+            </Link>
+          )}
+          {!invoice.isReturn && (
             <CopyMenu invoiceId={invoice.id} customerId={invoice.customerId}
               className="flex items-center gap-2 px-3 py-1.5 bg-white hover:bg-ink-50 text-ink-700 border border-ink-200 rounded-lg text-sm font-medium" />
           )}
@@ -270,6 +276,12 @@ export default function InvoiceDetailPage() {
             )
           )}
         </div>
+
+        {invoice.proforma && (
+          <p className="text-sm text-ink-600" data-testid="from-proforma">
+            <Link href={`/invoices/proforma/${invoice.proforma.id}`} className="text-brand-700 font-medium hover:underline">{invoice.proforma.no}</Link> proformasından çevrildi.
+          </p>
+        )}
 
         <SaleDespatchCard isReturn={!!invoice.isReturn} dispatch={invoice.dispatch ?? null} onRetry={ep?.canSend ? () => setDespatchOpen(true) : undefined} />
 

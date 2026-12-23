@@ -143,6 +143,7 @@ model Company {
   savedReports            SavedReport[]
   receipts                Receipt[]
   reminders               Reminder[]
+  proformas               Proforma[]
 }
 
 model User {
@@ -422,6 +423,7 @@ model Customer {
   samples               Sample[]
   receipts              Receipt[]
   reminders             Reminder[]
+  proformas             Proforma[]
 
   @@index([companyId])
 }
@@ -521,12 +523,48 @@ model Invoice {
   dispatch          Dispatch?
   sample            Sample?
   edocument         EDocument?
+  proforma          Proforma?
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
 
   @@unique([companyId, invoiceNo])
   @@index([companyId, date])
   @@index([companyId, status, date])
+  @@index([customerId])
+}
+
+/// Proforma fatura: bakiyeye, stoğa, ekstreye ve raporlara girmez (bu yüzden Invoice'tan ayrı tablo).
+/// "Satışa çevir" ile açılan satış invoiceId'ye bağlanır; satış silinirse bağ kalkar, proforma yeniden açılır.
+model Proforma {
+  id            String    @id @default(cuid())
+  companyId     String
+  company       Company   @relation(fields: [companyId], references: [id])
+  customerId    String
+  customer      Customer  @relation(fields: [customerId], references: [id])
+  no            String
+  date          DateTime
+  validUntil    DateTime?
+  currency      String    @default("TRY")
+  /// Kalemler (lib/proforma.ts ProformaItem): kayıt anındaki kod, birim ve tutarla
+  items         Json
+  subtotal      Float     @default(0)
+  vatRate       Float     @default(0)
+  vatAmount     Float     @default(0)
+  total         Float     @default(0)
+  /// Belge dili: tr | en
+  language      String    @default("tr")
+  paymentTerms  String?
+  deliveryTerms String?
+  notes         String?
+  invoiceId     String?   @unique
+  invoice       Invoice?  @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  createdById   String?
+  createdByName String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([companyId, no])
+  @@index([companyId, date])
   @@index([customerId])
 }
 

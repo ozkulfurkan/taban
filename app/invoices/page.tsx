@@ -6,6 +6,7 @@ import { useLanguage } from '@/lib/i18n/language-context';
 import { Plus, Loader2, Minus, ShoppingCart, User, Printer, Trash2, Search, AlertTriangle } from '@/app/components/icons';
 import Link from 'next/link';
 import { KIND_LABEL, STATUS_LABEL, STATUS_TONE, LOCKING_STATUSES, GIB_DELETE_CONFIRM } from '@/app/invoices/einvoice-card';
+import DocTabs from '@/app/invoices/doc-tabs';
 import { Pager } from '@/app/components/pager';
 import { useSearchParams } from 'next/navigation';
 
@@ -104,6 +105,8 @@ export default function InvoicesPage() {
             </Link>
           </div>
         </div>
+
+        <DocTabs active="sales" customerId={customerIdParam} />
 
         {customerIdParam && (
           <div className="flex flex-wrap items-center gap-3 bg-brand-50 border border-brand-200 rounded-xl px-4 py-2.5" data-testid="party-filter">

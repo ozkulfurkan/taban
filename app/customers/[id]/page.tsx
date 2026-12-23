@@ -1,5 +1,6 @@
 'use client';
 
+import CustomerProformas from '@/app/invoices/proforma/customer-proformas';
 import RelatedSamples from '@/app/samples/related-samples';
 import { RiskBar } from '@/app/components/customer-insights';
 import { PartyReminders } from '@/app/components/reminders';
@@ -1116,6 +1117,8 @@ export default function CustomerDetailPage() {
           </div>
         )}
 
+        <CustomerProformas customerId={customer.id} />
+
         {/* Action Buttons */}
         <div className="flex gap-1.5 flex-wrap">
           <Link
@@ -1123,6 +1126,12 @@ export default function CustomerDetailPage() {
             className="flex items-center gap-1.5 px-3 py-1.5 bg-brand-700 hover:bg-brand-800 text-white rounded-lg text-xs font-medium transition-colors shadow-sm"
           >
             <ShoppingCart className="w-3.5 h-3.5" /> {t('customerDetail', 'newSale')}
+          </Link>
+          <Link
+            href={`/invoices/new?customerId=${customer.id}&proforma=1`} data-testid="customer-proforma"
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-ink-200 hover:bg-ink-50 text-ink-700 rounded-lg text-xs font-medium transition-colors"
+          >
+            <FileText className="w-3.5 h-3.5 text-brand-700" /> Proforma
           </Link>
           <Link
             href={`/quotes/new?customerId=${customer.id}`}
