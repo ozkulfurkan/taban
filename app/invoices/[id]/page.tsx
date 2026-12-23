@@ -25,7 +25,6 @@ import EInvoiceModal from '@/app/invoices/einvoice-modal';
 import EBelgeMenu from '@/app/invoices/ebelge-menu';
 import CopyToOther, { copyInvoiceHref } from '@/app/invoices/copy-to-other';
 import MoreMenu, { type MoreMenuItem } from '@/app/components/more-menu';
-import { invoicePdfDoc, invoicePdfName } from '@/lib/invoice-pdf';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtDate = formatDate;
@@ -227,7 +226,7 @@ export default function InvoiceDetailPage() {
           <SavedStrip testId="invoice-saved" onClose={closeSaved}
             title={invoice.isReturn ? 'İade kaydedildi.' : 'Satış kaydedildi.'} detail={`${invoice.invoiceNo ?? ''} · ${fmt(invoice.total)} ${invoice.currency}`}
             actions={[
-              { label: 'Yazdır', icon: <Printer className="w-4 h-4" />, testId: 'invoice-saved-print', onClick: () => { void handlePdf(invoice); } },
+              { label: 'Yazdır', icon: <Printer className="w-4 h-4" />, testId: 'invoice-saved-print', onClick: () => openPdf(invoice) },
               { label: invoice.isReturn ? 'Yeni iade' : 'Yeni satış', icon: <Plus className="w-4 h-4" />, testId: 'invoice-saved-new', href: `${invoice.isReturn ? '/invoices/return' : '/invoices/new'}${invoice.customerId ? `?customerId=${invoice.customerId}` : ''}`, primary: true },
               ...(invoice.customerId ? [{ label: 'Müşteriye git', icon: <User className="w-4 h-4" />, testId: 'invoice-saved-party', href: `/customers/${invoice.customerId}` }] : []),
             ]} />
@@ -238,7 +237,7 @@ export default function InvoiceDetailPage() {
 
         {/* Action buttons */}
         <div className="flex flex-wrap gap-2">
-          <PrintMenu onPrint={() => { void handlePdf(invoice); }}
+          <PrintMenu onPrint={() => openPdf(invoice)}
             eHref={invoice.edocument && !['QUEUED', 'ERROR'].includes(invoice.edocument.status) ? `/api/einvoice/${invoice.edocument.id}/pdf` : null}
             eLabel={invoice.edocument?.kind === 'EARSIV' ? 'e-Arşiv yazdır' : 'e-Fatura yazdır'}
             extra={despatchPdf(invoice)}
@@ -707,7 +706,6 @@ function despatchPdf(invoice: any) {
   return [{ label: `e-İrsaliye yazdır${e.documentNo ? ` (${e.documentNo})` : ''}`, href: `/api/einvoice/${e.id}/pdf`, testId: 'print-edespatch' }];
 }
 
-async function handlePdf(invoice: any) {
-  const doc = await invoicePdfDoc(invoice);
-  doc.save(invoicePdfName(invoice.invoiceNo));
+function openPdf(invoice: { id: string }) {
+  window.open(`/api/invoices/${invoice.id}/pdf`, '_blank', 'noopener');
 }

@@ -1,53 +1,68 @@
-// Satış faturasının SoleCost PDF çıktısı (e-Belgesi olmayan faturalar için). Tarayıcı ve Node ortak kullanır.
+// Satış / iade belgesinin SoleCost PDF'i (e-Belgesi olmayan satışlar için). Proformayla aynı tasarım; yalnız sunucuda çalışır.
+import { prisma } from '@/lib/prisma';
 import { legalNote } from '@/lib/einvoice/codes';
-import { addJsPdfFooter } from '@/lib/pdf-footer';
+import { proformaPdf } from '@/lib/proforma-pdf';
+import { PDF_COMPANY } from '@/lib/pdf-company';
+import type { PdfCompany } from '@/lib/pdf-letterhead';
+import { formatDate } from '@/lib/time';
+import { fileAscii } from '@/lib/statement-export';
 
-const tr = (s: string) => (s || '').replace(/ğ/g,'g').replace(/Ğ/g,'G').replace(/ü/g,'u').replace(/Ü/g,'U')
-  .replace(/ş/g,'s').replace(/Ş/g,'S').replace(/ı/g,'i').replace(/İ/g,'I')
-  .replace(/ö/g,'o').replace(/Ö/g,'O').replace(/ç/g,'c').replace(/Ç/g,'C');
+export const invoicePdfName = (invoiceNo: string | null | undefined) => `${fileAscii(invoiceNo || 'satis').replace(/[^A-Za-z0-9._-]+/g, '_')}.pdf`;
 
-export const invoicePdfName = (invoiceNo: string | null | undefined) => `${tr(invoiceNo || 'fatura').replace(/[^A-Za-z0-9._-]+/g, '_')}.pdf`;
+/** PDF için satış, müşteri ve firma bilgisi; başka firmanın kaydı bulunmaz */
+export async function loadInvoiceDoc(companyId: string, id: string) {
+  const [invoice, company] = await Promise.all([
+    prisma.invoice.findFirst({
+      where: { id, companyId },
+      include: {
+        customer: { select: { id: true, name: true, taxId: true, taxOffice: true, address: true, district: true, city: true, country: true, isForeign: true, phone: true, email: true } },
+        items: { include: { product: { select: { code: true, unit: true } } }, orderBy: { id: 'asc' } },
+        edocument: { select: { kind: true, uuid: true, documentNo: true, status: true } },
+      },
+    }),
+    prisma.company.findUnique({ where: { id: companyId }, select: { ...PDF_COMPANY, bankInfo: true } }),
+  ]);
+  return invoice && company ? { invoice, company } : null;
+}
 
-/** Satış / iade faturasının PDF'i (jsPDF): tarayıcıda indirilir, sunucuda e-postaya eklenir */
-export async function invoicePdfDoc(invoice: any) {
-  const { default: jsPDF } = await import('jspdf');
-  const fmt2 = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  const W = 210; const M = 15; let y = M;
-  doc.setFillColor(37,99,235); doc.rect(0,0,W,24,'F');
-  doc.setTextColor(255,255,255); doc.setFontSize(14); doc.setFont('helvetica','bold');
-  doc.text('FATURA', M, 11);
-  doc.setFontSize(9); doc.setFont('helvetica','normal');
-  doc.text(tr(invoice.invoiceNo), M, 19);
-  doc.text(tr(invoice.customer?.name ?? ''), W-M, 11, { align: 'right' });
-  doc.text(new Date(invoice.date).toLocaleDateString('tr-TR'), W-M, 19, { align: 'right' });
-  y = 34;
-  doc.setTextColor(30,30,30); doc.setFontSize(8); doc.setFont('helvetica','bold');
-  doc.setFillColor(241,245,249); doc.rect(M, y-3, W-2*M, 7, 'F');
-  const cols = [8,60,18,22,22,18,22,22];
-  const headers = ['#','Aciklama','Miktar','Fiyat','Tutar','Indirim','Net','KDV'];
-  let x = M;
-  headers.forEach((h,i) => { doc.text(h, x+1, y); x += cols[i]; }); y += 6;
-  doc.setFont('helvetica','normal');
-  (invoice.items||[]).forEach((item: any, idx: number) => {
-    if (y > 260) { doc.addPage(); y = 15; }
-    const tutar = item.quantity * item.unitPrice;
-    const indirim = tutar * (item.discount??0)/100;
-    const net = tutar - indirim;
-    const kdv = net * invoice.vatRate / 100;
-    x = M;
-    [String(idx+1), tr((item.product?.code ? `[${item.product.code}] ` : '') + item.description).substring(0,30), String(item.quantity),
-      fmt2(item.unitPrice), fmt2(tutar), fmt2(indirim), fmt2(net), fmt2(kdv)
-    ].forEach((v,i) => { doc.text(v, x+1, y); x += cols[i]; });
-    doc.setDrawColor(230,230,230); doc.line(M, y+2, W-M, y+2); y += 6;
+type PdfInvoice = {
+  invoiceNo: string; date: Date | string; dueDate?: Date | string | null; irsaliyeNo?: string | null; sevkTarihi?: Date | string | null;
+  currency: string; isReturn: boolean; subtotal: number; vatRate: number; vatAmount: number; total: number; notes?: string | null;
+  einvoiceType?: string; exemptionCode?: string | null; exemptionNote?: string | null; withholdingCode?: string | null; withholdingRate?: number | null; withholdingAmount?: number;
+  customer: Parameters<typeof proformaPdf>[0]['proforma']['customer'];
+  items: { description: string; quantity: number; unit?: string | null; unitPrice: number; discount?: number | null; notes?: string | null; sizes?: unknown; product?: { code?: string | null; unit?: string | null } | null }[];
+};
+
+export async function invoicePdf(inv: PdfInvoice, company: PdfCompany): Promise<Buffer> {
+  // İadede tutarlar eksi saklanır; belgede artı yazılır (belgenin adı zaten iade)
+  const abs = (n: number | null | undefined) => Math.abs(n ?? 0);
+  const money = (n: number) => `${n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${inv.currency}`;
+  const items = inv.items.map(i => {
+    const quantity = abs(i.quantity), unitPrice = abs(i.unitPrice), discount = i.discount ?? 0;
+    const code = i.product?.code ?? null;
+    return {
+      productId: null, code: code && !i.description.startsWith(`${code} · `) ? code : null, description: i.description, quantity, unit: i.unit ?? i.product?.unit ?? null, unitPrice, discount,
+      total: Math.round(quantity * unitPrice * (1 - discount / 100) * 100) / 100,
+      notes: i.notes ?? null, sizes: (i.sizes && typeof i.sizes === 'object' ? i.sizes : null) as Record<string, number> | null,
+    };
   });
-  y += 4; doc.setFont('helvetica','bold');
-  const ihrac = !invoice.isReturn && invoice.einvoiceType === 'IHRACKAYITLI';
-  const wh = invoice.withholdingAmount > 0 ? `   Tevkifat (${invoice.withholdingRate}/10): -${fmt2(invoice.withholdingAmount)}`
-    : ihrac ? `   Vergiler dahil: ${fmt2(invoice.subtotal + invoice.vatAmount)} (KDV tahsil edilmez)` : '';
-  doc.text(`Net Toplam: ${fmt2(invoice.subtotal)}   KDV (%${invoice.vatRate}): ${fmt2(invoice.vatAmount)}${tr(wh)}   ${wh ? tr('ÖDENECEK') : 'TOPLAM'}: ${fmt2(invoice.total)} ${invoice.currency}`, M, y);
-  const legal = invoice.isReturn ? null : legalNote(invoice);
-  if (legal) { doc.setFont('helvetica', 'normal'); y += 6; doc.text(doc.splitTextToSize(tr(legal), W - 2 * M), M, y); }
-  addJsPdfFooter(doc);
-  return doc;
+  const withholding = abs(inv.withholdingAmount);
+  const exportReg = !inv.isReturn && inv.einvoiceType === 'IHRACKAYITLI';
+  const legal = inv.isReturn ? null : legalNote(inv as Parameters<typeof legalNote>[0]);
+  return proformaPdf({
+    company, lang: 'tr',
+    proforma: {
+      no: inv.invoiceNo, date: inv.date, validUntil: inv.dueDate, currency: inv.currency, items,
+      subtotal: abs(inv.subtotal), vatRate: inv.vatRate, vatAmount: abs(inv.vatAmount), total: abs(inv.total),
+      notes: [legal, inv.notes?.trim()].filter(Boolean).join('\n\n') || null, customer: inv.customer,
+    },
+    sale: {
+      title: inv.isReturn ? 'İADE BELGESİ' : 'SATIŞ BELGESİ', dueLabel: 'Vade',
+      legal: 'Bu belge bilgi amaçlıdır, resmî fatura yerine geçmez.',
+      extraRows: withholding > 0 ? [[`Tevkifat (${inv.withholdingRate}/10)`, `−${money(withholding)}`]]
+        : exportReg ? [['Vergiler dahil (KDV tahsil edilmez)', money(abs(inv.subtotal) + abs(inv.vatAmount))]] : [],
+      totalLabel: withholding > 0 || exportReg ? 'ÖDENECEK' : undefined,
+      terms: [['İrsaliye No', inv.irsaliyeNo || null], ['Sevk tarihi', inv.sevkTarihi ? formatDate(inv.sevkTarihi) : null]],
+    },
+  });
 }

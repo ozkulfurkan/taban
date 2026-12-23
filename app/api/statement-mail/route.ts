@@ -36,8 +36,7 @@ export async function POST(req: NextRequest) {
   const fromStr = from.toISOString().slice(0, 10), toStr = to.toISOString().slice(0, 10);
   const doc = await statementPdfDoc({
     ...result, partyName: party.name, currency: cur, from: fromStr, to: toStr,
-    detailed: !!customerId, color: customerId ? [37, 99, 235] : [13, 148, 136],
-    company: { name: company.name, phone: company.phone, address: company.address },
+    detailed: !!customerId, kind: customerId ? 'customer' : 'supplier', company: raw.company,
   });
   const pdf = Buffer.from(doc.output('arraybuffer'));
 

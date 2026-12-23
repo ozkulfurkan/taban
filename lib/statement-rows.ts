@@ -22,6 +22,7 @@ export type StatementRow = {
   isSubRow?: boolean;
   parentId?: string; // alt satırın (fatura kalemi) bağlı olduğu fatura satırı
   miktar?: string;
+  birim?: string; // satış anındaki birim (ör. "kg"); eski kayıtlarda yok
   fiyat?: number;
   tutar?: number; // kalem tutarı (iskonto dahil)
   productCode?: string;
@@ -115,7 +116,7 @@ export function buildCustomerRows(data: any): StatementResult {
           date: ev.date,
           hareket: '',
           aciklama: item.description,
-          miktar: qty ? `${qty.toLocaleString('tr-TR')}` : '',
+          miktar: qty ? `${qty.toLocaleString('tr-TR')}` : '', birim: item.unit || undefined,
           fiyat: item.unitPrice,
           tutar: item.total != null ? Math.abs(item.total) : undefined,
           productCode: rowCode(item),
@@ -176,7 +177,7 @@ export function buildSupplierRows(data: any): StatementResult {
             date: ev.date,
             hareket: '',
             aciklama: item.description || item.material?.name || '',
-            miktar: item.quantity ? `${item.quantity.toLocaleString('tr-TR')}` : '',
+            miktar: item.quantity ? `${item.quantity.toLocaleString('tr-TR')}` : '', birim: item.unit || undefined,
             fiyat: item.unitPrice ?? undefined,
             tutar: item.total ?? undefined,
             productCode: rowCode(item),

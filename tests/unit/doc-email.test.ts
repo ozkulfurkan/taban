@@ -2,8 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { docEmailHtml, docEmailSubject, docEmailText, type DocEmailInput } from '../../lib/doc-email';
-import { statementPdfDoc } from '../../lib/statement-export';
-import { invoicePdfDoc } from '../../lib/invoice-pdf';
+import { balanceSide, statementPdfDoc } from '../../lib/statement-export';
+import { invoicePdf } from '../../lib/invoice-pdf';
 
 const input: DocEmailInput = {
   company: { name: 'Örnek <Taban> & Co', phone: '0212 000 00 00', email: 'satis@example.test', address: 'İstanbul' },
@@ -43,18 +43,29 @@ test('ekstre PDF\'i Node\'da üretilir', async () => {
   const doc = await statementPdfDoc({
     rows: [{ id: 'r1', date: '2026-12-01', hareket: 'Satış Faturası', belgeNo: 'F-1', borc: 1180, alacak: 0, bakiye: 1180 } as any],
     totalBorc: 1180, totalAlacak: 0, lastBalance: 1180,
-    partyName: 'Müşteri A', currency: 'TRY', from: '2026-12-01', to: '2026-12-21', detailed: true, color: [37, 99, 235],
+    partyName: 'Müşteri A', currency: 'TRY', from: '2026-12-01', to: '2026-12-21', detailed: true, kind: 'customer',
     company: { name: 'Örnek Taban', phone: null, address: null },
   } as any);
   assert.equal(pdfHead(doc), '%PDF-');
 });
 
-test('fatura PDF\'i Node\'da üretilir', async () => {
-  const doc = await invoicePdfDoc({
+test('ekstrede bakiyenin kimin borcu olduğu cari türüne göre yazılır', () => {
+  assert.equal(balanceSide('customer', 10), 'Müşteri borçlu');
+  assert.equal(balanceSide('customer', -10), 'Müşteri alacaklı');
+  assert.equal(balanceSide('supplier', 10), 'Tedarikçi alacaklı');
+  assert.equal(balanceSide('supplier', 0.001), 'Hesap kapalı');
+});
+
+test('satış ve iade belgesi Node\'da üretilir; ihraç kayıtlı, tevkifatlı ve bilgisi eksik kayıt da', async () => {
+  const base = {
     invoiceNo: 'F-1', date: '2026-12-01', dueDate: null, currency: 'TRY', isReturn: false,
-    subtotal: 1000, vatRate: 18, vatAmount: 180, total: 1180, discount: 0, notes: null,
+    subtotal: 1000, vatRate: 20, vatAmount: 200, total: 1200, notes: null,
     customer: { name: 'Müşteri A', taxId: '1234567890' },
-    items: [{ description: 'Taban', quantity: 10, unitPrice: 100, discount: 0, total: 1000, product: { code: 'T-1' } }],
-  });
-  assert.equal(pdfHead(doc), '%PDF-');
+    items: [{ description: 'Kumaş', quantity: 2.5, unit: 'metre', unitPrice: 400, discount: 0, product: { code: 'T-1' } }],
+  };
+  for (const x of [{}, { isReturn: true, subtotal: -1000, vatAmount: -200, total: -1200 }, { einvoiceType: 'IHRACKAYITLI', exemptionCode: '701', total: 1000 },
+    { einvoiceType: 'TEVKIFAT', withholdingCode: '609', withholdingRate: 5, withholdingAmount: 100, total: 1100 }, { items: [] }]) {
+    const pdf = await invoicePdf({ ...base, ...x }, { name: 'Örnek Firma' });
+    assert.equal(pdf.subarray(0, 5).toString('latin1'), '%PDF-');
+  }
 });
