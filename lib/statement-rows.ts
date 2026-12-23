@@ -3,6 +3,12 @@ import { matchesText } from './search';
 // Hesap ekstresi satırlarını oluşturan saf fonksiyonlar.
 // İç ekstre sayfaları ve link ile paylaşılan ekstre sayfası aynı hesabı kullanır.
 
+/** Satırın başına yazılacak ürün kodu; sevk fişinden gelen açıklama zaten kodla başlıyorsa tekrar yazılmaz */
+function rowCode(item: { description?: string | null; product?: { code?: string | null } | null }) {
+  const code = item.product?.code;
+  return code && !item.description?.startsWith(`${code} · `) ? code : undefined;
+}
+
 export type StatementRow = {
   id: string;
   date: string;
@@ -112,7 +118,7 @@ export function buildCustomerRows(data: any): StatementResult {
           miktar: qty ? `${qty.toLocaleString('tr-TR')}` : '',
           fiyat: item.unitPrice,
           tutar: item.total != null ? Math.abs(item.total) : undefined,
-          productCode: item.product?.code || undefined,
+          productCode: rowCode(item),
           borc: 0,
           alacak: 0,
           bakiye: balance,
@@ -173,7 +179,7 @@ export function buildSupplierRows(data: any): StatementResult {
             miktar: item.quantity ? `${item.quantity.toLocaleString('tr-TR')}` : '',
             fiyat: item.unitPrice ?? undefined,
             tutar: item.total ?? undefined,
-            productCode: item.product?.code || undefined,
+            productCode: rowCode(item),
             borc: 0,
             alacak: 0,
             bakiye: balance,

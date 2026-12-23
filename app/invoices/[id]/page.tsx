@@ -277,8 +277,8 @@ export default function InvoiceDetailPage() {
             className="flex items-center gap-2 px-3 py-1.5 bg-brand-500 hover:bg-brand-600 text-white rounded-lg text-sm font-medium">
             <User className="w-4 h-4" /> Müşteri Sayfası
           </Link>
-          {/* Stok düşümü butonu */}
-          {(invoice.items || []).some((i: any) => i.productId) && (
+          {/* Stok düşümü: iadede hammadde düşülmez; reçetesiz üründe düşülecek hammadde yoktur */}
+          {!invoice.isReturn && (invoice.stockDeducted || (invoice.items || []).some((i: any) => i.product?.parts?.length)) && (
             invoice.stockDeducted ? (
               <span className="flex items-center gap-2 px-3 py-1.5 bg-emerald-100 text-emerald-700 rounded-lg text-sm font-medium">
                 <CheckCircle className="w-4 h-4" /> Stok Düşümü Yapıldı

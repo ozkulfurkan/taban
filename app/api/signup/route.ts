@@ -6,6 +6,7 @@ import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import { findUserByEmail, normalizeEmail } from '@/lib/user-email';
 import { prisma } from '@/lib/prisma';
+import { dateToDay, rateOn } from '@/lib/exchange-rates';
 import { sendMail } from '@/lib/mail';
 import { rateLimit, getRateLimitKey } from '@/lib/rate-limit';
 import { passwordError } from '@/lib/password';
@@ -51,8 +52,14 @@ export async function POST(req: NextRequest) {
     const trialEnd = new Date();
     trialEnd.setFullYear(trialEnd.getFullYear() + 1);
 
+    // Kur günlük görevle güncellenir; ilk gün 1 USD = 1 TL kalmasın diye son bilinen kurla başlar
+    const today = dateToDay(new Date());
+    const [usdToTry, eurToTry] = await Promise.all([rateOn('USD', today), rateOn('EUR', today)]);
+
     const company = await prisma.company.create({
       data: {
+        ...(usdToTry ? { usdToTry } : {}),
+        ...(eurToTry ? { eurToTry } : {}),
         name: companyName || `${name || email}'s Company`,
         subscriptionStatus: 'TRIAL',
         trialEndsAt: trialEnd,
