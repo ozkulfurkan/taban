@@ -9,11 +9,10 @@ mobil uygulamayı etkileyen **10 iş** (hata düzeltmesi ya da yeni geliştirme)
 - Her derlemeden sonra sayaç sıfırlanır ve aşağıya not edilir.
 - **Sürüm numarası:** App Store'da yayınlanan sürüme yeni derleme gönderilemez. Her mağaza derlemesinden önce `mobile/app.json` içindeki `version` artırılır (1.0.1, 1.0.2…). Derleme numarasını EAS kendisi artırır.
 
-## Derleme bekleyen mobil işler: 1 / 10
+## Derleme bekleyen mobil işler: 0 / 10
 
 | İş | Açıklama | PR |
 | --- | --- | --- |
-| G-75 | Siparişten çıkışta "Taslak saklandı" penceresi döngüsü düzeldi | [#212](https://github.com/ozkulfurkan/taban/pull/212) |
 
 Not: İlk Android derlemesi (Google Play dahili test, [#42](https://github.com/ozkulfurkan/taban/pull/42)) sayaçtan bağımsız yapılır; o derleme yukarıdaki işleri de Android'e getirir.
 
@@ -36,3 +35,4 @@ Not: İlk Android derlemesi (Google Play dahili test, [#42](https://github.com/o
 | 16.12.2026 | iOS (TestFlight + otomatik gönderim) | Sürüm **1.0.6** ([#183](https://github.com/ozkulfurkan/taban/pull/183)), iOS yapı 27. G-49 yurt dışı müşteri, ülke ve şehir (#178); G-50 satış detayında İhracat etiketi ve teslim şartı (#179). EAS iOS 78a792e1 |
 | 23.12.2026 | iOS (TestFlight + otomatik gönderim), Android (AAB, Play'e elle) | Sürüm **1.0.7** ([#205](https://github.com/ozkulfurkan/taban/pull/205), sürüm [#206](https://github.com/ozkulfurkan/taban/pull/206)), iOS yapı 28, Android versionCode 6. G-53 ekstrede iade kalemleri (#186), G-54 çek iade etiketi (#187), G-56–G-60 son alınan ürünler / satış kopyalama / risk / hatırlatıcılar (#188), G-55 ve G-64 makbuzlar (#194), G-65 e-postayla PDF (#196), G-68 ve G-69 renkli ekstre ve kur takipli çek (#200), G-71 maliyet hesaplama (#203), G-72 ana sayfa (#204). EAS iOS cd29540e, Android 8859ded6 |
 | 23.12.2026 | iOS (TestFlight + otomatik gönderim), Android (AAB, Play'e elle) | Sürüm **1.0.8** ([#210](https://github.com/ozkulfurkan/taban/pull/210), sürüm [#211](https://github.com/ozkulfurkan/taban/pull/211)), iOS yapı 29, Android versionCode 7. G-73 sade cari ekranı (#207, #209), G-74 animasyonlu açılış (#208). EAS iOS 9001cc6c, Android c6a1d6f0 |
+| 23.12.2026 | iOS (TestFlight + otomatik gönderim), Android (AAB, Play'e elle) | Sürüm **1.0.9** ([#214](https://github.com/ozkulfurkan/taban/pull/214), sürüm [#215](https://github.com/ozkulfurkan/taban/pull/215)), iOS yapı 30, Android versionCode 8. G-75 siparişten çıkış hatası ([#212](https://github.com/ozkulfurkan/taban/pull/212)); G-76 proforma fatura ([#214](https://github.com/ozkulfurkan/taban/pull/214)) |
