@@ -1,5 +1,8 @@
 'use client';
 
+import { needsRecipe } from '@/lib/product-options';
+import { companyProfile } from '@/lib/company-profile';
+import { useSession } from 'next-auth/react';
 import { isPairUnit } from '@/lib/order-units';
 import { useEffect, useMemo, useState } from 'react';
 import { X, Plus, Check, Info } from '@/app/components/icons';
@@ -33,6 +36,7 @@ export default function LineModal({
   onConfirm: (line: DocLine) => void;
   onClose: () => void;
 }) {
+  const companyType = (useSession()?.data?.user as any)?.companyType;
   const tx = useDocText();
   const a = ACCENTS[accent];
   const isPurchase = isPurchaseKind(kind);
@@ -92,7 +96,7 @@ export default function LineModal({
   };
 
   // Satış / iade kaleminde renk (çok parçalı üründe parça parça); açıklamaya "· renk" olarak yazılır
-  const showColor = !isPurchase && !!product && isPairUnit(product.unit);
+  const showColor = !isPurchase && !!product && (isPairUnit(product.unit) || companyProfile(companyType).productOptions && product.trackStock !== false);
   const descColor = product ? splitDescriptionColor(line.description, product.name) : { prefix: line.description, color: '' };
   const setColor = (c: string) => setLine(p => ({ ...p, description: descriptionWithColor(descColor.prefix, c) }));
 
@@ -119,6 +123,7 @@ export default function LineModal({
   };
 
   const stockInfo = useMemo(() => {
+    if (product && product.trackStock === false) return null;
     if (product && parts.length === 0) return { value: product.stock, unit: product.unit ?? '' };
     if (material) return { value: material.stock, unit: materialUnit(material) };
     return null;
@@ -234,7 +239,7 @@ export default function LineModal({
               })}
             </div>
           )}
-          {kind === 'sale' && product && parts.length === 0 && isPairUnit(product.unit) && (
+          {kind === 'sale' && product && parts.length === 0 && needsRecipe(product, companyType) && (
             <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-xl p-3">
               <Info className="w-4 h-4 text-amber-500 flex-shrink-0 mt-0.5" />
               <p className="text-xs text-amber-700">{tx('noPartsInfo')}</p>

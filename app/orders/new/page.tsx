@@ -2,6 +2,9 @@
 
 // G-27 PR-2: yeni sipariş, tabancının telefonla aldığı siparişi hızlı girmesi için.
 // Sıra: müşteri → (son siparişi kopyala) → ürün → renk → numaralar → termin → not. Kaydet hep altta.
+import { useSession } from 'next-auth/react';
+import { companyProfile } from '@/lib/company-profile';
+import { sizeWord } from '@/lib/sizes';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import AppShell from '@/app/components/app-shell';
@@ -15,7 +18,7 @@ import { colorSlots } from '@/lib/part-colors';
 import { formatQty, isPairUnit, orderUnit, unitDecimals } from '@/lib/order-units';
 import { fitsPart, fmtNeed, partNeed, partUnit } from '@/lib/material-needs';
 import {
-  type EntryLine, type EntryProduct, buildOrderBody, bump, fillRange, lineTotal, linesFromOrder, newLine,
+  type EntryLine, type EntryProduct, buildOrderBody, bump, fillRange, lineSized, lineTotal, linesFromOrder, newLine,
   orderBrief, productColors, productSizes,
 } from '@/lib/order-entry';
 
@@ -24,6 +27,8 @@ type Draft = { customerId: string; lines: EntryLine[]; termin: string; notes: st
 
 export default function NewOrderPage() {
   const router = useRouter();
+  const { data: session } = useSession();
+  const profile = companyProfile((session?.user as any)?.companyType);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [customers, setCustomers] = useState<any[]>([]);
@@ -98,7 +103,7 @@ export default function NewOrderPage() {
 
   const prodOf = (id: string): EntryProduct | undefined => products.find((p: any) => p.id === id);
   const single = lines.length === 1 ? prodOf(lines[0].productId) : undefined;
-  const parts: any[] = (single && isPairUnit(single.unit) ? (single as any).parts : null) ?? [];
+  const parts: any[] = (single && isPairUnit(single.unit) && lineSized(single) ? (single as any).parts : null) ?? [];
 
   // Tek kalemde hammadde varsayılanları ürünün reçetesinden
   const singleId = lines.length === 1 ? lines[0].productId : '';
@@ -122,7 +127,7 @@ export default function NewOrderPage() {
     return by;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lines, products]);
-  const totalText = Object.entries(totals).filter(([, q]) => q > 0).map(([u, q]) => formatQty(q, u)).join(' + ') || '0 çift';
+  const totalText = Object.entries(totals).filter(([, q]) => q > 0).map(([u, q]) => formatQty(q, u)).join(' + ') || `0 ${profile.productOptions ? orderUnit(prodOf(lines[0]?.productId)?.unit ?? profile.defaultUnit) : 'çift'}`;
   const singleTotal = single ? lineTotal(lines[0], single) : 0;
 
   // G-27 A-6: kaydet pasifken neyin eksik olduğu yazılır
@@ -131,7 +136,7 @@ export default function NewOrderPage() {
   const missing = [
     !customerId && 'müşteri',
     !anyProduct && 'ürün',
-    (!anyProduct || emptyLine) && (emptyLine && !isPairUnit(prodOf(emptyLine.productId)?.unit) ? 'miktar' : 'numara adetleri'),
+    (!anyProduct || emptyLine) && (emptyLine && !lineSized(prodOf(emptyLine.productId)) ? 'miktar' : emptyLine ? `${sizeWord(prodOf(emptyLine.productId)?.unit)} adetleri` : profile.productOptions ? 'miktar' : 'numara adetleri'),
   ].filter(Boolean) as string[];
 
   const copyLast = () => {
@@ -220,7 +225,10 @@ export default function NewOrderPage() {
         {/* 2. Ürünler, renk ve numaralar */}
         {lines.map((l, i) => {
           const p = prodOf(l.productId);
-          const pairLine = !p || isPairUnit(p.unit);
+          const sized = lineSized(p);
+          const word = sizeWord(p?.unit);
+          // Shore soran firmaların bedensiz ürününde (kg granül) renk sorulmaz
+          const askColor = sized || (profile.productOptions && (p as any)?.trackStock !== false);
           const sizes = productSizes(p);
           const colors = productColors(p);
           const f = fill[l.key] ?? { from: sizes[0] ?? '', to: sizes[sizes.length - 1] ?? '', n: '' };
@@ -240,30 +248,31 @@ export default function NewOrderPage() {
                 onChange={id => setLine(l.key, { productId: id, color: '', sizes: {}, qty: '' })}
                 placeholder={loaded ? 'Ürün kodu ya da adı yazın…' : 'Yükleniyor…'} empty="Bu adla ürün yok. Önce Ürünler'den ekleyin." />
 
-              {p && pairLine && (
-                <>
+              {p && askColor && (
                   <div className="space-y-2">
                     <p className="text-sm font-medium text-ink-700">Renk{colorSlots(p).length > 1 && <span className="font-normal text-ink-500"> · her parça için ayrı</span>}</p>
                     <PartColorPicker colors={colors} slots={colorSlots(p)} value={l.color} onChange={c => setLine(l.key, { color: c })}
                       tid={`order-color-${i}`} maxLength={100} />
                     {colors.length === 0 && <p className="text-xs text-ink-400">Ürün kartında renkleri yazarsanız burada tek dokunuşla seçilir.</p>}
                   </div>
+              )}
 
+              {p && sized && (
                   <div className="space-y-3">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-sm font-medium text-ink-700">Numaralar</p>
+                      <p className="text-sm font-medium text-ink-700">{word === 'numara' ? 'Numaralar' : 'Bedenler'}</p>
                       {total > 0 && <button type="button" onClick={() => setLine(l.key, { sizes: {} })} data-testid={`order-clear-${i}`} className="text-sm text-ink-500 hover:text-red-600 underline">Temizle</button>}
                     </div>
                     {/* Hızlı doldur: "38 ile 42 arası her numaradan 20" */}
                     <div className="flex flex-wrap items-center gap-2 rounded-lg bg-ink-50 border border-ink-200 px-3 py-2 text-sm text-ink-700" data-testid={`order-fill-box-${i}`}>
-                      <select value={f.from} onChange={e => setF({ from: e.target.value })} aria-label="Başlangıç numarası" data-testid={`order-fill-from-${i}`}
+                      <select value={f.from} onChange={e => setF({ from: e.target.value })} aria-label={word === 'numara' ? 'Başlangıç numarası' : 'Başlangıç bedeni'} data-testid={`order-fill-from-${i}`}
                         className="px-2 py-1.5 border border-ink-200 rounded-lg bg-white">{sizes.map(s => <option key={s}>{s}</option>)}</select>
                       <span>ile</span>
-                      <select value={f.to} onChange={e => setF({ to: e.target.value })} aria-label="Bitiş numarası" data-testid={`order-fill-to-${i}`}
+                      <select value={f.to} onChange={e => setF({ to: e.target.value })} aria-label={word === 'numara' ? 'Bitiş numarası' : 'Bitiş bedeni'} data-testid={`order-fill-to-${i}`}
                         className="px-2 py-1.5 border border-ink-200 rounded-lg bg-white">{sizes.map(s => <option key={s}>{s}</option>)}</select>
-                      <span>arası her numaradan</span>
+                      <span>arası her {word === 'numara' ? 'numaradan' : 'bedenden'}</span>
                       <input value={f.n} onChange={e => setF({ n: e.target.value.replace(/\D/g, '').slice(0, 5) })} inputMode="numeric" placeholder="20"
-                        aria-label="Her numaradan adet" data-testid={`order-fill-n-${i}`} className="w-16 px-2 py-1.5 border border-ink-200 rounded-lg text-center bg-white" />
+                        aria-label={word === 'numara' ? 'Her numaradan adet' : 'Her bedenden adet'} data-testid={`order-fill-n-${i}`} className="w-16 px-2 py-1.5 border border-ink-200 rounded-lg text-center bg-white" />
                       <button type="button" disabled={!Number(f.n)} onClick={() => setLine(l.key, { sizes: fillRange(sizes, l.sizes, f.from, f.to, Number(f.n)) })}
                         data-testid={`order-fill-${i}`} className="px-3 py-1.5 bg-brand-700 hover:bg-brand-800 disabled:opacity-40 text-white rounded-lg font-semibold">Doldur</button>
                     </div>
@@ -273,8 +282,8 @@ export default function NewOrderPage() {
                         const v = l.sizes[s] ?? '';
                         return (
                           <div key={s} className={`rounded-xl border-2 p-1.5 text-center ${Number(v) > 0 ? 'border-brand-500 bg-brand-50' : 'border-ink-200 bg-white'}`}>
-                            <p className="text-xs font-semibold text-ink-500">{s} no</p>
-                            <input value={v} inputMode="numeric" placeholder="0" aria-label={`${s} numara adet`} data-testid={`order-size-${i}-${s}`}
+                            <p className="text-xs font-semibold text-ink-500">{word === 'numara' ? `${s} no` : s}</p>
+                            <input value={v} inputMode="numeric" placeholder="0" aria-label={`${s} ${word} adet`} data-testid={`order-size-${i}-${s}`}
                               onChange={e => setLine(l.key, { sizes: { ...l.sizes, [s]: e.target.value.replace(/\D/g, '').slice(0, 5) } })}
                               className="w-full text-center text-xl font-bold text-ink-900 bg-transparent outline-none py-0.5" />
                             <div className="flex gap-1">
@@ -288,10 +297,9 @@ export default function NewOrderPage() {
                       })}
                     </div>
                   </div>
-                </>
               )}
 
-              {p && !pairLine && (
+              {p && !sized && (
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-ink-700" htmlFor={`qty-${l.key}`}>Miktar ({orderUnit(p.unit)})</label>
                   <input id={`qty-${l.key}`} value={l.qty} onChange={e => setLine(l.key, { qty: e.target.value })} inputMode="decimal"

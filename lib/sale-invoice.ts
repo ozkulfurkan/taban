@@ -91,10 +91,10 @@ export async function createSaleInvoice(companyId: string, userId: string | null
     throw e;
   }
 
-  // Ürün stoğu
+  // Ürün stoğu (stok takibi kapalı hizmet kalemi değişmez)
   const productItems = lines.filter((i): i is typeof i & { productId: string } => !!i.productId);
   await Promise.all(productItems.map(i => prisma.product.updateMany({
-    where: { id: i.productId, companyId },
+    where: { id: i.productId, companyId, trackStock: true },
     data: { stock: { increment: isReturn ? i.quantity : -i.quantity } },
   })));
 
@@ -115,7 +115,7 @@ export async function createSaleInvoice(companyId: string, userId: string | null
   // Stok eksiye düşebilir (satış engellenmez) ama kullanıcı uyarılır
   const negativeStock = productItems.length && !isReturn
     ? await prisma.product.findMany({
-        where: { id: { in: productItems.map(i => i.productId) }, companyId, stock: { lt: 0 } },
+        where: { id: { in: productItems.map(i => i.productId) }, companyId, trackStock: true, stock: { lt: 0 } },
         select: { id: true, name: true, code: true, stock: true, unit: true },
       })
     : [];

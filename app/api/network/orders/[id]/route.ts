@@ -5,7 +5,7 @@ import { withLastShipment } from '@/lib/order-shipments';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
-import { BUYER_ORDER_SELECT } from '@/lib/network';
+import { BUYER_ORDER_SELECT, toBuyerOrder } from '@/lib/network';
 
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
@@ -16,5 +16,5 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
     select: BUYER_ORDER_SELECT,
   });
   if (!order) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  return NextResponse.json(withLastShipment(order));
+  return NextResponse.json(withLastShipment(toBuyerOrder(order)));
 }

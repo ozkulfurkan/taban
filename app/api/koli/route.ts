@@ -59,14 +59,14 @@ export async function POST(req: NextRequest) {
   if ('error' in plan) return NextResponse.json({ error: plan.error }, { status: 400 });
 
   const product = productId
-    ? await prisma.product.findFirst({ where: { id: productId, companyId: user.companyId }, select: { id: true, code: true, name: true, unit: true } })
+    ? await prisma.product.findFirst({ where: { id: productId, companyId: user.companyId }, select: { id: true, code: true, name: true, unit: true, trackStock: true } })
     : null;
   const productName = product?.name ?? str(body?.productName, 200);
   if (!productName) return NextResponse.json({ error: 'Ürün seçin ya da ürün adı yazın' }, { status: 400 });
   const customer = customerId ? await prisma.customer.findFirst({ where: { id: customerId, companyId: user.companyId }, select: { name: true } }) : null;
   const order = orderId ? await prisma.soleOrder.findFirst({ where: { id: orderId, companyId: user.companyId }, select: { orderNo: true } }) : null;
-  const unit = str(body?.unit, 20) ?? product?.unit ?? 'çift';
-  const addToStock = body?.addToStock === true && !!product;
+  const unit = str(body?.unit, 20) ?? product?.unit ?? (companyProfile(user.companyType).productOptions ? companyProfile(user.companyType).defaultUnit : 'çift');
+  const addToStock = body?.addToStock === true && !!product?.trackStock;
 
   const now = new Date();
   const key = koliSequenceKey(now);

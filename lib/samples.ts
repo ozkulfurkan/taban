@@ -1,5 +1,5 @@
 // Numune takibi: kayıt, durum işlemleri (stok / satış faturası), liste ve rapor sorguları.
-import { companyProfile } from '@/lib/company-profile';
+import { companyProfile, type CompanyProfile } from '@/lib/company-profile';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
@@ -21,8 +21,16 @@ export async function staffUser() {
 type Fail = { ok: false; error: string; status: number };
 type User = { id: string; companyId: string; name?: string | null };
 
-const isMaterialCompany = async (companyId: string) =>
-  companyProfile((await prisma.company.findUnique({ where: { id: companyId }, select: { companyType: true } }))?.companyType).calculator;
+const profileOf = async (companyId: string) =>
+  companyProfile((await prisma.company.findUnique({ where: { id: companyId }, select: { companyType: true } }))?.companyType);
+
+/** Kalemleri doğrular; taban ve hammaddeci dışında birim ürün kartından gelir (metre, litre, adet…) */
+async function readItems(companyId: string, profile: CompanyProfile, raw: unknown) {
+  if (!profile.productOptions || !Array.isArray(raw)) return validateSampleItems(raw, profile.calculator);
+  const ids = raw.map(i => i?.productId).filter((x): x is string => typeof x === 'string' && !!x);
+  const units = new Map((await prisma.product.findMany({ where: { companyId, id: { in: ids } }, select: { id: true, unit: true } })).map(p => [p.id, p.unit]));
+  return validateSampleItems(raw.map(i => (units.has(i?.productId) ? { ...i, unit: units.get(i.productId) } : i)), false, profile.defaultUnit);
+}
 
 const str = (v: unknown, max = 500) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
 
@@ -45,7 +53,7 @@ async function resolveProducts(companyId: string, items: ReturnType<typeof valid
     return {
       ...i,
       description: i.description || (p ? (p.code ? `${p.code} · ${p.name}` : p.name) : i.description),
-      unit: material ? 'kg' : (p?.unit || i.unit || 'çift'),
+      unit: material ? 'kg' : (p?.unit || i.unit),
     };
   });
 }
@@ -59,13 +67,14 @@ function baseFields(body: any) {
 }
 
 export async function createSample(user: User, body: any): Promise<{ ok: true; sample: any } | Fail> {
-  const material = await isMaterialCompany(user.companyId);
+  const profile = await profileOf(user.companyId);
+  const material = profile.calculator;
   const rec = validateRecipient(body);
   if (!rec.ok) return { ok: false, error: rec.error, status: 400 };
   if (rec.customerId && !(await prisma.customer.findFirst({ where: { id: rec.customerId, companyId: user.companyId }, select: { id: true } }))) {
     return { ok: false, error: 'Müşteri bulunamadı', status: 404 };
   }
-  const v = validateSampleItems(body?.items, material);
+  const v = await readItems(user.companyId, profile, body?.items);
   if (!v.ok) return { ok: false, error: v.error, status: 400 };
   const items = await resolveProducts(user.companyId, v, material);
   if (!items) return { ok: false, error: 'Ürün bulunamadı', status: 404 };
@@ -111,7 +120,8 @@ export async function updateSample(user: User, id: string, body: any): Promise<{
     || body?.deductStock !== undefined || body?.charged !== undefined;
   if (wantsItems) {
     if (!editableItems(s.status)) return { ok: false, error: 'Gönderilmiş numunenin alıcısı ve kalemleri değiştirilemez', status: 409 };
-    const material = await isMaterialCompany(user.companyId);
+    const profile = await profileOf(user.companyId);
+    const material = profile.calculator;
     const rec = validateRecipient({ customerId: body?.customerId ?? s.customerId, prospectName: body?.prospectName ?? s.prospectName,
       prospectPhone: body?.prospectPhone ?? s.prospectPhone, prospectCity: body?.prospectCity ?? s.prospectCity });
     if (!rec.ok) return { ok: false, error: rec.error, status: 400 };
@@ -123,7 +133,7 @@ export async function updateSample(user: User, id: string, body: any): Promise<{
     if (body?.charged !== undefined) data.charged = !!body.charged;
     if (data.charged && !rec.customerId) return { ok: false, error: 'Ücretli numune için kayıtlı müşteri seçin', status: 400 };
     if (body?.items !== undefined) {
-      const v = validateSampleItems(body.items, material);
+      const v = await readItems(user.companyId, profile, body.items);
       if (!v.ok) return { ok: false, error: v.error, status: 400 };
       const items = await resolveProducts(user.companyId, v, material);
       if (!items) return { ok: false, error: 'Ürün bulunamadı', status: 404 };
@@ -140,7 +150,7 @@ async function moveStock(tx: any, companyId: string, s: { no: string; items: Arr
   for (const it of s.items) {
     if (!it.productId) continue;
     const delta = sign * it.quantity;
-    const r = await tx.product.updateMany({ where: { id: it.productId, companyId }, data: { stock: { increment: delta } } });
+    const r = await tx.product.updateMany({ where: { id: it.productId, companyId, trackStock: true }, data: { stock: { increment: delta } } });
     if (r.count) {
       await tx.productStockAdjustment.create({
         data: { companyId, productId: it.productId, delta, type: sign < 0 ? 'numune' : 'numune_iade', notes: `${s.no} numunesi${sign > 0 ? ' iptal' : ''}` },

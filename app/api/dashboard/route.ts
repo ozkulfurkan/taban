@@ -83,7 +83,7 @@ export async function GET() {
       prisma.account.findMany({ where: { companyId } }),
       prisma.$queryRaw<CurrencySum[]>`
         SELECT "currency", SUM("stock" * "unitPrice") AS amount
-        FROM "Product" WHERE "companyId" = ${companyId} GROUP BY "currency"`,
+        FROM "Product" WHERE "companyId" = ${companyId} AND "trackStock" GROUP BY "currency"`,
       prisma.cek.groupBy({
         by: ['currency'],
         where: { companyId, durum: { in: ['PORTFOY', 'BANKAYA_VERILDI'] } },

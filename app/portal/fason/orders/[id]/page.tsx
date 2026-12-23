@@ -1,5 +1,6 @@
 'use client';
 
+import { compareSizes, sizeWord } from '@/lib/sizes';
 import { materialUnit } from '@/lib/material-units';
 import { partNeed, partUnit } from '@/lib/material-needs';
 import { useEffect, useState } from 'react';
@@ -131,7 +132,9 @@ export default function FasonOrderDetailPage() {
 
   const currentStepIdx = STEPS.indexOf(order.status);
   const nextStatuses = ALLOWED_TRANSITIONS[order.status] || [];
-  const sizeRows = Object.entries(order.sizeDistribution as Record<string, number>).filter(([, v]) => v > 0);
+  const unit: string = order.unit ?? 'çift';
+  const word = sizeWord(unit) === 'numara' ? 'Numara' : 'Beden';
+  const sizeRows = Object.entries(order.sizeDistribution as Record<string, number>).filter(([, v]) => v > 0).sort(([a], [b]) => compareSizes(a, b));
 
   // Map stocks by materialId for scrap form
   const stockByMaterial: Record<string, any> = {};
@@ -155,7 +158,7 @@ export default function FasonOrderDetailPage() {
         </Link>
         <div>
           <h1 className="page-title">{order.orderNo}</h1>
-          <p className="text-ink-500 text-sm">{order.product?.name || '—'} · {lastDone != null ? `${lastDone.toLocaleString('tr-TR')} / ` : ''}{order.totalPairs.toLocaleString('tr-TR')} çift</p>
+          <p className="text-ink-500 text-sm">{order.product?.name || '—'} · {lastDone != null ? `${lastDone.toLocaleString('tr-TR')} / ` : ''}{order.totalPairs.toLocaleString('tr-TR')} {unit}</p>
         </div>
       </div>
 
@@ -215,7 +218,7 @@ export default function FasonOrderDetailPage() {
         {producing && (
           <div className="mt-4 flex items-end gap-2 flex-wrap" data-testid="fason-progress">
             <div>
-              <label className="block text-xs font-medium text-ink-600 mb-1">Şu ana kadar üretilen (toplam çift)</label>
+              <label className="block text-xs font-medium text-ink-600 mb-1">Şu ana kadar üretilen (toplam {unit})</label>
               <input inputMode="numeric" value={donePairs} onChange={e => setDonePairs(e.target.value.replace(/[^\d]/g, ''))}
                 placeholder={lastDone != null ? String(lastDone) : `0 – ${order.totalPairs}`}
                 className="w-40 px-3 py-1.5 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" />
@@ -260,7 +263,7 @@ export default function FasonOrderDetailPage() {
               <span className="font-medium text-ink-800">{order.product?.name || '—'}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-ink-500">Toplam Çift</span>
+              <span className="text-ink-500">Toplam {unit.charAt(0).toLocaleUpperCase('tr-TR') + unit.slice(1)}</span>
               <span className="font-medium text-ink-800">{order.totalPairs.toLocaleString('tr-TR')}</span>
             </div>
             {order.dueDate && (
@@ -288,9 +291,9 @@ export default function FasonOrderDetailPage() {
 
         {/* Size distribution */}
         <div className="bg-white rounded-xl shadow-card p-4 border border-ink-200/80">
-          <h2 className="text-sm font-semibold text-ink-700 mb-3">Numara Dağılımı</h2>
+          <h2 className="text-sm font-semibold text-ink-700 mb-3">{word} Dağılımı</h2>
           {sizeRows.length === 0 ? (
-            <p className="text-ink-400 text-sm">Numara dağılımı yok.</p>
+            <p className="text-ink-400 text-sm">{word} dağılımı yok.</p>
           ) : (
             <div className="grid grid-cols-3 gap-2">
               {sizeRows.map(([size, qty]) => (
@@ -445,7 +448,7 @@ export default function FasonOrderDetailPage() {
                 <div>
                   <p className="text-sm font-medium text-ink-700">{STATUS_LABELS[u.status]}</p>
                   {u.completedPairs != null && (
-                    <p className="text-xs text-ink-500">{u.completedPairs.toLocaleString('tr-TR')} / {order.totalPairs.toLocaleString('tr-TR')} çift üretildi</p>
+                    <p className="text-xs text-ink-500">{u.completedPairs.toLocaleString('tr-TR')} / {order.totalPairs.toLocaleString('tr-TR')} {unit} üretildi</p>
                   )}
                   {u.notes && <p className="text-xs text-ink-400">{u.notes}</p>}
                   <p className="text-xs text-ink-400 mt-0.5">{new Date(u.createdAt).toLocaleString('tr-TR')}{u.updatedBy ? ` · ${u.updatedBy}` : ''}</p>

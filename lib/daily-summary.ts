@@ -14,7 +14,7 @@ export const PENDING_STATUSES = ['ORDER_RECEIVED', 'IN_PRODUCTION', 'MOLDING', '
 export { trDayStart };
 
 export type PendingOrder = {
-  id: string; orderNo: string; customerName: string; productName: string; productCode: string | null; totalQuantity: number; unit: string | null;
+  id: string; orderNo: string; customerName: string; productName: string; productCode: string | null; totalQuantity: number; unit: string | null; sellerType: string | null;
   status: string; confirmedAt: Date | null; dueDate: Date | null; isOverdue: boolean; isDueToday: boolean; isDueSoon: boolean;
 };
 
@@ -23,6 +23,7 @@ export async function pendingOrders(companyId: string, now = new Date()): Promis
   const today = trDayStart(now);
   const tomorrow = trDayStart(now, 1);
   const soon = trDayStart(now, 3);
+  const seller = await prisma.company.findUnique({ where: { id: companyId }, select: { companyType: true } });
   const orders = await prisma.soleOrder.findMany({
     where: { companyId, status: { in: [...PENDING_STATUSES] } },
     include: { customer: { select: { name: true } }, product: { select: { name: true, code: true } } },
@@ -32,7 +33,7 @@ export async function pendingOrders(companyId: string, now = new Date()): Promis
     const dueDate = o.confirmedDeliveryDate ?? o.requestedDeliveryDate ?? null;
     return {
       id: o.id, orderNo: o.orderNo, customerName: o.customer?.name ?? '—',
-      productName: o.product?.name ?? o.productCode ?? '—', productCode: o.product?.code ?? o.productCode ?? null, totalQuantity: o.totalQuantity, unit: o.unit ?? null,
+      productName: o.product?.name ?? o.productCode ?? '—', productCode: o.product?.code ?? o.productCode ?? null, totalQuantity: o.totalQuantity, unit: o.unit ?? null, sellerType: seller?.companyType ?? null,
       status: o.status, confirmedAt: o.confirmedAt ?? null, dueDate,
       isOverdue: !!dueDate && dueDate < today,
       isDueToday: !!dueDate && dueDate >= today && dueDate < tomorrow,

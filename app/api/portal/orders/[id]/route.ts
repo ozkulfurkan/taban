@@ -49,5 +49,5 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   });
 
   if (!order) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  return NextResponse.json(withLastShipment(order));
+  return NextResponse.json(withLastShipment({ ...order, sellerType: user.companyType }));
 }

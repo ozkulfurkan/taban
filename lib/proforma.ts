@@ -1,5 +1,6 @@
 // Proforma fatura: ortak tipler, durum ve belge metinleri. Veritabanına erişmez; web, mobil (@shared/proforma) ve PDF kullanır.
 // Proforma bakiyeye ve stoğa yansımaz; "Satışa çevir" ile açılan satış yansır.
+import { compareSizes } from './sizes';
 import { unitEn } from './units';
 
 export type ProformaItem = {
@@ -58,7 +59,7 @@ export function proformaUnit(unit: string | null | undefined, lang: ProformaLang
 
 /** Numara dağılımı: "38: 2 · 39: 4" */
 export function proformaSizes(sizes: Record<string, number> | null | undefined) {
-  return Object.keys(sizes ?? {}).filter(k => sizes![k] > 0).sort((a, b) => a.localeCompare(b, 'tr', { numeric: true })).map(k => `${k}: ${sizes![k]}`).join(' · ');
+  return Object.keys(sizes ?? {}).filter(k => sizes![k] > 0).sort((a, b) => compareSizes(a, b)).map(k => `${k}: ${sizes![k]}`).join(' · ');
 }
 
 /** Yurt dışı müşteride belge İngilizce, yurt içinde Türkçe başlar */

@@ -21,7 +21,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     include: { portalCustomer: true },
   });
   if (!order) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  const trErr = statusTransitionError(order.status, status, order.unit);
+  const trErr = statusTransitionError(order.status, status, order.unit, user.companyType);
   if (trErr) return NextResponse.json({ error: trErr }, { status: 400 });
 
   await prisma.$transaction([
@@ -39,7 +39,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   ]);
 
   // Siparişi verene bildirim (portal müşterisi ya da bağlı firma)
-  if (isForwardStatus(order.status, status, order.unit)) await notifyOrderStatus(params.id, status, note);
+  if (isForwardStatus(order.status, status, order.unit, user.companyType)) await notifyOrderStatus(params.id, status, note);
 
   return NextResponse.json({ ok: true });
 }

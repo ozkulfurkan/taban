@@ -1,5 +1,6 @@
 // Hammadde (çift dışı birim) siparişlerinde renk yerine shore (sertlik) bilgisi.
 // Seviye (Yumuşak / Standart / Sert) + değer (varsayılan 65, ±2 tolerans). Saf modül: web, sunucu ve mobil (@shared/shore).
+import { companyProfile } from './company-profile';
 import { isPairUnit } from './order-units';
 
 export const SHORE_LEVELS = ['Yumuşak', 'Standart', 'Sert'] as const;
@@ -32,5 +33,8 @@ export function variantText(i: ShoreFields & { color?: string | null; unit?: str
   return shoreText(i) || i.color || '';
 }
 
+/** Shore yalnız taban üreticisi ve hammaddecinin çift dışı birimli ürünlerinde sorulur */
+export const usesShore = (unit?: string | null, sellerType?: string | null) => companyProfile(sellerType).shore && !isPairUnit(unit);
+
 /** Sütun başlığı: tabanda "Renk", hammaddede "Shore" */
-export const variantLabel = (unit?: string | null) => (isPairUnit(unit) ? 'Renk' : 'Shore');
+export const variantLabel = (unit?: string | null, sellerType?: string | null) => (usesShore(unit, sellerType) ? 'Shore' : 'Renk');

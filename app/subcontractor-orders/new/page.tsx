@@ -1,5 +1,12 @@
 'use client';
 
+import DecimalInput from '@/app/components/decimal-input';
+import { useSession } from 'next-auth/react';
+import { companyProfile } from '@/lib/company-profile';
+import { fasonUnit } from '@/lib/fason-unit';
+import { isPairUnit } from '@/lib/order-units';
+import { isSized, sizeWord } from '@/lib/sizes';
+import { productSizes } from '@/lib/order-entry';
 import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import AppShell from '@/app/components/app-shell';
@@ -22,6 +29,9 @@ export default function NewSubcontractorOrderPage() {
   })();
   const startStep = searchParams.get('step') === '1' ? 1 : 0;
 
+  const { data: session } = useSession();
+  const companyType = (session?.user as any)?.companyType;
+  const [quantity, setQuantity] = useState(searchParams.get('quantity') ?? '');
   const [step, setStep] = useState(startStep);
   const [saving, setSaving] = useState(false);
 
@@ -60,7 +70,9 @@ export default function NewSubcontractorOrderPage() {
     setPartMaterialOverrides({});
   }, [form.productId, products]);
 
-  const totalPairs = Object.values(form.sizeDistribution).reduce((s, v) => s + (Number(v) || 0), 0);
+  const unit = fasonUnit(selectedProduct, companyType);
+  const sized = !companyProfile(companyType).productOptions || (selectedProduct ? isSized(selectedProduct) : isPairUnit(unit));
+  const totalPairs = sized ? Object.values(form.sizeDistribution).reduce((s, v) => s + (Number(v) || 0), 0) : Math.floor(Number(quantity)) || 0;
 
   // Step 2'ye geçince fasoncu stokunu çek
   useEffect(() => {
@@ -107,7 +119,8 @@ export default function NewSubcontractorOrderPage() {
           subcontractorId: form.subcontractorId,
           productId: form.productId || null,
           soleOrderId: prefillSoleOrderId || null,
-          sizeDistribution: form.sizeDistribution,
+          sizeDistribution: sized ? form.sizeDistribution : {},
+          ...(sized ? {} : { quantity: totalPairs }),
           dueDate: form.dueDate || null,
           notes: form.notes || null,
           shippingAddress: form.shippingAddress || null,
@@ -139,7 +152,7 @@ export default function NewSubcontractorOrderPage() {
 
         {/* Stepper */}
         <div className="flex items-center gap-0">
-          {STEPS.map((s, i) => (
+          {STEPS.map((s, i) => (i === 1 && !sized ? 'Miktar' : i === 1 && sizeWord(unit) === 'beden' ? 'Beden Dağılımı' : s)).map((s, i) => (
             <div key={i} className="flex items-center">
               <div className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium ${i === step ? 'bg-amber-100 text-amber-700' : i < step ? 'text-emerald-600' : 'text-ink-400'}`}>
                 {i < step ? <CheckCircle2 className="w-3.5 h-3.5" /> : <span className="w-4 h-4 rounded-full border flex items-center justify-center text-[10px]">{i + 1}</span>}
@@ -176,9 +189,20 @@ export default function NewSubcontractorOrderPage() {
           {/* Step 1: Numara Dağılımı */}
           {step === 1 && (
             <div className="space-y-4">
-              <h3 className="font-medium text-ink-700">Numara Dağılımı</h3>
-              <SizeTable value={form.sizeDistribution} onChange={v => setForm(p => ({ ...p, sizeDistribution: v }))} />
-              <p className="text-sm text-ink-500">Toplam: <span className="font-bold text-ink-700">{totalPairs} çift</span></p>
+              {sized ? (
+                <>
+                  <h3 className="font-medium text-ink-700">{sizeWord(unit) === 'numara' ? 'Numara' : 'Beden'} Dağılımı</h3>
+                  <SizeTable value={form.sizeDistribution} onChange={v => setForm(p => ({ ...p, sizeDistribution: v }))}
+                    sizes={companyProfile(companyType).productOptions && selectedProduct ? productSizes(selectedProduct) : undefined} />
+                </>
+              ) : (
+                <>
+                  <h3 className="font-medium text-ink-700">Miktar ({unit})</h3>
+                  <DecimalInput integer min={0} value={quantity} onChange={e => setQuantity(e.target.value)} placeholder="0" data-testid="fason-quantity"
+                    className="w-48 px-3 py-2 border border-ink-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-brand-500" />
+                </>
+              )}
+              <p className="text-sm text-ink-500">Toplam: <span className="font-bold text-ink-700">{totalPairs} {unit}</span></p>
 
               {/* Hammadde Seçimi */}
               {selectedProduct?.parts?.length > 0 && (
@@ -292,7 +316,7 @@ export default function NewSubcontractorOrderPage() {
               <div className="bg-amber-50 rounded-lg p-4 text-sm space-y-1">
                 <p><span className="text-ink-500">Fasoncu:</span> <span className="font-medium">{subcontractors.find(s => s.id === form.subcontractorId)?.name}</span></p>
                 <p><span className="text-ink-500">Ürün:</span> <span className="font-medium">{selectedProduct?.name || '—'}</span></p>
-                <p><span className="text-ink-500">Toplam:</span> <span className="font-bold text-amber-700">{totalPairs} çift</span></p>
+                <p><span className="text-ink-500">Toplam:</span> <span className="font-bold text-amber-700">{totalPairs} {unit}</span></p>
               </div>
             </div>
           )}

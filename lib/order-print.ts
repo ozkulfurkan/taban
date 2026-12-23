@@ -1,7 +1,8 @@
 // Sipariş föyü (yazdırılabilir HTML): tek sipariş ya da liste (ör. bekleyen siparişler).
 // Üretim / depo için: her sipariş için müşteri, termin, kalemler ve beden asortisi tablosu.
 // Saf modül: web (yazdır / PDF olarak kaydet) ve mobil (@shared/order-print → PDF, AirPrint) aynı çıktıyı üretir.
-import { formatQty, isPairUnit, orderUnit } from './order-units';
+import { formatQty, orderUnit } from './order-units';
+import { compareSizes as bySize, hasSizes } from './sizes';
 import { statusLabel } from './order-status';
 import { formatDate } from './time';
 import { variantText } from './shore';
@@ -15,7 +16,7 @@ export type PrintLine = {
 
 export type PrintableOrder = {
   id?: string; productId?: string | null;
-  orderNo: string; status: string; createdAt: string | Date; totalQuantity: number; unit?: string | null;
+  orderNo: string; status: string; createdAt: string | Date; totalQuantity: number; unit?: string | null; sellerType?: string | null;
   requestedDeliveryDate?: string | Date | null; notes?: string | null;
   productCode?: string | null; color?: string | null; sizeDistribution?: Record<string, number> | null;
   orderItems?: PrintLine[] | null;
@@ -25,7 +26,6 @@ export type PrintableOrder = {
 };
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]!));
-const bySize = (a: string, b: string) => a.localeCompare(b, 'tr', { numeric: true });
 
 /** Paket siparişte kalemler, tekli siparişte tek satır */
 export function printLines(o: PrintableOrder): PrintLine[] {
@@ -43,14 +43,13 @@ export function printLines(o: PrintableOrder): PrintLine[] {
 
 function orderBlock(o: PrintableOrder) {
   const lines = printLines(o);
-  // Çift kalemlerinde beden sütunları: siparişteki tüm bedenlerin birleşimi
-  const sizes = Array.from(new Set(lines.filter(l => isPairUnit(l.unit)).flatMap(l => Object.keys(l.sizeDistribution ?? {})))).sort(bySize);
+  // Bedenli kalemlerde beden sütunları: siparişteki tüm bedenlerin birleşimi
+  const sizes = Array.from(new Set(lines.filter(l => hasSizes(l.sizeDistribution)).flatMap(l => Object.keys(l.sizeDistribution ?? {})))).sort(bySize);
   const customer = o.link?.buyerCompany?.name ?? o.customer?.name ?? '';
   const rows = lines.map(l => {
-    const pair = isPairUnit(l.unit);
     return `<tr>
       <td>${l.productCode ? `<b>${esc(l.productCode)}</b> ` : ''}${esc(l.productName)}${variantText(l) ? `<div class="muted">${esc(variantText(l))}</div>` : ''}</td>
-      ${sizes.map(s => `<td class="n">${pair && l.sizeDistribution?.[s] ? l.sizeDistribution[s] : ''}</td>`).join('')}
+      ${sizes.map(s => `<td class="n">${l.sizeDistribution?.[s] ? l.sizeDistribution[s] : ''}</td>`).join('')}
       <td class="n b">${esc(formatQty(l.totalQuantity, l.unit))}</td>
     </tr>`;
   }).join('');
@@ -60,7 +59,7 @@ function orderBlock(o: PrintableOrder) {
       <div class="meta">
         <div>Sipariş: ${formatDate(o.createdAt)}</div>
         ${o.requestedDeliveryDate ? `<div>Termin: <b>${formatDate(o.requestedDeliveryDate)}</b></div>` : ''}
-        <div>Durum: ${esc(statusLabel(o.status, o.unit))}</div>
+        <div>Durum: ${esc(statusLabel(o.status, o.unit, o.sellerType))}</div>
       </div>
     </div>
     <table><thead><tr><th>Ürün</th>${sizes.map(s => `<th class="n">${esc(s)}</th>`).join('')}<th class="n">Toplam</th></tr></thead>

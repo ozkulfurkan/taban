@@ -12,7 +12,7 @@ import { nextDocumentNumber, documentYear } from '@/lib/doc-number';
 import { PRODUCTION_STATUSES } from '@/lib/order-status';
 import { normalizeOrderItems } from '@/lib/orders';
 import { orderRecipients, pushToUsers } from '@/lib/push';
-import { formatQty } from '@/lib/order-units';
+import { formatQty, isPairUnit } from '@/lib/order-units';
 import { hidesOrderCustomer } from '@/lib/access';
 import { orderRemaining } from '@/lib/order-remaining';
 import { redactOrderCustomer } from '@/lib/order-redact';
@@ -80,7 +80,7 @@ export async function GET(req: NextRequest) {
     : [];
   const rows = orders.map(o => {
     const { product, ...rest } = o;
-    return withMessageInfo(withLastShipment({ ...rest, product: product ? { id: product.id, name: product.name, code: product.code } : null, ...orderRemaining(o, itemProducts) }));
+    return withMessageInfo(withLastShipment({ ...rest, sellerType: user.companyType, product: product ? { id: product.id, name: product.name, code: product.code } : null, ...orderRemaining(o, itemProducts) }));
   });
   return NextResponse.json(hide ? rows.map(redactOrderCustomer) : rows, { headers: { 'X-Total-Count': String(total) } });
 }
@@ -142,6 +142,9 @@ export async function POST(req: NextRequest) {
     finalTotalQty = dist.total;
     finalProductId = productId || null;
     finalProductCode = productCode || null;
+    // Bedenli ama çift dışı birimli ürün (ör. adet gömlek) tek ürün olarak geldiyse birimi kaybolmasın
+    const p = finalProductId ? await prisma.product.findFirst({ where: { id: finalProductId, companyId: user.companyId }, select: { unit: true, sized: true } }) : null;
+    if (p?.sized && !isPairUnit(p.unit)) finalUnit = p.unit;
   }
 
   if (finalTotalQty === 0) return NextResponse.json({ error: 'En az 1 adet girmelisiniz' }, { status: 400 });

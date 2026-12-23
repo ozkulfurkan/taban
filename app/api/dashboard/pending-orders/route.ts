@@ -26,6 +26,7 @@ export async function GET() {
       productCode: o.productCode,
       totalQuantity: o.totalQuantity,
       unit: o.unit,
+      sellerType: o.sellerType,
       dueDate: o.dueDate ? o.dueDate.toISOString() : null,
       status: o.status,
       confirmedAt: o.confirmedAt ? o.confirmedAt.toISOString() : null,

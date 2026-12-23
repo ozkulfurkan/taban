@@ -1,5 +1,7 @@
 'use client';
 
+import { companyProfile } from '@/lib/company-profile';
+import { stageLabel } from '@/lib/order-status';
 import { formatQty } from '@/lib/order-units';
 import { useEffect, useRef, useState, useMemo } from 'react';
 import Link from 'next/link';
@@ -17,6 +19,7 @@ interface OrderRow {
   productCode: string | null;
   totalQuantity: number;
   unit?: string | null;
+  sellerType?: string | null;
   dueDate: string | null;
   status: string;
   isOverdue: boolean;
@@ -49,7 +52,7 @@ const IN_PRODUCTION_SET = new Set(['IN_PRODUCTION', 'MOLDING', 'PAINTING', 'PACK
 
 function getStatusBadge(order: OrderRow) {
   if (order.isOverdue) return { label: 'Gecikti', cls: 'bg-red-100 text-red-700 border border-red-200' };
-  if (IN_PRODUCTION_SET.has(order.status)) return { label: STATUS_LABEL[order.status] ?? 'Hazırlanıyor', cls: 'bg-amber-100 text-amber-700 border border-amber-200' };
+  if (IN_PRODUCTION_SET.has(order.status)) return { label: companyProfile(order.sellerType).stages === 'byUnit' ? STATUS_LABEL[order.status] ?? 'Hazırlanıyor' : stageLabel(order), cls: 'bg-amber-100 text-amber-700 border border-amber-200' };
   if (order.status === 'ORDER_RECEIVED') return { label: 'Onay Bekliyor', cls: 'bg-brand-100 text-brand-800 border border-brand-200' };
   if (order.status === 'READY_FOR_SHIPMENT') return { label: 'Hazır', cls: 'bg-emerald-100 text-emerald-700 border border-emerald-200' };
   return { label: STATUS_LABEL[order.status] ?? order.status, cls: 'bg-ink-100 text-ink-600 border border-ink-200' };

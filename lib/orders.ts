@@ -4,7 +4,9 @@ import { orderRecipients, pushToUsers } from '@/lib/push';
 import { rejectForeignRefs } from '@/lib/tenant';
 import { cleanQuantity, formatQty, isPairUnit, orderUnit } from '@/lib/order-units';
 import { esc, itemsTableHtml } from '@/lib/order-email';
-import { cleanShore, variantText } from '@/lib/shore';
+import { cleanShore, usesShore, variantText } from '@/lib/shore';
+import { companyProfile } from '@/lib/company-profile';
+import { hasSizes, isSized, sizeWord, sumSizes } from '@/lib/sizes';
 import { cleanSizeDistribution } from '@/lib/fason';
 import { documentYear, nextDocumentNumber } from '@/lib/doc-number';
 
@@ -39,12 +41,20 @@ export async function createSoleOrder(opts: CreateOrderOptions, body: any): Prom
   });
   if (foreign) return { error: ((await foreign.json().catch(() => ({}))) as any).error ?? 'Geçersiz kayıt', status: foreign.status };
 
-  // Numarasız ürün (kg, metre…) tek ürün olarak gelirse birimine göre miktarla doğrulansın (paket yolu)
-  if (!(Array.isArray(orderItems) && orderItems.length) && typeof productId === 'string' && productId) {
-    const p = await prisma.product.findFirst({ where: { id: productId, companyId: opts.companyId }, select: { unit: true } });
-    if (p && !isPairUnit(p.unit)) {
-      if (body.quantity === undefined || body.quantity === null || body.quantity === '') return { error: `Bu ürün ${orderUnit(p.unit)} ile sipariş edilir; miktar girin`, status: 400 };
-      orderItems = [{ productId, quantity: body.quantity, shoreLevel: body.shoreLevel, shoreValue: body.shoreValue }];
+  // Numaralı çift dışındaki ürün (kg, metre, bedenli gömlek…) tek ürün olarak gelirse kalem gibi doğrulansın (paket yolu)
+  if (!(Array.isArray(orderItems) && orderItems.length)) {
+    const p = typeof productId === 'string' && productId
+      ? await prisma.product.findFirst({ where: { id: productId, companyId: opts.companyId }, select: { unit: true, sized: true } })
+      : null;
+    // Birden çok parçanın rengi kalemde tek metinde durur: "Gövde: Beyaz, Yaka: Mavi"
+    const itemColor = (partials.value?.length ?? 0) > 1 ? partials.value!.map(x => [x.name, x.color].filter(Boolean).join(': ')).join(', ') : body.color;
+    const noQty = body.quantity === undefined || body.quantity === null || body.quantity === '';
+    if (p && (!isPairUnit(p.unit) || !isSized(p))) {
+      if (!isSized(p) && noQty && !(isPairUnit(p.unit) && hasSizes(sizeDistribution))) return { error: `Bu ürün ${orderUnit(p.unit)} ile sipariş edilir; miktar girin`, status: 400 };
+      orderItems = [{ productId, quantity: body.quantity, sizeDistribution, color: itemColor, shoreLevel: body.shoreLevel, shoreValue: body.shoreValue }];
+    } else if (!p && !productId && typeof productCode === 'string' && productCode.trim() && !isPairUnit(await sellerUnit(opts.companyId))) {
+      // Katalogda olmayan ürün: çiftle çalışmayan satıcıda satıcının varsayılan birimiyle
+      orderItems = [{ productCode, quantity: body.quantity, sizeDistribution, color: itemColor }];
     }
   }
 
@@ -261,26 +271,40 @@ export async function createSoleOrder(opts: CreateOrderOptions, body: any): Prom
   return { order };
 }
 
-type ItemProduct = { id: string; code: string | null; name: string; unit: string };
+type ItemProduct = { id: string; code: string | null; name: string; unit: string; sized: boolean | null };
+
+const sellerProfile = async (companyId: string) =>
+  companyProfile((await prisma.company.findUnique({ where: { id: companyId }, select: { companyType: true } }))?.companyType);
+
+/** Katalogda olmayan kalemin birimi: taban üreticisi ve hammaddecide bugünkü gibi çift, diğerlerinde firmanın varsayılanı */
+async function sellerUnit(companyId: string) {
+  const p = await sellerProfile(companyId);
+  return p.productOptions ? p.defaultUnit : 'çift';
+}
 
 /**
  * Paket sipariş kalemlerini ürün birimine göre doğrular ve sunucuda yeniden kurar:
- * - çift: beden adetleri pozitif tam sayı, toplam bedenlerden hesaplanır, renk zorunlu
- * - diğer birimler (kg, metre, adet...): tek miktar, birimin ondalık kuralına göre
+ * - bedenli ürün (çiftte varsayılan): beden adetleri pozitif tam sayı, toplam bedenlerden hesaplanır
+ * - bedensiz ürün (kg, metre, adet...): tek miktar, birimin ondalık kuralına göre; shore yalnız taban ve hammaddecide
  * Ürün adı, kodu ve birimi veritabanından alınır. Bir siparişte tek birim olur.
  */
 export async function normalizeOrderItems(companyId: string, raw: any[]):
   Promise<{ items: any[]; unit: string | null } | { error: string }> {
   const ids = raw.map(i => i?.productId).filter((x): x is string => typeof x === 'string');
   const products = new Map<string, ItemProduct>(
-    (await prisma.product.findMany({ where: { companyId, id: { in: ids } }, select: { id: true, code: true, name: true, unit: true } }))
+    (await prisma.product.findMany({ where: { companyId, id: { in: ids } }, select: { id: true, code: true, name: true, unit: true, sized: true } }))
       .map(p => [p.id, p]),
   );
+
+  const profile = await sellerProfile(companyId);
+  const freeUnit = profile.productOptions ? profile.defaultUnit : 'çift';
 
   const items: any[] = [];
   for (const i of raw) {
     const p = typeof i?.productId === 'string' ? products.get(i.productId) : undefined;
-    const unit = p ? orderUnit(p.unit) : 'çift';
+    const unit = p ? orderUnit(p.unit) : freeUnit;
+    // Katalogda olmayan kalemde beden yazıldıysa bedenli sayılır
+    const sized = p ? isSized(p) : isPairUnit(unit) || hasSizes(i?.sizeDistribution);
     const color = typeof i?.color === 'string' ? i.color.trim().slice(0, 200) : '';
     const base = {
       productId: p?.id ?? null,
@@ -289,18 +313,22 @@ export async function normalizeOrderItems(companyId: string, raw: any[]):
       unit,
       color,
     };
-    if (isPairUnit(unit)) {
+    if (sized) {
       const sizeDistribution: Record<string, number> = {};
       for (const [size, qty] of Object.entries(i?.sizeDistribution && typeof i.sizeDistribution === 'object' ? i.sizeDistribution : {})) {
         const n = Math.floor(Number(qty));
         if (Number.isFinite(n) && n > 0) sizeDistribution[String(size).slice(0, 10)] = n;
       }
       const totalQuantity = Object.values(sizeDistribution).reduce((a, b) => a + b, 0);
-      if (!totalQuantity) return { error: `${base.productName || 'Kalem'}: en az 1 çift girin` };
+      if (!totalQuantity) return { error: `${base.productName || 'Kalem'}: ${isPairUnit(unit) ? 'en az 1 çift girin' : `${sizeWord(unit)} adetlerini girin`}` };
       items.push({ ...base, sizeDistribution, totalQuantity });
     } else {
-      const quantity = cleanQuantity(i?.quantity ?? i?.totalQuantity, unit);
-      if (quantity === null) return { error: `${base.productName}: geçerli bir miktar (${unit}) girin` };
+      const quantity = cleanQuantity(i?.quantity ?? i?.totalQuantity ?? (sumSizes(i?.sizeDistribution) || undefined), unit);
+      if (quantity === null) return { error: `${base.productName || base.productCode || 'Kalem'}: geçerli bir miktar (${unit}) girin` };
+      if (!usesShore(unit, profile.type)) {
+        items.push({ ...base, sizeDistribution: {}, quantity, totalQuantity: quantity });
+        continue;
+      }
       // Hammaddede renk yok; shore seviyesi (Yumuşak/Standart/Sert) ve değeri (varsayılan 65, ±2)
       const shore = cleanShore(i?.shoreLevel, i?.shoreValue);
       if ('error' in shore) return { error: `${base.productName}: ${shore.error}` };

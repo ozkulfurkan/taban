@@ -1,6 +1,9 @@
 // Koli etiketi: numara/adet dağılımından koli listesi ve yazdırılacak etiket HTML'i.
 // Saf modül (sunucu ve tarayıcı): barkod SVG'leri çağıran taraf üretip verir; dışarıdan kütüphane yüklenmez.
 
+import { isPairUnit } from './order-units';
+import { compareSizes } from './sizes';
+
 export type KoliMode = 'single' | 'mixed';
 /** single (tabancı): her satır kendi kolisi; "37 No · 40 çift" × koli sayısı. mixed (ayakkabıcı): tüm numaralar tek kolide. */
 export type KoliRow = { size: string; qty: number; boxes?: number };
@@ -13,9 +16,9 @@ const sizeKey = (s: string) => {
   const n = Number(String(s).replace(',', '.'));
   return Number.isFinite(n) ? n : Number.POSITIVE_INFINITY;
 };
-/** Numaraları sayısal sıraya dizer (36, 36.5, 37 … sonra sayı olmayanlar) */
+/** Numaraları sayısal sıraya dizer (36, 36.5, 37 … sonra S, M, L …) */
 export function sortSizes(sizes: string[]) {
-  return [...sizes].sort((a, b) => sizeKey(a) - sizeKey(b) || a.localeCompare(b, 'tr'));
+  return [...sizes].sort((a, b) => sizeKey(a) - sizeKey(b) || compareSizes(a, b));
 }
 
 const cleanInt = (v: unknown, max: number) => {
@@ -25,11 +28,11 @@ const cleanInt = (v: unknown, max: number) => {
 const cleanSize = (v: unknown) => String(v ?? '').trim().slice(0, 10);
 
 /** Girdiyi koli listesine çevirir. Geçersiz/boş satırlar atlanır; toplam etiket sınırı aşılırsa hata döner. */
-export function planBoxes(mode: KoliMode, rows: unknown, boxCount: unknown = 1): { boxes: KoliBox[] } | { error: string } {
+export function planBoxes(mode: KoliMode, rows: unknown, boxCount: unknown = 1, unit = 'çift'): { boxes: KoliBox[] } | { error: string } {
   const list: KoliRow[] = (Array.isArray(rows) ? rows : [])
     .map((r: any) => ({ size: cleanSize(r?.size), qty: cleanInt(r?.qty, MAX_QTY), boxes: cleanInt(r?.boxes ?? 1, MAX_KOLI_LABELS) || 1 }))
     .filter(r => r.size && r.qty > 0);
-  if (!list.length) return { error: 'En az bir numaraya adet girin' };
+  if (!list.length) return { error: isPairUnit(unit) ? 'En az bir numaraya adet girin' : 'En az bir bedene adet girin' };
 
   const boxes: KoliBox[] = [];
   if (mode === 'single') {
@@ -93,8 +96,8 @@ export function koliLabelHtml(labels: KoliLabel[], o: KoliLabelOptions) {
     const entries = Object.entries(l.sizes);
     const single = entries.length === 1;
     const sizeBlock = single
-      ? `<div class="single"><span class="no">${esc(entries[0][0])}</span><span class="nol">No</span><span class="x">×</span><span class="q">${esc(entries[0][1])}</span><span class="u">${esc(l.unit)}</span></div>`
-      : `<table class="grid"><tr><th>No</th>${entries.map(([s]) => `<th>${esc(s)}</th>`).join('')}</tr>
+      ? `<div class="single"><span class="no">${esc(entries[0][0])}</span>${isPairUnit(l.unit) ? '<span class="nol">No</span>' : ''}<span class="x">×</span><span class="q">${esc(entries[0][1])}</span><span class="u">${esc(l.unit)}</span></div>`
+      : `<table class="grid"><tr><th>${isPairUnit(l.unit) ? 'No' : 'Beden'}</th>${entries.map(([s]) => `<th>${esc(s)}</th>`).join('')}</tr>
           <tr><td>Adet</td>${entries.map(([, q]) => `<td>${esc(q)}</td>`).join('')}</tr></table>`;
     const meta = [l.customerName ? `<b>${esc(l.customerName)}</b>` : '', l.orderNo ? esc(l.orderNo) : ''].filter(Boolean).join(' · ');
     return `<section class="label"${i === labels.length - 1 ? '' : ' style="page-break-after:always"'}>

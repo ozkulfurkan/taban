@@ -1,5 +1,7 @@
 'use client';
 
+import { orderSteps, statusLabel } from '@/lib/order-status';
+import { companyProfile } from '@/lib/company-profile';
 import { formatQty } from '@/lib/order-units';
 import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
@@ -13,6 +15,13 @@ const STATUS_LABELS: Record<string, string> = {
   PAINTING: 'Boya/Apre', PACKAGING: 'Paketleme', READY_FOR_SHIPMENT: 'Sevkiyata Hazır',
   SHIPPED: 'Sevk Edildi', CANCELLED: 'İptal Edildi',
 };
+// Taban üreticisi ve hammaddecide sabit adlar; diğer firma tiplerinde kendi aşama adları
+const fixedStages = (type?: string | null) => companyProfile(type).stages === 'byUnit';
+const orderBadge = (o: any) => (fixedStages(o.sellerType) ? STATUS_LABELS[o.status] ?? o.status : statusLabel(o.status, o.unit, o.sellerType));
+const filterSteps = (type?: string | null) => (fixedStages(type)
+  ? Object.keys(STATUS_LABELS).filter(s => s !== 'CANCELLED').map(key => ({ key, label: STATUS_LABELS[key] }))
+  : orderSteps(companyProfile(type).defaultUnit, type));
+
 const STATUS_COLOR: Record<string, string> = {
   ORDER_RECEIVED: 'bg-brand-100 text-brand-800', IN_PRODUCTION: 'bg-amber-100 text-amber-700',
   MOLDING: 'bg-brand-100 text-brand-800', PAINTING: 'bg-brand-100 text-brand-800',
@@ -219,12 +228,12 @@ export default function PortalAdminPage() {
             {/* Status filter — only for active tab */}
             {orderTab === 'active' && (
               <div className="flex gap-2 flex-wrap">
-                {['', ...Object.keys(STATUS_LABELS).filter(s => s !== 'CANCELLED')].map(s => (
+                {[{ key: '', label: 'Tümü' }, ...filterSteps(orders[0]?.sellerType)].map(({ key: s, label }) => (
                   <button key={s} onClick={() => setFilterStatus(s)}
                     className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
                       filterStatus === s ? 'bg-brand-700 text-white' : 'bg-white text-ink-600 hover:bg-ink-100 border border-ink-200'
                     }`}>
-                    {s ? STATUS_LABELS[s] : `Tümü`}
+                    {label}
                   </button>
                 ))}
               </div>
@@ -237,7 +246,7 @@ export default function PortalAdminPage() {
                   <Link href={`/orders/${order.id}`} className="block">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-ink-800">{order.orderNo}</span>
-                      <span className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${STATUS_COLOR[order.status] ?? 'bg-ink-100 text-ink-600'}`}>{STATUS_LABELS[order.status] ?? order.status}</span>
+                      <span className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${STATUS_COLOR[order.status] ?? 'bg-ink-100 text-ink-600'}`}>{orderBadge(order)}</span>
                     </div>
                     <p className="text-sm text-ink-600 mt-0.5 truncate">{order.customer?.name}</p>
                     <p className="text-xs text-ink-500 mt-0.5">
@@ -281,7 +290,7 @@ export default function PortalAdminPage() {
                         </td>
                         <td className="px-4 py-3">
                           <span className={`px-2 py-1 rounded-full text-xs font-medium ${STATUS_COLOR[order.status] ?? 'bg-ink-100 text-ink-600'}`}>
-                            {STATUS_LABELS[order.status] ?? order.status}
+                            {orderBadge(order)}
                           </span>
                         </td>
                         <td className="px-4 py-3">

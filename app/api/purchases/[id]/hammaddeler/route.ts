@@ -163,7 +163,7 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
   } else if (entry.productId) {
     await prisma.$transaction(async (tx) => {
       await (tx.purchaseMaterial as any).delete({ where: { id: entryId } });
-      await tx.product.updateMany({ where: { id: entry.productId }, data: { stock: { decrement: entry.kgAmount } } });
+      await tx.product.updateMany({ where: { id: entry.productId, trackStock: true }, data: { stock: { decrement: entry.kgAmount } } });
       await recomputeTotalAfterDelete(tx);
     });
   } else {

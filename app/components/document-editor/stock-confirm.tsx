@@ -1,5 +1,6 @@
 'use client';
 
+import { orderUnit } from '@/lib/order-units';
 import { X, Loader2, CheckCircle, AlertTriangle } from '@/app/components/icons';
 import { fmtQty } from '@/lib/stock-display';
 import { fromPriceInput } from '@/lib/price-input';
@@ -32,7 +33,7 @@ export function stockImpact(lines: DocLine[], products: any[], materials: any[])
   const shortages: Shortage[] = [];
   for (const [id, quantity] of Array.from(qtyByProduct.entries())) {
     const p = products.find(x => x.id === id);
-    if (p && quantity > (p.stock ?? 0)) shortages.push({ name: p.name, unit: p.unit ?? 'çift', quantity, stock: p.stock ?? 0 });
+    if (p && p.trackStock !== false && quantity > (p.stock ?? 0)) shortages.push({ name: p.name, unit: orderUnit(p.unit), quantity, stock: p.stock ?? 0 });
   }
   return { deductions: Array.from(deductions.values()), shortages };
 }

@@ -1,3 +1,4 @@
+import { fasonUnit } from '@/lib/fason-unit';
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
@@ -17,10 +18,11 @@ export async function GET(_: NextRequest) {
   const orders = await prisma.subcontractorOrder.findMany({
     where: { subcontractorId: user.subcontractorId, companyId: user.companyId },
     include: {
-      product: { select: { id: true, name: true, code: true } },
+      product: { select: { id: true, name: true, code: true, unit: true } },
+      company: { select: { companyType: true } },
     },
     orderBy: { createdAt: 'desc' },
   });
 
-  return NextResponse.json(orders.map(({ companyId: _c, ...o }) => o));
+  return NextResponse.json(orders.map(({ companyId: _c, company, ...o }) => ({ ...o, unit: fasonUnit(o.product, company.companyType) })));
 }

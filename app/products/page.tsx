@@ -299,7 +299,8 @@ export default function ProductsPage() {
                 </div>
                 <div className="text-right flex-shrink-0">
                   <p className="font-semibold text-brand-700 tabular-nums">{p.unitPrice.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <span className="text-xs font-normal text-ink-400">{p.currency}</span></p>
-                  <p className={`text-xs tabular-nums ${stockTextClass(p.stock)}`}>{fmtQty(p.stock)} {p.unit}</p>
+                  {p.trackStock === false ? <p className="text-xs text-ink-400">Hizmet</p>
+                    : <p className={`text-xs tabular-nums ${stockTextClass(p.stock)}`}>{fmtQty(p.stock)} {p.unit}</p>}
                 </div>
               </Link>
             ))}
@@ -347,9 +348,9 @@ export default function ProductsPage() {
                         <span className="text-xs font-normal text-ink-400 ml-1">{p.currency}</span>
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <span className={`font-medium tabular-nums ${stockTextClass(p.stock)}`}>
+                        {p.trackStock === false ? <span className="text-xs text-ink-400">Stok takibi yok</span> : <span className={`font-medium tabular-nums ${stockTextClass(p.stock)}`}>
                           {fmtQty(p.stock)} {p.unit}
-                        </span>
+                        </span>}
                       </td>
                       <td className="px-4 py-3 text-center" onClick={e => e.stopPropagation()}>
                         <button onClick={e => openPortalModal(e, p)} className="inline-flex items-center gap-1.5 group" title="Portal görünürlüğünü yönet">

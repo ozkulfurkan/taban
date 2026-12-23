@@ -63,7 +63,7 @@ async function stockViaDespatch(tx: Tx, purchaseId: string) {
 
 async function changeLineStock(tx: Tx, companyId: string, l: { productId: string | null; materialId: string | null; subcontractorId: string | null }, delta: number) {
   if (l.productId) {
-    await tx.product.updateMany({ where: { id: l.productId, companyId }, data: { stock: { increment: delta } } });
+    await tx.product.updateMany({ where: { id: l.productId, companyId, trackStock: true }, data: { stock: { increment: delta } } });
   } else if (l.materialId && l.subcontractorId) {
     await changeSubcontractorStock(tx, l.subcontractorId, l.materialId, delta);
   } else if (l.materialId) {

@@ -13,7 +13,7 @@ test('özet HTML: siparişler, hesaplar, toplamlar ve kapatma bağlantısı; met
   const s: DailySummary = {
     companyName: 'Demo <Taban>', date: new Date('2026-11-21T07:00:00Z'),
     orders: [{
-      id: '1', orderNo: 'SIP-1', customerName: 'Müşteri & Ortak', productName: 'Klasik', productCode: null, totalQuantity: 120, unit: 'çift',
+      id: '1', orderNo: 'SIP-1', customerName: 'Müşteri & Ortak', productName: 'Klasik', productCode: null, totalQuantity: 120, unit: 'çift', sellerType: null,
       status: 'ORDER_RECEIVED', confirmedAt: null, dueDate: new Date('2026-11-19T21:00:00Z'), isOverdue: true, isDueToday: false, isDueSoon: false,
     }],
     accounts: [

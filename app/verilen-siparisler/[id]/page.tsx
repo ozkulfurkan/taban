@@ -1,5 +1,6 @@
 'use client';
 
+import { compareSizes, hasSizes } from '@/lib/sizes';
 import { formatQty } from '@/lib/order-units';
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
@@ -16,7 +17,7 @@ import { OrderMessages } from '@/app/components/order-messages';
 const fmt = (d?: string | null) => (d ? new Date(d).toLocaleDateString('tr-TR') : '—');
 const sizes = (d: Record<string, number> = {}) => Object.entries(d)
   .filter(([, q]) => Number(q) > 0)
-  .sort(([a], [b]) => a.localeCompare(b, 'tr', { numeric: true }));
+  .sort(([a], [b]) => compareSizes(a, b));
 
 // Bağlı tedarikçiye verilen siparişin durumu, kalemleri ve sevkiyatı
 export default function NetworkOrderDetailPage() {
@@ -34,6 +35,8 @@ export default function NetworkOrderDetailPage() {
     ? order.orderItems
     : [{ productCode: order.productCode, productName: '', color: order.color, sizeDistribution: order.sizeDistribution, totalQuantity: order.totalQuantity }];
 
+  const showSizes = isPairUnit(order.unit) || items.some(i => hasSizes(i.sizeDistribution));
+
   return (
     <AppShell>
       <div className="max-w-3xl space-y-5">
@@ -45,7 +48,7 @@ export default function NetworkOrderDetailPage() {
 
         <div className="bg-white rounded-xl p-5 shadow-card overflow-x-auto border border-ink-200/80">
           <h2 className="font-semibold text-ink-700 mb-3">Sipariş Durumu</h2>
-          <OrderStepper status={order.status} unit={order.unit} />
+          <OrderStepper status={order.status} unit={order.unit} sellerType={order.sellerType} />
           {order.status === 'ORDER_RECEIVED' && (
             <p className={`mt-3 text-sm font-medium ${order.confirmedAt ? 'text-emerald-600' : 'text-amber-600'}`} data-testid="order-confirm-state">
               {stageLabel(order)}
@@ -57,14 +60,14 @@ export default function NetworkOrderDetailPage() {
           <h2 className="font-semibold text-ink-700 mb-3">Kalemler</h2>
           <table className="w-full text-sm">
             <thead><tr className="text-left text-xs text-ink-400 uppercase">
-              <th className="py-2">Ürün</th><th>{variantLabel(order.unit)}</th>{isPairUnit(order.unit) && <th>Beden dağılımı</th>}<th className="text-right">Miktar</th>
+              <th className="py-2">Ürün</th><th>{variantLabel(order.unit, order.sellerType)}</th>{showSizes && <th>Beden dağılımı</th>}<th className="text-right">Miktar</th>
             </tr></thead>
             <tbody className="divide-y divide-ink-100">
               {items.map((it, i) => (
                 <tr key={i}>
                   <td className="py-2.5 font-semibold text-ink-700">{[it.productCode, it.productName].filter(Boolean).join(' · ') || '—'}</td>
                   <td className="text-ink-600">{variantText({ ...it, unit: (it as any).unit ?? order.unit }) || '—'}</td>
-                  {isPairUnit(order.unit) && <td>
+                  {showSizes && <td>
                     <div className="flex flex-wrap gap-1">
                       {sizes(it.sizeDistribution).map(([sz, q]) => (
                         <span key={sz} className="px-1.5 py-0.5 bg-brand-50 text-brand-800 text-xs rounded font-medium"><span className="text-brand-500">{sz}</span>×{q}</span>
@@ -110,7 +113,7 @@ export default function NetworkOrderDetailPage() {
               {[...order.statusHistory].reverse().map((h: any) => (
                 <li key={h.id} className="flex gap-3 text-sm">
                   <span className="text-ink-400 w-24 flex-shrink-0">{fmt(h.createdAt)}</span>
-                  <span><b className="text-ink-700">{statusLabel(h.status, order.unit)}</b>{h.note ? <span className="text-ink-500"> — {h.note}</span> : null}</span>
+                  <span><b className="text-ink-700">{statusLabel(h.status, order.unit, order.sellerType)}</b>{h.note ? <span className="text-ink-500"> — {h.note}</span> : null}</span>
                 </li>
               ))}
             </ul>

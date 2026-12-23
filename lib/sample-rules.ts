@@ -1,5 +1,8 @@
 // Numune takibi: veritabanına dokunmayan kurallar (girdi doğrulama, durum geçişleri, rapor hesabı).
-// Taban üreticisinde kalem çift + numara dağılımıyla, hammaddecide kg (ondalık) ile girilir.
+// Taban üreticisinde kalem çift + numara dağılımıyla, hammaddecide kg (ondalık) ile, diğer firmalarda ürünün
+// kendi birimiyle girilir.
+import { isPairUnit, unitDecimals } from './order-units';
+import { sizeWord } from './sizes';
 import { parseAmount, round2 } from './money';
 
 export const SAMPLE_STATUSES = ['REQUESTED', 'PREPARING', 'SENT', 'APPROVED', 'REJECTED', 'ORDERED', 'CANCELLED'] as const;
@@ -69,11 +72,12 @@ const num = (v: unknown) => {
  * Kalemleri doğrular. Taban üreticisinde numara dağılımı verilirse miktar onun toplamıdır (tam sayı çift);
  * hammaddecide miktar kg'dır ve ondalık olabilir (en fazla 3 hane).
  */
-export function validateSampleItems(raw: unknown, material: boolean): { ok: true; items: SampleItemInput[] } | { ok: false; error: string } {
+export function validateSampleItems(raw: unknown, material: boolean, defaultUnit = 'çift'): { ok: true; items: SampleItemInput[] } | { ok: false; error: string } {
   if (!Array.isArray(raw) || raw.length === 0) return { ok: false, error: 'En az bir numune kalemi girin' };
   if (raw.length > 50) return { ok: false, error: 'Bir numunede en fazla 50 kalem olabilir' };
   const items: SampleItemInput[] = [];
   for (const [n, r] of raw.map((x, i) => [i + 1, x as any] as const)) {
+    const unit = material ? 'kg' : (str(r?.unit, 20) ?? defaultUnit);
     // Ürün seçildiyse açıklama boş olabilir (sunucu ürün adını yazar)
     const description = str(r?.description) ?? str(r?.name) ?? '';
     if (!description && !str(r?.productId, 64)) return { ok: false, error: `${n}. kalem: ürün seçin ya da açıklama yazın` };
@@ -83,7 +87,7 @@ export function validateSampleItems(raw: unknown, material: boolean): { ok: true
       for (const [size, v] of Object.entries(r.sizes as Record<string, unknown>)) {
         const q = num(v);
         if (q === null || q === 0) continue;
-        if (Number.isNaN(q) || !Number.isInteger(q) || q < 0) return { ok: false, error: `${n}. kalem ${size} numara: adet tam sayı olmalı` };
+        if (Number.isNaN(q) || !Number.isInteger(q) || q < 0) return { ok: false, error: `${n}. kalem ${size} ${sizeWord(unit)}: adet tam sayı olmalı` };
         out[String(size).slice(0, 10)] = q;
       }
       if (Object.keys(out).length) sizes = out;
@@ -91,10 +95,10 @@ export function validateSampleItems(raw: unknown, material: boolean): { ok: true
     // Numara dağılımı varsa miktar onun toplamıdır; yoksa girilen miktar (çift ya da kg)
     let quantity = sizes ? Object.values(sizes).reduce((s, q) => s + q, 0) : (num(r?.quantity) ?? NaN);
     if (!Number.isFinite(quantity) || quantity <= 0) {
-      return { ok: false, error: `${n}. kalem: ${material ? 'kg girin' : 'adet (çift) girin'}` };
+      return { ok: false, error: `${n}. kalem: ${material ? 'kg girin' : isPairUnit(unit) ? 'adet (çift) girin' : `miktar girin (${unit})`}` };
     }
-    if (material) quantity = Math.round(quantity * 1000) / 1000;
-    else if (!Number.isInteger(quantity)) return { ok: false, error: `${n}. kalem: çift sayısı tam sayı olmalı` };
+    if (material || unitDecimals(unit)) quantity = Math.round(quantity * 1000) / 1000;
+    else if (!Number.isInteger(quantity)) return { ok: false, error: `${n}. kalem: ${isPairUnit(unit) ? 'çift sayısı' : unit} tam sayı olmalı` };
     if (quantity > 1e6) return { ok: false, error: `${n}. kalem: miktar çok büyük` };
     const unitPrice = num(r?.unitPrice);
     const unitCost = num(r?.unitCost);
@@ -106,7 +110,7 @@ export function validateSampleItems(raw: unknown, material: boolean): { ok: true
       color: material ? null : str(r?.color, 200),
       sizes,
       quantity,
-      unit: material ? 'kg' : (str(r?.unit, 20) ?? 'çift'),
+      unit,
       unitPrice: unitPrice === null ? null : round2(unitPrice),
       unitCost: unitCost === null ? null : round2(unitCost),
     });

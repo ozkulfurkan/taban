@@ -1,3 +1,5 @@
+import { cleanSizeList } from '@/lib/sizes';
+import { productOptions } from '@/lib/product-options';
 import { companyProfile } from '@/lib/company-profile';
 import { cleanUnit } from '@/lib/units';
 import { NextRequest, NextResponse } from 'next/server';
@@ -19,7 +21,7 @@ export async function GET(req: NextRequest) {
   // Kısıtlı profil (nakliyeci, usta): yalnız ad/kod/birim; fiyat ve maliyet yok
   if (isRestricted(user)) {
     return NextResponse.json(await prisma.product.findMany({
-      where: { companyId: user.companyId }, select: { id: true, name: true, code: true, unit: true, sizes: true, colors: true, parts: { select: { name: true, sortOrder: true }, orderBy: { sortOrder: 'asc' } } }, orderBy: { name: 'asc' },
+      where: { companyId: user.companyId }, select: { id: true, name: true, code: true, unit: true, sizes: true, sized: true, trackStock: true, colors: true, parts: { select: { name: true, sortOrder: true }, orderBy: { sortOrder: 'asc' } } }, orderBy: { name: 'asc' },
     }));
   }
 
@@ -63,6 +65,7 @@ export async function POST(req: NextRequest) {
   const profile = companyProfile(user.companyType);
   const unit = body.unit ? cleanUnit(body.unit) : profile.defaultUnit;
   if (!unit) return NextResponse.json({ error: 'Geçersiz birim' }, { status: 400 });
+  const options = productOptions(profile, body);
   const product = await prisma.product.create({
     data: {
       companyId: user.companyId,
@@ -75,10 +78,11 @@ export async function POST(req: NextRequest) {
       currency: body.currency || profile.costCurrency,
       laborCurrency: profile.costCurrency,
       koliCurrency: profile.costCurrency,
-      stock: parseFloat(body.stock) || 0,
+      stock: options.trackStock === false ? 0 : parseFloat(body.stock) || 0,
+      ...options,
       notes: body.notes || null,
       categoryId: body.categoryId || null,
-      sizes: Array.isArray(body.sizes) ? body.sizes.map(String).filter(Boolean) : [],
+      sizes: cleanSizeList(body.sizes),
       colors: normColors(body.colors),
     },
   });

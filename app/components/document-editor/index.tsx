@@ -1,5 +1,6 @@
 'use client';
 
+import { needsRecipe } from '@/lib/product-options';
 import { isPairUnit } from '@/lib/order-units';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -514,7 +515,7 @@ export default function DocumentEditor({
                         )}
                       </span>
                       <span className="text-xs text-ink-400 flex-shrink-0 tabular-nums">
-                        {fmtQty(r.ref.stock ?? 0)} {r.type === 'material' ? materialUnit(r.ref) : r.ref.unit ?? ''}
+                        {r.type === 'product' && r.ref.trackStock === false ? r.ref.unit ?? '' : <>{fmtQty(r.ref.stock ?? 0)} {r.type === 'material' ? materialUnit(r.ref) : r.ref.unit ?? ''}</>}
                       </span>
                     </button>
                   ))}
@@ -664,6 +665,7 @@ export default function DocumentEditor({
 }
 
 function LineName({ l, kind, products, tx }: { l: DocLine; kind: DocKind; products: any[]; tx: ReturnType<typeof useDocText> }) {
+  const companyType = (useSession()?.data?.user as any)?.companyType;
   const product = l.productId ? products.find(p => p.id === l.productId) : null;
   return (
     <div className="min-w-0">
@@ -678,7 +680,7 @@ function LineName({ l, kind, products, tx }: { l: DocLine; kind: DocKind; produc
       {kind === 'sale' && product && (
         (product.parts ?? []).length
           ? <p className="text-xs text-brand-700 truncate">{product.parts.map((p: any) => p.name).join(', ')}</p>
-          : isPairUnit(product.unit) ? <p className="text-xs text-amber-600">⚠ {tx('noPartsShort')}</p> : null
+          : needsRecipe(product, companyType) ? <p className="text-xs text-amber-600">⚠ {tx('noPartsShort')}</p> : null
       )}
       {l.notes && <p className="text-xs text-ink-400 truncate">{l.notes}</p>}
     </div>

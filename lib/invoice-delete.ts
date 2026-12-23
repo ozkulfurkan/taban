@@ -47,7 +47,7 @@ export async function deleteSaleInvoice(tx: Tx, user: User, invoiceId: string, o
   for (const item of existing.items) {
     if (!item.productId || !item.product) continue;
     await tx.product.updateMany({
-      where: { id: item.productId, companyId: user.companyId },
+      where: { id: item.productId, companyId: user.companyId, trackStock: true },
       data: { stock: { increment: sign * item.quantity } },
     });
   }
