@@ -1,81 +1,87 @@
-import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import * as Haptics from 'expo-haptics';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 
-import { Colors } from '@/constants/theme';
 import { useAuth } from '@/core/auth';
+import { INTRO_KEY, dayKey, endIntro, introActive, introMode, type IntroMode } from '@/core/intro';
+import { getItem, setItem } from '@/core/storage';
+import { FULL, SHORT, landings } from './intro/gait';
+import { IntroScene } from './intro/scene';
 
-// Açılış karşılaması: bordo zeminde logo ölçeklenerek gelir, ad ve karşılama yazısı kayarak belirir.
-// Yalnızca soğuk açılışta (uygulama süreci başlarken) gösterilir, ~2 sn sürer, dokununca hemen geçer.
-// Splash ekranı da aynı bordo zemindedir (app.json), geçiş kesintisizdir.
+// Açılış: bir çift ayakkabı (SOLE / COST) yürür, S ve C izini bırakır, son adımda ayakkabı biçiminde bir pencere
+// açılıp uygulamayı gösterir. Yalnız soğuk açılışta oynar; dokununca hemen geçer.
+// Telefonun açılış ekranı da aynı bordo zemin ve aynı logodur (app.json), geçiş kesintisizdir.
 
-let shownThisLaunch = false;
-const BRAND = Colors.light.strong;
-const TOTAL_MS = 1900;
-const FADE_MS = 320;
+const SKIP_MS = 220;
+const STILL_MS = 1100;
+/** Sahnede bir sorun olsa da perde bu süre sonunda kalkar */
+const WATCHDOG_MS = 4000;
 
 export function Welcome() {
   const { ready, user } = useAuth();
-  const [visible, setVisible] = useState(!shownThisLaunch);
-
-  const logo = useSharedValue(0);
-  const title = useSharedValue(0);
-  const subtitle = useSharedValue(0);
+  const reduce = useReducedMotion();
+  const [visible, setVisible] = useState(introActive);
+  const [mode, setMode] = useState<IntroMode | null>(null);
+  const t = useSharedValue(0);
   const overlay = useSharedValue(1);
+  const closing = useRef(false);
 
-  const close = () => {
-    overlay.value = withTiming(0, { duration: FADE_MS, easing: Easing.out(Easing.quad) });
-    setTimeout(() => setVisible(false), FADE_MS);
-  };
+  const finish = useCallback(() => { endIntro(); setVisible(false); }, []);
+  const fadeOut = useCallback(() => {
+    if (closing.current) return;
+    closing.current = true;
+    overlay.set(withTiming(0, { duration: SKIP_MS, easing: Easing.out(Easing.quad) }));
+    setTimeout(finish, SKIP_MS);
+  }, [overlay, finish]);
 
+  // Bugün gösterildi mi: okunamazsa tam sahne oynar, açılış beklemez
   useEffect(() => {
-    if (!visible || !ready) return; // oturum yüklenince başla (adıyla karşılamak için)
-    shownThisLaunch = true;
-    const ease = Easing.out(Easing.cubic);
-    logo.value = withTiming(1, { duration: 560, easing: Easing.out(Easing.back(1.6)) });
-    title.value = withDelay(260, withTiming(1, { duration: 480, easing: ease }));
-    subtitle.value = withDelay(480, withTiming(1, { duration: 480, easing: ease }));
-    const t = setTimeout(close, TOTAL_MS - FADE_MS);
-    return () => clearTimeout(t);
-  }, [visible, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!visible) return;
+    const today = dayKey(new Date());
+    getItem(INTRO_KEY).catch(() => null).then(last => {
+      setMode(introMode(last, today, reduce));
+      if (last !== today) void setItem(INTRO_KEY, today).catch(() => {});
+    });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Oturum yüklenince başlar (adıyla karşılamak ve arkada ana sayfayı hazırlamak için)
+  const started = visible && ready && mode !== null;
+  useEffect(() => {
+    if (!started) return;
+    const timers = [setTimeout(finish, WATCHDOG_MS)];
+    if (mode === 'still') {
+      timers.push(setTimeout(fadeOut, STILL_MS));
+    } else {
+      const tl = mode === 'full' ? FULL : SHORT;
+      t.set(withTiming(tl.end, { duration: tl.end, easing: Easing.linear }));
+      timers.push(setTimeout(() => { if (!closing.current) finish(); }, tl.end + 40));
+      if (Platform.OS !== 'web') {
+        for (const s of landings(tl)) {
+          timers.push(setTimeout(() => { if (!closing.current) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}); }, s.at));
+        }
+      }
+    }
+    return () => timers.forEach(clearTimeout);
+  }, [started, mode, t, finish, fadeOut]);
 
   const overlayStyle = useAnimatedStyle(() => ({ opacity: overlay.value }));
-  const logoStyle = useAnimatedStyle(() => ({ opacity: logo.value, transform: [{ scale: 0.6 + logo.value * 0.4 }] }));
-  const titleStyle = useAnimatedStyle(() => ({ opacity: title.value, transform: [{ translateY: (1 - title.value) * 18 }] }));
-  const subtitleStyle = useAnimatedStyle(() => ({ opacity: subtitle.value, transform: [{ translateY: (1 - subtitle.value) * 14 }] }));
-
   if (!visible) return null;
-  const firstName = user?.name?.trim().split(/\s+/)[0];
-
+  const tl = mode === 'short' ? SHORT : FULL;
+  // Hareketsiz sürüm: çiftin durduğu kare
   return (
     <Animated.View style={[StyleSheet.absoluteFill, styles.root, overlayStyle]} testID="welcome">
-      <Pressable style={styles.fill} onPress={close} accessibilityRole="button" accessibilityLabel="Karşılamayı geç">
-        <Animated.View style={[styles.logo, logoStyle]}>
-          <Text style={styles.logoText}>SC</Text>
-        </Animated.View>
-        <Animated.View style={titleStyle}>
-          <Text style={styles.title}>SoleCost</Text>
-        </Animated.View>
-        <Animated.View style={[{ alignItems: 'center', gap: 6 }, subtitleStyle]}>
-          <Text style={styles.greeting}>{firstName ? `Hoş geldiniz, ${firstName}` : 'Hoş geldiniz'}</Text>
-          <Text style={styles.subtitle}>Ayakkabı sektöründe maliyet, cari ve sipariş</Text>
-        </Animated.View>
-        <View style={styles.bar} />
-      </Pressable>
+      {mode === 'still' ? <Still name={firstName(user?.name)} /> : <IntroScene t={t} tl={tl} name={firstName(user?.name)} />}
+      <Pressable style={StyleSheet.absoluteFill} onPress={fadeOut} accessibilityRole="button" accessibilityLabel="SoleCost açılıyor. Geçmek için dokunun" testID="welcome-skip" />
     </Animated.View>
   );
 }
 
-const styles = StyleSheet.create({
-  root: { backgroundColor: BRAND, zIndex: 1000, elevation: 1000 },
-  fill: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18, padding: 32 },
-  logo: {
-    width: 104, height: 104, borderRadius: 30, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center',
-    shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 8,
-  },
-  logoText: { color: BRAND, fontSize: 40, fontWeight: '800', letterSpacing: 1 },
-  title: { color: '#FFFFFF', fontSize: 36, fontWeight: '800', letterSpacing: 0.5 },
-  greeting: { color: '#FFFFFF', fontSize: 19, fontWeight: '600' },
-  subtitle: { color: 'rgba(255,255,255,0.78)', fontSize: 14, textAlign: 'center' },
-  bar: { position: 'absolute', bottom: 56, width: 44, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.35)' },
-});
+function Still({ name }: { name?: string }) {
+  const t = useSharedValue(FULL.openAt - 100);
+  return <View style={StyleSheet.absoluteFill}><IntroScene t={t} tl={FULL} name={name} /></View>;
+}
+
+const firstName = (name?: string | null) => name?.trim().split(/\s+/)[0] || undefined;
+
+const styles = StyleSheet.create({ root: { zIndex: 1000, elevation: 1000 } });
