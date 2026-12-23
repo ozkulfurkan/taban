@@ -69,6 +69,7 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-74 | Animasyonlu açılış | Yürüyen SOLE / COST ayakkabıları S ve C izi bırakır, ayakkabı biçiminde pencereyle ana sayfa açılır; günün ilk açılışında tam, sonra kısa. `react-native-svg` eklendi. Migration yok | M | Production'da [#208](https://github.com/ozkulfurkan/taban/pull/208) (sürüm [#211](https://github.com/ozkulfurkan/taban/pull/211)) |
 | G-75 | Mobil siparişten çıkılamıyor (hata) | Sepette ürün varken geri çıkınca "Taslak saklandı" penceresi Tamam'a basınca yeniden açılıyordu. Artık tek dokunuşla çıkar, kısa bildirim görünür. 1.0.8 mağaza sürümünde de var. Migration yok | S | Production'da [#212](https://github.com/ozkulfurkan/taban/pull/212) (sürüm [#215](https://github.com/ozkulfurkan/taban/pull/215)) |
 | G-76 | Proforma fatura | Yeni satışta Satış / Proforma seçimi; bakiyeye ve stoğa yansımaz, "Satışa çevir" ile yansır. A4 PDF Türkçe / İngilizce, e-posta, Proformalar sekmesi. Migration: `20261231000001_proforma` (yeni tablo) | L | Production'da [#213](https://github.com/ozkulfurkan/taban/pull/213), [#214](https://github.com/ozkulfurkan/taban/pull/214) (sürüm [#215](https://github.com/ozkulfurkan/taban/pull/215)) |
+| G-77 | Yan menü sadeleştirme (web) | Açılır gruplar: Satış, Alış, Ürün ve Üretim, Finans, Ayarlar; dar menüde yan pencere. Ana sayfadaki "Başlarken" kutusu kaldırıldı. Migration yok | M | dev'de [#216](https://github.com/ozkulfurkan/taban/pull/216) |
 
 ## Mobilde bekleyenler
 
