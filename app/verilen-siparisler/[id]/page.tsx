@@ -48,7 +48,7 @@ export default function NetworkOrderDetailPage() {
 
         <div className="bg-white rounded-xl p-5 shadow-card overflow-x-auto border border-ink-200/80">
           <h2 className="font-semibold text-ink-700 mb-3">Sipariş Durumu</h2>
-          <OrderStepper status={order.status} unit={order.unit} sellerType={order.sellerType} />
+          <OrderStepper status={order.status} unit={order.unit} sellerType={order.sellerType} partial={!!order.shipment || order.shipments?.length > 0} />
           {order.status === 'ORDER_RECEIVED' && (
             <p className={`mt-3 text-sm font-medium ${order.confirmedAt ? 'text-emerald-600' : 'text-amber-600'}`} data-testid="order-confirm-state">
               {stageLabel(order)}

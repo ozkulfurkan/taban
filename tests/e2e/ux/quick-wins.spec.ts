@@ -59,7 +59,7 @@ test('ürün listesinde satır menüsü tablonun içinde kesilmez', async ({ pag
 test('satış formunda kaydet hep görünür, yarım form çıkışta uyarır', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/invoices/new');
-  const save = page.getByRole('button', { name: /fatura(yı)? kaydet|save invoice/i });
+  const save = page.getByRole('button', { name: /satışı kaydet|save sale/i });
   await expect(save).toBeInViewport();
 
   await page.locator('textarea').first().fill('yarım kalan satış');

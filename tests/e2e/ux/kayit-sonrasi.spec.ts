@@ -32,7 +32,7 @@ test('satış: detay açılır, kutu bir kez çıkar, geri düğmesi boş forma 
   await expect(page).toHaveURL(/\/invoices\/new\?customerId=/);
   await addLine(page, `KU${R}`, '3');
   // Çift tıklama ikinci satış açmaz
-  await page.getByRole('button', { name: 'Faturayı Kaydet' }).evaluate((el: HTMLElement) => { el.click(); el.click(); });
+  await page.getByRole('button', { name: 'Satışı Kaydet' }).evaluate((el: HTMLElement) => { el.click(); el.click(); });
 
   await expect(page).toHaveURL(/\/invoices\/(?!new)[^/?]+$/);
   const strip = page.getByTestId('invoice-saved');
@@ -42,7 +42,7 @@ test('satış: detay açılır, kutu bir kez çıkar, geri düğmesi boş forma 
   expect(await (await page.request.get(`/api/invoices?customerId=${c.id}`)).json()).toHaveLength(1);
 
   await page.reload();
-  await expect(page.getByRole('link', { name: 'Düzenle' })).toBeVisible();
+  await expect(page.getByTestId('invoice-more')).toBeVisible();
   await expect(strip).toHaveCount(0);
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`/customers/${c.id}$`));

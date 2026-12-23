@@ -25,6 +25,7 @@ import {
   verticalListSortingStrategy, arrayMove,
 } from '@dnd-kit/sortable';
 import { restrictToVerticalAxis, restrictToWindowEdges } from '@dnd-kit/modifiers';
+import FirstSteps from '@/app/components/first-steps';
 import FitText from '@/app/components/fit-text';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -306,6 +307,7 @@ export default function DashboardPage() {
         </div>
 
         <LinkRequests />
+        <FirstSteps state={data?.firstSteps} user={user} />
 
         {/* Kur alınamadı uyarısı */}
         {savedRates && (

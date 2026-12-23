@@ -253,7 +253,26 @@ export default function PersonnelPage() {
         </div>
 
         {/* Table */}
-        <div className="bg-white border border-ink-200 rounded-xl overflow-hidden">
+        {!loading && filtered.length > 0 && (
+          <ul className="sm:hidden space-y-2" data-testid="personnel-cards">
+            {filtered.map(emp => (
+              <li key={emp.id}>
+                <button type="button" onClick={() => router.push('/personnel/' + emp.id)} className="w-full text-left bg-white rounded-xl border border-ink-200 shadow-card px-4 py-3 flex items-start justify-between gap-3">
+                  <span className="min-w-0">
+                    <span className="block font-medium text-ink-900 break-words">{emp.name}</span>
+                    <span className="block text-xs text-ink-500 mt-0.5">{[emp.role || emp.department, emp.status === 'active' ? null : 'Ayrıldı'].filter(Boolean).join(' · ')}</span>
+                    <span className="block text-xs text-ink-500 mt-0.5">Maaş {formatMoney(emp.salary, emp.currency)}</span>
+                  </span>
+                  <span className="text-right flex-shrink-0">
+                    <span className="block text-xs text-ink-400">Bakiye</span>
+                    <span className={`block font-semibold tabular-nums ${emp.balance < 0 ? 'text-red-600' : emp.balance > 0 ? 'text-emerald-600' : 'text-ink-500'}`}>{emp.balance === 0 ? '—' : (emp.balance > 0 ? '+' : '') + formatMoney(emp.balance, emp.currency)}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className={`bg-white border border-ink-200 rounded-xl overflow-hidden ${!loading && filtered.length > 0 ? 'hidden sm:block' : ''}`}>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>

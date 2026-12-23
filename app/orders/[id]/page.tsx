@@ -424,7 +424,7 @@ export default function OrderDetailPage() {
             ) : order.invoiceId ? (
               <Link href={`/invoices/${order.invoiceId}`}
                 className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-sm font-medium hover:bg-emerald-200">
-                <CheckCircle className="w-4 h-4" /> Fatura Görüntüle
+                <CheckCircle className="w-4 h-4" /> Satışı Görüntüle
               </Link>
             ) : (
               <button onClick={handleConvert}

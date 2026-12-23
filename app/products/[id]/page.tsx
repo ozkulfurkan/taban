@@ -2,6 +2,7 @@
 
 import ProductOptions from '@/app/components/product-options';
 import { isSized } from '@/lib/sizes';
+import SizeListInput from '@/app/components/size-list-input';
 import RelatedSamples from '@/app/samples/related-samples';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
@@ -24,20 +25,6 @@ import UnitSelect from '@/app/components/unit-select';
 import { companyProfile } from '@/lib/company-profile';
 
 
-function parseSizeInput(input: string): string[] {
-  const result: string[] = [];
-  for (const part of input.split(',').map(v => v.trim()).filter(Boolean)) {
-    const m = part.match(/^(\d+)-(\d+)$/);
-    if (m) {
-      const [from, to] = [parseInt(m[1]), parseInt(m[2])];
-      const step = from <= to ? 1 : -1;
-      for (let i = from; step > 0 ? i <= to : i >= to; i += step) result.push(String(i));
-    } else {
-      result.push(part);
-    }
-  }
-  return result;
-}
 const CURRENCIES = ['USD', 'EUR', 'TRY'];
 const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 const fmt2 = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -126,7 +113,6 @@ export default function ProductDetailPage() {
   const [editParts, setEditParts] = useState<any[]>([]);
   const [editExtras, setEditExtras] = useState<any[]>([]);
   const [editSizes, setEditSizes] = useState<string[]>([]);
-  const [sizeInput, setSizeInput] = useState('');
   const [editColors, setEditColors] = useState<string[]>([]);
   const [colorInput, setColorInput] = useState('');
   const addColors = () => { setEditColors(p => normColors([...p, ...splitColors(colorInput)])); setColorInput(''); };
@@ -609,58 +595,7 @@ export default function ProductDetailPage() {
                 {(!profile.productOptions || isSized(editing ? { unit: editForm.unit, sized: editForm.sized } : product)) && <div className="px-4 py-2.5">
                   <span className="text-xs font-semibold text-ink-500 block mb-2">{profile.productOptions ? 'Bedenler' : 'Boylar'}</span>
                   {editing ? (
-                    <div className="space-y-2">
-                      <div className="flex gap-2">
-                        <input
-                          value={sizeInput}
-                          onChange={e => setSizeInput(e.target.value)}
-                          onKeyDown={e => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              const vals = parseSizeInput(sizeInput);
-                              setEditSizes(p => {
-                                const next = [...p];
-                                vals.forEach(v => { if (!next.includes(v)) next.push(v); });
-                                return next;
-                              });
-                              setSizeInput('');
-                            }
-                          }}
-                          placeholder="36-40 veya 36,37,38 veya S,M,L"
-                          className="flex-1 min-w-0 px-2 py-1 border border-ink-200 rounded text-sm outline-none focus:ring-1 focus:ring-brand-500"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const vals = parseSizeInput(sizeInput);
-                            setEditSizes(p => {
-                              const next = [...p];
-                              vals.forEach(v => { if (!next.includes(v)) next.push(v); });
-                              return next;
-                            });
-                            setSizeInput('');
-                          }}
-                          className="px-2 py-1 bg-brand-700 hover:bg-brand-800 text-white rounded text-xs font-medium"
-                        >
-                          Ekle
-                        </button>
-                      </div>
-                      <p className="text-xs text-ink-400">
-                        {profile.productOptions ? 'Aralık yazarsanız aradaki bedenler listelenir:' : 'Asorti aralığı girerseniz o numaralar listelenir:'} <span className="font-medium text-ink-500">36-40</span>
-                        {' '}· Virgülle toplu ekleyebilirsiniz: <span className="font-medium text-ink-500">36,37,38</span>
-                      </p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {editSizes.map(s => (
-                          <span key={s} className="flex items-center gap-1 px-2 py-0.5 bg-brand-100 text-brand-800 rounded-full text-xs font-semibold">
-                            {s}
-                            <button type="button" onClick={() => setEditSizes(p => p.filter(x => x !== s))} className="hover:text-red-600">
-                              <X className="w-3 h-3" />
-                            </button>
-                          </span>
-                        ))}
-                        {editSizes.length === 0 && <span className="text-xs text-ink-400 italic">{profile.productOptions ? 'Beden eklemezseniz siparişte hazır liste gelir' : 'Henüz boy eklenmedi'}</span>}
-                      </div>
-                    </div>
+                    <SizeListInput value={editSizes} onChange={setEditSizes} general={profile.productOptions} />
                   ) : (
                     <div className="flex flex-wrap gap-1.5">
                       {(product.sizes || []).length === 0

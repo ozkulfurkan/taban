@@ -289,7 +289,22 @@ export default function MaterialDetailPage() {
             ) : !ekstre?.entries?.length ? (
               <div className="text-center py-12 text-ink-400 text-sm">Henüz hareket kaydı yok</div>
             ) : (
-              <div className="overflow-x-auto">
+              <>
+              <ul className="sm:hidden divide-y divide-ink-100" data-testid="ekstre-cards">
+                {ekstre.entries.map((e: any) => (
+                  <li key={e.id} className="px-4 py-3 flex items-start justify-between gap-3">
+                    <div className="min-w-0 space-y-1">
+                      <p className="flex items-center gap-2 text-xs text-ink-500">{typeBadge(e.type, e.kgAmount)} {new Date(e.date).toLocaleDateString('tr-TR')}</p>
+                      <p className="text-sm text-ink-800 break-words">{e.party}</p>
+                      {(e.invoiceNo || e.product) && <p className="text-xs text-ink-400 break-words">{[e.invoiceNo, e.product].filter(Boolean).join(' · ')}</p>}
+                    </div>
+                    <p className={`flex-shrink-0 font-semibold tabular-nums ${e.kgAmount > 0 ? 'text-emerald-600' : 'text-red-500'}`}>
+                      {e.kgAmount > 0 ? '+' : ''}{e.kgAmount.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <span className="text-xs font-normal">{U}</span>
+                    </p>
+                  </li>
+                ))}
+              </ul>
+              <div className="hidden sm:block overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="text-xs font-semibold text-ink-500 border-b bg-ink-50">
@@ -319,6 +334,7 @@ export default function MaterialDetailPage() {
                   </tbody>
                 </table>
               </div>
+              </>
             )}
           </div>
 

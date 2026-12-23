@@ -66,7 +66,7 @@ const ARTICLES = [
     id: 6, category: 'Fatura', icon: '🧾',
     title: 'Satış faturası nasıl oluşturulur?',
     keywords: ['fatura', 'satış', 'oluştur', 'kesim', 'düzenle', 'yeni fatura'],
-    content: `Satış faturası oluşturmak için:\n\n1. Sol menüden **Satışlar** sayfasına gidin\n2. **+ Yeni Fatura** butonuna tıklayın\n3. Müşteri seçin\n4. Ürün ve miktarları girin\n5. KDV oranını belirleyin\n6. **Fatura Oluştur** butonuna tıklayın\n\nFatura oluşturulduktan sonra PDF olarak indirebilir veya e-posta ile gönderebilirsiniz.`,
+    content: `Satış faturası oluşturmak için:\n\n1. Sol menüden **Satışlar** sayfasına gidin\n2. **+ Yeni Satış** butonuna tıklayın\n3. Müşteri seçin\n4. Ürün ve miktarları girin\n5. KDV oranını belirleyin\n6. **Satışı Kaydet** butonuna tıklayın\n\nSatış detayından PDF olarak indirebilir veya e-posta ile gönderebilirsiniz.`,
   },
   {
     id: 7, category: 'Tedarikçi', icon: '🏭',

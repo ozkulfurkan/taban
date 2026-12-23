@@ -17,7 +17,8 @@ test('satış düzenlendikten sonra geri müşteri sayfasına gider, döngü yok
 
   await page.goto(`/customers/${c.id}`);
   await page.goto(`/invoices/${inv.id}`);
-  await page.getByRole('link', { name: 'Düzenle' }).click();
+  await page.getByTestId('invoice-more').click();
+  await page.getByTestId('invoice-edit').click();
   await expect(page).toHaveURL(new RegExp(`/invoices/${inv.id}/edit`));
   // Cari adı, müşteri listesinin ilk sayfasında olmasa da düzenleme ekranında görünür
   await expect(page.getByRole('link', { name: `Müşteri: Geri Müşteri ${RUN} sayfasına dön` })).toBeVisible();

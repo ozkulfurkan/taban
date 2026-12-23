@@ -1,6 +1,8 @@
 'use client';
 
 import ProductOptions from '@/app/components/product-options';
+import SizeListInput from '@/app/components/size-list-input';
+import { isSized } from '@/lib/sizes';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
@@ -43,6 +45,7 @@ export default function NewProductPage() {
 
   const [sized, setSized] = useState<boolean | null>(null);
   const [trackStock, setTrackStock] = useState(true);
+  const [sizes, setSizes] = useState<string[]>([]);
 
   const set = (field: string, val: string) => setForm(prev => ({ ...prev, [field]: val }));
 
@@ -56,7 +59,7 @@ export default function NewProductPage() {
       unitPrice: fromPriceInput(form.unitPrice),
       categoryId: form.categoryId || null,
       // Seçilmediyse boş gider: çift bedenli, diğer birimler bedensiz sayılır
-      ...(profile.productOptions ? { sized, trackStock, ...(trackStock ? {} : { stock: '0' }) } : {}),
+      ...(profile.productOptions ? { sized, trackStock, sizes: isSized({ unit: form.unit, sized }) ? sizes : [], ...(trackStock ? {} : { stock: '0' }) } : {}),
     });
     if (r.ok) { router.replace(`/products/${r.id}?edit=true&created=1`); return; }
     setSaveError(r.error);
@@ -115,6 +118,12 @@ export default function NewProductPage() {
             {profile.productOptions && (
               <div className="sm:col-span-2 space-y-3 rounded-lg border border-ink-200 p-3">
                 <ProductOptions unit={form.unit} sized={sized} trackStock={trackStock} onSized={setSized} onTrackStock={setTrackStock} />
+                {isSized({ unit: form.unit, sized }) && (
+                  <div>
+                    <p className="text-xs font-medium text-ink-600 mb-1">Bedenler</p>
+                    <SizeListInput value={sizes} onChange={setSizes} general />
+                  </div>
+                )}
               </div>
             )}
             <div className="sm:col-span-2">
