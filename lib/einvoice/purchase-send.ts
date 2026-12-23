@@ -1,6 +1,7 @@
 // Tedarikçiye iade e-belgeleri: iade faturası (e-Fatura / e-Arşiv, tip IADE, alıcı tedarikçi) ve e-İrsaliye (alıcı
 // tedarikçi). Akış satıştakiyle aynıdır: eksik kontrolü → EDocument (QUEUED) → sağlayıcı → SENT ya da ERROR; hata alan
 // belge aynı UUID ve numarayla yeniden denenir. Gönderilmiş belgesi olan iade değiştirilemez ve silinemez.
+import { shownLine } from '@/lib/pack';
 import { randomUUID } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
@@ -142,9 +143,9 @@ export async function returnInvoiceInput(p: Loaded, settings: any, doc: { kind: 
     documentNo: doc.documentNo, uuid: doc.uuid, kind: doc.kind as DocInput['kind'], isReturn: true, issuedAt: p.date,
     currency: p.currency, exchangeRate, vatRate: p.vatRate, alias: doc.alias, scenario: 'TEMEL', type: 'SATIS',
     sender: sender(p.company), receiver: receiver(p.supplier),
-    lines: p.purchaseMaterials.map(pm => ({
+    lines: p.purchaseMaterials.map(pm => shownLine({
       name: lineName(pm), code: showCode ? pm.product?.code ?? null : null,
-      quantity: pm.kgAmount, unit: purchaseLineUnit(pm), unitPrice: pm.pricePerKg ?? 0,
+      quantity: pm.kgAmount, unit: purchaseLineUnit(pm), unitPrice: pm.pricePerKg ?? 0, entered: pm.entered,
     })),
     notes,
     ref: doc.refDocumentNo && doc.refDate ? { documentNo: doc.refDocumentNo, date: doc.refDate } : null,

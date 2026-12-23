@@ -56,6 +56,7 @@ const API_PAGE_KEYS: Array<[string, string | string[]]> = [
   ['/api/dispatches', ['sevkiyat', 'orders']],
   ['/api/reports', 'reports'],
   ['/api/product-costs', 'products'],
+  ['/api/recurring-sales', 'invoices'],
   // Ödeme hatırlatıcıları: ana sayfa ya da cari izni
   ['/api/reminders', ['dashboard', 'customers', 'suppliers']],
   ['/api/samples', ['samples', 'orders']],

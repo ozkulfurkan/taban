@@ -1,4 +1,5 @@
 // Satış / iade belgesinin SoleCost PDF'i (e-Belgesi olmayan satışlar için). Proformayla aynı tasarım; yalnız sunucuda çalışır.
+import { shownLine } from '@/lib/pack';
 import { prisma } from '@/lib/prisma';
 import { legalNote } from '@/lib/einvoice/codes';
 import { proformaPdf } from '@/lib/proforma-pdf';
@@ -30,14 +31,14 @@ type PdfInvoice = {
   currency: string; isReturn: boolean; subtotal: number; vatRate: number; vatAmount: number; total: number; notes?: string | null;
   einvoiceType?: string; exemptionCode?: string | null; exemptionNote?: string | null; withholdingCode?: string | null; withholdingRate?: number | null; withholdingAmount?: number;
   customer: Parameters<typeof proformaPdf>[0]['proforma']['customer'];
-  items: { description: string; quantity: number; unit?: string | null; unitPrice: number; discount?: number | null; notes?: string | null; sizes?: unknown; product?: { code?: string | null; unit?: string | null } | null }[];
+  items: { description: string; quantity: number; unit?: string | null; unitPrice: number; discount?: number | null; notes?: string | null; sizes?: unknown; entered?: unknown; product?: { code?: string | null; unit?: string | null } | null }[];
 };
 
 export async function invoicePdf(inv: PdfInvoice, company: PdfCompany): Promise<Buffer> {
   // İadede tutarlar eksi saklanır; belgede artı yazılır (belgenin adı zaten iade)
   const abs = (n: number | null | undefined) => Math.abs(n ?? 0);
   const money = (n: number) => `${n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${inv.currency}`;
-  const items = inv.items.map(i => {
+  const items = inv.items.map(i => shownLine({ ...i, unit: i.unit ?? i.product?.unit ?? null })).map(i => {
     const quantity = abs(i.quantity), unitPrice = abs(i.unitPrice), discount = i.discount ?? 0;
     const code = i.product?.code ?? null;
     return {

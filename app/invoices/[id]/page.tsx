@@ -1,5 +1,8 @@
 'use client';
 
+import { companyProfile } from '@/lib/company-profile';
+import { useSession } from 'next-auth/react';
+import { baseNote, shownLine } from '@/lib/pack';
 import { sizeWord } from '@/lib/sizes';
 import { isPairUnit } from '@/lib/order-units';
 import { compareSizes } from '@/lib/sizes';
@@ -129,6 +132,7 @@ export default function InvoiceDetailPage() {
   // gönderimi kullanıcı onaylar
   const sp = useSearchParams();
   const [ebelge] = useState(() => (sp?.get('ebelge') === '1' ? { no: sp.get('refNo') ?? '', date: sp.get('refDate') ?? '' } : null));
+  const companyType = (useSession()?.data?.user as any)?.companyType;
   const [invoiceModal, setInvoiceModal] = useState(false);
   useEffect(() => {
     void loadEp().then(d => {
@@ -202,6 +206,7 @@ export default function InvoiceDetailPage() {
       { label: 'Aynı cariye kopyala', icon: Copy, testId: 'invoice-copy-same', onClick: () => router.push(copyInvoiceHref(invoice.id)) },
       { label: 'Farklı cariye kopyala…', icon: Copy, testId: 'invoice-copy-other', onClick: () => setCopying(true) },
       { label: 'Proforma oluştur', icon: FileText, testId: 'invoice-to-proforma', onClick: () => router.push(`${copyInvoiceHref(invoice.id)}&proforma=1`) },
+      ...(companyProfile(companyType).productOptions ? [{ label: 'Düzenli tekrarla…', icon: RotateCcw, testId: 'invoice-to-recurring', onClick: () => router.push(`/invoices/tekrarlayan/new?copyFrom=${invoice.id}`) }] : []),
     ] : []),
     ...(invoiceLocked && !invoice.isReturn ? [{ label: 'İade faturası kes', icon: RotateCcw, testId: 'einvoice-return-link',
       onClick: () => router.push(`/invoices/return?customerId=${invoice.customerId}&refNo=${encodeURIComponent(invoice.edocument.documentNo)}&refDate=${toDateInputValue(new Date(invoice.date))}`) }] : []),
@@ -432,7 +437,8 @@ export default function InvoiceDetailPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-ink-50">
-                    {(invoice.items || []).map((item: any, idx: number) => {
+                    {(invoice.items || []).map((raw: any, idx: number) => {
+                      const item = shownLine({ ...raw, unit: raw.unit ?? raw.product?.unit });
                       const tutar = item.quantity * item.unitPrice;
                       const indirimTL = tutar * (item.discount ?? 0) / 100;
                       const net = tutar - indirimTL;
@@ -463,7 +469,7 @@ export default function InvoiceDetailPage() {
                                 <span>{item.description}</span>
                               </div>
                             </td>
-                            <td className="px-3 py-2.5 text-right text-ink-600">{item.quantity.toLocaleString('tr-TR')}</td>
+                            <td className="px-3 py-2.5 text-right text-ink-600">{item.quantity.toLocaleString('tr-TR')}{raw.entered ? ` ${item.unit}` : ''}{raw.entered && <span className="block text-xs text-ink-400 whitespace-nowrap">{baseNote(raw, raw.unit ?? raw.product?.unit)}</span>}</td>
                             <td className="px-3 py-2.5 text-right text-ink-600">{fmt(item.unitPrice)}</td>
                             <td className="px-3 py-2.5 text-right text-ink-600">{fmt(tutar)}</td>
                             <td className="px-3 py-2.5 text-right text-ink-500">{fmt(indirimTL)}</td>

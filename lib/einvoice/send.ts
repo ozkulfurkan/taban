@@ -1,6 +1,7 @@
 // Satış faturasını e-Fatura / e-Arşiv olarak entegratöre gönderir.
 // Akış: eksik kontrolü → tür seçimi (mükellef → e-Fatura, değil → e-Arşiv) → EDocument (QUEUED) → sağlayıcı → SENT ya da ERROR.
 // Hata alan belge aynı UUID ve numarayla yeniden denenir (entegratöre ulaşmışsa aynı UUID mükerrer kaydı önler).
+import { shownLine } from '@/lib/pack';
 import { bankInfoLines } from '@/lib/bank-info';
 import { FOREIGN_BUYER_VKN, isTurkey } from '@/lib/countries';
 import { randomUUID } from 'crypto';
@@ -176,7 +177,7 @@ export async function docInput(inv: Loaded, settings: any, doc: { kind: DocKind;
       taxId: (c.taxId ?? '').replace(/\s/g, ''), name: c.name, taxOffice: c.taxOffice, address: c.address,
       city: c.city, district: c.district, country: c.country, email: c.email, phone: c.phone,
     },
-    lines: inv.items.map((it) => {
+    lines: inv.items.map(shownLine).map((it) => {
       const sz = sizesText(it.sizes as any);
       const note = [sz ? `Numaralar: ${sz}` : '', it.notes ?? ''].filter(Boolean).join(' · ');
       return {
@@ -226,7 +227,7 @@ export async function applySaleTax(inv: Loaded, body: any): Promise<{ ok: true }
   const v = validateInvoiceInput({
     ...t,
     vatRate: body?.vatRate ?? inv.vatRate,
-    items: inv.items.map(it => ({ description: it.description, productId: it.productId, quantity: it.quantity, unitPrice: it.unitPrice, discount: it.discount, notes: it.notes, gtip: it.gtip })),
+    items: inv.items.map(it => ({ description: it.description, productId: it.productId, quantity: it.quantity, unitPrice: it.unitPrice, discount: it.discount, notes: it.notes, gtip: it.gtip, entered: it.entered })),
   }, { defaultVatRate: inv.vatRate, taxFallback: inv as any, isReturn: false });
   if (!v.ok) return v;
   const { subtotal, vatRate, vatAmount, total, tax } = v;

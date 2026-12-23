@@ -5,12 +5,13 @@ import { companyProfile } from '@/lib/company-profile';
 import { isSized, sizeWord, sumSizes } from '@/lib/sizes';
 import LineSizes from './line-sizes';
 import { useSession } from 'next-auth/react';
+import { packOf } from '@/lib/pack';
 import { isPairUnit } from '@/lib/order-units';
 import { useEffect, useMemo, useState } from 'react';
 import { X, Plus, Check, Info } from '@/app/components/icons';
 import { toPriceInput, fromPriceInput, normalizePriceInput, blockDot } from '@/lib/price-input';
 import { stockTextClass, fmtQty } from '@/lib/stock-display';
-import { type DocKind, type DocLine, type LineType, lineGross, lineNet, isPurchaseKind } from '@/lib/document-lines';
+import { type DocKind, type DocLine, type LineType, lineBaseQty, lineGross, lineNet, isPurchaseKind } from '@/lib/document-lines';
 import { ACCENTS, type Accent, useDocText } from './shared';
 import PartColorPicker from '@/app/components/part-color-picker';
 import { colorSlots, descriptionWithColor, splitDescriptionColor } from '@/lib/part-colors';
@@ -71,6 +72,17 @@ export default function LineModal({
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
 
+  // Satışta her bedenin kalanı gösterilir (engellemez); beden stoğu henüz sayılmamışsa yazılmaz
+  const [sizeStock, setSizeStock] = useState<Record<string, number> | null>(null);
+  const stockOf = kind === 'sale' && product && product.trackStock !== false && isSized(product) && companyProfile(companyType).productOptions ? product.id : null;
+  useEffect(() => {
+    setSizeStock(null);
+    if (!stockOf) return;
+    let live = true;
+    fetch(`/api/products/${stockOf}/beden-stok`).then(r => (r.ok ? r.json() : null)).then(d => { if (live && d?.started) setSizeStock(d.sizes); }).catch(() => {});
+    return () => { live = false; };
+  }, [stockOf]);
+
   const priceFor = (type: LineType, ref: any): string => {
     if (type === 'material') return ref.currency === currency || !ref.currency ? toPriceInput(ref.pricePerKg ?? '') : '';
     const special = !isPurchase ? customerPrices?.[ref.id] : undefined;
@@ -80,7 +92,7 @@ export default function LineModal({
 
   const choose = (type: LineType, id: string) => {
     if (!id) {
-      setLine(p => ({ ...p, itemType: isPurchase ? p.itemType : 'free', productId: undefined, materialId: undefined }));
+      setLine(p => ({ ...p, itemType: isPurchase ? p.itemType : 'free', productId: undefined, materialId: undefined, pack: undefined, sizes: undefined }));
       setPartMaterials({});
       return;
     }
@@ -94,6 +106,7 @@ export default function LineModal({
       materialId: type === 'material' ? ref.id : undefined,
       description: ref.name,
       sizes: undefined,
+      pack: undefined,
       unitPrice: priceFor(type, ref) || p.unitPrice,
     }));
   };
@@ -131,6 +144,14 @@ export default function LineModal({
     if (material) return { value: material.stock, unit: materialUnit(material) };
     return null;
   }, [product, material, parts.length]);
+
+  // Diğer birim (koli): fiyat da birlikte çevrilir; kayıtlı kalemin çevrimi ürün kartında değişmiş olabilir
+  const pack = product ? line.pack ?? packOf(product) : null;
+  const setPack = (on: boolean) => setLine(p => {
+    if (!pack || on === !!p.pack) return p;
+    const price = fromPriceInput(p.unitPrice);
+    return { ...p, pack: on ? pack : undefined, sizes: on ? undefined : p.sizes, unitPrice: price ? toPriceInput(Math.round((on ? price * pack.size : price / pack.size) * 10000) / 10000) : p.unitPrice };
+  });
 
   const qtyLabel = material ? `${tx('qty')} (${materialUnit(material)})` : tx('qty');
   const priceLabel = material ? `${tx('unitPrice')} (/${materialUnit(material)})` : tx('unitPrice');
@@ -189,10 +210,21 @@ export default function LineModal({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-ink-500 mb-1">{qtyLabel}</label>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="block text-xs font-medium text-ink-500">{qtyLabel}</label>
+                {pack && product && (
+                  <div className="inline-flex rounded-md border border-ink-200 overflow-hidden text-xs" role="group" aria-label="Birim" data-testid="line-pack">
+                    {[false, true].map(on => (
+                      <button key={String(on)} type="button" aria-pressed={!!line.pack === on} onClick={() => setPack(on)}
+                        className={`px-2 py-0.5 ${!!line.pack === on ? `${a.solid} text-white` : 'text-ink-600 hover:bg-ink-50'}`}>{on ? pack.unit : product.unit}</button>
+                    ))}
+                  </div>
+                )}
+              </div>
               <input type="text" inputMode="decimal" value={line.quantity}
                 onChange={e => set('quantity', normalizePriceInput(e.target.value))} onKeyDown={blockDot}
                 className={`${input} text-right`} />
+              {line.pack && product && <p className="text-xs mt-1 text-ink-500" data-testid="line-pack-base">= {fmtQty(lineBaseQty(line))} {product.unit} (1 {line.pack.unit} = {fmtQty(line.pack.size)} {product.unit})</p>}
               {stockInfo && (
                 <p className={`text-xs mt-1 font-medium ${stockTextClass(stockInfo.value, 'text-emerald-600')}`}>
                   {tx('stock')}: {fmtQty(stockInfo.value)} {stockInfo.unit}
@@ -216,8 +248,8 @@ export default function LineModal({
             </div>
           </div>
 
-          {!isPurchase && product && isSized(product) && (product.sizes ?? []).length > 0 && (
-            <LineSizes key={product.id} sizes={product.sizes} word={sizeWord(product.unit) === 'beden' ? 'Beden' : 'Numara'} value={line.sizes}
+          {product && !line.pack && isSized(product) && (product.sizes ?? []).length > 0 && (
+            <LineSizes key={product.id} sizes={product.sizes} word={sizeWord(product.unit) === 'beden' ? 'Beden' : 'Numara'} value={line.sizes} stock={sizeStock}
               onChange={sizes => setLine(p => ({ ...p, sizes, ...(sizes ? { quantity: toPriceInput(sumSizes(sizes)) } : {}) }))} />
           )}
 

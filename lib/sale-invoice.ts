@@ -1,5 +1,6 @@
 // Satış / satış iadesi kaydı: fatura ekranı (/api/invoices) ve sevk fişi (lib/dispatch.ts) aynı kodu kullanır.
 // Belge numarası, kalem doğrulaması, ürün stoğu ve (taban üreticisinde) reçeteden hammadde düşümü burada.
+import type { Prisma } from '@prisma/client';
 import { deductsAtSale } from '@/lib/production';
 import { materialUsage } from '@/lib/material-needs';
 import { prisma } from '@/lib/prisma';
@@ -22,7 +23,11 @@ export type SaleInvoiceResult =
  * proformaId: satış bir proformadan çevriliyor; bağ satışla aynı işlemde yazılır (ikinci kez çevrilemez).
  * Müşterinin para birimi kullanılır; farklı para birimi gelirse hata.
  */
-export async function createSaleInvoice(companyId: string, userId: string | null, body: any): Promise<SaleInvoiceResult> {
+export async function createSaleInvoice(
+  companyId: string, userId: string | null, body: any,
+  /** Satışla aynı işlemde çalışır; hata atarsa satış da yazılmaz (tekrarlayan satışın sıradaki günü) */
+  also?: (tx: Prisma.TransactionClient, invoiceId: string) => Promise<void>,
+): Promise<SaleInvoiceResult> {
   const { items = [], isReturn = false, ...rest } = body ?? {};
   if (!rest.customerId) return { ok: false, error: 'Müşteri seçilmedi', status: 400 };
 
@@ -89,6 +94,7 @@ export async function createSaleInvoice(companyId: string, userId: string | null
       const claimed = await tx.proforma.updateMany({ where: { id: proformaId, companyId, invoiceId: null }, data: { invoiceId: created.id } });
       if (claimed.count !== 1) throw new ProformaConvertedError();
     }
+    if (also) await also(tx, created.id);
     if (collect.value) await writeCollection(tx, companyId, collect.value, { customerId: rest.customerId, currency: created.currency, date: invoiceDate, invoiceNo: resolvedInvoiceNo });
     return created;
   });

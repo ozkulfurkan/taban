@@ -3,9 +3,8 @@
 import { orderUnit } from '@/lib/order-units';
 import { X, Loader2, CheckCircle, AlertTriangle } from '@/app/components/icons';
 import { fmtQty } from '@/lib/stock-display';
-import { fromPriceInput } from '@/lib/price-input';
 import { partNeed, partUnit } from '@/lib/material-needs';
-import type { DocLine } from '@/lib/document-lines';
+import { lineBaseQty, type DocLine } from '@/lib/document-lines';
 import { useDocText } from './shared';
 
 export type Deduction = { name: string; parts: string; kgAmount: number; unit: string; currentStock: number };
@@ -17,7 +16,7 @@ export function stockImpact(lines: DocLine[], products: any[], materials: any[],
   const qtyByProduct = new Map<string, number>();
   for (const l of lines) {
     if (!l.productId) continue;
-    const qty = fromPriceInput(l.quantity);
+    const qty = lineBaseQty(l);
     qtyByProduct.set(l.productId, (qtyByProduct.get(l.productId) ?? 0) + qty);
     const product = products.find(p => p.id === l.productId);
     for (const part of (deduct && product?.parts) || []) {

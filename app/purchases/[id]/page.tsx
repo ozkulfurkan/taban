@@ -1,5 +1,7 @@
 'use client';
 
+import { baseNote, shownLine } from '@/lib/pack';
+import { proformaSizes } from '@/lib/proforma';
 import { useEffect, useState, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -335,7 +337,8 @@ export default function PurchaseDetailPage() {
                   </thead>
                   <tbody className="divide-y divide-ink-100">
                     {purchaseMaterials.map((pm: any, idx: number) => {
-                      const tutar = (pm.kgAmount ?? 0) * (pm.pricePerKg ?? 0);
+                      const shown = shownLine({ quantity: pm.kgAmount ?? 0, unitPrice: pm.pricePerKg ?? 0, unit: purchaseLineUnit(pm), entered: pm.entered });
+                      const tutar = shown.quantity * shown.unitPrice;
                       return (
                         <tr key={pm.id} className="hover:bg-ink-50/50">
                           <td className="px-4 py-3 text-center text-xs text-ink-400">{idx + 1}</td>
@@ -360,13 +363,15 @@ export default function PurchaseDetailPage() {
                             )}
                           </td>
                           <td className="px-4 py-3 text-right">
-                            <p className="font-semibold text-ink-700">{pm.kgAmount.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {purchaseLineUnit(pm)}</p>
+                            <p className="font-semibold text-ink-700">{shown.quantity.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {shown.unit}</p>
+                            {pm.entered && <p className="text-xs text-ink-500">{baseNote({ quantity: pm.kgAmount, entered: pm.entered }, purchaseLineUnit(pm))}</p>}
+                            {pm.sizes && <p className="text-xs text-ink-500">{proformaSizes(pm.sizes)}</p>}
                             <p className="text-xs text-ink-400">
                               Stok: {(pm.material?.stock ?? pm.product?.stock ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {purchaseLineUnit(pm)}
                             </p>
                           </td>
                           <td className="px-4 py-3 text-right text-ink-600">
-                            {pm.pricePerKg ? pm.pricePerKg.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : <span className="text-ink-300">—</span>}
+                            {shown.unitPrice ? shown.unitPrice.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : <span className="text-ink-300">—</span>}
                           </td>
                           <td className="px-4 py-3 text-right font-semibold text-ink-700">
                             {tutar > 0 ? tutar.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : <span className="text-ink-300">—</span>}

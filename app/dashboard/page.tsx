@@ -13,6 +13,7 @@ import {
 } from '@/app/components/icons';
 import Link from 'next/link';
 import PendingOrdersWidget from '@/app/components/pending-orders-widget';
+import RecurringDue from '@/app/invoices/recurring-due';
 import { RemindersWidget } from '@/app/components/reminders';
 import { WidgetShell, SortablePairShell } from '@/app/components/widget-shell';
 import {
@@ -307,6 +308,7 @@ export default function DashboardPage() {
         </div>
 
         <LinkRequests />
+        <RecurringDue />
         <FirstSteps state={data?.firstSteps} user={user} />
 
         {/* Kur alınamadı uyarısı */}

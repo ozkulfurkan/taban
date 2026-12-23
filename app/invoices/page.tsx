@@ -1,11 +1,13 @@
 'use client';
 
+import { shownLine } from '@/lib/pack';
 import { useEffect, useState } from 'react';
 import AppShell from '@/app/components/app-shell';
 import { useLanguage } from '@/lib/i18n/language-context';
 import { Plus, Loader2, Minus, ShoppingCart, User, Printer, Trash2, Search, AlertTriangle } from '@/app/components/icons';
 import Link from 'next/link';
 import { KIND_LABEL, STATUS_LABEL, STATUS_TONE, LOCKING_STATUSES, GIB_DELETE_CONFIRM } from '@/app/invoices/einvoice-card';
+import RecurringDue from '@/app/invoices/recurring-due';
 import DocTabs from '@/app/invoices/doc-tabs';
 import { Pager } from '@/app/components/pager';
 import { useSearchParams } from 'next/navigation';
@@ -106,6 +108,7 @@ export default function InvoicesPage() {
           </div>
         </div>
 
+        <RecurringDue />
         <DocTabs active="sales" customerId={customerIdParam} />
 
         {customerIdParam && (
@@ -247,11 +250,11 @@ export default function InvoicesPage() {
                                   </tr>
                                 </thead>
                                 <tbody className="divide-y divide-ink-100 bg-white">
-                                  {inv.items.map((item: any) => (
+                                  {inv.items.map(shownLine).map((item: any) => (
                                     <tr key={item.id}>
                                       <td className="px-4 py-2.5 text-ink-700">
                                         {item.quantity > 0 && (
-                                          <span className="text-ink-400 mr-1">{item.quantity} x</span>
+                                          <span className="text-ink-400 mr-1">{item.quantity.toLocaleString('tr-TR')}{item.entered ? ` ${item.unit}` : ''} x</span>
                                         )}
                                         {item.description}
                                       </td>

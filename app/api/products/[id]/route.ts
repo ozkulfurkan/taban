@@ -1,3 +1,4 @@
+import { packFields } from '@/lib/pack';
 import { companyProfile } from '@/lib/company-profile';
 import { cleanSizeList } from '@/lib/sizes';
 import { productOptions } from '@/lib/product-options';
@@ -66,6 +67,8 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
       ? (Math.abs(newStock - loadedStock) > 1e-9 ? { stock: { increment: newStock - loadedStock } } : {})
       : { stock: newStock };
 
+  const pack = packFields(companyProfile(user.companyType).productOptions ? productFields : {}, unit);
+  if (!pack.ok) return NextResponse.json({ error: pack.error }, { status: 400 });
   const options = productOptions(companyProfile(user.companyType), productFields);
   await prisma.$transaction(async (tx) => {
     await tx.product.updateMany({
@@ -80,6 +83,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
         currency: productFields.currency || 'USD',
         ...(options.trackStock === false ? {} : stockChange),
         ...options,
+        ...pack.data,
         notes: productFields.notes || null,
         categoryId: productFields.categoryId || null,
         sizes: cleanSizeList(productFields.sizes),

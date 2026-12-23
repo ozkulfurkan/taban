@@ -1,6 +1,7 @@
 // Proforma faturanın ve satış belgesinin PDF'i (A4, Türkçe / İngilizce). Tek üretici: web yazdırma, mobil paylaşma ve e-posta aynı belgeyi kullanır.
 // Yalnız sunucuda çalışır (gömülü yazı tipi büyük). Tasarım: üstte bordo şerit, firma ve belge kimliği; müşteri ve koşullar
 // yan yana iki kart; ince çizgili kalem tablosu; sağda toplamlar ve bordo genel toplam; altta banka, not ve imza alanı.
+import { shownLine } from '@/lib/pack';
 import type { jsPDF } from 'jspdf';
 import { BORDO, INK, LINE, MUTED, SOFT, drawCompany, drawFooter, newPdf, pdfFont, placeOf, type PdfCompany } from '@/lib/pdf-letterhead';
 import { formatIban, parseBankInfo } from '@/lib/bank-info';
@@ -43,7 +44,7 @@ export async function proformaPdf({ proforma: p, company, lang, sale }: Proforma
   const cur = (n: number) => `${money(n)} ${p.currency}`;
   const day = (d: Date | string) => new Date(d).toLocaleDateString(lang === 'en' ? 'en-GB' : 'tr-TR',
     { timeZone: 'Europe/Istanbul', day: '2-digit', month: lang === 'en' ? 'short' : '2-digit', year: 'numeric' });
-  const items = (Array.isArray(p.items) ? p.items : []) as ProformaItem[];
+  const items = ((Array.isArray(p.items) ? p.items : []) as ProformaItem[]).map(shownLine);
 
   const font = pdfFont(doc);
   const wrap = (s: string, w: number): string[] => doc.splitTextToSize(s, w);

@@ -1,5 +1,6 @@
 import { parseAmount, parseAmountOr, invoiceTotals } from '@/lib/money';
 import { parseDateInput } from '@/lib/time';
+import { cleanEntered, shownLine, type Entered } from '@/lib/pack';
 import { cleanSizes } from '@/lib/shipment';
 import { parseEInvoiceTax, forcesZeroVat, vatNotCollected, withholdingAmount, normalizeGtip, type EInvoiceTax } from '@/lib/einvoice/codes';
 
@@ -23,6 +24,8 @@ export type NormalizedLine = {
   sizes?: Record<string, number>;
   /** GTİP (boşsa kayıtta ürün kartından alınır) */
   gtip?: string | null;
+  /** Diğer birimle girildiyse yazıldığı hali (2 koli); quantity ve unitPrice ürünün kendi biriminde */
+  entered?: Entered;
 };
 
 type Result =
@@ -85,10 +88,11 @@ export function validateInvoiceInput(body: any, opts: { defaultVatRate?: number;
       partVariantsData: Array.isArray(i.partVariantsData) && i.partVariantsData.length > 0 ? i.partVariantsData : undefined,
       sizes: invoiceSizes(i.sizes, quantity),
       gtip: normalizeGtip(i.gtip),
+      entered: i.productId ? cleanEntered(i.entered, quantity, unitPrice) : undefined,
     });
   }
 
-  const totals = invoiceTotals(lines, vatRate);
+  const totals = invoiceTotals(lines.map(shownLine), vatRate);
   const withheld = tax.einvoiceType === 'TEVKIFAT' ? withholdingAmount(totals.vatAmount, tax.withholdingRate) : 0;
   return {
     ok: true,

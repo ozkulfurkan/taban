@@ -2,6 +2,7 @@
 // Ekrandaki girişler Türkçe biçimde tutulur ("12,50"); hesaplarda sayıya çevrilir.
 import { fromPriceInput, toPriceInput } from './price-input';
 import { round2 } from './money';
+import { toBase, type Entered, type Pack } from './pack';
 
 export type DocKind = 'sale' | 'return' | 'purchase' | 'purchaseReturn';
 
@@ -22,6 +23,8 @@ export interface DocLine {
   partVariantsData?: Array<{ partId: string; materialId: string }>;
   /** Asorti (numara → çift); sunucu yalnız toplam miktara eşitse saklar */
   sizes?: Record<string, number>;
+  /** Seçiliyse miktar ve fiyat bu birimde yazılır (koli); kayıtta ürünün kendi birimine çevrilir */
+  pack?: Pack;
 }
 
 let seq = 0;
@@ -29,6 +32,21 @@ export const newLineKey = () => `l${Date.now().toString(36)}${(seq++).toString(3
 
 export function emptyLine(prefill: Partial<DocLine> = {}): DocLine {
   return { key: newLineKey(), itemType: 'free', description: '', quantity: '1', unitPrice: '', discount: '0', notes: '', ...prefill };
+}
+
+/** Kalemin ürünün kendi birimindeki miktarı (stok, reçete, beden toplamı) */
+export const lineBaseQty = (l: Pick<DocLine, 'quantity' | 'pack'>) => (l.pack ? toBase(fromPriceInput(l.quantity), 0, l.pack).quantity : fromPriceInput(l.quantity));
+
+/** Kaydedilecek miktar ve fiyat; diğer birimle girildiyse yazıldığı hali de */
+function lineAmounts(l: DocLine): { quantity: number; unitPrice: number; entered?: Entered } {
+  const qty = fromPriceInput(l.quantity), price = fromPriceInput(l.unitPrice);
+  return l.pack ? { ...toBase(qty, price, l.pack), entered: { unit: l.pack.unit, qty, price } } : { quantity: qty, unitPrice: price };
+}
+
+/** Kayıtlı kalem diğer birimle girilmişse ekranda o birimle açılır */
+function fromEntered(e: any, quantity: number): Pick<DocLine, 'quantity' | 'unitPrice' | 'pack'> | null {
+  if (!e || !(Number(e.qty) > 0)) return null;
+  return { quantity: toPriceInput(e.qty), unitPrice: toPriceInput(e.price), pack: { unit: e.unit, size: Math.round((quantity / e.qty) * 1e6) / 1e6 } };
 }
 
 export function lineGross(l: Pick<DocLine, 'quantity' | 'unitPrice'>) {
@@ -58,6 +76,7 @@ export function lineFromInvoiceItem(i: any): DocLine {
     notes: i.notes ?? '',
     partVariantsData: Array.isArray(i.partVariantsData) && i.partVariantsData.length ? i.partVariantsData : undefined,
     sizes: i.sizes && typeof i.sizes === 'object' && !Array.isArray(i.sizes) ? i.sizes : undefined,
+    ...fromEntered(i.entered, i.quantity),
   };
 }
 
@@ -77,6 +96,8 @@ export function lineFromPurchaseMaterial(pm: any): DocLine {
     unitPrice: toPriceInput(pm.pricePerKg ?? ''),
     discount: '0',
     notes: '',
+    sizes: pm.sizes && typeof pm.sizes === 'object' && !Array.isArray(pm.sizes) ? pm.sizes : undefined,
+    ...fromEntered(pm.entered, pm.kgAmount),
   };
 }
 
@@ -85,8 +106,7 @@ export function invoiceItemsPayload(lines: DocLine[]) {
   return lines.map(l => ({
     productId: l.productId || null,
     description: l.description,
-    quantity: fromPriceInput(l.quantity),
-    unitPrice: fromPriceInput(l.unitPrice),
+    ...lineAmounts(l),
     discount: fromPriceInput(l.discount || '0'),
     notes: l.notes || null,
     partVariantsData: l.partVariantsData ?? null,
@@ -95,14 +115,18 @@ export function invoiceItemsPayload(lines: DocLine[]) {
 }
 
 export function purchaseItemsPayload(lines: DocLine[], subcontractorId?: string) {
-  return lines.map(l => ({
+  return lines.map(l => {
+    const { quantity: qty, unitPrice, entered } = lineAmounts(l);
+    return {
     productId: l.itemType === 'product' ? l.productId || null : null,
     materialId: l.itemType === 'material' ? l.materialId || null : null,
     subcontractorId: l.itemType === 'material' && subcontractorId ? subcontractorId : null,
     description: l.description,
-    qty: fromPriceInput(l.quantity),
-    unitPrice: fromPriceInput(l.unitPrice),
-  }));
+    qty, unitPrice,
+    ...(entered ? { entered } : {}),
+    ...(l.sizes ? { sizes: l.sizes } : {}),
+    };
+  });
 }
 
 // Kaydetmeden önce satır kontrolü; hata metni ya da null

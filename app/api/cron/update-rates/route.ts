@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { sendDailySummaries } from '@/lib/daily-summary';
+import { runDueRecurringSales } from '@/lib/recurring-run';
 import { sendDueReminders } from '@/lib/reminders';
 import { backfillRates, parseTcmbXml, saveRates } from '@/lib/exchange-rates';
 
@@ -19,6 +20,8 @@ export async function GET(req: NextRequest) {
   const summary = await sendDailySummaries().catch(e => { console.error('daily-summary', e); return { error: String(e) }; });
   // Ödeme hatırlatıcıları: o günün (ve kaçırılmış) hatırlatıcıları atanan kişiye bildirilir
   const reminders = await sendDueReminders().catch(e => { console.error('reminders', e); return { error: String(e) }; });
+  // Tekrarlayan satışlar: otomatik olanlar kesilir, diğerleri bildirilir
+  const recurring = await runDueRecurringSales().catch(e => { console.error('recurring-sales', e); return { error: String(e) }; });
 
   try {
     const res = await fetch('https://www.tcmb.gov.tr/kurlar/today.xml', {
@@ -64,9 +67,10 @@ export async function GET(req: NextRequest) {
       updatedAt: new Date().toISOString(),
       summary,
       reminders,
+      recurring,
     });
   } catch (e: any) {
     console.error('Cron update-rates error:', e);
-    return NextResponse.json({ error: e.message, summary, reminders }, { status: 502 });
+    return NextResponse.json({ error: e.message, summary, reminders, recurring }, { status: 502 });
   }
 }

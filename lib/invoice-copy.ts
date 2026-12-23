@@ -1,14 +1,15 @@
 // Satış kopyalama (saf modül, testli; web ve mobil ortak): kalemler yeni belgeye taşınır.
 // Fiyat önceliği: yeni carinin o ürün için özel fiyatı (aynı dövizde) → kaynak fiyat (döviz farklıysa güncel kurla çevrilir).
+import type { Entered } from './pack';
 import { convertAmount, type Rates } from './fx';
 
 export type CopySourceItem = {
   productId?: string | null; description?: string | null; quantity: number; unitPrice: number; discount?: number | null;
-  notes?: string | null; partVariantsData?: unknown; sizes?: unknown;
+  notes?: string | null; partVariantsData?: unknown; sizes?: unknown; entered?: unknown;
 };
 export type CopiedItem = {
   productId: string | null; description: string; quantity: number; unitPrice: number | null; discount: number;
-  notes: string; partVariantsData?: unknown[]; sizes?: Record<string, number>;
+  notes: string; partVariantsData?: unknown[]; sizes?: Record<string, number>; entered?: Entered;
 };
 
 export function copyInvoiceItems(
@@ -28,6 +29,7 @@ export function copyInvoiceItems(
       price = convertAmount(i.unitPrice, opts.from, opts.to, opts.rates);
       if (price == null) missing = true; else converted = true;
     }
+    const e = i.entered as Entered | null | undefined;
     return {
       productId: i.productId || null,
       description: i.description ?? '',
@@ -36,6 +38,8 @@ export function copyInvoiceItems(
       discount: i.discount ?? 0,
       notes: i.notes ?? '',
       partVariantsData: Array.isArray(i.partVariantsData) && i.partVariantsData.length ? i.partVariantsData : undefined,
+      // Koliyle yazılmış kalem koli olarak kopyalanır; fiyat değiştiyse koli fiyatı da değişir
+      entered: e && e.qty > 0 && price != null ? { ...e, price: price === i.unitPrice ? e.price : Math.round(price * (i.quantity / e.qty) * 10000) / 10000 } : undefined,
       sizes: i.sizes && typeof i.sizes === 'object' && !Array.isArray(i.sizes) ? (i.sizes as Record<string, number>) : undefined,
     };
   });

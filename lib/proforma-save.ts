@@ -29,7 +29,7 @@ export async function proformaFields(companyId: string, customerId: string, body
     return {
       productId: l.productId, code: p?.code ?? null, description: l.description, quantity: l.quantity, unit: p?.unit ?? null,
       unitPrice: l.unitPrice, discount: l.discount, total: l.total, notes: text(l.notes, 500), gtip: l.gtip || p?.gtip || null,
-      ...(l.sizes ? { sizes: l.sizes } : {}), ...(l.partVariantsData ? { partVariantsData: l.partVariantsData } : {}),
+      ...(l.sizes ? { sizes: l.sizes } : {}), ...(l.entered ? { entered: l.entered } : {}), ...(l.partVariantsData ? { partVariantsData: l.partVariantsData } : {}),
     };
   });
   const date = parseDocDate(body.date) ?? nowUtc();
