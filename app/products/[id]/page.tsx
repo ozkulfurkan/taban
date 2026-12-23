@@ -25,6 +25,8 @@ import UnitSelect from '@/app/components/unit-select';
 import { companyProfile } from '@/lib/company-profile';
 import { isDecimalUnit } from '@/lib/units';
 import ProductionEntry from './production-entry';
+import SizeStockCard from './size-stock-card';
+import { packOf } from '@/lib/pack';
 
 
 const CURRENCIES = ['USD', 'EUR', 'TRY'];
@@ -591,9 +593,11 @@ export default function ProductDetailPage() {
                 {editing && profile.productOptions && (
                   <div className="px-4 py-3 space-y-3">
                     <ProductOptions unit={editForm.unit || 'adet'} sized={editForm.sized ?? null} trackStock={editForm.trackStock !== false}
-                      onSized={v => setEditForm((p: any) => ({ ...p, sized: v }))} onTrackStock={v => setEditForm((p: any) => ({ ...p, trackStock: v }))} />
+                      onSized={v => setEditForm((p: any) => ({ ...p, sized: v }))} onTrackStock={v => setEditForm((p: any) => ({ ...p, trackStock: v }))}
+                      pack={{ unit: editForm.packUnit ?? '', size: String(editForm.packSize ?? '') }} onPack={v => setEditForm((p: any) => ({ ...p, packUnit: v.unit || null, packSize: v.size || null }))} />
                   </div>
                 )}
+                {!editing && packOf(product) && <div className="flex items-center px-4 py-2.5" data-testid="product-pack-info"><span className="text-xs font-semibold text-ink-500 w-32">İkinci birim</span><span className="text-sm text-ink-700">1 {product.packUnit} = {Number(product.packSize).toLocaleString('tr-TR')} {product.unit}</span></div>}
                 {(!profile.productOptions || isSized(editing ? { unit: editForm.unit, sized: editForm.sized } : product)) && <div className="px-4 py-2.5">
                   <span className="text-xs font-semibold text-ink-500 block mb-2">{profile.productOptions ? 'Bedenler' : 'Boylar'}</span>
                   {editing ? (
@@ -626,6 +630,7 @@ export default function ProductDetailPage() {
                   </span>
                 </div>
                 {profile.recipe && <ProductionEntry product={product} onStock={stock => setProduct((p: any) => ({ ...p, stock }))} />}
+                {profile.productOptions && isSized(product) && <SizeStockCard product={product} onStock={stock => setProduct((p: any) => ({ ...p, stock }))} />}
                 <div className="space-y-2">
                   {profile.recipe && <p className="text-xs font-medium text-ink-500">Elle düzeltme</p>}
                   <DecimalInput

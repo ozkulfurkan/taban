@@ -1,5 +1,6 @@
 'use client';
 
+import { shownLine } from '@/lib/pack';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -38,7 +39,7 @@ export default function ProformaDetailPage() {
 
   if (!p) return <AppShell>{error ? <p className="text-center py-16 text-ink-500">{error}</p> : <div className="flex justify-center py-16"><Loader2 className="w-8 h-8 animate-spin text-brand-700" /></div>}</AppShell>;
 
-  const items = p.items as ProformaItem[];
+  const items = (p.items as ProformaItem[]).map(shownLine);
   const hasDisc = items.some(i => i.discount > 0);
   const btn = 'flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium';
   const soft = `${btn} bg-ink-100 hover:bg-ink-200 text-ink-700`;

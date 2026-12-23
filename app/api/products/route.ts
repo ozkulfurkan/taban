@@ -1,6 +1,7 @@
 import { cleanSizeList } from '@/lib/sizes';
 import { productOptions } from '@/lib/product-options';
 import { companyProfile } from '@/lib/company-profile';
+import { packFields } from '@/lib/pack';
 import { cleanUnit } from '@/lib/units';
 import { NextRequest, NextResponse } from 'next/server';
 import { normalizeGtip } from '@/lib/einvoice/codes';
@@ -65,6 +66,8 @@ export async function POST(req: NextRequest) {
   const profile = companyProfile(user.companyType);
   const unit = body.unit ? cleanUnit(body.unit) : profile.defaultUnit;
   if (!unit) return NextResponse.json({ error: 'Geçersiz birim' }, { status: 400 });
+  const pack = packFields(profile.productOptions ? body : {}, unit);
+  if (!pack.ok) return NextResponse.json({ error: pack.error }, { status: 400 });
   const options = productOptions(profile, body);
   const product = await prisma.product.create({
     data: {
@@ -80,6 +83,7 @@ export async function POST(req: NextRequest) {
       koliCurrency: profile.costCurrency,
       stock: options.trackStock === false ? 0 : parseFloat(body.stock) || 0,
       ...options,
+      ...pack.data,
       notes: body.notes || null,
       categoryId: body.categoryId || null,
       sizes: cleanSizeList(body.sizes),

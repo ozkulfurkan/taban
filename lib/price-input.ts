@@ -3,7 +3,8 @@ import type { KeyboardEvent } from 'react';
 /** Convert a number/API value to comma-decimal display string: 123.45 → "123,45" */
 export const toPriceInput = (val: string | number | null | undefined): string => {
   if (val === null || val === undefined || val === '') return '';
-  return String(val).replace('.', ',');
+  // Koliden adede çevrilen fiyat uzun ondalık olabilir (8,3333333)
+  return String(typeof val === 'number' ? Math.round(val * 1e6) / 1e6 : val).replace('.', ',');
 };
 
 /** Parse a comma-decimal input string to float: "123,45" → 123.45 */

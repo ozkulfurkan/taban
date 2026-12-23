@@ -1,5 +1,6 @@
 'use client';
 
+import { shownLine } from '@/lib/pack';
 import { useSession } from 'next-auth/react';
 import CustomerProformas from '@/app/invoices/proforma/customer-proformas';
 import RelatedSamples from '@/app/samples/related-samples';
@@ -1265,10 +1266,10 @@ export default function CustomerDetailPage() {
                                     </tr>
                                   </thead>
                                   <tbody className="divide-y divide-ink-100 bg-white">
-                                    {inv.items.map((item: any) => (
+                                    {inv.items.map(shownLine).map((item: any) => (
                                       <tr key={item.id}>
                                         <td className="px-3 py-2 text-ink-700">
-                                          {item.quantity > 0 && <span className="text-ink-400 mr-1">{item.quantity} x</span>}
+                                          {item.quantity > 0 && <span className="text-ink-400 mr-1">{item.quantity.toLocaleString('tr-TR')}{item.entered ? ` ${item.unit}` : ''} x</span>}
                                           {item.product?.code && <span className="text-ink-400 font-mono mr-1 text-xs">[{item.product.code}]</span>}
                                           {item.description}
                                         </td>

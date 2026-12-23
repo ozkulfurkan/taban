@@ -1,3 +1,4 @@
+import { shownLine } from '@/lib/pack';
 import { prisma } from '@/lib/prisma';
 import { PDF_COMPANY } from '@/lib/pdf-company';
 import { parseDateInput, parseDateEndOfDay } from '@/lib/time';
@@ -34,6 +35,9 @@ export async function loadCustomerStatement(companyId: string, customerId: strin
       orderBy: [{ islemTarihi: 'asc' }],
     }),
   ]);
+
+  // Koli gibi diğer birimle girilen kalem ekstrede yazıldığı gibi görünür
+  for (const i of invoices) i.items = i.items.map(shownLine);
 
   const totalDebit = invoices.filter(i => !i.isReturn).reduce((s, i) => s + i.total, 0);
   const totalCredit = payments.reduce((s, p) => s + p.amount, 0)
@@ -73,10 +77,11 @@ export async function loadSupplierStatement(
     const { purchaseMaterials, ...rest } = p;
     return {
       ...rest,
-      items: (purchaseMaterials || []).map((m: any) => ({
+      items: (purchaseMaterials || []).map((m: any) => shownLine({
         description: m.material?.name || m.product?.name || '',
         quantity: m.kgAmount,
         unitPrice: m.pricePerKg ?? null,
+        entered: m.entered,
         total: m.pricePerKg != null ? Math.round(m.kgAmount * m.pricePerKg * 100) / 100 : null,
         product: m.product?.code ? { code: m.product.code } : null,
       })),

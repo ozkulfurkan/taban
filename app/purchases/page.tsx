@@ -1,5 +1,6 @@
 'use client';
 
+import { shownLine } from '@/lib/pack';
 import { useEffect, useState } from 'react';
 import AppShell from '@/app/components/app-shell';
 import { Plus, Loader2, ShoppingCart, Building2, Printer, Trash2, Package, Search, X, AlertTriangle } from '@/app/components/icons';
@@ -229,18 +230,19 @@ export default function PurchasesListPage() {
                                 </thead>
                                 <tbody className="divide-y divide-ink-100 bg-white">
                                   {p.purchaseMaterials.map((pm: any) => {
-                                    const tutar = (pm.kgAmount ?? 0) * (pm.pricePerKg ?? 0);
+                                    const shown = shownLine({ quantity: pm.kgAmount ?? 0, unitPrice: pm.pricePerKg ?? 0, unit: purchaseLineUnit(pm), entered: pm.entered });
+                                    const tutar = shown.quantity * shown.unitPrice;
                                     return (
                                       <tr key={pm.id}>
                                         <td className="px-4 py-2.5 text-ink-700">
-                                          <span className="text-ink-400 mr-1">{pm.kgAmount} {purchaseLineUnit(pm)}</span>
+                                          <span className="text-ink-400 mr-1">{shown.quantity.toLocaleString('tr-TR')} {shown.unit}</span>
                                           {pm.material?.name ?? (pm.product ? `${pm.product.name}${pm.product.code ? ` [${pm.product.code}]` : ''}` : '—')}
                                           {pm.subcontractor && (
                                             <span className="ml-2 text-xs text-amber-600">→ {pm.subcontractor.name}</span>
                                           )}
                                         </td>
                                         <td className="px-4 py-2.5 text-right text-ink-600">
-                                          {pm.pricePerKg ? pm.pricePerKg.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'}
+                                          {shown.unitPrice ? shown.unitPrice.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'}
                                         </td>
                                         <td className="px-4 py-2.5 text-right font-medium text-ink-800">
                                           {tutar > 0 ? tutar.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'}

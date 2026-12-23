@@ -9,6 +9,8 @@ export type ProformaItem = {
   notes: string | null; gtip?: string | null;
   sizes?: Record<string, number> | null;
   partVariantsData?: unknown;
+  /** Diğer birimle girildiyse { unit, qty, price } (lib/pack.ts) */
+  entered?: unknown;
 };
 export type ProformaLang = 'tr' | 'en';
 export type ProformaState = 'OPEN' | 'EXPIRED' | 'CONVERTED';

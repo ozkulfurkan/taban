@@ -1,5 +1,6 @@
 'use client';
 
+import { shownLine } from '@/lib/pack';
 import { amountInput, rateInput, round2, round4 } from '@/lib/money';
 import { SupplierUnbilledDespatches } from '@/app/components/unbilled-despatches';
 const fmtMoney = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -1268,15 +1269,16 @@ export default function SupplierDetailPage() {
                                   </thead>
                                   <tbody className="divide-y divide-ink-100 bg-white">
                                     {p.purchaseMaterials.map((pm: any) => {
-                                      const tutar = (pm.kgAmount ?? 0) * (pm.pricePerKg ?? 0);
+                                      const shown = shownLine({ quantity: pm.kgAmount ?? 0, unitPrice: pm.pricePerKg ?? 0, unit: purchaseLineUnit(pm), entered: pm.entered });
+                                      const tutar = shown.quantity * shown.unitPrice;
                                       return (
                                         <tr key={pm.id}>
                                           <td className="px-3 py-2 text-ink-700">
-                                            <span className="text-ink-400 mr-1">{pm.kgAmount} {purchaseLineUnit(pm)}</span>
+                                            <span className="text-ink-400 mr-1">{shown.quantity.toLocaleString('tr-TR')} {shown.unit}</span>
                                             {pm.material?.name}
                                           </td>
                                           <td className="px-3 py-2 text-right text-ink-600">
-                                            {pm.pricePerKg ? pm.pricePerKg.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'}
+                                            {shown.unitPrice ? shown.unitPrice.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'}
                                           </td>
                                           <td className="px-3 py-2 text-right font-medium text-ink-800">
                                             {tutar > 0 ? tutar.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'}

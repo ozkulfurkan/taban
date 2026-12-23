@@ -24,6 +24,9 @@ const ENTITY_LABELS: Record<string, string> = {
   Material: 'Hammadde',
   Stock: 'Stok',
   Purchase: 'Alış',
+  Proforma: 'Proforma',
+  RecurringSale: 'Tekrarlayan satış',
+  Production: 'Üretim',
 };
 
 const ACTION_COLORS: Record<string, string> = {

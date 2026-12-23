@@ -45,6 +45,7 @@ export default function NewProductPage() {
 
   const [sized, setSized] = useState<boolean | null>(null);
   const [trackStock, setTrackStock] = useState(true);
+  const [pack, setPack] = useState({ unit: '', size: '' });
   const [sizes, setSizes] = useState<string[]>([]);
 
   const set = (field: string, val: string) => setForm(prev => ({ ...prev, [field]: val }));
@@ -59,7 +60,7 @@ export default function NewProductPage() {
       unitPrice: fromPriceInput(form.unitPrice),
       categoryId: form.categoryId || null,
       // Seçilmediyse boş gider: çift bedenli, diğer birimler bedensiz sayılır
-      ...(profile.productOptions ? { sized, trackStock, sizes: isSized({ unit: form.unit, sized }) ? sizes : [], ...(trackStock ? {} : { stock: '0' }) } : {}),
+      ...(profile.productOptions ? { sized, trackStock, packUnit: pack.unit || null, packSize: pack.size || null, sizes: isSized({ unit: form.unit, sized }) ? sizes : [], ...(trackStock ? {} : { stock: '0' }) } : {}),
     });
     if (r.ok) { router.replace(`/products/${r.id}?edit=true&created=1`); return; }
     setSaveError(r.error);
@@ -117,7 +118,7 @@ export default function NewProductPage() {
             </div>}
             {profile.productOptions && (
               <div className="sm:col-span-2 space-y-3 rounded-lg border border-ink-200 p-3">
-                <ProductOptions unit={form.unit} sized={sized} trackStock={trackStock} onSized={setSized} onTrackStock={setTrackStock} />
+                <ProductOptions unit={form.unit} sized={sized} trackStock={trackStock} onSized={setSized} onTrackStock={setTrackStock} pack={pack} onPack={setPack} />
                 {isSized({ unit: form.unit, sized }) && (
                   <div>
                     <p className="text-xs font-medium text-ink-600 mb-1">Bedenler</p>

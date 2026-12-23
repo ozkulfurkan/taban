@@ -10,7 +10,7 @@ import { fmtQty } from '@/lib/stock-display';
 import { fromPriceInput, toPriceInput, normalizePriceInput, blockDot } from '@/lib/price-input';
 import { CURRENCIES } from '@/lib/money';
 import { useLeaveGuard } from '@/lib/use-leave-guard';
-import { type DocKind, type DocLine, docTotals, emptyLine, lineNet, lineProblem, isPurchaseKind } from '@/lib/document-lines';
+import { type DocKind, type DocLine, docTotals, emptyLine, lineBaseQty, lineNet, lineProblem, isPurchaseKind } from '@/lib/document-lines';
 import StickySaveBar from '@/app/components/sticky-save-bar';
 import BackLink from '@/app/components/back-link';
 import LineModal from './line-modal';
@@ -19,6 +19,7 @@ import StockConfirm, { stockImpact, type Deduction, type Shortage } from './stoc
 import { ACCENTS, type Accent, useDocText, fmtMoney } from './shared';
 import { materialUnit } from '@/lib/material-units';
 import { sumSizes } from '@/lib/sizes';
+import { baseNote } from '@/lib/pack';
 import { proformaSizes } from '@/lib/proforma';
 import { recentFirst } from '@/lib/recent-products';
 import { riskStatus } from '@/lib/money';
@@ -61,7 +62,7 @@ const asList = (d: any): any[] => (Array.isArray(d) ? d : d?.customers ?? d?.sup
 // Satış, iade ve alış belgelerinin (yeni ve düzenleme) ortak ekranı.
 export default function DocumentEditor({
   kind, mode, title, saveLabel, lockedPartyId, initialHeader, initialLines, prefillLines,
-  infoRows = [], notice, minLines = 1, confirmStock = false, onSubmit, extra, taxAdjust, proforma = false, top, onHeadChange, saveAndNew = false, belowTotals,
+  infoRows = [], notice, minLines = 1, confirmStock = false, onSubmit, extra, taxAdjust, proforma = false, top, onHeadChange, saveAndNew = false, belowTotals, dateLabel,
 }: {
   kind: DocKind;
   mode: 'new' | 'edit';
@@ -82,6 +83,8 @@ export default function DocumentEditor({
   taxAdjust?: { zeroVat: boolean; withholdingRate: number | null; vatNotCollected?: boolean };
   /** Proforma: numara otomatik; vade, irsaliye ve risk uyarısı gösterilmez (bakiyeye ve stoğa yansımaz) */
   proforma?: boolean;
+  /** Tarih alanının adı (ör. "İlk satış") */
+  dateLabel?: string;
   /** Başlığın altında (ör. Satış / Proforma seçimi) */
   top?: React.ReactNode;
   /** Seçili cari ve belge günü değişince (ekteki alanların varsayılanları için) */
@@ -114,6 +117,7 @@ export default function DocumentEditor({
   const { data: session } = useSession() || {};
   // Miktarın yanında yazılan birim; çift yazılmaz (bugünkü görünüm)
   const unitOf = (l: DocLine) => {
+    if (l.pack) return l.pack.unit;
     if (l.itemType === 'material') return materialUnit(materials.find(m => m.id === l.materialId));
     const u = l.productId ? products.find(p => p.id === l.productId)?.unit : null;
     return isPairUnit(u) ? '' : u;
@@ -417,7 +421,7 @@ export default function DocumentEditor({
             ))}
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className={label} htmlFor="doc-date">{tx('date')}</label>
+                <label className={label} htmlFor="doc-date">{dateLabel ?? tx('date')}</label>
                 <input id="doc-date" type="date" value={header.date} onChange={e => setField('date', e.target.value)} className={input} />
               </div>
               <div>
@@ -723,7 +727,8 @@ function LineName({ l, kind, products, tx }: { l: DocLine; kind: DocKind; produc
           ? <p className="text-xs text-brand-700 truncate">{product.parts.map((p: any) => p.name).join(', ')}</p>
           : needsRecipe(product, companyType) ? <p className="text-xs text-amber-600">⚠ {tx(companyProfile(companyType).recipeQuantity ? 'noRecipeShort' : 'noPartsShort')}</p> : null
       )}
-      {!isPurchaseKind(kind) && l.sizes && Math.abs(sumSizes(l.sizes) - fromPriceInput(l.quantity)) < 1e-9 && <p className="text-xs text-ink-500 truncate" data-testid="line-sizes-text">{proformaSizes(l.sizes)}</p>}
+      {l.pack && product && <p className="text-xs text-ink-500" data-testid="line-pack-text">{baseNote({ quantity: lineBaseQty(l), entered: { qty: 1 } }, product?.unit)}</p>}
+      {l.sizes && Math.abs(sumSizes(l.sizes) - lineBaseQty(l)) < 1e-9 && <p className="text-xs text-ink-500 truncate" data-testid="line-sizes-text">{proformaSizes(l.sizes)}</p>}
       {l.notes && <p className="text-xs text-ink-400 truncate">{l.notes}</p>}
     </div>
   );

@@ -5,6 +5,9 @@
 // Her kalem bir PurchaseMaterial satırı olarak saklanır (kgAmount = miktar).
 import type { Prisma } from '@prisma/client';
 import { parseAmount, round2 } from './money';
+import { cleanEntered, type Entered } from './pack';
+import { cleanSizes } from './shipment';
+import { sumSizes } from './sizes';
 import { materialUnits, productUnits } from './item-units';
 
 type Tx = Prisma.TransactionClient;
@@ -15,6 +18,8 @@ export type PurchaseLineInput = {
   subcontractorId?: string | null;
   qty: unknown;
   unitPrice: unknown;
+  sizes?: unknown;
+  entered?: unknown;
 };
 
 export type PurchaseLine = {
@@ -23,6 +28,10 @@ export type PurchaseLine = {
   subcontractorId: string | null;
   qty: number;
   unitPrice: number;
+  /** Beden dağılımı (toplamı miktara eşitse) */
+  sizes?: Record<string, number>;
+  /** Diğer birimle girildiyse yazıldığı hali (2 koli) */
+  entered?: Entered;
 };
 
 export type ValidatedLines = { ok: true; lines: PurchaseLine[]; total: number } | { ok: false; error: string };
@@ -40,9 +49,14 @@ export function validatePurchaseLines(items: unknown): ValidatedLines {
     const productId = i.productId || null;
     const materialId = productId ? null : i.materialId || null;
     if (!productId && !materialId) return { ok: false, error: `${k + 1}. kalem: ürün ya da hammadde seçin` };
-    lines.push({ productId, materialId, subcontractorId: materialId ? i.subcontractorId || null : null, qty, unitPrice });
+    const sizes = productId ? cleanSizes(i.sizes) : {};
+    const entered = productId ? cleanEntered(i.entered, qty, unitPrice) : undefined;
+    lines.push({
+      productId, materialId, subcontractorId: materialId ? i.subcontractorId || null : null, qty, unitPrice,
+      ...(sumSizes(sizes) === qty ? { sizes } : {}), ...(entered ? { entered } : {}),
+    });
   }
-  const total = round2(lines.reduce((s, l) => s + round2(l.qty * l.unitPrice), 0));
+  const total = round2(lines.reduce((s, l) => s + round2(l.entered ? l.entered.qty * l.entered.price : l.qty * l.unitPrice), 0));
   return { ok: true, lines, total };
 }
 
@@ -102,6 +116,8 @@ export async function applyPurchaseLines(tx: Tx, companyId: string, purchaseId: 
         subcontractorId: l.subcontractorId,
         kgAmount: l.qty,
         pricePerKg: l.unitPrice || null,
+        ...(l.sizes ? { sizes: l.sizes } : {}),
+        ...(l.entered ? { entered: l.entered } : {}),
       },
     });
     if (!noStock) await changeLineStock(tx, companyId, l, dir * l.qty);
