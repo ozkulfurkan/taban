@@ -13,7 +13,7 @@ export async function GET(_: NextRequest) {
   const stocks = await prisma.subcontractorStock.findMany({
     where: { subcontractorId: user.subcontractorId },
     include: {
-      material: { select: { id: true, name: true } },
+      material: { select: { id: true, name: true, unit: true } },
     },
     orderBy: { updatedAt: 'desc' },
   });

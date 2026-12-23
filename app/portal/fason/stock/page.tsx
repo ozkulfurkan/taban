@@ -1,5 +1,6 @@
 'use client';
 
+import { materialUnit } from '@/lib/material-units';
 import { useEffect, useState } from 'react';
 import { Loader2, Package, TrendingUp, TrendingDown, RotateCcw, Factory, Layers } from '@/app/components/icons';
 
@@ -83,10 +84,11 @@ export default function FasonStockPage() {
         </div>
       ) : (
         <>
-          <div className="bg-brand-50 border border-brand-200 rounded-xl px-4 py-3 flex items-center justify-between">
+          {/* Farklı birimler (kg, metre) toplanmaz */}
+          {stocks.every((s: any) => materialUnit(s.material) === 'kg') && <div className="bg-brand-50 border border-brand-200 rounded-xl px-4 py-3 flex items-center justify-between">
             <p className="text-sm font-medium text-brand-800">Toplam zimmet (tüm hammaddeler)</p>
             <p className="text-lg font-bold text-brand-900">{totalKg.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg</p>
-          </div>
+          </div>}
 
           <div className="bg-white rounded-xl shadow-card overflow-hidden border border-ink-200/80">
             <table className="w-full text-sm">
@@ -106,7 +108,7 @@ export default function FasonStockPage() {
                       <span className={`font-semibold ${s.quantity <= 0 ? 'text-ink-400' : 'text-ink-800'}`}>
                         {s.quantity.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </span>
-                      <span className="text-ink-400 ml-1 text-xs">kg</span>
+                      <span className="text-ink-400 ml-1 text-xs">{materialUnit(s.material)}</span>
                     </td>
                   </tr>
                 ))}
@@ -149,7 +151,7 @@ export default function FasonStockPage() {
                       {typeBadge(entry.type, entry.kgAmount)}
                     </td>
                     <td className={`px-4 py-3 text-right font-semibold ${entry.kgAmount > 0 ? 'text-emerald-600' : 'text-red-500'}`}>
-                      {entry.kgAmount > 0 ? '+' : '−'}{Math.abs(entry.kgAmount).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg
+                      {entry.kgAmount > 0 ? '+' : '−'}{Math.abs(entry.kgAmount).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {entry.unit}
                     </td>
                   </tr>
                 ))}

@@ -1,3 +1,4 @@
+import { materialUsage } from '@/lib/material-needs';
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
@@ -135,21 +136,12 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 
   const invoice = await prisma.$transaction(async (tx) => {
     if (items) {
-      // Eski hammadde stoğunu geri al (stok düşüldüyse, sadece SOLE_MANUFACTURER)
-      if (existing.stockDeducted && !existing.isReturn && user.companyType !== 'MATERIAL_SUPPLIER') {
-        for (const oldItem of existing.items) {
-          if (!oldItem.productId || !(oldItem as any).product) continue;
-          const pvData: Array<{ partId: string; materialId: string }> =
-            Array.isArray((oldItem as any).partVariantsData) ? (oldItem as any).partVariantsData : [];
-          for (const part of (oldItem as any).product.parts) {
-            const matId = pvData.find(pv => pv.partId === part.id)?.materialId ?? part.materialId;
-            if (!matId) continue;
-            const kgUsed = (part.gramsPerPiece * (1 + part.wasteRate / 100) * oldItem.quantity) / 1000;
-            await tx.material.updateMany({
-              where: { id: matId, companyId: user.companyId },
-              data: { stock: { increment: kgUsed } },
-            });
-          }
+      // Hammadde stoğu satışta düşüldüyse eski kalemlerinki geri alınır (firma tipine değil satışın işaretine bakılır)
+      const restock = existing.stockDeducted && !existing.isReturn;
+      if (restock) {
+        const used = materialUsage(existing.items, id => existing.items.find(i => i.productId === id)?.product?.parts);
+        for (const [materialId, amount] of Array.from(used.entries())) {
+          await tx.material.updateMany({ where: { id: materialId, companyId: user.companyId }, data: { stock: { increment: amount } } });
         }
       }
 
@@ -176,37 +168,13 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
         data: (await withSaleUnits(tx, user.companyId, input!.lines)).map(line => ({ ...line, invoiceId: params.id })),
       });
 
-      // Yeni hammadde stoğunu düş (stok daha önce düşüldüyse, sadece SOLE_MANUFACTURER)
-      if (existing.stockDeducted && !existing.isReturn && user.companyType !== 'MATERIAL_SUPPLIER') {
-        const newProductItems = input!.lines.filter((i): i is typeof i & { productId: string } => !!i.productId);
-        if (newProductItems.length > 0) {
-          const seen = new Set<string>();
-          const uniqueIds: string[] = [];
-          for (const i of newProductItems) { if (!seen.has(i.productId)) { seen.add(i.productId); uniqueIds.push(i.productId); } }
-          const products = await tx.product.findMany({
-            where: { id: { in: uniqueIds }, companyId: user.companyId },
-            include: { parts: true },
-          });
-          const materialMap = new Map<string, number>();
-          for (const item of newProductItems) {
-            const qty = item.quantity;
-            const product = products.find((p: any) => p.id === item.productId);
-            if (!product) continue;
-            const pvData: Array<{ partId: string; materialId: string }> =
-              Array.isArray(item.partVariantsData) ? item.partVariantsData : [];
-            for (const part of product.parts) {
-              const matId = pvData.find(pv => pv.partId === part.id)?.materialId ?? part.materialId;
-              if (!matId) continue;
-              const kgUsed = (part.gramsPerPiece * (1 + part.wasteRate / 100) * qty) / 1000;
-              materialMap.set(matId, (materialMap.get(matId) || 0) + kgUsed);
-            }
-          }
-          for (const [matId, kg] of Array.from(materialMap.entries())) {
-            await tx.material.updateMany({
-              where: { id: matId, companyId: user.companyId },
-              data: { stock: { decrement: kg } },
-            });
-          }
+      // Yeni kalemlerin hammaddesi düşülür
+      if (restock) {
+        const ids = Array.from(new Set(input!.lines.map(i => i.productId).filter((x): x is string => !!x)));
+        const products = ids.length ? await tx.product.findMany({ where: { id: { in: ids }, companyId: user.companyId }, include: { parts: true } }) : [];
+        const used = materialUsage(input!.lines, id => products.find(x => x.id === id)?.parts);
+        for (const [materialId, amount] of Array.from(used.entries())) {
+          await tx.material.updateMany({ where: { id: materialId, companyId: user.companyId }, data: { stock: { decrement: amount } } });
         }
       }
     }

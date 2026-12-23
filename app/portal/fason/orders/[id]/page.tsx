@@ -1,5 +1,7 @@
 'use client';
 
+import { materialUnit } from '@/lib/material-units';
+import { partNeed, partUnit } from '@/lib/material-needs';
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -312,7 +314,8 @@ export default function FasonOrderDetailPage() {
           </div>
           <div className="divide-y divide-ink-100">
             {order.product.parts.map((part: any) => {
-              const kgRequired = (part.gramsPerPiece * (1 + part.wasteRate / 100) * order.totalPairs) / 1000;
+              const kgRequired = partNeed(part, order.totalPairs);
+              const unit = partUnit(part, part.material);
               const matStock = stocks.find((s: any) => s.materialId === part.materialId);
               const available = matStock?.quantity ?? 0;
               const deficit = kgRequired - available;
@@ -325,12 +328,12 @@ export default function FasonOrderDetailPage() {
                     <p className="text-xs text-ink-500">{part.material?.name}</p>
                   </div>
                   <div className="text-right flex-shrink-0">
-                    <p className="text-sm font-semibold text-ink-800">{kg(kgRequired)} kg gerekli</p>
+                    <p className="text-sm font-semibold text-ink-800">{kg(kgRequired)} {unit} gerekli</p>
                     <p className={`text-xs font-medium ${stockOk ? 'text-emerald-600' : stockLow ? 'text-yellow-600' : 'text-red-500'}`}>
-                      Zimmetinizde {kg(available)} kg
+                      Zimmetinizde {kg(available)} {unit}
                     </p>
                     {deficit > 0 && (
-                      <p className="text-xs text-red-400">{kg(deficit)} kg eksik</p>
+                      <p className="text-xs text-red-400">{kg(deficit)} {unit} eksik</p>
                     )}
                   </div>
                 </div>
@@ -353,7 +356,7 @@ export default function FasonOrderDetailPage() {
                   <p className="text-sm text-ink-700">{t.material?.name}</p>
                   <p className="text-xs text-ink-400">{new Date(t.transferDate).toLocaleDateString('tr-TR')}</p>
                 </div>
-                <p className="text-sm font-medium text-brand-800">{t.direction === 'INCOMING' ? '−' : ''}{kg(t.quantity)} kg</p>
+                <p className="text-sm font-medium text-brand-800">{t.direction === 'INCOMING' ? '−' : ''}{kg(t.quantity)} {materialUnit(t.material)}</p>
               </div>
             ))}
           </div>
@@ -380,13 +383,13 @@ export default function FasonOrderDetailPage() {
                   className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none">
                   <option value="">Seçin...</option>
                   {uniqueMaterials.map(s => (
-                    <option key={s.materialId} value={s.materialId}>{s.material?.name} (zimmet {kg(s.quantity)} kg)</option>
+                    <option key={s.materialId} value={s.materialId}>{s.material?.name} (zimmet {kg(s.quantity)} {materialUnit(s.material)})</option>
                   ))}
                 </select>
               </div>
               <div>
                 <label className="block text-xs font-medium text-ink-600 mb-1">
-                  Miktar (kg){scrapMaterialId && stockByMaterial[scrapMaterialId] ? ` · en fazla ${kg(stockByMaterial[scrapMaterialId].quantity)}` : ''}
+                  Miktar ({materialUnit(stockByMaterial[scrapMaterialId]?.material)}){scrapMaterialId && stockByMaterial[scrapMaterialId] ? ` · en fazla ${kg(stockByMaterial[scrapMaterialId].quantity)}` : ''}
                 </label>
                 <DecimalInput step="0.01" min="0.01" value={scrapQty} onChange={e => setScrapQty(e.target.value)} required
                   className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none"
@@ -420,7 +423,7 @@ export default function FasonOrderDetailPage() {
                       <span className="text-ink-700">{sc.material?.name}</span>
                       {sc.reason && <span className="text-xs text-ink-400 ml-2">· {sc.reason}</span>}
                     </div>
-                    <span className="font-medium text-red-600">{kg(sc.quantity)} kg</span>
+                    <span className="font-medium text-red-600">{kg(sc.quantity)} {materialUnit(sc.material)}</span>
                   </div>
                 ))}
               </div>

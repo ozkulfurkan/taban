@@ -1,3 +1,4 @@
+import { materialUnit } from '@/lib/material-units';
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
@@ -17,16 +18,16 @@ export async function GET(_: NextRequest) {
     prisma.materialTransfer.findMany({
       where: { subcontractorId, companyId: user.companyId },
       orderBy: { transferDate: 'desc' },
-      include: { material: { select: { id: true, name: true } } },
+      include: { material: { select: { id: true, name: true, unit: true } } },
     }),
     prisma.stockAdjustment.findMany({
       where: { subcontractorId, companyId: user.companyId },
       orderBy: { createdAt: 'desc' },
-      include: { material: { select: { id: true, name: true } } },
+      include: { material: { select: { id: true, name: true, unit: true } } },
     }),
     prisma.subcontractorStock.findMany({
       where: { subcontractorId },
-      include: { material: { select: { id: true, name: true } } },
+      include: { material: { select: { id: true, name: true, unit: true } } },
       orderBy: { updatedAt: 'desc' },
     }),
   ]);
@@ -37,6 +38,7 @@ export async function GET(_: NextRequest) {
     type: string;
     materialId: string;
     materialName: string;
+    unit: string;
     kgAmount: number;
     notes: string | null;
   };
@@ -50,6 +52,7 @@ export async function GET(_: NextRequest) {
       type: t.direction === 'OUTGOING' ? 'gelen' : 'iade',
       materialId: t.materialId,
       materialName: (t as any).material?.name ?? '—',
+      unit: materialUnit(t.material),
       kgAmount: t.direction === 'OUTGOING' ? t.quantity : -t.quantity,
       notes: t.notes,
     });
@@ -62,6 +65,7 @@ export async function GET(_: NextRequest) {
       type: a.type,
       materialId: a.materialId,
       materialName: (a as any).material?.name ?? '—',
+      unit: materialUnit(a.material),
       kgAmount: a.delta,
       notes: a.notes,
     });

@@ -3,6 +3,7 @@ import { normalizeGtip } from '@/lib/einvoice/codes';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
+import { OLD_CLIENT_RECIPE, dropsQuantities } from '@/lib/product-cost';
 import { rejectForeignRefs } from '@/lib/tenant';
 import { parseAmount } from '@/lib/money';
 import { normColors } from '@/lib/product-colors';
@@ -18,7 +19,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
     include: {
       parts: {
         include: {
-          material: { select: { id: true, name: true, pricePerKg: true, currency: true } },
+          material: { select: { id: true, name: true, pricePerKg: true, currency: true, unit: true } },
         },
         orderBy: { sortOrder: 'asc' },
       },
@@ -39,8 +40,9 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
   const { parts, extraCosts, ...productFields } = body;
 
   // Ürün bu firmaya ait değilse parça/ekstra maliyet işlemlerine hiç girme
-  const owned = await prisma.product.findFirst({ where: { id: params.id, companyId: user.companyId }, select: { id: true, unit: true } });
+  const owned = await prisma.product.findFirst({ where: { id: params.id, companyId: user.companyId }, select: { id: true, unit: true, parts: { select: { quantity: true } } } });
   if (!owned) return NextResponse.json({ error: 'Ürün bulunamadı' }, { status: 404 });
+  if (dropsQuantities(owned.parts, parts)) return NextResponse.json({ error: OLD_CLIENT_RECIPE }, { status: 409 });
   const foreign = await rejectForeignRefs(user.companyId, {
     productCategory: productFields.categoryId,
     material: Array.isArray(parts) ? parts.map((p: any) => p?.materialId) : [],
@@ -97,6 +99,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
             name: p.name || '',
             gramsPerPiece: parseFloat(p.gramsPerPiece) || 0,
             wasteRate: parseFloat(p.wasteRate) || 0,
+            quantity: p.quantity === undefined || p.quantity === null ? null : parseFloat(p.quantity) || 0,
             sortOrder: idx,
           })),
         });
@@ -124,7 +127,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
     include: {
       parts: {
         include: {
-          material: { select: { id: true, name: true, pricePerKg: true, currency: true } },
+          material: { select: { id: true, name: true, pricePerKg: true, currency: true, unit: true } },
         },
         orderBy: { sortOrder: 'asc' },
       },

@@ -1,3 +1,4 @@
+import { partNeed, partUnit } from '@/lib/material-needs';
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
@@ -15,7 +16,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
         include: {
           parts: {
             include: {
-              material: { select: { id: true, name: true, stock: true } },
+              material: { select: { id: true, name: true, stock: true, unit: true } },
             },
             orderBy: { sortOrder: 'asc' },
           },
@@ -40,14 +41,14 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
   for (const t of transfers) sentMap.set(t.materialId, (sentMap.get(t.materialId) ?? 0) + (t.direction === 'OUTGOING' ? t.quantity : -t.quantity));
 
   const requirements = order.product.parts.map(part => {
-    // BOM kg hesabı: totalPairs × gramsPerPiece × (1 + wasteRate/100) / 1000
-    const kgRequired = (part.gramsPerPiece * (1 + part.wasteRate / 100) * order.totalPairs) / 1000;
+    const kgRequired = partNeed(part, order.totalPairs);
     const currentStock = stockMap.get(part.materialId ?? '') ?? 0;
     return {
       partId: part.id,
       partName: part.name,
       materialId: part.materialId,
       materialName: part.material?.name ?? '—',
+      unit: partUnit(part, part.material),
       gramsPerPiece: part.gramsPerPiece,
       wasteRate: part.wasteRate,
       kgRequired: Math.round(kgRequired * 1000) / 1000,

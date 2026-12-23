@@ -1,6 +1,7 @@
 // Satış / iade faturasını siler: stoğu (ürün ve hammadde) geri alır. Tahsilatlar cariye ait olduğu için silinmez.
 // Fatura bir sevk fişinden geldiyse fiş "hesaba işlenmedi" durumuna döner ve sipariş sevkiyatlarının satış bağı kalkar;
 // böylece fiş yeniden hesaba işlenebilir, sipariş de istenirse "Satışa Çevir" ile faturalanabilir.
+import { materialUsage } from '@/lib/material-needs';
 import type { Prisma } from '@prisma/client';
 import { EInvoiceLockedError, invoiceLocked, LOCKING_STATUSES, PORTAL_DELETED } from '@/lib/einvoice/lock';
 
@@ -49,20 +50,12 @@ export async function deleteSaleInvoice(tx: Tx, user: User, invoiceId: string, o
       where: { id: item.productId, companyId: user.companyId },
       data: { stock: { increment: sign * item.quantity } },
     });
-    // Hammadde stoğu (yalnızca taban üreticisi)
-    if (user.companyType !== 'MATERIAL_SUPPLIER') {
-      const partVariants: Array<{ partId: string; materialId: string }> =
-        Array.isArray((item as any).partVariantsData) ? (item as any).partVariantsData : [];
-      for (const part of item.product.parts) {
-        const matId = partVariants.find(pv => pv.partId === part.id)?.materialId ?? part.materialId;
-        if (!matId) continue;
-        const grossGrams = part.gramsPerPiece * (1 + part.wasteRate / 100);
-        const kgUsed = (grossGrams * item.quantity) / 1000;
-        await tx.material.updateMany({
-          where: { id: matId, companyId: user.companyId },
-          data: { stock: { increment: sign * kgUsed } },
-        });
-      }
+  }
+  // Hammadde stoğu yalnız satışta düşüldüyse geri eklenir; firma tipi sonradan değişmiş olabilir, işaret satıştadır
+  if (existing.stockDeducted && !existing.isReturn) {
+    const used = materialUsage(existing.items, id => existing.items.find(i => i.productId === id)?.product?.parts);
+    for (const [materialId, amount] of Array.from(used.entries())) {
+      await tx.material.updateMany({ where: { id: materialId, companyId: user.companyId }, data: { stock: { increment: amount } } });
     }
   }
 

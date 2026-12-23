@@ -10,7 +10,8 @@ import { ACCENTS, type Accent, useDocText } from './shared';
 import PartColorPicker from '@/app/components/part-color-picker';
 import { colorSlots, descriptionWithColor, splitDescriptionColor } from '@/lib/part-colors';
 import { productColors } from '@/lib/order-entry';
-import { isWeightMaterial, materialUnit } from '@/lib/material-units';
+import { fitsPart } from '@/lib/material-needs';
+import { materialUnit } from '@/lib/material-units';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -220,7 +221,7 @@ export default function LineModal({
                     <select value={matId} onChange={e => setPartMaterials(p => ({ ...p, [part.id]: e.target.value }))}
                       className={`flex-1 min-w-0 px-2 py-1.5 border border-ink-200 rounded-lg text-xs bg-white outline-none focus:ring-2 ${a.ring}`}>
                       <option value="">{tx('selectPlaceholder')}</option>
-                      {materials.filter(m => isWeightMaterial(m) || m.id === matId).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+                      {materials.filter(m => fitsPart(part, part.material, m) || m.id === matId).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
                     </select>
                     <span className={`w-24 flex-shrink-0 px-2 py-1.5 border rounded-lg text-xs text-right ${
                       stock === null ? 'bg-ink-50 border-ink-200 text-ink-400'

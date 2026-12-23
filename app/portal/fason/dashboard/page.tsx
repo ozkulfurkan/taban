@@ -1,5 +1,6 @@
 'use client';
 
+import { materialUnit } from '@/lib/material-units';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Loader2, Factory, AlertTriangle, Package, Clock } from '@/app/components/icons';
@@ -93,7 +94,7 @@ export default function FasonDashboardPage() {
               {stocks.filter(st => st.quantity > 0).slice(0, 3).map(st => (
                 <li key={st.id} className="flex justify-between gap-2 text-sm">
                   <span className="text-ink-600 truncate">{st.material?.name}</span>
-                  <span className="font-semibold text-ink-900 tabular-nums">{st.quantity.toLocaleString('tr-TR', { maximumFractionDigits: 3 })} kg</span>
+                  <span className="font-semibold text-ink-900 tabular-nums">{st.quantity.toLocaleString('tr-TR', { maximumFractionDigits: 3 })} {materialUnit(st.material)}</span>
                 </li>
               ))}
               {stocks.filter(st => st.quantity > 0).length > 3 && (

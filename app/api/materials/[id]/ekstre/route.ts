@@ -1,3 +1,4 @@
+import { partNeed } from '@/lib/material-needs';
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
@@ -114,8 +115,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   for (const ii of invoiceItems) {
     let kgUsed = 0;
     for (const part of (ii.product as any)?.parts ?? []) {
-      const grossGrams = part.gramsPerPiece * (1 + part.wasteRate / 100);
-      kgUsed += (grossGrams * ii.quantity) / 1000;
+      kgUsed += partNeed(part, ii.quantity);
     }
     if (kgUsed > 0) {
       entries.push({
@@ -138,8 +138,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   for (const ii of returnItems) {
     let kgRestored = 0;
     for (const part of (ii.product as any)?.parts ?? []) {
-      const grossGrams = part.gramsPerPiece * (1 + part.wasteRate / 100);
-      kgRestored += (grossGrams * ii.quantity) / 1000;
+      kgRestored += partNeed(part, ii.quantity);
     }
     if (kgRestored > 0) {
       entries.push({

@@ -62,7 +62,7 @@ export async function GET(req: NextRequest) {
       portalCustomer: { select: { id: true, name: true, email: true } },
       // Bağlı SoleCost firmasından gelen sipariş (firma ağı)
       link: { select: { id: true, buyerCompany: { select: { name: true } } } },
-      product: { select: { id: true, name: true, code: true, parts: { select: { gramsPerPiece: true, wasteRate: true } } } },
+      product: { select: { id: true, name: true, code: true, parts: { select: { gramsPerPiece: true, wasteRate: true, quantity: true } } } },
       shipments: { orderBy: SHIPMENT_ORDER },
       ...STAFF_MESSAGE_INCLUDE,
     },
@@ -76,7 +76,7 @@ export async function GET(req: NextRequest) {
   // Kalan miktar ve kalan için hammadde kg (paket siparişte kalem ürünlerinin reçetesi)
   const itemIds = Array.from(new Set(orders.flatMap(o => (Array.isArray(o.orderItems) ? (o.orderItems as any[]) : []).map(i => i?.productId)).filter((x): x is string => typeof x === 'string')));
   const itemProducts = itemIds.length
-    ? await prisma.product.findMany({ where: { id: { in: itemIds }, companyId: user.companyId }, select: { id: true, parts: { select: { gramsPerPiece: true, wasteRate: true } } } })
+    ? await prisma.product.findMany({ where: { id: { in: itemIds }, companyId: user.companyId }, select: { id: true, parts: { select: { gramsPerPiece: true, wasteRate: true, quantity: true } } } })
     : [];
   const rows = orders.map(o => {
     const { product, ...rest } = o;

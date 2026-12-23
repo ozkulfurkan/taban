@@ -1,5 +1,7 @@
 // Satış / satış iadesi kaydı: fatura ekranı (/api/invoices) ve sevk fişi (lib/dispatch.ts) aynı kodu kullanır.
 // Belge numarası, kalem doğrulaması, ürün stoğu ve (taban üreticisinde) reçeteden hammadde düşümü burada.
+import { companyProfile } from '@/lib/company-profile';
+import { materialUsage } from '@/lib/material-needs';
 import { prisma } from '@/lib/prisma';
 import { nowUtc, parseDateInput, parseDocDate } from '@/lib/time';
 import { validateInvoiceInput } from '@/lib/invoice-input';
@@ -96,25 +98,14 @@ export async function createSaleInvoice(companyId: string, userId: string | null
     data: { stock: { increment: isReturn ? i.quantity : -i.quantity } },
   })));
 
-  // Otomatik hammadde stoğu düşümü (yalnızca taban üreticisinin satışlarında)
+  // Otomatik hammadde stoğu düşümü (yalnız reçeteyle üreten firmaların satışlarında)
   const company = await prisma.company.findUnique({ where: { id: companyId }, select: { companyType: true } });
-  if (productItems.length > 0 && !isReturn && company?.companyType !== 'MATERIAL_SUPPLIER') {
+  if (productItems.length > 0 && !isReturn && companyProfile(company?.companyType).recipe) {
     const uniqueProductIds = Array.from(new Set(productItems.map(i => i.productId)));
     const products = await prisma.product.findMany({ where: { id: { in: uniqueProductIds }, companyId }, include: { parts: true } });
-    const materialMap = new Map<string, number>(); // materialId -> kg
-    for (const item of productItems) {
-      const product = products.find(p => p.id === item.productId);
-      if (!product) continue;
-      const partVariants: Array<{ partId: string; materialId: string }> = Array.isArray(item.partVariantsData) ? (item.partVariantsData as any) : [];
-      for (const part of product.parts) {
-        const matId = partVariants.find(pv => pv.partId === part.id)?.materialId ?? part.materialId;
-        if (!matId) continue;
-        const kgUsed = (part.gramsPerPiece * (1 + part.wasteRate / 100) * item.quantity) / 1000;
-        materialMap.set(matId, (materialMap.get(matId) || 0) + kgUsed);
-      }
-    }
-    const updates: Promise<any>[] = Array.from(materialMap.entries()).map(([materialId, kg]) =>
-      prisma.material.updateMany({ where: { id: materialId, companyId }, data: { stock: { decrement: kg } } }));
+    const used = materialUsage(productItems, id => products.find(p => p.id === id)?.parts);
+    const updates: Promise<any>[] = Array.from(used.entries()).map(([materialId, amount]) =>
+      prisma.material.updateMany({ where: { id: materialId, companyId }, data: { stock: { decrement: amount } } }));
     if (updates.length > 0) {
       updates.push(prisma.invoice.update({ where: { id: invoice.id }, data: { stockDeducted: true } }));
       await Promise.all(updates);

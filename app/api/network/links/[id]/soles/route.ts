@@ -24,7 +24,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
         id: true, code: true, name: true, unit: true,
         parts: {
           where: { materialId: { not: null } },
-          select: { id: true, name: true, gramsPerPiece: true, wasteRate: true, material: { select: { id: true, name: true } } },
+          select: { id: true, name: true, gramsPerPiece: true, wasteRate: true, quantity: true, material: { select: { id: true, name: true, unit: true } } },
           orderBy: { sortOrder: 'asc' },
         },
       },
@@ -44,7 +44,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
     parts: s.parts.map(part => {
       const match = brief(part.material ? byId.get(mapped.get(part.material.id) ?? '') : null);
       return {
-        id: part.id, name: part.name, gramsPerPiece: part.gramsPerPiece, wasteRate: part.wasteRate,
+        id: part.id, name: part.name, gramsPerPiece: part.gramsPerPiece, quantity: part.quantity, wasteRate: part.wasteRate,
         material: part.material,
         match,
         suggestion: !match && part.material ? brief(suggestMatch(part.material.name, catalog)) : null,

@@ -5,7 +5,7 @@ import { canEditOrders, hasFullAccess, hidesOrderCustomer } from '@/lib/access';
 import { formatQty, isPairUnit } from '@/lib/order-units';
 import { nextStatuses, statusLabel } from '@/lib/order-status';
 import { remainingLines, remainingSizes, shipLines, shippedSizesSoFar, shippedSoFar } from '@/lib/shipment';
-import { fmtKg, materialNeeds, orderJobs } from '@/lib/material-needs';
+import { allKg, fmtNeed, materialNeeds, orderJobs } from '@/lib/material-needs';
 import { ShipmentList } from '@/app/components/shipment-list';
 import { OrderMessages } from '@/app/components/order-messages';
 import { ShipQtyInputs, SizeProgress, sizeSend, sizeTooMuch } from '@/app/components/shipment-qty';
@@ -27,7 +27,7 @@ import { KoliLabelModal, type KoliSource } from '@/app/components/koli-label-mod
 const fmt = (d: string | null | undefined) =>
   d ? new Date(d).toLocaleDateString('tr-TR') : '—';
 
-// Hammadde ihtiyacı (kg): lib/material-needs.ts (yeni sipariş formu ve föy aynı hesabı kullanır)
+// Hammadde ihtiyacı: lib/material-needs.ts (yeni sipariş formu ve föy aynı hesabı kullanır)
 function calcMaterialReqs(order: any, materialsList: any[]) {
   return materialNeeds(orderJobs(order), order.partVariantsData, materialsList);
 }
@@ -482,10 +482,10 @@ export default function OrderDetailPage() {
                             const stock = need?.currentStock ?? mat?.stock;
                             return (
                               <span className="ml-auto flex flex-wrap justify-end items-center gap-1.5 text-xs" data-testid="order-material-need">
-                                {need && <span className="font-semibold text-ink-700 bg-ink-100 px-2 py-1 rounded-lg">Gerekli: {fmtKg(need.requiredKg)}</span>}
+                                {need && <span className="font-semibold text-ink-700 bg-ink-100 px-2 py-1 rounded-lg">Gerekli: {fmtNeed(need.requiredKg, need.unit)}</span>}
                                 {stock !== undefined && stock !== null && (
                                   <span className={`font-medium px-2 py-1 rounded-lg ${need && need.shortKg > 0 ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-700'}`}>
-                                    Stok: {fmtKg(stock)}{need && need.shortKg > 0 ? ` · Eksik: ${fmtKg(need.shortKg)}` : ''}
+                                    Stok: {fmtNeed(stock, need?.unit ?? mat?.unit)}{need && need.shortKg > 0 ? ` · Eksik: ${fmtNeed(need.shortKg, need.unit)}` : ''}
                                   </span>
                                 )}
                               </span>
@@ -719,8 +719,8 @@ export default function OrderDetailPage() {
                     <thead>
                       <tr className="bg-ink-50 text-xs font-semibold text-ink-500 border-b">
                         <th className="px-4 py-2.5 text-left">Hammadde</th>
-                        <th className="px-4 py-2.5 text-right">Gerekli (kg)</th>
-                        <th className="px-4 py-2.5 text-right">Stok (kg)</th>
+                        <th className="px-4 py-2.5 text-right">Gerekli{allKg(materialReqs) ? ' (kg)' : ''}</th>
+                        <th className="px-4 py-2.5 text-right">Stok{allKg(materialReqs) ? ' (kg)' : ''}</th>
                         <th className="px-4 py-2.5 text-left">Durum</th>
                       </tr>
                     </thead>
@@ -730,15 +730,15 @@ export default function OrderDetailPage() {
                         return (
                           <tr key={m.materialId} className={ok ? '' : 'bg-red-50/40'}>
                             <td className="px-4 py-2.5 font-medium text-ink-700">{m.name}</td>
-                            <td className="px-4 py-2.5 text-right text-ink-600">{m.requiredKg.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-                            <td className="px-4 py-2.5 text-right text-ink-600">{m.currentStock.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                            <td className="px-4 py-2.5 text-right text-ink-600 whitespace-nowrap">{m.requiredKg.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{allKg(materialReqs) ? '' : ` ${m.unit}`}</td>
+                            <td className="px-4 py-2.5 text-right text-ink-600 whitespace-nowrap">{m.currentStock.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{allKg(materialReqs) ? '' : ` ${m.unit}`}</td>
                             <td className="px-4 py-2.5">
                               {ok ? (
                                 <span className="flex items-center gap-1 text-xs text-emerald-600 font-medium"><CheckCircle className="w-3.5 h-3.5" /> Yeterli</span>
                               ) : (
                                 <span className="flex items-center gap-1 text-xs text-red-600 font-medium">
                                   <AlertTriangle className="w-3.5 h-3.5" />
-                                  Eksik ({(m.requiredKg - m.currentStock).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg)
+                                  Eksik ({fmtNeed(m.requiredKg - m.currentStock, m.unit)})
                                 </span>
                               )}
                             </td>
@@ -950,8 +950,8 @@ export default function OrderDetailPage() {
                       {reqs.map(m => (
                         <tr key={m.materialId}>
                           <td className="px-3 py-2">{m.name}</td>
-                          <td className="px-3 py-2 text-right font-semibold">{fmtKg(m.requiredKg)}</td>
-                          <td className="px-3 py-2 text-right">{fmtKg(m.currentStock)}{m.shortKg > 0 ? ` (eksik ${fmtKg(m.shortKg)})` : ''}</td>
+                          <td className="px-3 py-2 text-right font-semibold">{fmtNeed(m.requiredKg, m.unit)}</td>
+                          <td className="px-3 py-2 text-right">{fmtNeed(m.currentStock, m.unit)}{m.shortKg > 0 ? ` (eksik ${fmtNeed(m.shortKg, m.unit)})` : ''}</td>
                         </tr>
                       ))}
                     </tbody>

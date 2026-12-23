@@ -1,3 +1,4 @@
+import { materialUnit } from '@/lib/material-units';
 import { NextRequest, NextResponse } from 'next/server';
 import { isClosed } from '@/lib/fason';
 import { getServerSession } from 'next-auth';
@@ -73,7 +74,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
   // Depoda yeterli stok yoksa gönderim yine yapılır, kullanıcı uyarılır (depo stoğu eksiye düşebilir)
   const warning = material.stock < qty
-    ? `Depoda ${material.stock.toLocaleString('tr-TR', { maximumFractionDigits: 3 })} kg ${material.name} vardı; gönderimden sonra depo stoğu eksiye düştü.`
+    ? `Depoda ${material.stock.toLocaleString('tr-TR', { maximumFractionDigits: 3 })} ${materialUnit(material)} ${material.name} vardı; gönderimden sonra depo stoğu eksiye düştü.`
     : null;
   return NextResponse.json({ ok: true, warning });
 }

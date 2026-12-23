@@ -1,3 +1,4 @@
+import { materialUnit } from '@/lib/material-units';
 import { NextRequest, NextResponse } from 'next/server';
 import { isClosed } from '@/lib/fason';
 import { getServerSession } from 'next-auth';
@@ -32,9 +33,9 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
   const result = await prisma.$transaction(async (tx) => {
     // Fire zimmetten fazla olamaz
-    const stock = await tx.subcontractorStock.findFirst({ where: { subcontractorId: user.subcontractorId, materialId } });
+    const stock = await tx.subcontractorStock.findFirst({ where: { subcontractorId: user.subcontractorId, materialId }, include: { material: { select: { unit: true } } } });
     const available = stock?.quantity ?? 0;
-    if (qty > available + 1e-9) return { error: `Zimmetinizde ${available.toLocaleString('tr-TR', { maximumFractionDigits: 3 })} kg var; fire bundan fazla olamaz` };
+    if (qty > available + 1e-9) return { error: `Zimmetinizde ${available.toLocaleString('tr-TR', { maximumFractionDigits: 3 })} ${materialUnit(stock?.material)} var; fire bundan fazla olamaz` };
     await tx.subcontractorStock.update({ where: { id: stock!.id }, data: { quantity: { decrement: qty } } });
     await tx.subcontractorScrap.create({
       data: { companyId: user.companyId, orderId: params.id, materialId, quantity: qty, reason: reason ? String(reason).slice(0, 300) : null, reportedBy: user.email },

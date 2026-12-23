@@ -1,3 +1,4 @@
+import { partNeed, partUnit } from '@/lib/material-needs';
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
@@ -31,7 +32,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
   if (!invoice) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
   // Her hammadde için toplam kg kullanımını hesapla
-  const materialMap = new Map<string, { materialId: string; name: string; currentStock: number; kgAmount: number }>();
+  const materialMap = new Map<string, { materialId: string; name: string; unit: string; currentStock: number; kgAmount: number }>();
 
   for (const item of invoice.items) {
     if (!item.product) continue;
@@ -39,8 +40,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
 
     for (const part of item.product.parts) {
       if (!part.materialId || !part.material) continue;
-      const grossGrams = part.gramsPerPiece * (1 + part.wasteRate / 100);
-      const kgUsed = (grossGrams * qty) / 1000;
+      const kgUsed = partNeed(part, qty);
 
       if (materialMap.has(part.materialId)) {
         materialMap.get(part.materialId)!.kgAmount += kgUsed;
@@ -48,6 +48,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
         materialMap.set(part.materialId, {
           materialId: part.materialId,
           name: part.material.name,
+          unit: partUnit(part, part.material),
           currentStock: part.material.stock,
           kgAmount: kgUsed,
         });

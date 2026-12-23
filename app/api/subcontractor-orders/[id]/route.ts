@@ -41,7 +41,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
         include: {
           parts: {
             include: {
-              material: { select: { id: true, name: true } },
+              material: { select: { id: true, name: true, unit: true } },
             },
             orderBy: { sortOrder: 'asc' },
           },
@@ -49,14 +49,14 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
       },
       materialTransfers: {
         include: {
-          material: { select: { id: true, name: true } },
+          material: { select: { id: true, name: true, unit: true } },
         },
         orderBy: { createdAt: 'desc' },
       },
       productionUpdates: { orderBy: { createdAt: 'desc' } },
       scraps: {
         include: {
-          material: { select: { id: true, name: true } },
+          material: { select: { id: true, name: true, unit: true } },
         },
         orderBy: { createdAt: 'desc' },
       },
