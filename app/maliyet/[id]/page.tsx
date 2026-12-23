@@ -194,7 +194,7 @@ export default function MaliyetFormPage() {
                               {materials.filter(x => profile.recipeQuantity || isWeightMaterial(x) || x.id === p.materialId).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
                               <option value="+">+ Yeni hammadde</option>
                             </select></div>
-                          <label className="col-span-2 sm:col-span-1"><span className={label}>Parça adı</span>
+                          <label className="col-span-2 sm:col-span-1"><span className={label}>{profile.recipeQuantity ? 'Kullanım yeri' : 'Parça adı'}</span>
                             <input value={p.name} onChange={e => setPart(p.key, { name: e.target.value })} placeholder={m?.name ?? 'ör. Topuk'} className={input} /></label>
                           <label><span className={label}>{isQuantityPart({ quantity: p.qty }) ? `Net ${unitLabel(materialUnit(m))}` : 'Net gram'}</span><NumberInput min="0" decimals={p.qty !== null ? 4 : undefined} value={p.qty ?? p.grams} onValueChange={v => setPart(p.key, p.qty !== null ? { qty: v } : { grams: v })} placeholder="0" className={input} data-testid={`cost-grams-${i}`} /></label>
                           <label><span className={label}>Fire %</span><NumberInput min="0" value={p.waste} onValueChange={v => setPart(p.key, { waste: v })} placeholder="0" className={input} data-testid={`cost-waste-${i}`} /></label>
@@ -212,7 +212,7 @@ export default function MaliyetFormPage() {
                 </AnimatePresence>
               </div>
               <button type="button" onClick={() => set({ parts: [...form.parts, part()] })} data-testid="cost-add-part"
-                className="w-full flex items-center justify-center gap-1.5 py-3 text-sm font-medium text-brand-700 hover:bg-brand-50 border-t border-ink-100 rounded-b-xl"><Plus className="w-4 h-4" /> Parça ekle</button>
+                className="w-full flex items-center justify-center gap-1.5 py-3 text-sm font-medium text-brand-700 hover:bg-brand-50 border-t border-ink-100 rounded-b-xl"><Plus className="w-4 h-4" /> {profile.terms.part} ekle</button>
             </section>
 
             <section className="bg-white rounded-xl shadow-card p-5 border border-ink-200/80 space-y-4">

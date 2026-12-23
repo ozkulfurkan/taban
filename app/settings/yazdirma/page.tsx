@@ -2,6 +2,8 @@
 
 // Ayarlar → Yazdırma Ayarları: sevk fişinin kâğıt ölçüsü (A4 / A5 / sürekli form / özel), kenar boşlukları, yazı,
 // matbu form alan konumları, fiyat gösterimi, kopya sayısı; canlı önizleme ve kalibrasyon sayfası.
+import { useSession } from 'next-auth/react';
+import { companyProfile } from '@/lib/company-profile';
 import { useEffect, useMemo, useState } from 'react';
 import AppShell from '@/app/components/app-shell';
 import BackLink from '@/app/components/back-link';
@@ -24,15 +26,28 @@ const SAMPLE: DispatchPrintInput = {
   ],
 };
 
+// Ayakkabı dışındaki firmaların örnek fişi
+const GENERAL_SAMPLE: DispatchPrintInput = {
+  ...SAMPLE,
+  lines: [
+    { code: 'URN-001', name: 'Keten Gömlek Beyaz', unit: 'adet', qty: 120, unitPrice: 95, sizes: { S: 20, M: 30, L: 40, XL: 30 } },
+    { code: 'URN-004', name: 'Pamuklu Kumaş', unit: 'metre', qty: 250.5, unitPrice: 42.5 },
+    { code: 'URN-007', name: 'Karton Kutu', unit: 'paket', qty: 60, unitPrice: 140 },
+  ],
+};
+
 type Settings = PrintConfig & { postByDefault: boolean; fieldPositions: Record<FieldKey, { x: number; y: number }> };
 
 export default function PrintSettingsPage() {
+  const { data: session } = useSession() || {};
+  const stages = companyProfile((session?.user as any)?.companyType).stages;
+  const sample = stages === 'general' || stages === 'goods' ? GENERAL_SAMPLE : SAMPLE;
   const [s, setS] = useState<Settings | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   useEffect(() => { fetch('/api/print-settings').then(r => r.json()).then(setS).catch(() => {}); }, []);
   const set = (patch: Partial<Settings>) => setS(x => (x ? { ...x, ...patch } : x));
-  const preview = useMemo(() => (s ? dispatchPrintHtml(SAMPLE, s) : ''), [s]);
+  const preview = useMemo(() => (s ? dispatchPrintHtml(sample, s) : ''), [s, sample]);
   const cfg = s ? normalizePrintConfig(s) : null;
 
   const save = async () => {
@@ -109,7 +124,7 @@ export default function PrintSettingsPage() {
             <div className="flex flex-wrap items-center gap-3">
               <button type="button" data-submit onClick={() => void save()} disabled={busy} data-testid="ps-save" className="inline-flex items-center gap-2 px-5 py-2.5 bg-brand-700 hover:bg-brand-800 disabled:opacity-60 text-white rounded-lg text-sm font-semibold">
                 {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Kaydet</button>
-              <button type="button" onClick={() => void printHtml(dispatchPrintHtml(SAMPLE, s))} className="inline-flex items-center gap-2 px-4 py-2.5 border border-ink-200 bg-white rounded-lg text-sm font-medium"><Printer className="w-4 h-4" /> Örnek fiş yazdır</button>
+              <button type="button" onClick={() => void printHtml(dispatchPrintHtml(sample, s))} className="inline-flex items-center gap-2 px-4 py-2.5 border border-ink-200 bg-white rounded-lg text-sm font-medium"><Printer className="w-4 h-4" /> Örnek fiş yazdır</button>
               <button type="button" onClick={() => void printHtml(calibrationHtml(s))} data-testid="ps-calibration" className="inline-flex items-center gap-2 px-4 py-2.5 border border-ink-200 bg-white rounded-lg text-sm font-medium"><Printer className="w-4 h-4" /> Kalibrasyon sayfası</button>
               {msg && <span className="text-sm text-emerald-700 flex items-center gap-1" role="status"><CheckCircle className="w-4 h-4" />{msg}</span>}
             </div>

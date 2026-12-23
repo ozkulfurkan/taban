@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { hasFullAccess } from '@/lib/access';
+import { buysProducts } from '@/lib/company-profile';
 import { Loader2, X, Package } from '@/app/components/icons';
 import { unitFromCode, type MatchAction } from '@/lib/einvoice/item-match';
 import { LineMatchList, initialChoices, matchPayload, useChoices } from '../incoming/line-match';
@@ -21,6 +22,8 @@ export function EInvoiceLinesCard({ purchase, purchaseMaterials, onSaved }: { pu
   const [open, setOpen] = useState(false);
   const { data: session } = useSession() || {};
   const canManage = hasFullAccess(session?.user as any);
+  const trade = buysProducts((session?.user as any)?.companyType);
+  const matchTitle = trade ? 'Ürünle eşleştir' : 'Hammaddeyle eşleştir';
   if (!doc) return null;
   const lines: Line[] | null = Array.isArray(doc.lines) ? doc.lines : null;
   const matched = !!doc.matchedAt;
@@ -44,7 +47,7 @@ export function EInvoiceLinesCard({ purchase, purchaseMaterials, onSaved }: { pu
         {canManage && (
           <button onClick={() => setOpen(true)} data-testid="einvoice-match-open"
             className="ml-auto flex items-center gap-1.5 px-3 py-1.5 bg-brand-700 hover:bg-brand-800 text-white rounded-lg text-sm font-medium">
-            <Package className="w-4 h-4" /> {matched ? 'Eşleştirmeyi düzenle' : 'Hammaddeyle eşleştir'}
+            <Package className="w-4 h-4" /> {matched ? 'Eşleştirmeyi düzenle' : matchTitle}
           </button>
         )}
       </div>
@@ -84,19 +87,19 @@ export function EInvoiceLinesCard({ purchase, purchaseMaterials, onSaved }: { pu
           </table>
         </div>
       ) : (
-        <p className="px-4 py-4 text-sm text-ink-500">Kalemler faturadan okunmadı. Görmek için &quot;Hammaddeyle eşleştir&quot;i açın.</p>
+        <p className="px-4 py-4 text-sm text-ink-500">Kalemler faturadan okunmadı. Görmek için &quot;{matchTitle}&quot;i açın.</p>
       )}
       {!matched && !purchase.stockViaDespatch && (
         <p className="px-4 py-2 text-xs text-ink-500 bg-ink-50/60 border-t border-ink-100">
-          Faturadaki mallar hammadde ya da ürün olarak eşleştirilince stoğa girer. Nakliye, hizmet gibi kalemler stok dışı bırakılabilir. Alış tutarı değişmez.
+          Faturadaki mallar {trade ? 'ürünlerinizle' : 'hammadde ya da ürün olarak'} eşleştirilince stoğa girer. Nakliye, hizmet gibi kalemler stok dışı bırakılabilir. Alış tutarı değişmez.
         </p>
       )}
-      {open && <MatchModal purchaseId={purchase.id} onClose={() => setOpen(false)} onSaved={() => { setOpen(false); onSaved(); }} />}
+      {open && <MatchModal title={matchTitle} purchaseId={purchase.id} onClose={() => setOpen(false)} onSaved={() => { setOpen(false); onSaved(); }} />}
     </div>
   );
 }
 
-function MatchModal({ purchaseId, onClose, onSaved }: { purchaseId: string; onClose: () => void; onSaved: () => void }) {
+function MatchModal({ title, purchaseId, onClose, onSaved }: { title: string; purchaseId: string; onClose: () => void; onSaved: () => void }) {
   const [view, setView] = useState<any>(null);
   const [error, setError] = useState('');
   const [choices, setChoices] = useChoices();
@@ -134,7 +137,7 @@ function MatchModal({ purchaseId, onClose, onSaved }: { purchaseId: string; onCl
         className="relative bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col border border-ink-200/80">
         <div className="flex items-center justify-between px-5 py-3 border-b">
           <div>
-            <h3 className="text-lg font-semibold text-ink-800">Hammaddeyle eşleştir</h3>
+            <h3 className="text-lg font-semibold text-ink-800">{title}</h3>
             {view && <p className="text-xs text-ink-500">{view.documentNo}{view.isReturn ? ' · iade: stoktan düşülür' : ''}</p>}
           </div>
           <button onClick={onClose} className="text-ink-400 hover:text-ink-600 p-1" aria-label="Kapat"><X className="w-5 h-5" /></button>
@@ -152,7 +155,7 @@ function MatchModal({ purchaseId, onClose, onSaved }: { purchaseId: string; onCl
 
         <div className="border-t px-4 sm:px-5 py-3 space-y-2">
           {error && <p className="text-sm text-red-600" data-testid="match-error">{error}</p>}
-          {view && !view.isReturn && (
+          {view && !view.isReturn && !(view.trade && !view.materials.length) && (
             <label className="flex items-center gap-2 text-sm text-ink-700">
               <input type="checkbox" checked={updatePrices} onChange={e => setUpdatePrices(e.target.checked)} data-testid="match-update-prices" />
               Seçilen hammaddelerin fiyatını fatura fiyatıyla güncelle

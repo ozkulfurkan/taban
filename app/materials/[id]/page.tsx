@@ -1,5 +1,7 @@
 'use client';
 
+import { companyProfile } from '@/lib/company-profile';
+import { useSession } from 'next-auth/react';
 import { useEffect, useState, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import AppShell from '@/app/components/app-shell';
@@ -33,6 +35,8 @@ export default function MaterialDetailPage() {
   const [material, setMaterial] = useState<any>(null);
   const [ekstre, setEkstre] = useState<any>(null);
   const [subcontractors, setSubcontractors] = useState<any[]>([]);
+  const { data: session } = useSession() || {};
+  const profile = companyProfile((session?.user as any)?.companyType);
   const [loading, setLoading] = useState(true);
   const [ekstreLoading, setEkstreLoading] = useState(true);
 
@@ -574,7 +578,7 @@ export default function MaterialDetailPage() {
               <div>
                 <label className="block text-xs font-medium text-ink-600 mb-1">Kategori</label>
                 <input value={editForm.category} onChange={e => setEditForm(p => ({ ...p, category: e.target.value }))}
-                  placeholder="Ör: Taban, Astar" className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-brand-600" />
+                  placeholder={`Ör: ${profile.terms.materialCategories}`} className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-brand-600" />
               </div>
               <div>
                 <label className="block text-xs font-medium text-ink-600 mb-1">Tedarikçi</label>

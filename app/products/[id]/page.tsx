@@ -269,7 +269,7 @@ export default function ProductDetailPage() {
   const handleSave = async () => {
     // Validate: part name required
     const emptyName = editParts.find(p => !p.name.trim());
-    if (emptyName) { setErrorMsg('Tüm parçalar için parça adı girilmelidir.'); return; }
+    if (emptyName) { setErrorMsg(profile.recipeQuantity ? 'Her malzemenin kullanım yerini yazın.' : 'Tüm parçalar için parça adı girilmelidir.'); return; }
     setSaving(true);
     try {
       const res = await fetch(`/api/products/${params.id}`, {
@@ -407,7 +407,7 @@ export default function ProductDetailPage() {
 
         {searchParams?.get('created') === '1' && (
           <div role="status" className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg px-4 py-3 text-sm" data-testid="product-created">
-            <strong>Ürün kaydedildi.</strong> {isMaterial ? 'İsterseniz fotoğraf ve kategori ekleyebilirsiniz.' : 'Maliyetini görmek için aşağıdan parçalarını (hammadde ve gramaj) ekleyin; isterseniz şimdilik bu adımı atlayabilirsiniz.'}
+            <strong>Ürün kaydedildi.</strong> {!profile.recipe ? 'İsterseniz fotoğraf ve kategori ekleyebilirsiniz.' : profile.recipeQuantity ? 'Maliyetini görmek için aşağıdan reçetesini (malzeme ve miktar) ekleyin; isterseniz şimdilik bu adımı atlayabilirsiniz.' : 'Maliyetini görmek için aşağıdan parçalarını (hammadde ve gramaj) ekleyin; isterseniz şimdilik bu adımı atlayabilirsiniz.'}
           </div>
         )}
 
@@ -818,11 +818,11 @@ export default function ProductDetailPage() {
             {/* ── 1. Parça / Hammadde ─────────────────────────────────────── */}
             <div className="bg-white rounded-xl shadow-card overflow-hidden border border-ink-200/80">
               <div className="bg-brand-700 px-4 py-3 flex items-center justify-between">
-                <h2 className="text-white font-bold text-sm uppercase tracking-wide">Parça / Hammadde Listesi</h2>
+                <h2 className="text-white font-bold text-sm uppercase tracking-wide">{profile.recipeQuantity ? 'Reçete' : 'Parça / Hammadde Listesi'}</h2>
                 {editing && (
                   <button onClick={addPart}
                     className="flex items-center gap-1.5 px-3 py-1 bg-white/20 hover:bg-white/30 text-white rounded-lg text-xs font-medium">
-                    <Plus className="w-3.5 h-3.5" /> Parça Ekle
+                    <Plus className="w-3.5 h-3.5" /> {profile.terms.part} Ekle
                   </button>
                 )}
               </div>
@@ -832,7 +832,7 @@ export default function ProductDetailPage() {
                     <tr className="bg-brand-50 text-xs font-semibold text-ink-600 border-b border-brand-100">
                       <th className="px-3 py-2.5 text-left w-8">#</th>
                       <th className="px-3 py-2.5 text-left">Hammadde</th>
-                      <th className="px-3 py-2.5 text-left">Parça Adı</th>
+                      <th className="px-3 py-2.5 text-left">{profile.recipeQuantity ? 'Kullanım yeri' : 'Parça Adı'}</th>
                       <th className="px-3 py-2.5 text-right">{profile.recipeQuantity ? 'Net miktar' : 'Net Gram'}</th>
                       <th className="px-3 py-2.5 text-right">Fire %</th>
                       <th className="px-3 py-2.5 text-right">{profile.recipeQuantity ? 'Fire dahil' : 'Brüt Gram'}</th>
@@ -843,7 +843,7 @@ export default function ProductDetailPage() {
                   <tbody className="divide-y divide-ink-50">
                     {editing ? (
                       editParts.length === 0 ? (
-                        <tr><td colSpan={7} className="px-4 py-8 text-center text-ink-400 text-sm">Henüz parça eklenmedi.</td></tr>
+                        <tr><td colSpan={7} className="px-4 py-8 text-center text-ink-400 text-sm">Henüz {profile.terms.part.toLocaleLowerCase('tr')} eklenmedi.</td></tr>
                       ) : editParts.map((part, idx) => {
                         const byQty = part.quantity !== null;
                         const unit = byQty ? unitLabel(materialUnit(materials.find(m => m.id === part.materialId))) : 'gr';
@@ -872,7 +872,7 @@ export default function ProductDetailPage() {
                             </td>
                             <td className="px-3 py-2">
                               <input value={part.name} onChange={e => setPart(idx, 'name', e.target.value)}
-                                placeholder="Parça adı *"
+                                placeholder={profile.recipeQuantity ? 'ör. Gövde, astar *' : 'Parça adı *'}
                                 className={`w-full px-2 py-1 border rounded text-sm outline-none focus:ring-1 focus:ring-brand-500 ${nameEmpty ? 'border-red-300 bg-red-50' : 'border-ink-200'}`} />
                             </td>
                             <td className="px-3 py-2">
@@ -903,7 +903,7 @@ export default function ProductDetailPage() {
                       })
                     ) : (
                       parts.length === 0 ? (
-                        <tr><td colSpan={7} className="px-4 py-10 text-center text-ink-300 text-sm">Parça eklenmemiş</td></tr>
+                        <tr><td colSpan={7} className="px-4 py-10 text-center text-ink-300 text-sm">{profile.terms.part} eklenmemiş</td></tr>
                       ) : parts.map((part: any, idx: number) => {
                         const byQty = isQuantityPart(part);
                         const unit = byQty ? unitLabel(partUnit(part, part.material)) : 'gr';
@@ -1374,7 +1374,7 @@ export default function ProductDetailPage() {
                 <input
                   value={newMatForm.name}
                   onChange={e => setNewMatForm(f => ({ ...f, name: e.target.value }))}
-                  placeholder="ör. Deri Taban"
+                  placeholder={`ör. ${profile.terms.material}`}
                   className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-brand-500"
                 />
               </div>

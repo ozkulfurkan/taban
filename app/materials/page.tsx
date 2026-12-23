@@ -1,5 +1,6 @@
 'use client';
 
+import { companyProfile } from '@/lib/company-profile';
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import AppShell from '@/app/components/app-shell';
@@ -182,7 +183,7 @@ export default function MaterialsPage() {
           </div>
           <div>
             <label htmlFor="mat-category" className="block text-sm font-medium text-ink-700 mb-1">Kategori (opsiyonel)</label>
-            <input id="mat-category" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} placeholder="Ör: Taban, Astar, Bağcık" className="w-full px-3 py-2.5 border border-ink-200 rounded-lg focus:ring-2 focus:ring-brand-600 outline-none" />
+            <input id="mat-category" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} placeholder={`Ör: ${companyProfile((session?.user as any)?.companyType).terms.materialCategories}`} className="w-full px-3 py-2.5 border border-ink-200 rounded-lg focus:ring-2 focus:ring-brand-600 outline-none" />
           </div>
           <div>
             <label htmlFor="mat-supplier" className="block text-sm font-medium text-ink-700 mb-1">{t('materials', 'supplier')}</label>
