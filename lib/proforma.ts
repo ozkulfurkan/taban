@@ -16,7 +16,8 @@ export const PROFORMA_VALID_DAYS = 15;
 export const PROFORMA_STATE_LABEL: Record<ProformaState, string> = { OPEN: 'Açık', EXPIRED: 'Süresi doldu', CONVERTED: 'Satışa çevrildi' };
 
 const DAY = 86_400_000;
-const trDay = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(d);
+/** İstanbul günü (YYYY-AA-GG); Intl kullanılmaz: telefonda da aynı sonuç */
+const trDay = (d: Date) => new Date(d.getTime() + 3 * 3_600_000).toISOString().slice(0, 10);
 
 /** Durum saklanmaz, kayıttan çıkar. Geçerlilik günü dahildir; süresi dolan da satışa çevrilebilir. */
 export function proformaState(p: { invoiceId?: string | null; validUntil?: string | Date | null }, now = new Date()): ProformaState {

@@ -16,7 +16,7 @@ type Invoice = {
 // Satış kopyalama: ?id=<satış> (aynı cari) ya da &customerId=<başka müşteri>. Tarih bugün, numara yeni;
 // farklı dövizli müşteride fiyatlar güncel kurla çevrilir, özel fiyatı olan üründe özel fiyat kullanılır (web ile aynı).
 export default function CopyDocumentScreen() {
-  const { id, customerId } = useLocalSearchParams<{ id: string; customerId?: string }>();
+  const { id, customerId, proforma } = useLocalSearchParams<{ id: string; customerId?: string; proforma?: string }>();
   const inv = useApi<Invoice>(`/api/invoices/${id}`);
   const targetId = customerId || inv.data?.customerId || null;
   const other = !!customerId && customerId !== inv.data?.customerId;
@@ -57,9 +57,10 @@ export default function CopyDocumentScreen() {
     <NewDocument
       key={`${id}-${targetId}`}
       kind="sale"
+      proforma={proforma === '1' ? 'new' : undefined}
       initialPartyId={targetId}
       prefill={prefill}
-      onSaved={d => router.replace(`/belgeler/satis/${d.id}`)}
+      onSaved={d => router.replace(d.proforma ? `/belgeler/proforma/${d.id}` : `/belgeler/satis/${d.id}`)}
     />
   );
 }

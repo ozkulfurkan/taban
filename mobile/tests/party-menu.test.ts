@@ -8,7 +8,7 @@ const menu = (a: Partial<PartyAccess> = {}) => partyMenu({ ...base, ...a }).flat
 
 test('müşteri: dört ana düğme, gerisi menüde', () => {
   assert.deepEqual(main(), ['payment', 'doc', 'cek', 'statement']);
-  assert.deepEqual(menu(), ['order', 'credit', 'debit', 'receipts', 'samples', 'link', 'portal', 'edit', 'delete']);
+  assert.deepEqual(menu(), ['order', 'credit', 'debit', 'proformas', 'receipts', 'samples', 'link', 'portal', 'edit', 'delete']);
 });
 
 test('tedarikçi: bağlıysa sipariş verilir; müşteriye özel satırlar çıkmaz', () => {
@@ -22,7 +22,7 @@ test('tedarikçi: bağlıysa sipariş verilir; müşteriye özel satırlar çık
 test('görüntüleyici: yalnız ekstre; menüde yazma işlemi ve boş grup yok', () => {
   const v = { canWrite: false, canDelete: false, seesSamples: false };
   assert.deepEqual(main(v), ['statement']);
-  assert.deepEqual(menu(v), ['receipts', 'link']);
+  assert.deepEqual(menu(v), ['proformas', 'receipts', 'link']);
   assert.deepEqual(partyMenu({ ...base, ...v }).map(g => g.title), ['Belgeler', 'Paylaş']);
 });
 
