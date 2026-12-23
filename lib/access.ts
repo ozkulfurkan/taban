@@ -152,7 +152,8 @@ export function homePathFor(user: AccessUser | null | undefined): string {
   if (pages.includes('orders') || pages.includes('orders-view')) return '/orders';
   if (pages.includes('material-orders')) return '/verilen-siparisler';
   if (pages.includes('sevkiyat')) return '/sevkiyat';
-  return '/dashboard';
+  // Ana sayfa izni olmayan diğer personel (ör. muhasebe) izinli ilk sayfasında başlar, "yetkiniz yok" ekranında değil
+  return PAGE_KEYS.map(([href]) => href).find(href => canSeePage(user, href)) ?? '/dashboard';
 }
 /**
  * Salt okunur sipariş kullanıcısında (usta) müşteri adı gizli mi: kullanıcı formundaki "Siparişlerde müşteri adını gizle"

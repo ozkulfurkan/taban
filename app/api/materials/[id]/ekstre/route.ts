@@ -28,13 +28,13 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     orderBy: { createdAt: 'desc' },
   });
 
-  // ── 2 & 3. SATIŞLAR / İADELER ────────────────────────────────────────────
+  // ── 2. SATIŞLAR (yalnız hammaddesi gerçekten düşülenler; müşteri iadesi hammadde stoğunu değiştirmez) ────────────────────────────────────────────
   const partFilter = { materialId: params.id };
 
   const invoiceItems = await prisma.invoiceItem.findMany({
     where: {
       product: { parts: { some: partFilter } },
-      invoice: { companyId: user.companyId, isReturn: false },
+      invoice: { companyId: user.companyId, isReturn: false, stockDeducted: true },
     },
     include: {
       invoice: { include: { customer: { select: { id: true, name: true } } } },
@@ -46,22 +46,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     },
   });
 
-  const returnItems = await prisma.invoiceItem.findMany({
-    where: {
-      product: { parts: { some: partFilter } },
-      invoice: { companyId: user.companyId, isReturn: true },
-    },
-    include: {
-      invoice: { include: { customer: { select: { id: true, name: true } } } },
-      product: {
-        include: {
-          parts: { where: partFilter },
-        },
-      },
-    },
-  });
-
-  // ── 4. FASONCU TRANSFERLERİ ─────────────────────────────────────────────
+  // ── 3. FASONCU TRANSFERLERİ ─────────────────────────────────────────────
   const transfers = await prisma.materialTransfer.findMany({
     where: { materialId: params.id, companyId: user.companyId },
     include: {
@@ -71,7 +56,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   });
 
   // ── Birleşik timeline ────────────────────────────────────────────────────
-  // ── 5. STOK DÜZELTMELERİ ────────────────────────────────────────────────
+  // ── 4. STOK DÜZELTMELERİ ────────────────────────────────────────────────
   const adjustments = await prisma.stockAdjustment.findMany({
     where: { materialId: params.id, companyId: user.companyId },
     orderBy: { createdAt: 'desc' },
@@ -81,7 +66,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     id: string;
     date: Date;
     createdAt: Date;
-    type: 'alis' | 'alis_iade' | 'satis' | 'iade' | 'fason_transfer' | 'artirma' | 'azaltma' | 'stok_guncelleme';
+    type: 'alis' | 'alis_iade' | 'satis' | 'fason_transfer' | 'artirma' | 'azaltma' | 'stok_guncelleme';
     party: string;
     partyId: string;
     product: string | null;
@@ -128,29 +113,6 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
         product: ii.description,
         productId: ii.productId,
         kgAmount: -Math.round(kgUsed * 1000) / 1000,
-        pricePerKg: null,
-        currency: (ii as any).invoice.currency,
-        invoiceNo: (ii as any).invoice.invoiceNo,
-      });
-    }
-  }
-
-  for (const ii of returnItems) {
-    let kgRestored = 0;
-    for (const part of (ii.product as any)?.parts ?? []) {
-      kgRestored += partNeed(part, ii.quantity);
-    }
-    if (kgRestored > 0) {
-      entries.push({
-        id: `ret-${ii.id}`,
-        date: (ii as any).invoice.date,
-        createdAt: (ii as any).createdAt ?? (ii as any).invoice.date,
-        type: 'iade',
-        party: (ii as any).invoice.customer?.name ?? '—',
-        partyId: (ii as any).invoice.customerId,
-        product: ii.description,
-        productId: ii.productId,
-        kgAmount: Math.round(kgRestored * 1000) / 1000,
         pricePerKg: null,
         currency: (ii as any).invoice.currency,
         invoiceNo: (ii as any).invoice.invoiceNo,

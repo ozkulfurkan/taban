@@ -58,7 +58,7 @@ export default function StatCard({ title, value, prefix, suffix, icon: Icon, col
         </div>
       </div>
       <p className="text-2xl font-bold text-ink-800">
-        {prefix ?? ''}{displayValue?.toFixed?.(decimals) ?? '0'}{suffix ?? ''}
+        {prefix ?? ''}{displayValue.toLocaleString('tr-TR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}{suffix ?? ''}
       </p>
     </motion.div>
   );

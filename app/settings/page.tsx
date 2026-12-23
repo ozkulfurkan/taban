@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { useSession } from 'next-auth/react';
+import { companyProfile } from '@/lib/company-profile';
 import AppShell from '@/app/components/app-shell';
 import { useLanguage } from '@/lib/i18n/language-context';
 import { Settings, Save, Loader2, Globe, DollarSign, User, Building2, CreditCard, Plus, Trash2, Image, RefreshCw, QrCode, ChevronDown, ChevronUp } from '@/app/components/icons';
@@ -527,7 +528,8 @@ export default function SettingsPage() {
                       onChange={e => setDefaultQtyPerPack(e.target.value)}
                       className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" />
                   </div>
-                  <div>
+                  {/* Diğer firma tiplerinde etikete ürünün kendi birimi yazılır */}
+                  {companyProfile((session?.user as any)?.companyType).shore && <div>
                     <label className="block text-xs font-medium text-ink-600 mb-1">Varsayılan Birim</label>
                     <select value={defaultQtyUnit} onChange={e => setDefaultQtyUnit(e.target.value)}
                       className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none bg-white">
@@ -535,7 +537,7 @@ export default function SettingsPage() {
                       <option value="çift">çift</option>
                       <option value="kg">kg</option>
                     </select>
-                  </div>
+                  </div>}
                 </div>
 
                 {/* Font boyutları */}

@@ -76,6 +76,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   });
 
   if (!invoice) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  // İade edilen ürün stoğa ürün olarak döner; hammadde yeniden düşülmez
+  if (invoice.isReturn) return NextResponse.json({ error: 'İade faturasında hammadde düşümü yapılmaz' }, { status: 400 });
   if (invoice.stockDeducted) return NextResponse.json({ error: 'Stok düşümü zaten yapıldı' }, { status: 400 });
 
   const { adjustments } = await req.json() as { adjustments: { materialId: string; kgAmount: number }[] };

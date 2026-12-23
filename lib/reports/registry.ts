@@ -1,26 +1,42 @@
 // Rapor listesi (Raporlar sayfası, web ve mobil). Yeni rapor: buraya tanım + lib/reports altında hesap + ekran.
+import { companyProfile } from '../company-profile';
+
 export type ReportDef = {
   key: string; title: string; description: string; href: string | null; status: 'ready' | 'soon';
+  /** Çift / kg dışında birim kullanan firma tiplerinde yazılan açıklama */
+  general?: string;
+  /** Yalnız reçeteyle üreten firmada anlamlı */
+  recipe?: boolean;
 };
 
 export const REPORTS: ReportDef[] = [
   {
     key: 'sales-purchases', title: 'Satış ve Alış',
     description: 'Döviz başına ciro, satılan / alınan çift ve kg; ürüne, müşteri kategorisine ya da cariye göre liste.',
+    general: 'Döviz başına ciro, satılan ve alınan miktarlar; ürüne, müşteri kategorisine ya da cariye göre liste.',
     href: '/raporlar/satis-alis', status: 'ready',
   },
   {
     key: 'samples', title: 'Numune',
     description: 'Kime ne numune gitti, kaçı siparişe döndü; müşteri, ürün ve ay bazında (çift ya da kg).',
+    general: 'Kime ne numune gitti, kaçı siparişe döndü; müşteri, ürün ve ay bazında.',
     href: '/raporlar/numune', status: 'ready',
   },
   { key: 'customer-sales', title: 'Müşteri bazında satış', description: 'En çok alan müşteriler, son alım ve dönem karşılaştırması.', href: null, status: 'soon' },
   { key: 'aging', title: 'Alacak yaşlandırma', description: '0–30 / 31–60 / 61–90 / 90+ gün açık bakiyeler.', href: null, status: 'soon' },
-  { key: 'material-usage', title: 'Hammadde tüketimi', description: 'Satılan çiftlerin reçetesinden kg hammadde tüketimi.', href: null, status: 'soon' },
+  { key: 'material-usage', title: 'Hammadde tüketimi', description: 'Satılan çiftlerin reçetesinden kg hammadde tüketimi.', general: 'Satılan ürünlerin reçetesinden hammadde tüketimi.', recipe: true, href: null, status: 'soon' },
   { key: 'profit', title: 'Kârlılık', description: 'Ürün bazında satış − reçete maliyeti ve işçilik.', href: null, status: 'soon' },
   { key: 'purchase-prices', title: 'Alış fiyatı trendi', description: 'Tedarikçi ve hammadde bazında ortalama alış fiyatı.', href: null, status: 'soon' },
   { key: 'order-performance', title: 'Sipariş performansı', description: 'Sevk oranı, termine uyum, ortalama teslim süresi.', href: null, status: 'soon' },
 ];
+
+/** Firmanın göreceği raporlar: kapalı modülün ve (yeni tiplerde) reçetesiz firmada hammaddenin raporu listelenmez */
+export function reportsFor(companyType: string | null | undefined, disabledModules?: string[] | null): ReportDef[] {
+  const profile = companyProfile(companyType);
+  return REPORTS
+    .filter(r => !(r.key === 'samples' && disabledModules?.includes('numune')) && !(r.recipe && profile.productOptions && !profile.recipe))
+    .map(r => (profile.productOptions && r.general ? { ...r, description: r.general } : r));
+}
 
 export const GROUP_LABELS = {
   sales: [

@@ -362,7 +362,7 @@ export default function PurchaseDetailPage() {
                           <td className="px-4 py-3 text-right">
                             <p className="font-semibold text-ink-700">{pm.kgAmount.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {purchaseLineUnit(pm)}</p>
                             <p className="text-xs text-ink-400">
-                              Stok: {(pm.material?.stock ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {purchaseLineUnit(pm)}
+                              Stok: {(pm.material?.stock ?? pm.product?.stock ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {purchaseLineUnit(pm)}
                             </p>
                           </td>
                           <td className="px-4 py-3 text-right text-ink-600">

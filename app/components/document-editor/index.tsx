@@ -115,6 +115,15 @@ export default function DocumentEditor({
   const materialLines = isPurchase && (!buysProducts((session?.user as any)?.companyType) || materials.length > 0);
   const [subcontractors, setSubcontractors] = useState<any[]>([]);
   const [customerPrices, setCustomerPrices] = useState<Record<string, { unitPrice: number; currency: string }>>({});
+  // Yeni firma tiplerinde alışta son alış fiyatı önerilir (satış fiyatı alış maliyeti sayılmaz)
+  const buyPrices = isPurchase && companyProfile((session?.user as any)?.companyType).productOptions;
+  const [lastPrices, setLastPrices] = useState<Record<string, { unitPrice: number; currency: string }>>({});
+  useEffect(() => {
+    if (!buyPrices) return;
+    fetch('/api/purchases/last-prices').then(r => r.json()).then((d: any) => {
+      if (Array.isArray(d)) setLastPrices(Object.fromEntries(d.map(p => [p.productId, p])));
+    }).catch(() => {});
+  }, [buyPrices]);
   const [lineModal, setLineModal] = useState<{ line: DocLine; index: number | null } | null>(null);
   const [quickAdd, setQuickAdd] = useState(false);
   const [stock, setStock] = useState<{ deductions: Deduction[]; shortages: Shortage[] } | null>(null);
@@ -236,12 +245,16 @@ export default function DocumentEditor({
 
   const priceOf = (type: 'product' | 'material', ref: any) => {
     if (type === 'material') return ref.currency && ref.currency !== header.currency ? '' : toPriceInput(ref.pricePerKg ?? '');
+    if (buyPrices) {
+      const last = lastPrices[ref.id];
+      return last && last.currency === header.currency ? toPriceInput(last.unitPrice) : '';
+    }
     const special = !isPurchase ? customerPrices[ref.id] : undefined;
     if (special) return toPriceInput(special.unitPrice);
     return ref.currency && ref.currency !== header.currency ? '' : toPriceInput(ref.unitPrice ?? '');
   };
 
-  const openFromCatalog = (type: 'product' | 'material', ref: any) => {
+  const openFromCatalog = (type: 'product' | 'material', ref: any, price = priceOf(type, ref)) => {
     setSearch('');
     setShowResults(false);
     const line = emptyLine({
@@ -249,7 +262,7 @@ export default function DocumentEditor({
       productId: type === 'product' ? ref.id : undefined,
       materialId: type === 'material' ? ref.id : undefined,
       description: ref.name,
-      unitPrice: priceOf(type, ref),
+      unitPrice: price,
     });
     // B-7: fiyatı bilinen kalem doğrudan satıra eklenir (miktar ve fiyat satırda düzenlenir);
     // fiyatı yoksa (farklı para birimi / fiyatsız) ayrıntı penceresi açılır
@@ -657,7 +670,8 @@ export default function DocumentEditor({
           onCreated={(type, rec) => {
             if (type === 'material') setMaterials(p => [...p, rec]); else setProducts(p => [...p, rec]);
             setQuickAdd(false);
-            openFromCatalog(type, rec);
+            // Az önce yazılan fiyat kullanılır
+            openFromCatalog(type, rec, buyPrices && type === 'product' && rec.currency === header.currency ? toPriceInput(rec.unitPrice ?? '') : undefined);
           }}
         />
       )}

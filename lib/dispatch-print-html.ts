@@ -124,7 +124,7 @@ export function leftTexts(left: DispatchPrintInput['left']): string[] {
   return (left ?? []).map(o => {
     if (o.closed) return `${o.orderNo}: kalan kapatıldı`;
     if (!(o.qty > 0)) return `${o.orderNo}: sipariş tamamlandı`;
-    const sz = sortedSizes(o.sizes).map(([k, n]) => `${k} no: ${n}`).join(', ');
+    const sz = sortedSizes(o.sizes).map(([k, n]) => `${/^\d/.test(k) ? `${k} no` : k}: ${n}`).join(', ');
     return `${o.orderNo}: ${formatQty(o.qty, o.unit)}${sz ? ` (${sz})` : ''}`;
   });
 }
