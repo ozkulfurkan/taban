@@ -9,10 +9,12 @@ mobil uygulamayı etkileyen **10 iş** (hata düzeltmesi ya da yeni geliştirme)
 - Her derlemeden sonra sayaç sıfırlanır ve aşağıya not edilir.
 - **Sürüm numarası:** App Store'da yayınlanan sürüme yeni derleme gönderilemez. Her mağaza derlemesinden önce `mobile/app.json` içindeki `version` artırılır (1.0.1, 1.0.2…). Derleme numarasını EAS kendisi artırır.
 
-## Derleme bekleyen mobil işler: 0 / 10
+## Derleme bekleyen mobil işler: 2 / 10
 
 | İş | Açıklama | PR |
 | --- | --- | --- |
+| G-73 | Cari ekranında 4 ana düğme ve ☰ menü; durum çubuğu rengi | [#207](https://github.com/ozkulfurkan/taban/pull/207) |
+| G-74 | Animasyonlu açılış (`react-native-svg`: yeni yerel paket) | [#208](https://github.com/ozkulfurkan/taban/pull/208) |
 
 Not: İlk Android derlemesi (Google Play dahili test, [#42](https://github.com/ozkulfurkan/taban/pull/42)) sayaçtan bağımsız yapılır; o derleme yukarıdaki işleri de Android'e getirir.
 
