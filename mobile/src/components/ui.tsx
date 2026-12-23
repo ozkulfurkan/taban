@@ -168,6 +168,24 @@ export function ListRow({ title, subtitle, right, rightSub, onPress, rightColor,
   );
 }
 
+/** Bir ekranın içinden ilgili ekrana geçiş satırı (simge, başlık, isteğe bağlı sayı) */
+export function LinkCard({ icon, title, subtitle, count, onPress, testID }: {
+  icon: IconName; title: string; subtitle?: string; count?: number; onPress: () => void; testID?: string;
+}) {
+  const c = useTheme();
+  return (
+    <Card onPress={onPress} testID={testID} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 }}>
+      <Icon name={icon} size={22} color={c.primary} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <T style={{ fontWeight: '600' }}>{title}</T>
+        {subtitle ? <T variant="small">{subtitle}</T> : null}
+      </View>
+      {count ? <View><Badge label={String(count)} tone="danger" /></View> : null}
+      <Icon name="chevron" size={14} color={c.textMuted} />
+    </Card>
+  );
+}
+
 export function Badge({ label, tone = 'neutral', testID }: { label: string; tone?: 'neutral' | 'danger' | 'warning' | 'success' | 'primary'; testID?: string }) {
   const c = useTheme();
   const map = {

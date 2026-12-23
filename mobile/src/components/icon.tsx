@@ -51,6 +51,9 @@ const ICONS = {
   close: ['xmark.circle.fill', 'cancel'],
   inbox: ['tray.and.arrow.down', 'move_to_inbox'],
   copy: ['doc.on.doc', 'content_copy'],
+  building: ['building.2', 'apartment'],
+  badge: ['person.text.rectangle', 'badge'],
+  calculator: ['plus.forwardslash.minus', 'calculate'],
 } as const satisfies Record<string, readonly [SFSymbol, AndroidSymbol]>;
 
 export type IconName = keyof typeof ICONS;

@@ -11,9 +11,11 @@ import { toPriceInput, fromPriceInput, blockDot, normalizePriceInput } from '@/l
 import { buildPrintHtml, type BarcodeTemplateSettings } from '@/lib/barcode-print';
 import { KoliLabelModal } from '@/app/components/koli-label-modal';
 import DecimalInput from '@/app/components/decimal-input';
+import Link from 'next/link';
 import BackLink from '@/app/components/back-link';
 import { ProductImageEditor } from '@/app/components/product-image';
 import { isWeightMaterial } from '@/lib/material-units';
+import { calcProductCost, costInputOf } from '@/lib/product-cost';
 
 const ALL_UNITS = ['çift', 'adet', 'kg', 'ton', 'lt', 'metre', 'paket'];
 
@@ -34,15 +36,6 @@ function parseSizeInput(input: string): string[] {
 const CURRENCIES = ['USD', 'EUR', 'TRY'];
 const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 const fmt2 = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-function convertCurrency(amount: number, from: string, to: string, usdToTry: number, eurToTry: number) {
-  if (from === to || amount === 0) return amount;
-  // to TRY
-  const inTry = from === 'TRY' ? amount : from === 'USD' ? amount * usdToTry : amount * eurToTry;
-  if (to === 'TRY') return inTry;
-  if (to === 'USD') return inTry / usdToTry;
-  return inTry / eurToTry;
-}
 
 function emptyPart() { return { materialId: '', name: '', gramsPerPiece: '', wasteRate: '0' }; }
 function emptyExtra() { return { name: '', amount: '', currency: 'TRY' }; }
@@ -328,38 +321,12 @@ export default function ProductDetailPage() {
   // Computed cost values
   const calcCosts = useCallback(() => {
     if (!product || !company) return null;
-    const usdToTry = company.usdToTry || 1;
-    const eurToTry = company.eurToTry || 1;
-    const toCurrency = product.currency;
-
-    let totalMaterialCost = 0;
-    const partCosts = (product.parts || []).map((p: any) => {
-      if (!p.material) return { ...p, netGrams: p.gramsPerPiece, brutGrams: p.gramsPerPiece, cost: 0 };
-      const netGrams = p.gramsPerPiece; // user enters NET gram
-      const brutGrams = netGrams * (1 + p.wasteRate / 100); // fire increases raw material needed
-      const brutKg = brutGrams / 1000;
-      const priceConverted = convertCurrency(p.material.pricePerKg, p.material.currency, toCurrency, usdToTry, eurToTry);
-      const cost = brutKg * priceConverted;
-      totalMaterialCost += cost;
-      return { ...p, netGrams, brutGrams, cost };
-    });
-
-    const laborCost = convertCurrency(product.laborCostPerPair, product.laborCurrency, toCurrency, usdToTry, eurToTry);
-
-    const packagingCostPerPair = product.ciftPerKoli > 0
-      ? convertCurrency(product.koliFiyati, product.koliCurrency, toCurrency, usdToTry, eurToTry) / product.ciftPerKoli
-      : 0;
-
-    let totalExtraCost = 0;
-    const extraConverted = (product.extraCosts || []).map((e: any) => {
-      const c = convertCurrency(e.amount, e.currency, toCurrency, usdToTry, eurToTry);
-      totalExtraCost += c;
-      return { ...e, converted: c };
-    });
-
-    const totalCost = totalMaterialCost + laborCost + packagingCostPerPair + totalExtraCost;
-
-    return { partCosts, totalMaterialCost, laborCost, packagingCostPerPair, extraConverted, totalExtraCost, totalCost, toCurrency };
+    // Hesap tek yerde: lib/product-cost.ts (Maliyet Hesaplama ekranı ve mobil ile aynı)
+    const c = calcProductCost(costInputOf(product), { usdToTry: company.usdToTry || 1, eurToTry: company.eurToTry || 1 });
+    return {
+      partCosts: c.parts, totalMaterialCost: c.material, laborCost: c.labor, packagingCostPerPair: c.packaging,
+      extraConverted: c.extras.map(e => ({ ...e, converted: e.cost })), totalExtraCost: c.extra, totalCost: c.total, toCurrency: product.currency,
+    };
   }, [product, company]);
 
   const costs = calcCosts();
@@ -458,6 +425,12 @@ export default function ProductDetailPage() {
             className="flex items-center gap-2 px-4 py-2 bg-brand-700 hover:bg-brand-800 text-white rounded-lg text-sm font-semibold shadow-md">
             <Calculator className="w-4 h-4" /> Maliyet Hesapla
           </button>
+          )}
+          {!isMaterial && !editing && (
+            <Link href={`/maliyet/${product.id}`} data-testid="product-cost-link"
+              className="flex items-center gap-2 px-3 py-1.5 border border-brand-200 text-brand-700 hover:bg-brand-50 rounded-lg text-sm font-medium">
+              <TrendingUp className="w-4 h-4" /> Canlı hesapla
+            </Link>
           )}
           {!editing ? (
             <button onClick={() => setEditing(true)}

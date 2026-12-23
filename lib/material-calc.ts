@@ -54,3 +54,9 @@ export function parseVade(body: any): { ok: true; vadeOrani?: number; vadeAy?: n
   } else if (body?.vadeAy === null || body?.vadeAy === '') out.vadeAy = 0;
   return out;
 }
+
+/** Adı boş ama miktarı ya da fiyatı girilmiş ilk satır (1'den başlar). Sunucu adsız satırı kaydetmez; maliyet sessizce değişmesin */
+export function unnamedItem(items: { name: string; qty: number; unitPriceExVat: number }[]): number | null {
+  const i = items.findIndex(x => !x.name.trim() && (x.qty > 0 || x.unitPriceExVat > 0));
+  return i === -1 ? null : i + 1;
+}
