@@ -18,6 +18,8 @@ import QuickAddModal from './quick-add-modal';
 import StockConfirm, { stockImpact, type Deduction, type Shortage } from './stock-confirm';
 import { ACCENTS, type Accent, useDocText, fmtMoney } from './shared';
 import { materialUnit } from '@/lib/material-units';
+import { sumSizes } from '@/lib/sizes';
+import { proformaSizes } from '@/lib/proforma';
 import { recentFirst } from '@/lib/recent-products';
 import { riskStatus } from '@/lib/money';
 import { RiskBanner, lastBoughtNote, useCustomerRisk, useRecentProducts } from '@/app/components/customer-insights';
@@ -39,7 +41,8 @@ export interface DocHeader {
 }
 
 export type DocTotals = ReturnType<typeof docTotals>;
-export type SubmitResult = { ok: true; redirect: string } | { ok: false; error: string };
+/** redirect yoksa ekranı açan sayfa kendisi yeniler ("Kaydet ve yeni") */
+export type SubmitResult = { ok: true; redirect: string | null } | { ok: false; error: string };
 
 const VAT_RATES = ['0', '1', '8', '10', '18', '20'];
 const ACCENT_BY_KIND: Record<DocKind, Accent> = { sale: 'blue', return: 'red', purchase: 'indigo', purchaseReturn: 'amber' };
@@ -58,7 +61,7 @@ const asList = (d: any): any[] => (Array.isArray(d) ? d : d?.customers ?? d?.sup
 // Satış, iade ve alış belgelerinin (yeni ve düzenleme) ortak ekranı.
 export default function DocumentEditor({
   kind, mode, title, saveLabel, lockedPartyId, initialHeader, initialLines, prefillLines,
-  infoRows = [], notice, minLines = 1, confirmStock = false, onSubmit, extra, taxAdjust, proforma = false, top, onHeadChange,
+  infoRows = [], notice, minLines = 1, confirmStock = false, onSubmit, extra, taxAdjust, proforma = false, top, onHeadChange, saveAndNew = false, belowTotals,
 }: {
   kind: DocKind;
   mode: 'new' | 'edit';
@@ -83,7 +86,11 @@ export default function DocumentEditor({
   top?: React.ReactNode;
   /** Seçili cari ve belge günü değişince (ekteki alanların varsayılanları için) */
   onHeadChange?: (party: any | null, date: string) => void;
-  onSubmit: (header: DocHeader, lines: DocLine[], totals: DocTotals) => Promise<SubmitResult>;
+  /** Toplamın hemen altında (ör. peşin tahsilat) */
+  belowTotals?: React.ReactNode;
+  /** "Kaydet ve yeni" düğmesi: onSubmit'e andNew=true gelir */
+  saveAndNew?: boolean;
+  onSubmit: (header: DocHeader, lines: DocLine[], totals: DocTotals, andNew: boolean) => Promise<SubmitResult>;
 }) {
   const router = useRouter();
   const tx = useDocText();
@@ -292,6 +299,7 @@ export default function DocumentEditor({
 
   // Kayıt sürerken ve detay sayfası açılana kadar ikinci tıklama yeni kayıt açmaz
   const busy = useRef(false);
+  const andNew = useRef(false);
   const submit = async () => {
     if (busy.current) return;
     busy.current = true;
@@ -299,8 +307,8 @@ export default function DocumentEditor({
     setSaving(true);
     setSaveError('');
     try {
-      const r = await onSubmit(header, lines, totals);
-      if (r.ok) { saved = true; router.replace(r.redirect); return; } // düzenleme ekranı geçmişte kalmasın
+      const r = await onSubmit(header, lines, totals, andNew.current);
+      if (r.ok) { saved = true; if (r.redirect) router.replace(r.redirect); return; } // düzenleme ekranı geçmişte kalmasın
       setStock(null);
       setSaveError(r.error);
       window.scrollTo?.({ top: 0, behavior: 'smooth' });
@@ -309,7 +317,8 @@ export default function DocumentEditor({
     } finally { if (!saved) { busy.current = false; setSaving(false); } }
   };
 
-  const handleSave = () => {
+  const handleSave = (next = false) => {
+    andNew.current = next;
     const errs: typeof errors = {};
     if (!header.partyId) errs.party = tx('requiredParty');
     if (lines.length < minLines) errs.lines = tx('requiredLines');
@@ -641,6 +650,12 @@ export default function DocumentEditor({
                 </div>
               </div>
             )}
+            {belowTotals && <div className="border-t border-ink-100 pt-4 mt-4 sm:max-w-sm sm:ml-auto">{belowTotals}</div>}
+            {/* Telefonda alt çubukta yer yok: toplam kesilmesin */}
+            {saveAndNew && (
+              <button type="button" onClick={() => handleSave(true)} disabled={saving} data-testid="save-and-new-phone"
+                className="sm:hidden mt-3 w-full px-4 py-2.5 border border-brand-700 text-brand-700 rounded-lg text-sm font-semibold disabled:opacity-50">Kaydet ve yeni</button>
+            )}
           </div>
         </section>
       </div>
@@ -648,12 +663,17 @@ export default function DocumentEditor({
       <StickySaveBar
         summaryLabel={showPayable ? 'Ödenecek Tutar' : tx('grandTotal')}
         summaryValue={`${fmtMoney(totals.payable)} ${header.currency}`}
-        onSave={handleSave}
+        onSave={() => handleSave()}
         saving={saving}
         tone={kind === 'return' ? 'danger' : kind === 'purchase' ? 'indigo' : kind === 'purchaseReturn' ? 'amber' : 'primary'}
         saveLabel={saveLabel}
         savingLabel={tx('saving')}
-      />
+      >
+        {saveAndNew && (
+          <button type="button" onClick={() => handleSave(true)} disabled={saving} data-testid="save-and-new"
+            className="hidden sm:block px-4 py-2.5 border border-brand-700 text-brand-700 hover:bg-brand-50 rounded-lg text-sm font-semibold disabled:opacity-50 whitespace-nowrap">Kaydet ve yeni</button>
+        )}
+      </StickySaveBar>
       {guard}
 
       {lineModal && (
@@ -701,6 +721,7 @@ function LineName({ l, kind, products, tx }: { l: DocLine; kind: DocKind; produc
           ? <p className="text-xs text-brand-700 truncate">{product.parts.map((p: any) => p.name).join(', ')}</p>
           : needsRecipe(product, companyType) ? <p className="text-xs text-amber-600">⚠ {tx(companyProfile(companyType).recipeQuantity ? 'noRecipeShort' : 'noPartsShort')}</p> : null
       )}
+      {!isPurchaseKind(kind) && l.sizes && Math.abs(sumSizes(l.sizes) - fromPriceInput(l.quantity)) < 1e-9 && <p className="text-xs text-ink-500 truncate" data-testid="line-sizes-text">{proformaSizes(l.sizes)}</p>}
       {l.notes && <p className="text-xs text-ink-400 truncate">{l.notes}</p>}
     </div>
   );

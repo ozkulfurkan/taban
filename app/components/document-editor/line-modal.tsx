@@ -2,6 +2,8 @@
 
 import { needsRecipe } from '@/lib/product-options';
 import { companyProfile } from '@/lib/company-profile';
+import { isSized, sizeWord, sumSizes } from '@/lib/sizes';
+import LineSizes from './line-sizes';
 import { useSession } from 'next-auth/react';
 import { isPairUnit } from '@/lib/order-units';
 import { useEffect, useMemo, useState } from 'react';
@@ -91,6 +93,7 @@ export default function LineModal({
       productId: type === 'product' ? ref.id : undefined,
       materialId: type === 'material' ? ref.id : undefined,
       description: ref.name,
+      sizes: undefined,
       unitPrice: priceFor(type, ref) || p.unitPrice,
     }));
   };
@@ -212,6 +215,11 @@ export default function LineModal({
               )}
             </div>
           </div>
+
+          {!isPurchase && product && isSized(product) && (product.sizes ?? []).length > 0 && (
+            <LineSizes key={product.id} sizes={product.sizes} word={sizeWord(product.unit) === 'beden' ? 'Beden' : 'Numara'} value={line.sizes}
+              onChange={sizes => setLine(p => ({ ...p, sizes, ...(sizes ? { quantity: toPriceInput(sumSizes(sizes)) } : {}) }))} />
+          )}
 
           {parts.length > 0 && (
             <div className="space-y-2">

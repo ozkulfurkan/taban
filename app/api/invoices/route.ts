@@ -91,6 +91,11 @@ async function create(req: NextRequest) {
     meta: { total: invoice.total, currency: invoice.currency },
     ip: getIp(req),
   });
+  if (r.collection) await logAction({
+    companyId: user.companyId, userId: user.id, userName: user.name, action: 'CREATE', entity: 'Payment', entityId: invoice.id,
+    detail: `Peşin tahsilat — ${invoice.invoiceNo} · ${r.collection.method} ${r.collection.amount} ${invoice.currency}`,
+    meta: { amount: r.collection.amount, currency: invoice.currency, method: r.collection.method }, ip: getIp(req),
+  });
   return NextResponse.json({ ...invoice, stockWarnings: r.negativeStock });
   } catch (err: any) {
     await logAction({

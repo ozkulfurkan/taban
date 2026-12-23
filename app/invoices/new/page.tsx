@@ -11,12 +11,27 @@ import { toPriceInput } from '@/lib/price-input';
 import { type DocLine, emptyLine, invoiceItemsPayload, lineFromInvoiceItem } from '@/lib/document-lines';
 import { saveInvoice, saveProforma } from '@/lib/document-submit';
 import { ProformaFields, ProformaNote, useProformaForm } from '@/app/invoices/proforma/fields';
+import SavedStrip from '@/app/components/saved-strip';
+import { CashCollectionFields, useCashCollection } from '@/app/invoices/cash-collection';
+import { fmtMoney } from '@/app/components/document-editor/shared';
+import { FileText, Printer } from '@/app/components/icons';
 import { copyInvoiceItems, copyNotice } from '@/lib/invoice-copy';
 
 // Yeni satış: ortak belge ekranı. Sipariş ya da portal "Satışa Çevir" ile
 // gelindiğinde kalem otomatik doldurulur.
+// "Kaydet ve yeni": ekran boş açılır; tahsilat yöntemi ve hesabı kalır.
 export default function NewInvoicePage() {
+  const cash = useCashCollection();
+  const [round, setRound] = useState(0);
+  const [last, setLast] = useState<Saved | null>(null);
+  return <NewInvoice key={round} cash={cash} last={last} onNext={s => { cash.reset(); setLast(s); setRound(r => r + 1); window.scrollTo({ top: 0 }); }} />;
+}
+
+type Saved = { id: string; text: string };
+
+function NewInvoice({ cash, last, onNext }: { cash: ReturnType<typeof useCashCollection>; last: Saved | null; onNext: (s: Saved) => void }) {
   const { t } = useLanguage();
+  const [showLast, setShowLast] = useState(true);
   const searchParams = useSearchParams();
   const customerId = searchParams?.get('customerId') ?? '';
   const prefillProductId = searchParams?.get('productId') ?? '';
@@ -25,6 +40,13 @@ export default function NewInvoicePage() {
   const [order, setOrder] = useState<any>(null);
   // Satış kopyalama: ?copyFrom=<satış> (aynı cari) ya da &customerId=<başka müşteri>
   const copyFrom = searchParams?.get('copyFrom') ?? '';
+  // Maliyet hesabından proforma: ?proforma=1&calcId=<hesap>
+  const calcId = searchParams?.get('calcId') ?? '';
+  const [calc, setCalc] = useState<any>(null);
+  useEffect(() => {
+    if (!calcId) return;
+    fetch(`/api/calculations/${calcId}`).then(r => r.json()).then(d => setCalc(d?.id ? d : { error: true })).catch(() => setCalc({ error: true }));
+  }, [calcId]);
   const [copy, setCopy] = useState<{ lines: DocLine[]; header: Partial<DocHeader>; notice?: string; no: string } | null>(null);
   const [copyError, setCopyError] = useState('');
 
@@ -123,18 +145,24 @@ export default function NewInvoicePage() {
     return [];
   }, [order, prefillProductId, prefillQuantity]);
 
+  const setPfHead = pf.setHead, setCashCurrency = cash.setCurrency;
+  const onHead = useCallback((party: any | null, date: string) => { setPfHead(party, date); setCashCurrency(party?.currency ?? ''); }, [setPfHead, setCashCurrency]);
   const ei = useEInvoiceChoice(false);
-  const onSubmit = async (h: DocHeader, lines: DocLine[]) => {
+  const onSubmit = async (h: DocHeader, lines: DocLine[], _totals: unknown, andNew: boolean) => {
     if (asProforma) {
       const p = await saveProforma('POST', '/api/proformas', h, invoiceItemsPayload(lines), pf.payload());
       return p.ok ? { ok: true as const, redirect: `/invoices/proforma/${p.id}` } : p;
     }
-    const r = await saveInvoice('POST', '/api/invoices', h, invoiceItemsPayload(lines), { isReturn: false, ...(proformaId ? { proformaId } : {}) });
+    const r = await saveInvoice('POST', '/api/invoices', h, invoiceItemsPayload(lines), { isReturn: false, collection: cash.payload(), ...(proformaId ? { proformaId } : {}) });
     if (!r.ok) return r;
     if (orderId) {
       await fetch(`/api/orders/${orderId}/mark-converted`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ invoiceId: r.id }),
       }).catch(() => {});
+    }
+    if (andNew) {
+      onNext({ id: r.id, text: [r.invoiceNo, `${fmtMoney(r.total ?? 0)} ${r.currency ?? h.currency}`, cash.on ? 'ödemesi alındı' : ''].filter(Boolean).join(' · ') });
+      return { ok: true as const, redirect: null };
     }
     return { ok: true as const, redirect: ei.redirectFor(r.id) };
   };
@@ -147,6 +175,8 @@ export default function NewInvoicePage() {
     </div></AppShell>;
   }
   if (copyFrom && !copy) return <AppShell><div className="py-16 text-center text-ink-400 text-sm" data-testid="copy-loading">{copyError || 'Satış kopyalanıyor…'}</div></AppShell>;
+
+  if (calcId && !calc) return <AppShell><div className="py-16 text-center text-ink-400 text-sm">Hesap yükleniyor…</div></AppShell>;
 
   // Siparişten gelindiyse sipariş yüklenince açılır (irsaliye no ve sevk tarihi sevkiyattan gelir)
   if (orderId && !order) return <AppShell><div className="py-16 text-center text-ink-400 text-sm">Sipariş yükleniyor…</div></AppShell>;
@@ -165,16 +195,24 @@ export default function NewInvoicePage() {
 
   return (
     <AppShell>
+      {last && showLast && (
+        <div className="mb-4">
+          <SavedStrip testId="sale-next-saved" title="Satış kaydedildi." detail={last.text} onClose={() => setShowLast(false)} actions={[
+            { label: 'Yazdır', icon: <Printer className="w-4 h-4" />, onClick: () => { window.open(`/api/invoices/${last.id}/pdf`, '_blank', 'noopener'); } },
+            { label: 'Satışı aç', icon: <FileText className="w-4 h-4" />, href: `/invoices/${last.id}`, testId: 'sale-next-open' },
+          ]} />
+        </div>
+      )}
       <DocumentEditor
         initialHeader={sourceHeader ?? (copy ? copy.header : shipmentHeader ? Object.fromEntries(Object.entries(shipmentHeader).filter(([, v]) => v !== undefined)) as any : undefined)}
-        initialLines={source ? (source.items ?? []).map(lineFromInvoiceItem) : copy?.lines}
-        notice={source ? `${source.no} proformasından geldi. Miktar ve fiyatları değiştirebilirsiniz; kaydedince satış oluşur, bakiyeye ve stoğa yansır.` : copy ? [`${copy.no || 'Satış'} kopyalandı: tarih bugün, belge numarası yeni verilir.`, copy.notice].filter(Boolean).join(' ') : undefined}
+        initialLines={source ? (source.items ?? []).map(lineFromInvoiceItem) : calc?.id ? [emptyLine({ description: calc.name, unitPrice: toPriceInput(Math.round((calc.sellingPrice ?? 0) * 10000) / 10000) })] : copy?.lines}
+        notice={source ? `${source.no} proformasından geldi. Miktar ve fiyatları değiştirebilirsiniz; kaydedince satış oluşur, bakiyeye ve stoğa yansır.` : copy ? [`${copy.no || 'Satış'} kopyalandı: tarih bugün, belge numarası yeni verilir.`, copy.notice].filter(Boolean).join(' ') : calc?.id ? `Birim fiyat "${calc.name}" hesabından geldi (${calc.currency || 'USD'}). Müşterinin para birimi farklıysa fiyatı düzeltin.` : undefined}
         kind="sale" mode="new"
         title={asProforma ? 'Yeni Proforma' : source ? 'Proformayı Satışa Çevir' : t('newInvoice', 'title')}
         saveLabel={asProforma ? 'Proformayı Kaydet' : t('newInvoice', 'save')}
         lockedPartyId={source?.customerId || customerId || undefined}
         proforma={asProforma}
-        onHeadChange={pf.setHead}
+        onHeadChange={onHead}
         top={orderId || source ? undefined : (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <div role="radiogroup" aria-label="Belge türü" className="inline-flex rounded-lg border border-ink-200 bg-white p-0.5">
@@ -187,6 +225,8 @@ export default function NewInvoicePage() {
           </div>
         )}
         extra={asProforma ? <ProformaFields form={pf} /> : undefined}
+        belowTotals={asProforma ? undefined : <CashCollectionFields form={cash} />}
+        saveAndNew={!asProforma && !orderId && !source && !copyFrom && !prefillProductId}
         prefillLines={orderId || prefillProductId ? prefillLines : undefined}
         infoRows={order?.orderNo ? [{ label: 'Sipariş No', value: order.orderNo }] : source ? [{ label: 'Proforma No', value: source.no }] : []}
         confirmStock={!asProforma}

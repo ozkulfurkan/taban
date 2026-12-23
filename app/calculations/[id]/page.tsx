@@ -182,14 +182,14 @@ export default function CalculationDetailPage() {
             )}
           </div>
 
-          {/* Teklif Oluştur butonu */}
+          {/* Proforma */}
           <div className="mt-5 pt-4 border-t border-white/20">
             <Link
-              href={`/quotes/new?calcId=${calc.id}`}
+              href={`/invoices/new?proforma=1&calcId=${calc.id}`}
               className="w-full flex items-center justify-center gap-2 py-3 bg-white/15 hover:bg-white/25 text-white rounded-xl font-semibold transition-colors border border-white/30"
             >
               <FileText className="w-5 h-5" />
-              Teklif Oluştur
+              Proforma Oluştur
             </Link>
           </div>
         </motion.div>

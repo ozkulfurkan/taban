@@ -6,17 +6,19 @@ import { prisma } from '@/lib/prisma';
 import { nowUtc, parseDateInput, parseDocDate } from '@/lib/time';
 import { validateInvoiceInput } from '@/lib/invoice-input';
 import { nextDocumentNumber, documentYear } from '@/lib/doc-number';
+import { readCollection, writeCollection, type SaleCollection } from '@/lib/sale-collection';
 import { withSaleUnits } from './item-units';
 
 /** Proforma bu sırada başka bir satışa çevrilmiş: işlem geri alınır */
 class ProformaConvertedError extends Error {}
 
 export type SaleInvoiceResult =
-  | { ok: true; invoice: any; negativeStock: Array<{ id: string; name: string; code: string | null; stock: number; unit: string | null }> }
+  | { ok: true; invoice: any; collection: SaleCollection | null; negativeStock: Array<{ id: string; name: string; code: string | null; stock: number; unit: string | null }> }
   | { ok: false; error: string; status: number };
 
 /**
- * body: /api/invoices POST gövdesi ({ customerId, items, vatRate, date, currency, invoiceNo?, irsaliyeNo?, sevkTarihi?, notes?, isReturn?, proformaId? }).
+ * body: /api/invoices POST gövdesi ({ customerId, items, vatRate, date, currency, invoiceNo?, irsaliyeNo?, sevkTarihi?, notes?, isReturn?, proformaId?, collection? }).
+ * collection: satışla birlikte alınan peşin tahsilat (lib/sale-collection.ts); aynı işlemde yazılır.
  * proformaId: satış bir proformadan çevriliyor; bağ satışla aynı işlemde yazılır (ikinci kez çevrilemez).
  * Müşterinin para birimi kullanılır; farklı para birimi gelirse hata.
  */
@@ -51,6 +53,9 @@ export async function createSaleInvoice(companyId: string, userId: string | null
     if (pf.customerId !== rest.customerId) return { ok: false, error: 'Proforma başka bir müşteriye ait', status: 400 };
   }
 
+  const collect = await readCollection(prisma, companyId, isReturn ? null : rest.collection, total, rest.currency || 'USD');
+  if (!collect.ok) return { ok: false, error: collect.error, status: 400 };
+
   // Kaleme satış anındaki birim yazılır (raporlar)
   const linesWithUnit = await withSaleUnits(prisma, companyId, lines);
   let invoice;
@@ -84,6 +89,7 @@ export async function createSaleInvoice(companyId: string, userId: string | null
       const claimed = await tx.proforma.updateMany({ where: { id: proformaId, companyId, invoiceId: null }, data: { invoiceId: created.id } });
       if (claimed.count !== 1) throw new ProformaConvertedError();
     }
+    if (collect.value) await writeCollection(tx, companyId, collect.value, { customerId: rest.customerId, currency: created.currency, date: invoiceDate, invoiceNo: resolvedInvoiceNo });
     return created;
   });
   } catch (e) {
@@ -119,5 +125,5 @@ export async function createSaleInvoice(companyId: string, userId: string | null
         select: { id: true, name: true, code: true, stock: true, unit: true },
       })
     : [];
-  return { ok: true, invoice, negativeStock };
+  return { ok: true, invoice, negativeStock, collection: collect.value };
 }
