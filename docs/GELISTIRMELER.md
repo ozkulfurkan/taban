@@ -75,6 +75,8 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-78c | Beden, hizmet kalemi, sipariş aşamaları | İsteğe bağlı beden (S, M, L), stoksuz hizmet kalemi, firma tipine göre aşama adları | L | dev'de [#219](https://github.com/ozkulfurkan/taban/pull/219) |
 | G-78d | Metinler ve tanıtım sayfası | Her işletmeye seslenen metinler (TR + EN), tanıtım ve giriş sayfası | M | dev'de [#220](https://github.com/ozkulfurkan/taban/pull/220) |
 | G-78e | Mobil uyarlama | Aynı profil mobilde; sürüm 1.0.10 | L | PR [#221](https://github.com/ozkulfurkan/taban/pull/221) |
+| G-79a | Kayıttan sonra detay sayfası | Satış, alış, iade, hammadde, personel, fasoncu, fason ve portal siparişi kendi detayını açar; "kaydedildi" kutusu; reddedilen kayıtta mesaj. Migration yok | M | PR [#222](https://github.com/ozkulfurkan/taban/pull/222) |
+| G-79b | Beş firma tipiyle deneme: bulunan hatalar | Hammadde ekstresi, iadede stok düşümü, son alış fiyatı, ilk gün kuru, muhasebe açılış sayfası, metinler. Öneriler: `docs/KULLANILABILIRLIK.md`. Migration yok | M | PR [#223](https://github.com/ozkulfurkan/taban/pull/223) |
 
 ## Mobilde bekleyenler
 
