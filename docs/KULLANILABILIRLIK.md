@@ -1,6 +1,16 @@
 # Kullanılabilirlik denemesi ve öneriler (23 Aralık 2026)
 
-Program beş firma tipiyle, boş bir firmadan başlanarak denendi. Buradaki **öneriler yapılmadı**; seçilenler geliştirme listesine alınır.
+Program beş firma tipiyle, boş bir firmadan başlanarak denendi. Önerilerin **tamamı web'de yapıldı**, PR'lar `dev`'e birleştirilmeyi bekliyor:
+
+| Öneri | PR |
+| --- | --- |
+| Ö-3, 4, 10–16 | [#224](https://github.com/ozkulfurkan/taban/pull/224) |
+| Ö-1 | [#225](https://github.com/ozkulfurkan/taban/pull/225) |
+| Ö-5, Ö-17 | [#226](https://github.com/ozkulfurkan/taban/pull/226) |
+| Ö-2, Ö-9 | [#227](https://github.com/ozkulfurkan/taban/pull/227) (migration var) |
+| Ö-6, Ö-7, Ö-8 | [#228](https://github.com/ozkulfurkan/taban/pull/228) |
+
+Bu özelliklerin mobil uygulama ekranları yapılmadı.
 
 ## Nasıl denendi
 - **Tipler:** taban üreticisi, hammaddeci, ayakkabı üreticisi, genel üretim (gömlek), alım-satım / hizmet (zeytinyağı).
