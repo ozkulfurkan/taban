@@ -13,6 +13,7 @@ import AppShell from '@/app/components/app-shell';
 import SizeTable from '@/app/portal/components/size-table';
 import { ChevronLeft, ChevronRight, Loader2, Factory, CheckCircle2, Package } from '@/app/components/icons';
 import BackLink from '@/app/components/back-link';
+import { saveRecord } from '@/lib/post-record';
 import { allKg, fitsPart, partNeed, partUnit } from '@/lib/material-needs';
 
 const STEPS = ['Fasoncu & Ürün', 'Numara Dağılımı', 'Hammadde Gereksinimi', 'Termin & Notlar'];
@@ -34,6 +35,7 @@ export default function NewSubcontractorOrderPage() {
   const [quantity, setQuantity] = useState(searchParams.get('quantity') ?? '');
   const [step, setStep] = useState(startStep);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
   const [subcontractors, setSubcontractors] = useState<any[]>([]);
   const [products, setProducts] = useState<any[]>([]);
@@ -111,26 +113,20 @@ export default function NewSubcontractorOrderPage() {
 
   const handleSubmit = async () => {
     setSaving(true);
-    try {
-      const res = await fetch('/api/subcontractor-orders', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          subcontractorId: form.subcontractorId,
-          productId: form.productId || null,
-          soleOrderId: prefillSoleOrderId || null,
-          sizeDistribution: sized ? form.sizeDistribution : {},
-          ...(sized ? {} : { quantity: totalPairs }),
-          dueDate: form.dueDate || null,
-          notes: form.notes || null,
-          shippingAddress: form.shippingAddress || null,
-        }),
-      });
-      await res.json();
-      if (res.ok) {
-        router.replace(`/subcontractors/${form.subcontractorId}`);
-      }
-    } finally { setSaving(false); }
+    setSaveError('');
+    const r = await saveRecord('/api/subcontractor-orders', {
+      subcontractorId: form.subcontractorId,
+      productId: form.productId || null,
+      soleOrderId: prefillSoleOrderId || null,
+      sizeDistribution: sized ? form.sizeDistribution : {},
+      ...(sized ? {} : { quantity: totalPairs }),
+      dueDate: form.dueDate || null,
+      notes: form.notes || null,
+      shippingAddress: form.shippingAddress || null,
+    });
+    if (r.ok) { router.replace(`/subcontractor-orders/${r.id}`); return; }
+    setSaveError(r.error);
+    setSaving(false);
   };
 
   const canNext = () => {
@@ -321,6 +317,8 @@ export default function NewSubcontractorOrderPage() {
             </div>
           )}
         </div>
+
+        {saveError && <p role="alert" className="bg-red-50 border border-red-200 text-red-700 rounded-lg px-3 py-2.5 text-sm">{saveError}</p>}
 
         {/* Navigation */}
         <div className="flex justify-between">

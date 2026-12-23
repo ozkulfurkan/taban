@@ -19,6 +19,7 @@ import AppShell from '@/app/components/app-shell';
 import SizeTable from '@/app/portal/components/size-table';
 import Link from 'next/link';
 import BackLink from '@/app/components/back-link';
+import SavedStrip from '@/app/components/saved-strip';
 import { Loader2, Save, Truck, ShoppingCart, Printer, X, Factory, CheckCircle, AlertTriangle, Package, Check, Trash2 } from '@/app/components/icons';
 import { variantLabel, variantText } from '@/lib/shore';
 import { useSession } from 'next-auth/react';
@@ -359,18 +360,12 @@ export default function OrderDetailPage() {
     <AppShell>
       <div className="space-y-4">
         {justSaved && (
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 flex items-center gap-3 flex-wrap" data-testid="order-saved" role="status">
-            <CheckCircle className="w-5 h-5 text-emerald-600 flex-shrink-0" />
-            <p className="flex-1 min-w-0 text-emerald-900"><b>Sipariş kaydedildi.</b> {order.orderNo} · {formatQty(order.totalQuantity, order.unit ?? 'çift')}</p>
-            <button type="button" onClick={() => setShowPrintModal(true)} data-testid="order-saved-print"
-              className="inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-emerald-300 hover:bg-emerald-100 text-emerald-800 rounded-lg text-sm font-semibold">
-              <Printer className="w-4 h-4" /> {profile.recipe || profile.calculator ? 'Üretim çıktısı al' : 'Sipariş çıktısı al'}</button>
-            <Link href="/orders/new" data-testid="order-saved-new"
-              className="inline-flex items-center gap-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold">
-              <ShoppingCart className="w-4 h-4" /> Yeni sipariş</Link>
-            <button type="button" aria-label="Kapat" onClick={() => { setJustSaved(false); router.replace(`/orders/${order.id}`); }}
-              className="p-1.5 text-emerald-700 hover:bg-emerald-100 rounded-lg"><X className="w-4 h-4" /></button>
-          </div>
+          <SavedStrip testId="order-saved" title="Sipariş kaydedildi." detail={`${order.orderNo} · ${formatQty(order.totalQuantity, order.unit ?? 'çift')}`}
+            onClose={() => { setJustSaved(false); router.replace(`/orders/${order.id}`); }}
+            actions={[
+              { label: profile.recipe || profile.calculator ? 'Üretim çıktısı al' : 'Sipariş çıktısı al', icon: <Printer className="w-4 h-4" />, testId: 'order-saved-print', onClick: () => setShowPrintModal(true) },
+              { label: 'Yeni sipariş', icon: <ShoppingCart className="w-4 h-4" />, testId: 'order-saved-new', href: '/orders/new', primary: true },
+            ]} />
         )}
         {/* Header */}
         <div className="flex items-center gap-3 flex-wrap">

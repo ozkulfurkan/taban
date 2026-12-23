@@ -8,7 +8,8 @@ import { formatDate, toDateInputValue } from '@/lib/time';
 import { postPayment } from '@/lib/post-payment';
 import { parseAmount } from '@/lib/money';
 import BackLink from '@/app/components/back-link';
-import { Loader2, Pencil, X, Building2, Factory, AlertTriangle } from '@/app/components/icons';
+import SavedStrip, { useJustSaved } from '@/app/components/saved-strip';
+import { Loader2, Pencil, X, Building2, Factory, AlertTriangle, Printer, Plus } from '@/app/components/icons';
 import { purchaseLineUnit } from '@/lib/material-units';
 import { EInvoiceLinesCard } from './einvoice-lines';
 import { DespatchLinkModal } from '../incoming/despatch-link';
@@ -30,6 +31,7 @@ export default function PurchaseDetailPage() {
   const params = useParams();
   const router = useRouter();
 
+  const [justSaved, closeSaved] = useJustSaved();
   const [purchase, setPurchase] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState(false);
@@ -146,6 +148,16 @@ export default function PurchaseDetailPage() {
   return (
     <AppShell>
       <div className="space-y-3">
+
+        {justSaved && (
+          <SavedStrip testId="purchase-saved" onClose={closeSaved}
+            title={purchase.isReturn ? 'İade kaydedildi.' : 'Alış kaydedildi.'} detail={`${purchase.invoiceNo ? `${purchase.invoiceNo} · ` : ''}${fmt(purchase.total)} ${purchase.currency}`}
+            actions={[
+              { label: 'Yazdır', icon: <Printer className="w-4 h-4" />, testId: 'purchase-saved-print', onClick: () => { void handlePdf(purchase); } },
+              { label: purchase.isReturn ? 'Yeni iade' : 'Yeni alış', icon: <Plus className="w-4 h-4" />, testId: 'purchase-saved-new', href: `${purchase.isReturn ? '/purchases/return' : '/purchases/new'}?supplierId=${purchase.supplierId}`, primary: true },
+              { label: 'Tedarikçiye git', icon: <Building2 className="w-4 h-4" />, testId: 'purchase-saved-party', href: `/suppliers/${purchase.supplierId}` },
+            ]} />
+        )}
 
         <BackLink href={`/suppliers/${purchase.supplierId}`} prefix="Tedarikçi" label={purchase.supplier?.name ?? ''} />
 

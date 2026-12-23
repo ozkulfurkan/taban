@@ -13,7 +13,7 @@ export default function PortalCatalogPage() {
   if (status !== 'authenticated') return <PortalShell><div /></PortalShell>;
   return (
     <PortalShell>
-      <OrderCatalog catalogUrl="/api/portal/me/catalog" orderUrl="/api/portal/me/orders" onSubmitted={() => router.push('/portal/orders')} />
+      <OrderCatalog catalogUrl="/api/portal/me/catalog" orderUrl="/api/portal/me/orders" onSubmitted={o => router.push(o?.id ? `/portal/orders/${o.id}` : '/portal/orders')} />
     </PortalShell>
   );
 }

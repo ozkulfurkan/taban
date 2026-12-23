@@ -17,7 +17,7 @@ export default function ReturnInvoicePage() {
   const onSubmit = async (h: DocHeader, lines: DocLine[]) => {
     const r = await saveInvoice('POST', '/api/invoices', h, invoiceItemsPayload(lines), { isReturn: true });
     if (!r.ok) return r;
-    return { ok: true as const, redirect: ei.redirectFor(r.id) ?? (h.partyId ? `/customers/${h.partyId}` : `/invoices/${r.id}`) };
+    return { ok: true as const, redirect: ei.redirectFor(r.id) };
   };
 
   return (

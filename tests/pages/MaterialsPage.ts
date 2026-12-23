@@ -32,7 +32,7 @@ export class MaterialsPage {
   }
 
   async expectMaterialInList(name: string) {
-    await expect(this.page.getByText(name, { exact: false })).toBeVisible({ timeout: 10000 });
+    await expect(this.page.getByText(name, { exact: false }).first()).toBeVisible({ timeout: 10000 });
   }
 
   async countMaterials() {

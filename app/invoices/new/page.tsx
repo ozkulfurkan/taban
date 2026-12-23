@@ -136,7 +136,7 @@ export default function NewInvoicePage() {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ invoiceId: r.id }),
       }).catch(() => {});
     }
-    return { ok: true as const, redirect: ei.redirectFor(r.id) ?? (h.partyId ? `/customers/${h.partyId}` : `/invoices/${r.id}`) };
+    return { ok: true as const, redirect: ei.redirectFor(r.id) };
   };
 
   if (proformaId && !source) return <AppShell><div className="py-16 text-center text-ink-400 text-sm">Proforma yükleniyor…</div></AppShell>;

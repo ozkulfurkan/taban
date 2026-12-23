@@ -5,11 +5,12 @@ import { useRouter } from 'next/navigation';
 import AppShell from '@/app/components/app-shell';
 import {
   UserCheck, Plus, Search, X, ChevronRight, Loader2,
-  AlertCircle, CheckCircle2, Users
+  Users
 } from '@/app/components/icons';
 import type { Employee } from '@/app/personnel/data';
 import { matchesText } from '@/lib/search';
 import DecimalInput from '@/app/components/decimal-input';
+import { saveRecord } from '@/lib/post-record';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -51,19 +52,10 @@ function AddEmployeeModal({ onClose, onSave }: { onClose: () => void; onSave: (e
     if (Object.keys(errs).length > 0) { setFieldErrors(errs); return; }
     setSaving(true);
     setErr('');
-    try {
-      const res = await fetch('/api/personnel', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
-      });
-      if (!res.ok) throw new Error('Kayıt başarısız');
-      const emp = await res.json();
-      onSave(emp);
-    } catch {
-      setErr('Kayıt sırasında hata oluştu.');
-      setSaving(false);
-    }
+    const r = await saveRecord('/api/personnel', form);
+    if (r.ok) { onSave(r.data); return; }
+    setErr(r.error);
+    setSaving(false);
   };
 
   const inputCls = 'w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none';
@@ -121,7 +113,7 @@ function AddEmployeeModal({ onClose, onSave }: { onClose: () => void; onSave: (e
               <input type="email" className={inputCls} value={form.email} onChange={e => set('email', e.target.value)} placeholder="ad@firma.com" />
             </div>
           </div>
-          {err && <p className="text-xs text-red-600">{err}</p>}
+          {err && <p role="alert" className="text-xs text-red-600">{err}</p>}
           <div className="flex gap-3 pt-2">
             <button type="button" onClick={onClose} className="flex-1 px-4 py-2 border border-ink-200 rounded-lg text-sm text-ink-600 hover:bg-ink-50 transition-colors">İptal</button>
             <button type="submit" disabled={saving} className="flex-1 px-4 py-2 bg-brand-700 text-white rounded-lg text-sm font-medium hover:bg-brand-800 transition-colors disabled:opacity-60 flex items-center justify-center gap-2">
@@ -160,12 +152,6 @@ export default function PersonnelPage() {
   const [deptFilter, setDeptFilter] = useState('');
   const [paydaySoon, setPaydaySoon] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
-  const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
-
-  const showToast = (msg: string, type: 'success' | 'error' = 'success') => {
-    setToast({ msg, type });
-    setTimeout(() => setToast(null), 5000);
-  };
 
   const fetchEmployees = useCallback(async () => {
     setLoading(true);
@@ -355,23 +341,8 @@ export default function PersonnelPage() {
       {showAdd && (
         <AddEmployeeModal
           onClose={() => setShowAdd(false)}
-          onSave={emp => {
-            setEmployees(p => [...p, emp]);
-            setShowAdd(false);
-            showToast(emp.name + ' eklendi.');
-          }}
+          onSave={emp => router.push(`/personnel/${emp.id}`)}
         />
-      )}
-
-      {/* Toast */}
-      {toast && (
-        <div className={`fixed bottom-6 right-6 z-50 flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg text-sm font-medium transition-all ${toast.type === 'success' ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white'}`}>
-          {toast.type === 'success' ? <CheckCircle2 className="w-4 h-4 flex-shrink-0" /> : <AlertCircle className="w-4 h-4 flex-shrink-0" />}
-          <span>{toast.msg}</span>
-          <button onClick={() => setToast(null)} className="ml-1 opacity-70 hover:opacity-100 transition-opacity">
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
       )}
     </AppShell>
   );

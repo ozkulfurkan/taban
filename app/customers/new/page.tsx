@@ -6,6 +6,7 @@ import AppShell from '@/app/components/app-shell';
 import { useLanguage } from '@/lib/i18n/language-context';
 import { Loader2, Plus } from '@/app/components/icons';
 import BackLink from '@/app/components/back-link';
+import { CONNECTION_FAILED, recordError } from '@/lib/post-record';
 import Link from 'next/link';
 import { suggestPostalCode } from '@/lib/einvoice/postal';
 import { COUNTRIES } from '@/lib/countries';
@@ -72,9 +73,9 @@ export default function NewCustomerPage() {
         res = await send({ allowDuplicate: true });
         data = await res.json();
       }
-      if (!res.ok || !data?.id) { setSaveError(data?.error || 'Kayıt oluşturulamadı'); return; }
+      if (!res.ok || !data?.id) { setSaveError(recordError(res.status, data?.error)); return; }
       router.replace(`/customers/${data.id}`);
-    } catch (e) { console.error(e); }
+    } catch { setSaveError(CONNECTION_FAILED); }
     finally { setSaving(false); }
   };
 

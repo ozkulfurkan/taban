@@ -1,15 +1,19 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { saveRecord } from '@/lib/post-record';
 import AppShell from '@/app/components/app-shell';
 import Link from 'next/link';
 import { Plus, Loader2, X, Factory, CheckCircle2, XCircle } from '@/app/components/icons';
 
 export default function SubcontractorsPage() {
+  const router = useRouter();
   const [list, setList] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const [form, setForm] = useState({ name: '', contactPerson: '', phone: '', address: '', email: '' });
 
   const load = () => {
@@ -25,18 +29,11 @@ export default function SubcontractorsPage() {
   const handleCreate = async () => {
     if (!form.name.trim()) return;
     setSaving(true);
-    try {
-      const res = await fetch('/api/subcontractors', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
-      });
-      if (res.ok) {
-        setShowModal(false);
-        setForm({ name: '', contactPerson: '', phone: '', address: '', email: '' });
-        load();
-      }
-    } finally { setSaving(false); }
+    setSaveError('');
+    const r = await saveRecord('/api/subcontractors', form);
+    if (r.ok) { router.push(`/subcontractors/${r.id}`); return; }
+    setSaveError(r.error);
+    setSaving(false);
   };
 
   return (
@@ -131,6 +128,7 @@ export default function SubcontractorsPage() {
                   />
                 </div>
               ))}
+              {saveError && <p role="alert" className="text-sm text-red-600">{saveError}</p>}
               <div className="flex gap-2 pt-1">
                 <button
                   onClick={handleCreate}

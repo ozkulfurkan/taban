@@ -13,6 +13,7 @@ import { motion } from 'framer-motion';
 import { stockTextClass } from '@/lib/stock-display';
 import { MATERIAL_UNITS, materialUnit } from '@/lib/material-units';
 import UnitSelect from '@/app/components/unit-select';
+import { saveRecord } from '@/lib/post-record';
 
 export default function MaterialsPage() {
   const router = useRouter();
@@ -29,6 +30,7 @@ export default function MaterialsPage() {
   const [form, setForm] = useState({ name: '', category: '', supplier: '', pricePerKg: '', currency: 'TRY', description: '', unit: 'kg' });
   const [saving, setSaving] = useState(false);
   const [nameError, setNameError] = useState('');
+  const [saveError, setSaveError] = useState('');
 
   const fetchMaterials = useCallback(async () => {
     try {
@@ -46,7 +48,7 @@ export default function MaterialsPage() {
 
   const openNew = () => {
     setForm({ name: '', category: '', supplier: '', pricePerKg: '', currency, description: '', unit: 'kg' });
-    setNameError('');
+    setNameError(''); setSaveError('');
     setModalOpen(true);
   };
 
@@ -54,21 +56,10 @@ export default function MaterialsPage() {
     if (!form.name.trim()) { setNameError('Hammadde adı zorunludur.'); return; }
     setNameError('');
     setSaving(true);
-    try {
-      const res = await fetch('/api/materials', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...form, pricePerKg: fromPriceInput(form.pricePerKg) }),
-      });
-      if (res.ok) {
-        setModalOpen(false);
-        fetchMaterials();
-      }
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setSaving(false);
-    }
+    const r = await saveRecord('/api/materials', { ...form, pricePerKg: fromPriceInput(form.pricePerKg) });
+    if (r.ok) { router.push(`/materials/${r.id}`); return; }
+    setSaveError(r.error);
+    setSaving(false);
   };
 
   return (
@@ -211,6 +202,7 @@ export default function MaterialsPage() {
             <label className="block text-sm font-medium text-ink-700 mb-1">{t('materials', 'description')}</label>
             <textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={2} className="w-full px-3 py-2.5 border border-ink-200 rounded-lg focus:ring-2 focus:ring-brand-600 outline-none resize-none" />
           </div>
+          {saveError && <p role="alert" className="text-sm text-red-600">{saveError}</p>}
           <div className="flex gap-3 pt-2">
             <button onClick={() => setModalOpen(false)} className="flex-1 py-2.5 border border-ink-200 text-ink-600 rounded-lg hover:bg-ink-50 transition-colors font-medium">
               {t('common', 'cancel')}

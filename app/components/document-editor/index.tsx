@@ -277,18 +277,23 @@ export default function DocumentEditor({
 
   const removeLine = (i: number) => { setLines(prev => prev.filter((_, idx) => idx !== i)); setTouched(true); };
 
+  // Kayıt sürerken ve detay sayfası açılana kadar ikinci tıklama yeni kayıt açmaz
+  const busy = useRef(false);
   const submit = async () => {
+    if (busy.current) return;
+    busy.current = true;
+    let saved = false;
     setSaving(true);
     setSaveError('');
     try {
       const r = await onSubmit(header, lines, totals);
-      if (r.ok) { router.replace(r.redirect); return; } // düzenleme ekranı geçmişte kalmasın
+      if (r.ok) { saved = true; router.replace(r.redirect); return; } // düzenleme ekranı geçmişte kalmasın
       setStock(null);
       setSaveError(r.error);
       window.scrollTo?.({ top: 0, behavior: 'smooth' });
     } catch {
       setSaveError('Kaydedilemedi. Bağlantınızı kontrol edip tekrar deneyin.');
-    } finally { setSaving(false); }
+    } finally { if (!saved) { busy.current = false; setSaving(false); } }
   };
 
   const handleSave = () => {

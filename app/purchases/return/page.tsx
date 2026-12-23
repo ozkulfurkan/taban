@@ -13,7 +13,7 @@ export default function PurchaseReturnPage() {
   const onSubmit = async (h: DocHeader, lines: DocLine[]) => {
     const r = await savePurchase('POST', '/api/purchases', h, purchaseItemsPayload(lines, h.subcontractorId), { isReturn: true });
     if (!r.ok) return r;
-    return { ok: true as const, redirect: `/suppliers/${h.partyId}` };
+    return { ok: true as const, redirect: `/purchases/${r.id}?yeni=1` };
   };
 
   return (
