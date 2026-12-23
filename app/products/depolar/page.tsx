@@ -52,7 +52,7 @@ export default function DepotsPage() {
     } catch { setError('Bağlantı kurulamadı, tekrar deneyin'); } finally { setBusy(''); }
   };
   const undo = (t: Transfer) => {
-    if (window.confirm(`${t.from} → ${t.to} taşıması geri alınsın mı? Ürünler ${t.from} deposuna döner.`)) act(t.id, `/api/depo-tasima/${t.id}`, { method: 'DELETE' });
+    if (window.confirm(`${t.from} → ${t.to} taşıması geri alınsın mı? Ürünler eski yerine döner: ${t.from}.`)) act(t.id, `/api/depo-tasima/${t.id}`, { method: 'DELETE' });
   };
 
   const open = depots?.filter(d => !d.archived) ?? [];

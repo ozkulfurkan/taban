@@ -44,7 +44,7 @@ export async function depotMoves(db: PrismaClient, companyId: string, warehouseI
   for (const x of fason) push(`f-${x.id}`, x.transferDate, x.direction === 'OUTGOING' ? 'Fasoncuya gitti' : 'Fasoncudan geldi', x.subcontractor.name, null, x.material, 'materials', x.direction === 'OUTGOING' ? -x.quantity : x.quantity);
   for (const t of transfers) {
     const here = t.fromId === warehouseId;
-    for (const i of t.items) push(`t-${i.id}`, t.date, here ? `${depotName(t.to)} deposuna gitti` : `${depotName(t.from)} deposundan geldi`, t.notes, null, { id: i.productId ?? i.materialId ?? '', name: i.name, unit: i.unit }, i.materialId ? 'materials' : 'products', here ? -i.quantity : i.quantity);
+    for (const i of t.items) push(`t-${i.id}`, t.date, here ? `Gittiği yer: ${depotName(t.to)}` : `Geldiği yer: ${depotName(t.from)}`, t.notes, null, { id: i.productId ?? i.materialId ?? '', name: i.name, unit: i.unit }, i.materialId ? 'materials' : 'products', here ? -i.quantity : i.quantity);
   }
   // Kalem adları: üretimde düşen hammadde ve e-İrsaliye kalemleri kimlikle saklanır
   type Match = { materialId?: string | null; productId?: string | null; qtyIn?: number; action?: string };

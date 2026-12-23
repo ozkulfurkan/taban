@@ -178,7 +178,7 @@ export async function createTransfer(tx: Tx, companyId: string, userId: string |
     if (!x.trackStock) throw new WarehouseError(`${x.name}: stok takibi kapalı, taşınamaz`);
     const have = (await itemDepots(tx, companyId, i, x.stock)).find(d => d.id === (fromId ?? MAIN_ID));
     if ((have?.quantity ?? 0) < i.quantity - EPS) {
-      throw new WarehouseError(`${x.name}: ${have?.name ?? MAIN_DEPOT} deposunda ${formatQty(have?.quantity ?? 0, x.unit)} var, ${formatQty(i.quantity, x.unit)} taşınamaz`.replace('Ana Depo deposunda', "Ana Depo'da"), 409);
+      throw new WarehouseError(`${x.name}: ${have?.name ?? MAIN_DEPOT} içinde ${formatQty(have?.quantity ?? 0, x.unit)} var, ${formatQty(i.quantity, x.unit)} taşınamaz`, 409);
     }
     if (fromId) await changeDepot(tx, companyId, fromId, i, -i.quantity);
     if (toId) await changeDepot(tx, companyId, toId, i, i.quantity);
