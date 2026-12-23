@@ -9,7 +9,7 @@ import { BellButton } from '@/components/notification-inbox';
 import { RemindersCard } from '@/components/reminders';
 import { T } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
-import { useAuth, useModuleOff, useOrderAccess } from '@/core/auth';
+import { useAuth, useModuleOff, useProfile, useOrderAccess } from '@/core/auth';
 import { useIsManager, useLinks } from '@/core/network';
 import { useUnreadCount } from '@/core/notifications-inbox';
 import { useApi } from '@/core/query';
@@ -30,6 +30,7 @@ export default function Home() {
   const saved = useApi<{ usdToTry?: number; eurToTry?: number }>(tcmb.isError ? '/api/company' : null);
   const rateText = homeRates(tcmb.data ?? null, tcmb.isError ? saved.data ?? null : null);
   const moduleOff = useModuleOff();
+  const profile = useProfile();
   // Gelen e-faturalar Alışlar ekranında; kaydedilmemiş sayısı Alışlar kutucuğunda (n11faturam'a gitmez)
   const incoming = useApi<IncomingList>(restricted ? null : '/api/einvoice/incoming', { status: 'NEW' }, { retry: false });
   const manager = useIsManager();
@@ -37,7 +38,8 @@ export default function Home() {
     owner: manager,
     pages: user?.type === 'staff' ? user.allowedPages ?? [] : [],
     restricted,
-    materialSupplier: user?.type === 'staff' && user.companyType === 'MATERIAL_SUPPLIER',
+    materialSupplier: profile.calculator,
+    noCosting: !profile.recipe && !profile.calculator,
     moduleOff,
   });
   const tones: Record<Tone, { fg: string; bg: string }> = {

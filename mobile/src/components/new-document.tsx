@@ -78,6 +78,7 @@ export function NewDocument({ kind, initialPartyId, edit, prefill, proforma, onS
   const partyDetail = useApi<Party>(partyId ? `/api/${purchase ? 'suppliers' : 'customers'}/${partyId}` : null);
   const products = useApi<Catalog['products']>('/api/products');
   const materials = useApi<Catalog['materials']>(purchase ? '/api/materials' : null);
+  const lastPrices = useApi<{ productId: string; unitPrice: number; currency: string }[]>(purchase ? '/api/purchases/last-prices' : null);
   const prices = useApi<{ productId: string; unitPrice: number; currency: string }[]>(
     !purchase && partyId ? `/api/customers/${partyId}/prices` : null,
   );
@@ -95,9 +96,10 @@ export function NewDocument({ kind, initialPartyId, edit, prefill, proforma, onS
     products: products.data ?? [],
     materials: materials.data ?? [],
     specialPrices: Object.fromEntries((prices.data ?? []).map(p => [p.productId, { unitPrice: p.unitPrice, currency: p.currency }])),
+    lastPurchase: Object.fromEntries((lastPrices.data ?? []).map(p => [p.productId, { unitPrice: p.unitPrice, currency: p.currency }])),
     loading: products.isLoading || materials.isLoading,
     recent,
-  }), [products.data, materials.data, prices.data, products.isLoading, materials.isLoading, recent]);
+  }), [products.data, materials.data, prices.data, lastPrices.data, products.isLoading, materials.isLoading, recent]);
 
   const effectiveVat = purchase ? 0 : vatRate;
   const totals = useMemo(() => totalsOf(lines, effectiveVat), [lines, effectiveVat]);
@@ -214,7 +216,7 @@ export function NewDocument({ kind, initialPartyId, edit, prefill, proforma, onS
               </View>
               <View style={styles.lineHead}>
                 <T variant="small" style={{ flex: 1 }}>
-                  {l.quantity || '0'}{l.type === 'material' ? ' kg' : ''} × {l.unitPrice || '0'}
+                  {l.quantity || '0'}{l.type === 'material' ? ` ${catalog.materials.find(m => m.id === l.materialId)?.unit || 'kg'}` : ''} × {l.unitPrice || '0'}
                   {Number(l.discount.replace(',', '.')) > 0 ? ` · %${l.discount} isk.` : ''}
                 </T>
                 <T variant="money">{money(totals.lineTotals[i], currency)}</T>

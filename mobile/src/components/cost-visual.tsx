@@ -39,7 +39,7 @@ function Layer({ share, color }: { share: number; color: string }) {
 
 /** Taban ya da kazan, kalemlerin payı kadar katmanla dolar; yanında ad, tutar ve yüzde listesi (renk tek başına anlam taşımaz) */
 export function CostVisual({ shape, layers, format, emptyText }: {
-  shape: 'sole' | 'tank'; layers: CostLayer[]; format: (v: number) => string; emptyText: string;
+  shape: 'sole' | 'tank' | 'box'; layers: CostLayer[]; format: (v: number) => string; emptyText: string;
 }) {
   const c = useTheme();
   const colors = LAYER_COLORS[useScheme() === 'dark' ? 'dark' : 'light'];
@@ -56,7 +56,7 @@ export function CostVisual({ shape, layers, format, emptyText }: {
   return (
     <View style={styles.row} testID="cost-visual">
       <View accessible accessibilityLabel={layers.length ? layers.map(l => `${l.label} yüzde ${Math.round(l.share * 100)}`).join(', ') : emptyText}>
-        <View style={[styles.shape, shape === 'sole' ? styles.sole : styles.tank, { backgroundColor: c.border, borderColor: c.textMuted }]}>
+        <View style={[styles.shape, shape === 'sole' ? styles.sole : shape === 'box' ? styles.box : styles.tank, { backgroundColor: c.border, borderColor: c.textMuted }]}>
           {top.map(l => <Layer key={l.key} share={l.share} color={colors[l.slot]} />)}
           {/* Tabanın bel kıvrımı: kart renginde iki yuvarlak kenardan keser */}
           {shape === 'sole' ? <><View style={[styles.notch, { left: -92, backgroundColor: c.card }]} /><View style={[styles.notch, { right: -96, top: 74, backgroundColor: c.card }]} /></> : null}
@@ -87,6 +87,7 @@ export function CostVisual({ shape, layers, format, emptyText }: {
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 18 },
+  box: { width: 118, borderRadius: 10 },
   shape: { height: H + 6, borderWidth: 3, overflow: 'hidden', justifyContent: 'flex-end' },
   // Üstten taban: burun geniş, topuk dar
   sole: { width: 92, borderWidth: 0, borderTopLeftRadius: 42, borderTopRightRadius: 52, borderBottomLeftRadius: 42, borderBottomRightRadius: 40, transform: [{ rotate: '-4deg' }] },

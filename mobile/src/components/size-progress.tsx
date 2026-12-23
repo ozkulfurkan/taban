@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { T } from '@/components/ui';
 import { formatQty } from '@/core/portal';
 import { useTheme } from '@/hooks/use-theme';
+import { compareSizes, sizeWord } from '@shared/sizes';
 import { remainingLines, remainingSizes, shippedSizesSoFar, shippedSoFar, type ShipLine } from '@shared/shipment';
 
 /**
@@ -23,7 +24,7 @@ export function SizeProgress({ lines, shipments, closed = false }: { lines: Ship
         const extra = Math.max(0, Math.round((sent - l.ordered) * 1000) / 1000);
         const title = [l.productCode, l.productName].filter(Boolean).join(' · ') || 'Ürün';
         const leftColor = l.remaining > 0 ? (closed ? c.textMuted : c.warning) : c.success;
-        const keys = rs && l.sizes ? Object.keys(l.sizes).sort((a, b) => a.localeCompare(b, 'tr', { numeric: true })) : [];
+        const keys = rs && l.sizes ? Object.keys(l.sizes).sort(compareSizes) : [];
         const extraOf = (k: string) => Math.max(0, (priorSizes[l.index]?.sizes[k] ?? 0) - (l.sizes?.[k] ?? 0));
         const anyExtra = keys.some(k => extraOf(k) > 0);
         const row = (label: string, get: (k: string) => number, color?: string, bold = false, testID?: string) => (
@@ -47,7 +48,7 @@ export function SizeProgress({ lines, shipments, closed = false }: { lines: Ship
               <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                 <View>
                   <View style={styles.tr}>
-                    <T variant="small" style={styles.th}>Numara</T>
+                    <T variant="small" style={styles.th}>{sizeWord(l.unit) === 'beden' ? 'Beden' : 'Numara'}</T>
                     {keys.map(k => <T key={k} variant="small" style={[styles.td, { fontWeight: '700' }]}>{k}</T>)}
                   </View>
                   {row('Sipariş', k => l.sizes![k], c.textMuted)}

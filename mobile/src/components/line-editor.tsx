@@ -8,16 +8,20 @@ import { Spacing } from '@/constants/theme';
 import { amountToInput, formatAmountInput, parseAmountInput } from '@/core/amount';
 import { isPurchaseKind, lineKey, type DocKind, type FormLine, type LineType } from '@/core/documents';
 import { formatDate, money } from '@/core/format';
+import { useProfile } from '@/core/auth';
 import { useTheme } from '@/hooks/use-theme';
+import { buysProducts } from '@shared/company-profile';
 import { lineTotal } from '@shared/money';
 import { Picker, type PickerItem } from './picker';
 import { Button, Card, Field, Segmented, T } from './ui';
 
 export type Catalog = {
-  products: { id: string; name: string; code?: string | null; unit?: string | null; unitPrice?: number | null; currency?: string | null; stock?: number | null }[];
+  products: { id: string; name: string; code?: string | null; unit?: string | null; unitPrice?: number | null; currency?: string | null; stock?: number | null; trackStock?: boolean | null }[];
   materials: { id: string; name: string; unit?: string | null; pricePerKg?: number | null; currency?: string | null; stock?: number | null }[];
   /** Müşteriye özel fiyatlar (productId → fiyat) */
   specialPrices: Record<string, { unitPrice: number; currency: string }>;
+  /** Ürünün son alış fiyatı (productId → fiyat); yeni firma tiplerinde alışta satış fiyatı yerine önerilir */
+  lastPurchase?: Record<string, { unitPrice: number; currency: string }>;
   loading: boolean;
   /** Müşterinin son aldığı ürünler (en yeni önce): listede öne alınır */
   recent?: RecentProduct[];
@@ -30,15 +34,23 @@ export function LineEditor({ kind, currency, initial, catalog, onSave, onClose }
 }) {
   const c = useTheme();
   const purchase = isPurchaseKind(kind);
+  const profile = useProfile();
+  // Al-sat ve hizmet firmasında alış kalemi önce ürün olarak açılır
+  const goods = buysProducts(profile.type);
+  const firstType: LineType = purchase && !goods ? 'material' : 'product';
   const types: { value: LineType; label: string }[] = purchase
-    ? [{ value: 'material', label: 'Hammadde' }, { value: 'product', label: 'Ürün' }]
+    ? goods
+      ? [{ value: 'product', label: 'Ürün' }, { value: 'material', label: 'Hammadde' }]
+      : [{ value: 'material', label: 'Hammadde' }, { value: 'product', label: 'Ürün' }]
     : [{ value: 'product', label: 'Ürün' }, { value: 'free', label: 'Serbest' }];
   const [line, setLine] = useState<FormLine>(() => initial ?? {
-    key: lineKey(), type: purchase ? 'material' : 'product', description: '', quantity: '', unitPrice: '', discount: '0',
+    key: lineKey(), type: firstType, description: '', quantity: '', unitPrice: '', discount: '0',
   });
   const [picking, setPicking] = useState(false);
   const [error, setError] = useState('');
   const set = (patch: Partial<FormLine>) => setLine(l => ({ ...l, ...patch }));
+  // Yeni firma tiplerinde alış: satış fiyatı alış maliyeti sayılmaz
+  const buying = purchase && profile.productOptions;
   const recentMap = new Map((catalog.recent ?? []).map(r => [r.productId, r]));
 
   const items: PickerItem[] = line.type === 'material'
@@ -47,12 +59,12 @@ export function LineEditor({ kind, currency, initial, catalog, onSave, onClose }
         right: m.pricePerKg != null ? money(m.pricePerKg, m.currency || '') : undefined,
       }))
     : recentFirst(catalog.products, catalog.recent, p => p.id).map(p => {
-        const sp = catalog.specialPrices[p.id];
+        const sp = buying ? catalog.lastPurchase?.[p.id] : catalog.specialPrices[p.id];
         const r = recentMap.get(p.id);
         return {
           id: p.id, title: p.name,
-          subtitle: [r ? `Son aldı ${formatDate(r.lastDate)}` : null, p.code, p.stock != null ? `Stok ${p.stock} ${p.unit || ''}` : null].filter(Boolean).join(' · ') || undefined,
-          right: sp ? money(sp.unitPrice, sp.currency) : p.unitPrice != null ? money(p.unitPrice, p.currency || '') : undefined,
+          subtitle: [r ? `Son aldı ${formatDate(r.lastDate)}` : null, p.code, p.trackStock !== false && p.stock != null ? `Stok ${p.stock} ${p.unit || ''}` : null].filter(Boolean).join(' · ') || undefined,
+          right: sp ? money(sp.unitPrice, sp.currency) : !buying && p.unitPrice != null ? money(p.unitPrice, p.currency || '') : undefined,
           search: p.code ?? undefined,
         };
       });
@@ -65,9 +77,9 @@ export function LineEditor({ kind, currency, initial, catalog, onSave, onClose }
       set({ materialId: id, productId: undefined, description: m.name, code: undefined, unitPrice: price != null ? amountToInput(price, 4) : line.unitPrice });
     } else {
       const p = catalog.products.find(x => x.id === id)!;
-      const sp = !purchase ? catalog.specialPrices[id] : undefined;
-      const price = sp && sp.currency === currency ? sp.unitPrice : p.unitPrice != null && p.currency === currency ? p.unitPrice : null;
-      set({ productId: id, materialId: undefined, description: p.name, code: p.code ?? undefined, unitPrice: price != null ? amountToInput(price, 4) : line.unitPrice });
+      const sp = buying ? catalog.lastPurchase?.[id] : !purchase ? catalog.specialPrices[id] : undefined;
+      const price = sp && sp.currency === currency ? sp.unitPrice : !buying && p.unitPrice != null && p.currency === currency ? p.unitPrice : null;
+      set({ productId: id, materialId: undefined, description: p.name, code: p.code ?? undefined, unitPrice: price != null ? amountToInput(price, 4) : buying ? '' : line.unitPrice });
     }
   };
 
@@ -77,6 +89,7 @@ export function LineEditor({ kind, currency, initial, catalog, onSave, onClose }
   const catalogCurrency = selected?.currency;
   // Hammadde birimi (eski kayıtlar kg)
   const matUnit = catalog.materials.find(m => m.id === line.materialId)?.unit || 'kg';
+  const unit = line.type === 'material' ? matUnit : line.type === 'product' && profile.productOptions ? selected?.unit || null : null;
   const total = lineTotal({ quantity: parseAmountInput(line.quantity), unitPrice: parseAmountInput(line.unitPrice), discount: parseAmountInput(line.discount) });
 
   const save = () => {
@@ -115,11 +128,11 @@ export function LineEditor({ kind, currency, initial, catalog, onSave, onClose }
           <Field label="Açıklama" value={line.description} onChangeText={v => set({ description: v })} testID="line-desc" />
           <View style={styles.row}>
             <View style={{ flex: 1 }}>
-              <Field label={line.type === 'material' ? `Miktar (${matUnit})` : 'Miktar'} value={line.quantity} keyboardType="decimal-pad"
+              <Field label={unit ? `Miktar (${unit})` : 'Miktar'} value={line.quantity} keyboardType="decimal-pad"
                 onChangeText={v => set({ quantity: formatAmountInput(v, 3) })} placeholder="0" testID="line-qty" />
             </View>
             <View style={{ flex: 1 }}>
-              <Field label={`${line.type === 'material' ? `Birim fiyat /${matUnit}` : 'Birim fiyat'} (${currency})`} value={line.unitPrice} keyboardType="decimal-pad"
+              <Field label={`${unit ? `Birim fiyat /${unit}` : 'Birim fiyat'} (${currency})`} value={line.unitPrice} keyboardType="decimal-pad"
                 onChangeText={v => set({ unitPrice: formatAmountInput(v, 4) })} placeholder="0,00" testID="line-price" />
             </View>
           </View>

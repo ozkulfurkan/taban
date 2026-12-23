@@ -66,7 +66,7 @@ export default function Login() {
         <View style={styles.brand}>
           <BrandMark size={64} />
           <T variant="title">SoleCost</T>
-          <T variant="small">Ayakkabı sektöründe maliyet, cari ve stok</T>
+          <T variant="small">Cari, stok, sipariş ve maliyet tek yerde</T>
         </View>
 
         <Segmented

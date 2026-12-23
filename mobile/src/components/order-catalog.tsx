@@ -15,13 +15,16 @@ import { Spacing } from '@/constants/theme';
 import { api } from '@/core/api';
 import { afterDialog, confirm, notify } from '@/core/dialog';
 import { formatDate } from '@/core/format';
-import { DEFAULT_SHORE_LEVEL, DEFAULT_SHORE_VALUE, SHORE_LEVELS, SHORE_NOTE, cartItem, formatQty, isPairUnit, orderBody, orderUnit, sizeSummary, sizesOf, unitDecimals, variantText, type CatalogProduct, type OrderItem } from '@/core/portal';
+import { DEFAULT_SHORE_LEVEL, DEFAULT_SHORE_VALUE, SHORE_LEVELS, SHORE_NOTE, cartItem, formatQty, isPairUnit, orderBody, orderUnit, shoreOf, sizeSummary, sizesOf, unitDecimals, variantText, type CatalogProduct, type OrderItem } from '@/core/portal';
 import { formatAmountInput } from '@/core/amount';
 import { clearDraft, loadDraft, saveDraft } from '@/core/order-draft';
 import { bump, cartFromOrder, cartKey, fillRange, lastOrderText, type CartRow } from '@/core/order-quick';
 import { useApi } from '@/core/query';
 import { useTheme } from '@/hooks/use-theme';
 import { matchesText } from '@shared/search';
+import { usesShore } from '@shared/shore';
+import { isSized, sizeWord } from '@shared/sizes';
+import { useProfile } from '@/core/auth';
 import { recentFirst, type RecentProduct } from '@shared/recent-products';
 
 // Katalog ve sepet: ürün seç → renk + beden adetleri → sepete ekle → siparişi gönder.
@@ -31,6 +34,8 @@ export type CatalogProps = {
   catalogUrl: string;
   /** Siparişin gönderileceği adres */
   orderUrl: string;
+  /** Firmanın kendi kataloğu (personel siparişi): shore firma tipine göre sorulur; diğer kataloglarda sunucu bildirir */
+  ownCatalog?: boolean;
   title?: string;
   /** Gönderilen siparişten sonra yenilenecek liste (React Query anahtarı) */
   ordersKey: string;
@@ -58,12 +63,16 @@ export type CatalogProps = {
 type LastOrder = { id: string; customerId?: string | null; createdAt: string; totalQuantity: number; unit?: string | null; productId?: string | null; color?: string | null; sizeDistribution?: Record<string, unknown> | null; orderItems?: unknown };
 
 // Katalog ve sepet: portal müşterisi ve bağlı SoleCost tedarikçisine sipariş veren firma ortak kullanır
-export function OrderCatalog({ catalogUrl, orderUrl, title = 'Katalog', ordersKey, detailHref, extraBody, sentTitle = 'Siparişiniz alındı', solesUrl, mapUrl, onCreated, lastOrderUrl, draftKey, recentUrl, notice }: CatalogProps) {
+export function OrderCatalog({ catalogUrl, orderUrl, ownCatalog, title = 'Katalog', ordersKey, detailHref, extraBody, sentTitle = 'Siparişiniz alındı', solesUrl, mapUrl, onCreated, lastOrderUrl, draftKey, recentUrl, notice }: CatalogProps) {
   const c = useTheme();
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
   const q = useApi<CatalogProduct[] | { products: CatalogProduct[] }>(catalogUrl);
-  const products: CatalogProduct[] = useMemo(() => (Array.isArray(q.data) ? q.data : q.data?.products ?? []), [q.data]);
+  const profile = useProfile();
+  const products: CatalogProduct[] = useMemo(() => {
+    const list = Array.isArray(q.data) ? q.data : q.data?.products ?? [];
+    return ownCatalog ? list.map(p => ({ ...p, shore: usesShore(p.unit, profile.type) })) : list;
+  }, [q.data, ownCatalog, profile.type]);
   // Katalogda en az bir fotoğraf varsa satırlarda görsel sütunu gösterilir (hiç yoksa liste eskisi gibi sade)
   const hasImages = products.some(p => p.imageUpdatedAt);
   const [search, setSearch] = useState('');
@@ -101,14 +110,14 @@ export function OrderCatalog({ catalogUrl, orderUrl, title = 'Katalog', ordersKe
   const listHeader = (
     <View style={{ padding: 16, paddingBottom: 8, gap: 12 }}>
       {Platform.OS === 'web' ? (
-        <Field label="Ara" value={search} onChangeText={setSearch} placeholder="Model kodu veya adı" testID="catalog-search" />
+        <Field label="Ara" value={search} onChangeText={setSearch} placeholder={profile.productOptions ? 'Ürün kodu veya adı' : 'Model kodu veya adı'} testID="catalog-search" />
       ) : null}
       {notice}
       {recent.length && !term && mode === 'products' ? (
         <T variant="small" style={{ fontWeight: '600' }} testID="catalog-recent-head">Son aldıkları üstte</T>
       ) : null}
       {solesUrl && mapUrl ? (
-        <Segmented value={mode} onChange={setMode} options={[{ value: 'products', label: 'Ürünler' }, { value: 'soles', label: 'Tabanlarım' }]} />
+        <Segmented value={mode} onChange={setMode} options={[{ value: 'products', label: 'Ürünler' }, { value: 'soles', label: profile.terms.mine }]} />
       ) : null}
       {draft ? (
         <View style={[styles.note, { borderColor: c.warning, backgroundColor: c.card }]} testID="order-draft">
@@ -166,7 +175,7 @@ export function OrderCatalog({ catalogUrl, orderUrl, title = 'Katalog', ordersKe
       <Stack.Screen
         options={{
           title,
-          headerSearchBarOptions: { placeholder: 'Model ara', onChangeText: e => setSearch(e.nativeEvent.text), hideWhenScrolling: false, placement: 'stacked' },
+          headerSearchBarOptions: { placeholder: profile.productOptions ? 'Ürün ara' : 'Model ara', onChangeText: e => setSearch(e.nativeEvent.text), hideWhenScrolling: false, placement: 'stacked' },
         }}
       />
       <View style={{ flex: 1, backgroundColor: c.background }}>
@@ -204,7 +213,7 @@ export function OrderCatalog({ catalogUrl, orderUrl, title = 'Katalog', ordersKe
                     ? `Daha önce aldınız · ${formatDate(item.purchased.lastAt)}${item.purchased.count > 1 ? ` · ${item.purchased.count} kez` : ''}`
                     : recentMap.has(item.id)
                     ? `Son aldı · ${formatDate(recentMap.get(item.id)!.lastDate)}${recentMap.get(item.id)!.count > 1 ? ` · ${recentMap.get(item.id)!.count} kez` : ''}`
-                    : item.description || (isPairUnit(item.unit) ? `Beden ${sizesOf(item)[0]}–${sizesOf(item).at(-1)}` : `Birim: ${orderUnit(item.unit)}`)}
+                    : item.description || (isSized(item) ? `Beden ${sizesOf(item)[0]}–${sizesOf(item).at(-1)}` : `Birim: ${orderUnit(item.unit)}`)}
                   right={inCart ? formatQty(inCart, item.unit) : undefined}
                   rightSub={inCart ? 'sepette' : undefined}
                   rightColor={c.primary}
@@ -281,6 +290,12 @@ function AddToCart({ product, cartUnit, onAdd, onClose }: { product: CatalogProd
   const sizes = sizesOf(product);
   const unit = orderUnit(product.unit);
   const pair = isPairUnit(unit);
+  const sized = isSized(product);
+  const shore = shoreOf(product);
+  const word = sizeWord(unit);
+  // S, M, L ya da 38/40 gibi bedenlerde harf klavyesi açılır
+  const numeric = sizes.every(s => /^\d+$/.test(s));
+  const findSize = (v: string) => sizes.find(s => s.toLocaleUpperCase('tr-TR') === v.trim().toLocaleUpperCase('tr-TR'));
   const [color, setColor] = useState('');
   const [shoreLevel, setShoreLevel] = useState<string>(DEFAULT_SHORE_LEVEL);
   const [shoreValue, setShoreValue] = useState(String(DEFAULT_SHORE_VALUE));
@@ -294,13 +309,14 @@ function AddToCart({ product, cartUnit, onAdd, onClose }: { product: CatalogProd
   const sum = sizes.reduce((s, sz) => s + (parseInt(raw[sz] || '0', 10) || 0), 0);
   const fill = () => {
     const n = parseInt(each, 10);
-    if (!(n > 0)) return setError('Her numaraya kaç çift yazılacağını girin.');
-    if (!sizes.includes(from.trim()) || !sizes.includes(to.trim())) return setError(`Numara ${sizes[0]}–${sizes.at(-1)} arasında olmalı.`);
-    setRaw(r => fillRange(sizes, r, from.trim(), to.trim(), n));
+    if (!(n > 0)) return setError(`Her ${pair ? 'numaraya' : 'bedene'} kaç ${unit} yazılacağını girin.`);
+    const a = findSize(from), b = findSize(to);
+    if (!a || !b) return setError(`${pair ? 'Numara' : 'Beden'} ${sizes[0]}–${sizes.at(-1)} arasında olmalı.`);
+    setRaw(r => fillRange(sizes, r, a, b, n));
     setError('');
   };
-  const rangeInput = (value: string, onChange: (v: string) => void, label: string, testID: string) => (
-    <TextInput value={value} onChangeText={v => { onChange(v.replace(/\D/g, '').slice(0, 6)); setError(''); }} keyboardType="number-pad"
+  const rangeInput = (value: string, onChange: (v: string) => void, label: string, testID: string, digits = numeric) => (
+    <TextInput value={value} onChangeText={v => { onChange((digits ? v.replace(/\D/g, '') : v).slice(0, 10)); setError(''); }} keyboardType={digits ? 'number-pad' : 'default'} autoCapitalize="characters"
       accessibilityLabel={label} testID={testID} placeholderTextColor={c.textMuted}
       style={[styles.rangeInput, { color: c.text, borderColor: c.border, backgroundColor: c.background }]} />
   );
@@ -315,8 +331,8 @@ function AddToCart({ product, cartUnit, onAdd, onClose }: { product: CatalogProd
 
   return (
     <BottomSheet title={product.code ? `${product.code} · ${product.name}` : product.name} subtitle={product.description || undefined} onClose={onClose} testID="add-to-cart">
-      {pair ? (
-        <PartColorPicker colors={product.colors ?? []} slots={colorSlots(product)} onChange={v => { setColor(v); setError(''); }} testID="cart-color" />
+      {!shore ? product.trackStock === false ? null : (
+        <PartColorPicker optional={!pair} colors={product.colors ?? []} slots={colorSlots(product)} onChange={v => { setColor(v); setError(''); }} testID="cart-color" />
       ) : (
         // Hammaddede renk yok: shore seviyesi + değeri (varsayılan 65, ±2)
         <View style={{ gap: 8 }} testID="cart-shore">
@@ -327,15 +343,15 @@ function AddToCart({ product, cartUnit, onAdd, onClose }: { product: CatalogProd
           <T variant="small">{SHORE_NOTE}</T>
         </View>
       )}
-      {pair ? <View style={{ gap: 8 }}>
-        <T variant="label">Beden adetleri (çift)</T>
+      {sized ? <View style={{ gap: 8 }}>
+        <T variant="label">Beden adetleri ({unit})</T>
         {/* D-2: aralığı tek seferde doldur */}
         <View style={styles.range} testID="size-range">
-          {rangeInput(from, setFrom, 'Başlangıç numarası', 'size-range-from')}
+          {rangeInput(from, setFrom, pair ? 'Başlangıç numarası' : 'İlk beden', 'size-range-from')}
           <T variant="small">ile</T>
-          {rangeInput(to, setTo, 'Bitiş numarası', 'size-range-to')}
-          <T variant="small">arası her numaradan</T>
-          {rangeInput(each, setEach, 'Her numaraya çift', 'size-range-each')}
+          {rangeInput(to, setTo, pair ? 'Bitiş numarası' : 'Son beden', 'size-range-to')}
+          <T variant="small">arası her {pair ? 'numaradan' : 'bedenden'}</T>
+          {rangeInput(each, setEach, `Her ${pair ? 'numaraya' : 'bedene'} ${unit}`, 'size-range-each', true)}
           <Button title="Doldur" variant="secondary" onPress={fill} testID="size-range-fill" />
           {sum ? <Button title="Temizle" variant="ghost" onPress={() => setRaw({})} testID="size-clear" /> : null}
         </View>
@@ -345,7 +361,7 @@ function AddToCart({ product, cartUnit, onAdd, onClose }: { product: CatalogProd
               <T variant="small" style={{ textAlign: 'center', fontWeight: '600' }}>{sz}</T>
               {/* D-1: büyük − / + düğmeleri; kutuya elle de yazılır */}
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 4 }}>
-                <Pressable onPress={() => { setRaw(r => bump(r, sz, -1)); setError(''); }} hitSlop={4} accessibilityRole="button" accessibilityLabel={`${sz} numara azalt`}
+                <Pressable onPress={() => { setRaw(r => bump(r, sz, -1)); setError(''); }} hitSlop={4} accessibilityRole="button" accessibilityLabel={`${sz} ${word} azalt`}
                   testID={`size-minus-${sz}`} style={[styles.stepBtn, { borderColor: c.border }]}>
                   <T style={{ fontSize: 18, fontWeight: '700' }}>−</T>
                 </Pressable>
@@ -359,7 +375,7 @@ function AddToCart({ product, cartUnit, onAdd, onClose }: { product: CatalogProd
                   testID={`size-${sz}`}
                   style={[styles.sizeInput, { color: c.text, flex: 1, width: undefined }]}
                 />
-                <Pressable onPress={() => { setRaw(r => bump(r, sz, 1)); setError(''); }} hitSlop={4} accessibilityRole="button" accessibilityLabel={`${sz} numara artır`}
+                <Pressable onPress={() => { setRaw(r => bump(r, sz, 1)); setError(''); }} hitSlop={4} accessibilityRole="button" accessibilityLabel={`${sz} ${word} artır`}
                   testID={`size-plus-${sz}`} style={[styles.stepBtn, { borderColor: c.border }]}>
                   <T style={{ fontSize: 18, fontWeight: '700' }}>+</T>
                 </Pressable>
@@ -378,7 +394,7 @@ function AddToCart({ product, cartUnit, onAdd, onClose }: { product: CatalogProd
         />
       )}
       {error ? <T color={c.danger} testID="cart-error">{error}</T> : null}
-      <Button title={pair ? (sum ? `Sepete ekle · ${sum} çift` : 'Sepete ekle') : 'Sepete ekle'} icon="plus" onPress={add} testID="cart-add" />
+      <Button title={sized && sum ? `Sepete ekle · ${sum} ${unit}` : 'Sepete ekle'} icon="plus" onPress={add} testID="cart-add" />
     </BottomSheet>
   );
 }
@@ -416,7 +432,7 @@ function Checkout({ orderUrl, extraBody, items, date, onDate: setDate, notes, on
           <View key={i.key} style={[styles.cartRow, idx > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }]}>
             <View style={{ flex: 1, minWidth: 0 }}>
               <T style={{ fontWeight: '600' }} numberOfLines={1}>{[i.productCode || i.productName, variantText(i)].filter(Boolean).join(' · ')}</T>
-              {isPairUnit(i.unit) ? <T variant="small" numberOfLines={2}>{sizeSummary(i.sizeDistribution)}</T> : null}
+              {sizeSummary(i.sizeDistribution) ? <T variant="small" numberOfLines={2}>{sizeSummary(i.sizeDistribution)}</T> : null}
             </View>
             <T style={{ fontWeight: '700' }}>{formatQty(i.totalQuantity, i.unit)}</T>
             <Pressable onPress={() => onRemove(i.key)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Kalemi sil" testID={`cart-remove-${idx}`}>

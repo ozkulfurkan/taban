@@ -9,7 +9,7 @@ import { formatAmountInput, parseAmountInput } from '@/core/amount';
 import { api } from '@/core/api';
 import { confirm, notify } from '@/core/dialog';
 import {
-  DECIMALS, KIND_PATH, adjustBody, formatQty, nextStock, validateAdjust,
+  KIND_PATH, adjustBody, formatQty, nextStock, stockDecimals, validateAdjust,
   type AdjustMode, type StockKind,
 } from '@/core/stock';
 import { useTheme } from '@/hooks/use-theme';
@@ -34,7 +34,7 @@ export function StockAdjustModal({ kind, item, initialMode = 'in', onClose }: {
 
   const save = async () => {
     setError('');
-    const err = validateAdjust(kind, mode, qty, item.stock);
+    const err = validateAdjust(kind, mode, qty, item.stock, item.unit);
     if (err) return setError(err);
     const result = nextStock(mode, qty, item.stock);
     if (result < 0 && !(await confirm('Stok eksiye düşecek', `İşlem sonrası stok ${formatQty(result)} ${item.unit} olacak. Devam edilsin mi?`, 'Devam et'))) return;
@@ -60,8 +60,8 @@ export function StockAdjustModal({ kind, item, initialMode = 'in', onClose }: {
           <Field
             label={mode === 'count' ? `Sayılan miktar (${item.unit})` : `Miktar (${item.unit})`}
             value={qtyText}
-            onChangeText={v => setQtyText(formatAmountInput(v, DECIMALS[kind]))}
-            keyboardType={kind === 'product' ? 'number-pad' : 'decimal-pad'}
+            onChangeText={v => setQtyText(formatAmountInput(v, stockDecimals(kind, item.unit)))}
+            keyboardType={stockDecimals(kind, item.unit) === 0 ? 'number-pad' : 'decimal-pad'}
             placeholder="0"
             autoFocus
             testID="stock-qty"

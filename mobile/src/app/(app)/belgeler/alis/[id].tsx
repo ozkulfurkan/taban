@@ -11,6 +11,9 @@ import { money } from '@/core/format';
 import { useTheme } from '@/hooks/use-theme';
 import { useApi } from '@/core/query';
 import { round2 } from '@shared/money';
+import { buysProducts } from '@shared/company-profile';
+import { unitFromCode } from '@shared/units';
+import { useProfile } from '@/core/auth';
 
 type Purchase = {
   id: string; invoiceNo: string | null; date: string; currency: string; isReturn: boolean; total: number; notes: string | null;
@@ -28,11 +31,10 @@ type Purchase = {
 
 type InvoiceLine = { i: number; name: string; code: string | null; qty: number; unitCode: string | null; net: number; match?: { action: string } };
 
-const UNIT: Record<string, string> = { KGM: 'kg', GRM: 'gr', TNE: 'ton', LTR: 'lt', MTR: 'metre', CMT: 'cm', MTK: 'm²', C62: 'adet', NIU: 'adet', H87: 'adet', PA: 'paket', PR: 'çift' };
-
 /** Gelen e-faturanın kalemleri (salt okunur); hammaddeye eşleştirme web'den yapılır */
 function InvoiceLines({ doc, currency }: { doc: NonNullable<Purchase['incomingDocument']>; currency: string }) {
   const c = useTheme();
+  const goods = buysProducts(useProfile().type);
   if (!doc.lines?.length) return null;
   const matched = !!doc.matchedAt;
   return (
@@ -43,14 +45,14 @@ function InvoiceLines({ doc, currency }: { doc: NonNullable<Purchase['incomingDo
             <View style={{ flex: 1, minWidth: 0 }}>
               <T style={{ fontWeight: '500' }}>{l.name}</T>
               <T variant="small">
-                {money(l.qty, '').trim().replace(/,00$/, '')} {UNIT[(l.unitCode || '').toUpperCase()] ?? l.unitCode ?? ''}
+                {money(l.qty, '').trim().replace(/,00$/, '')} {unitFromCode(l.unitCode) ?? l.unitCode ?? ''}
                 {matched ? (l.match?.action === 'skip' || !l.match ? ' · stok dışı' : ' · stoğa girdi') : ''}
               </T>
             </View>
             <T variant="money">{money(l.net, currency)}</T>
           </View>
         ))}
-        {!matched ? <T variant="small" style={{ paddingVertical: 8 }}>Kalemleri hammaddeye eşleştirmek için web’de alış detayını açın.</T> : null}
+        {!matched ? <T variant="small" style={{ paddingVertical: 8 }}>Kalemleri {goods ? 'ürünle' : 'hammaddeye'} eşleştirmek için web’de alış detayını açın.</T> : null}
       </Card>
     </Section>
   );
@@ -105,7 +107,7 @@ export default function PurchaseDetail() {
             code: m.product?.code,
             description: [m.material?.name ?? m.product?.name ?? '', m.subcontractor ? `(${m.subcontractor.name} deposuna)` : ''].filter(Boolean).join(' '),
             quantity: m.kgAmount,
-            unit: m.material ? m.unit || m.material.unit || 'kg' : undefined,
+            unit: m.material ? m.unit || m.material.unit || 'kg' : m.unit || undefined,
             unitPrice: m.pricePerKg,
             total: round2(m.kgAmount * (m.pricePerKg ?? 0)),
           })),

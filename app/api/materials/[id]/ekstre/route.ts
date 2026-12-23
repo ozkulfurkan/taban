@@ -181,6 +181,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       name: material.name,
       category: material.category,
       stock: material.stock,
+      unit: material.unit,
       currency: material.currency,
     },
     entries,

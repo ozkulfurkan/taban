@@ -59,3 +59,9 @@ test('parça renkleri web ile aynı metin', () => {
   assert.equal(b.items[0].color, '1.RENK: Siyah / 2.RENK: Beyaz');
   assert.deepEqual(colorSlots({ parts: [{ name: 'Taban' }] }), []);
 });
+
+test('G-78: bedensiz kalem miktarla gider, rengi korunur', () => {
+  const l = { productId: 'k', description: '', color: 'Mavi', sizes: { '38': '2' }, qty: '1,5' };
+  const b = sampleBody({ customerId: 'c', prospectName: '', prospectPhone: '', material: false, sizedOf: () => false, lines: [l], deductStock: true, charged: false, notes: '', sendNow: false });
+  assert.deepEqual(b.items[0], { productId: 'k', description: '', color: 'Mavi', sizes: null, quantity: 1.5 });
+});

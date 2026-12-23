@@ -61,8 +61,8 @@ export default function NumuneDetay() {
   if (q.isLoading) return <><Stack.Screen options={{ title: 'Numune' }} /><Loading /></>;
   if (q.error || !s) return <><Stack.Screen options={{ title: 'Numune' }} /><ErrorState message={(q.error as Error)?.message || 'Numune bulunamadı'} onRetry={() => { void q.refetch(); }} /></>;
 
-  const total = s.items.reduce((a, i) => a + i.quantity, 0);
-  const unit = s.items[0]?.unit ?? 'çift';
+  const totals = new Map<string, number>();
+  for (const i of s.items) totals.set(i.unit, (totals.get(i.unit) ?? 0) + i.quantity);
   const actions = availableSampleActions(s);
   const canOrder = transition(s, 'order').ok;
 
@@ -83,7 +83,7 @@ export default function NumuneDetay() {
           {s.order ? <T variant="small" color={c.success}>Sipariş {s.order.orderNo}</T> : null}
         </Card>
 
-        <Section title={`Kalemler · ${sampleQty(total, unit)}`}>
+        <Section title={`Kalemler · ${[...totals].map(([u, n]) => sampleQty(n, u)).join(' + ')}`}>
           {s.items.map(i => (
             <ListRow key={i.id} title={i.description} subtitle={[i.color, sizesText(i.sizes)].filter(Boolean).join(' · ') || undefined}
               right={sampleQty(i.quantity, i.unit)} testID={`sample-item-${i.id}`} />

@@ -1,7 +1,8 @@
 // G-27 PR-2: hızlı sipariş girişi (saf yardımcılar, birim testli).
 // Son siparişi sepete çevirme (A-3) ve yarım formun taslağı (A-7).
 import { orderBrief } from '@shared/order-entry';
-import { cartItem, formatQty, isPairUnit, orderUnit, type CatalogProduct, type OrderItem } from './portal';
+import { isSized } from '@shared/sizes';
+import { cartItem, formatQty, orderUnit, type CatalogProduct, type OrderItem } from './portal';
 
 export { bump, fillRange } from '@shared/order-entry';
 
@@ -31,7 +32,7 @@ export function cartFromOrder(o: SavedOrder | null | undefined, products: Catalo
   for (const i of raw) {
     const p = products.find(x => x.id === i?.productId);
     if (!p) { skipped++; continue; }
-    if (isPairUnit(p.unit)) {
+    if (isSized(p)) {
       const sizeDistribution: Record<string, number> = {};
       for (const [k, v] of Object.entries(i?.sizeDistribution && typeof i.sizeDistribution === 'object' ? i.sizeDistribution : {})) {
         const n = count(v);
@@ -47,7 +48,7 @@ export function cartFromOrder(o: SavedOrder | null | undefined, products: Catalo
       continue;
     }
     const qty = String(i?.quantity ?? i?.totalQuantity ?? '').replace('.', ',');
-    const r = cartItem(p, '', {}, qty, { level: i?.shoreLevel, value: i?.shoreValue });
+    const r = cartItem(p, String(i?.color ?? ''), {}, qty, { level: i?.shoreLevel, value: i?.shoreValue });
     if (typeof r === 'string') { skipped++; continue; }
     items.push({ ...r, key: cartKey() });
   }
@@ -59,7 +60,7 @@ export function cartFromOrder(o: SavedOrder | null | undefined, products: Catalo
 
 /** "TBN-004 Siyah 38–41 · 80 çift" (son sipariş kutusu) */
 export function lastOrderText(o: SavedOrder & { totalQuantity: number }, products: CatalogProduct[]) {
-  const brief = orderBrief(o, products.map(p => ({ id: p.id, code: p.code, name: p.name, unit: p.unit, sizes: p.sizes })));
+  const brief = orderBrief(o, products.map(p => ({ id: p.id, code: p.code, name: p.name, unit: p.unit, sized: p.sized, sizes: p.sizes })));
   return `${brief || 'Sipariş'} · ${formatQty(o.totalQuantity, o.unit ?? 'çift')}`;
 }
 

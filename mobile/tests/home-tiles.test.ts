@@ -33,3 +33,8 @@ test('kapalı modülün kutucuğu sahipte de gizlenir', () => {
   const r = ids({ owner: true, moduleOff: k => k === 'cek' || k === 'numune' });
   assert.ok(!r.includes('cekler') && !r.includes('samples') && r.includes('accounts'));
 });
+
+test('G-78: alım-satım firmasında Maliyet Hesaplama kutucuğu yok', () => {
+  assert.ok(!ids({ owner: true, noCosting: true }).includes('cost'));
+  assert.ok(ids({ owner: true, noCosting: true }).includes('products'));
+});
