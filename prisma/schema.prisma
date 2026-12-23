@@ -93,6 +93,8 @@ model Company {
   /// Menüde gizlenen modüller (B-4): fason, personel, portal, cek, sevkiyat, verilen, raporlar
   disabledModules         String[]                 @default([])
   companyType             CompanyType              @default(SOLE_MANUFACTURER)
+  /// Reçetedeki hammadde ne zaman düşer: SALE (satışta) | PRODUCTION (üretim girişinde)
+  materialDeduction       String                   @default("SALE")
   // Firmalar arası bağlantı kodu (örn. SC-7K4P9Q); başka firma bununla tedarikçi olarak ekler
   code                    String?                  @unique
   // Firma sahibi hesabını silince: firma pasif, bu tarihte tüm verisiyle silinir (talep eden giriş yaparsa iptal)
@@ -146,6 +148,7 @@ model Company {
   savedReports            SavedReport[]
   receipts                Receipt[]
   reminders               Reminder[]
+  recurringSales          RecurringSale[]
   proformas               Proforma[]
 }
 
@@ -297,6 +300,9 @@ model Product {
   sized                 Boolean?
   /// Stok takibi; hizmet kaleminde kapalı
   trackStock            Boolean                   @default(true)
+  /// Birim çevrimi: 1 packUnit = packSize × unit (1 koli = 12 adet)
+  packUnit              String?
+  packSize              Float?
   laborCostPerPair      Float                     @default(0)
   laborCurrency         String                    @default("USD")
   ciftPerKoli           Float                     @default(0)
@@ -432,6 +438,7 @@ model Customer {
   samples               Sample[]
   receipts              Receipt[]
   reminders             Reminder[]
+  recurringSales          RecurringSale[]
   proformas             Proforma[]
 
   @@index([companyId])
@@ -596,6 +603,8 @@ model InvoiceItem {
   sizes            Json?
   /// GTİP (gümrük tarife pozisyonu); ihraç kayıtlı / ihracat faturasında zorunlu. Ürün kartından kopya.
   gtip             String?
+  /// Kalem ürünün diğer birimiyle girildiyse { unit, qty, price } (2 koli); quantity ve unitPrice hep ürünün kendi biriminde
+  entered          Json?
 
   @@index([invoiceId])
   @@index([productId])
@@ -648,6 +657,9 @@ model PurchaseMaterial {
   // Alış anındaki birim: hammadde kg, ürün kendi birimi
   unit            String?
   pricePerKg      Float?
+  /// Beden dağılımı (toplamı kgAmount) ve diğer birimle giriş { unit, qty, price }
+  sizes           Json?
+  entered         Json?
   subcontractorId String?
   subcontractor   Subcontractor? @relation(fields: [subcontractorId], references: [id])
   createdAt       DateTime       @default(now())
@@ -976,7 +988,9 @@ model SubcontractorOrder {
   soleOrderId       String?
   soleOrder         SoleOrder?               @relation(fields: [soleOrderId], references: [id])
   sizeDistribution  Json
-  totalPairs        Int                      @default(0)
+  totalPairs        Float                    @default(0)
+  /// Kullanılacak hammaddeler: [{ partId, materialId }]
+  partMaterials     Json?
   dueDate           DateTime?
   status            SubcontractorOrderStatus @default(PENDING)
   notes             String?
@@ -1037,7 +1051,7 @@ model ProductionUpdate {
   orderId        String
   order          SubcontractorOrder       @relation(fields: [orderId], references: [id], onDelete: Cascade)
   status         SubcontractorOrderStatus
-  completedPairs Int?
+  completedPairs Float?
   notes          String?
   updatedBy      String?
   createdAt      DateTime                 @default(now())
@@ -1416,8 +1430,12 @@ model ProductStockAdjustment {
   productId String
   product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
   delta     Float
-  type      String // 'manuel_ekle' | 'manuel_cikar' | 'barkod_yazdir' | 'koli_etiketi'
+  type      String // 'manuel_ekle' | 'manuel_cikar' | 'barkod_yazdir' | 'koli_etiketi' | 'uretim' | 'sayim' | 'fason'
   notes     String?
+  /// Beden dağılımı; sayımda bedenlerin farkı (eksi olabilir)
+  sizes     Json?
+  /// Üretim girişinde düşülen hammadde: [{ materialId, amount }]; geri alınca aynısı eklenir
+  materials Json?
   createdAt DateTime @default(now())
 
   @@index([productId])
@@ -1480,6 +1498,39 @@ model Receipt {
 }
 
 /// Ödeme hatırlatıcısı ("şu gün ödeyeceğim"): o gün TR 10:00'da atanan kullanıcıya bildirim gider (notifiedAt bir kez)
+/// Tekrarlayan satış (aylık bakım, kira): günü gelince satış olarak kesilir
+model RecurringSale {
+  id            String    @id @default(cuid())
+  companyId     String
+  company       Company   @relation(fields: [companyId], references: [id])
+  customerId    String
+  customer      Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  name          String
+  /// Satış kalemleri (/api/invoices items gövdesi)
+  items         Json
+  vatRate       Float     @default(0)
+  notes         String?
+  /// Kaç ayda bir
+  everyMonths   Int       @default(1)
+  /// Ayın günü (1-31); kısa ayda ayın son günü
+  dayOfMonth    Int
+  /// Sıradaki satışın günü (TR öğlen 12:00)
+  nextDate      DateTime
+  endDate       DateTime?
+  /// Günü gelince kendiliğinden kesilir; kapalıysa kullanıcı onaylar
+  autoCreate    Boolean   @default(false)
+  active        Boolean   @default(true)
+  lastInvoiceId String?
+  lastRunAt     DateTime?
+  lastError     String?
+  createdById   String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([companyId, nextDate])
+  @@index([customerId])
+}
+
 model Reminder {
   id            String    @id @default(cuid())
   companyId     String

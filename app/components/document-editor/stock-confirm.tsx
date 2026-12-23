@@ -11,8 +11,8 @@ import { useDocText } from './shared';
 export type Deduction = { name: string; parts: string; kgAmount: number; unit: string; currentStock: number };
 export type Shortage = { name: string; unit: string; quantity: number; stock: number };
 
-// Satışta düşülecek hammaddeleri ve yetersiz ürün stoğunu hesaplar.
-export function stockImpact(lines: DocLine[], products: any[], materials: any[]) {
+// Satışta düşülecek hammaddeleri ve yetersiz ürün stoğunu hesaplar. deduct=false: hammadde üretim girişinde düşüyor.
+export function stockImpact(lines: DocLine[], products: any[], materials: any[], deduct = true) {
   const deductions = new Map<string, Deduction>();
   const qtyByProduct = new Map<string, number>();
   for (const l of lines) {
@@ -20,7 +20,7 @@ export function stockImpact(lines: DocLine[], products: any[], materials: any[])
     const qty = fromPriceInput(l.quantity);
     qtyByProduct.set(l.productId, (qtyByProduct.get(l.productId) ?? 0) + qty);
     const product = products.find(p => p.id === l.productId);
-    for (const part of product?.parts ?? []) {
+    for (const part of (deduct && product?.parts) || []) {
       const matId = l.partVariantsData?.find(pv => pv.partId === part.id)?.materialId ?? part.materialId;
       if (!matId) continue;
       const kg = partNeed(part, qty);

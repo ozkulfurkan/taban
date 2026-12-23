@@ -2,6 +2,7 @@
 
 import { materialUnit } from '@/lib/material-units';
 import { allKg } from '@/lib/material-needs';
+import { unitDecimals } from '@/lib/order-units';
 import { useEffect, useState, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import AppShell from '@/app/components/app-shell';
@@ -87,7 +88,7 @@ export default function SubcontractorOrderDetailPage() {
       const res = await fetch(`/api/subcontractor-orders/${params.id}/receive-products`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ receivedPairs: parseInt(receiveForm.receivedPairs), notes: receiveForm.notes }),
+        body: JSON.stringify({ receivedPairs: Number(receiveForm.receivedPairs), notes: receiveForm.notes }),
       });
       if (!res.ok) { const d = await res.json().catch(() => ({})); setErrorMsg(d.error || 'Teslim alınamadı'); return; }
       setReceiveForm({ receivedPairs: '', notes: '' });
@@ -189,7 +190,7 @@ export default function SubcontractorOrderDetailPage() {
           </div>
           <div className="flex flex-col items-end gap-1">
             <span className={`inline-flex px-3 py-1 rounded-full text-sm font-semibold ${STATUS_COLORS[order.status]}`}>{STATUS_LABELS[order.status]}</span>
-            <span className="text-[#F6EDE4]/85 text-sm">{lastDone != null && order.status !== 'RECEIVED' ? `${lastDone.toLocaleString('tr-TR')} / ` : ''}{order.totalPairs.toLocaleString('tr-TR')} {unit}</span>
+            <span className="text-[#F6EDE4]/90 text-sm">{lastDone != null && order.status !== 'RECEIVED' ? `${lastDone.toLocaleString('tr-TR')} / ` : ''}{order.totalPairs.toLocaleString('tr-TR')} {unit}</span>
             {shipped && <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-semibold">Fasoncu sevk etti · teslim bekleniyor</span>}
             {order.dueDate && <span className="text-[#F6EDE4]/70 text-xs">Termin: {new Date(order.dueDate).toLocaleDateString('tr-TR')}</span>}
             {order.shippingAddress && <span className="text-[#F6EDE4]/70 text-xs">Sevk: {order.shippingAddress}</span>}
@@ -301,9 +302,9 @@ export default function SubcontractorOrderDetailPage() {
                   </select>
                   <div className="flex gap-2">
                     <DecimalInput min="0" step="0.001" value={transferForm.quantity} onChange={e => setTransferForm(p => ({ ...p, quantity: e.target.value }))}
-                      placeholder={`Miktar (${materialUnit(selMat)})`} className="flex-1 px-2 py-1.5 border border-ink-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-brand-500" />
+                      placeholder={`Miktar (${materialUnit(selMat)})`} className="flex-1 min-w-0 px-2 py-1.5 border border-ink-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-brand-500" />
                     <input value={transferForm.notes} onChange={e => setTransferForm(p => ({ ...p, notes: e.target.value }))}
-                      placeholder="Not" className="flex-1 px-2 py-1.5 border border-ink-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-brand-500" />
+                      placeholder="Not" className="flex-1 min-w-0 px-2 py-1.5 border border-ink-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-brand-500" />
                   </div>
                   {overStock && (
                     <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5" data-testid="transfer-stock-warning">
@@ -327,7 +328,7 @@ export default function SubcontractorOrderDetailPage() {
                 </p>
                 <div className="space-y-2">
                   {lastDone != null && <p className="text-xs text-ink-500">Fasoncunun bildirdiği üretim: <b>{lastDone.toLocaleString('tr-TR')}</b> / {order.totalPairs.toLocaleString('tr-TR')} {unit}</p>}
-                  <DecimalInput min="1" value={receiveForm.receivedPairs} onChange={e => setReceiveForm(p => ({ ...p, receivedPairs: e.target.value }))}
+                  <DecimalInput min="0" integer={!unitDecimals(unit)} value={receiveForm.receivedPairs} onChange={e => setReceiveForm(p => ({ ...p, receivedPairs: e.target.value }))}
                     placeholder={unit === 'çift' ? 'Teslim alınan çift adedi' : `Teslim alınan miktar (${unit})`} className="w-full px-2 py-1.5 border border-ink-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-emerald-400" />
                   <input value={receiveForm.notes} onChange={e => setReceiveForm(p => ({ ...p, notes: e.target.value }))}
                     placeholder="Not" className="w-full px-2 py-1.5 border border-ink-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-emerald-400" />

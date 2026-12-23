@@ -1,9 +1,9 @@
 import { fasonUnit } from '@/lib/fason-unit';
 import { companyProfile } from '@/lib/company-profile';
 import { hasSizes, isSized } from '@/lib/sizes';
-import { isPairUnit } from '@/lib/order-units';
+import { cleanQuantity, isPairUnit, unitDecimals } from '@/lib/order-units';
 import { NextRequest, NextResponse } from 'next/server';
-import { SHIP_NOTE, cleanSizeDistribution } from '@/lib/fason';
+import { SHIP_NOTE, cleanPartMaterials, cleanSizeDistribution, partMaterialIds } from '@/lib/fason';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
@@ -48,19 +48,20 @@ export async function POST(req: NextRequest) {
   const user = session.user as any;
   if (user.role === 'VIEWER') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
-  const { subcontractorId, productId, soleOrderId, sizeDistribution, quantity, dueDate, notes, shippingAddress } = await req.json();
-  const foreign = await rejectForeignRefs(user.companyId, { subcontractor: subcontractorId, product: productId, soleOrder: soleOrderId });
+  const { subcontractorId, productId, soleOrderId, sizeDistribution, quantity, dueDate, notes, shippingAddress, partMaterials } = await req.json();
+  const foreign = await rejectForeignRefs(user.companyId, { subcontractor: subcontractorId, product: productId, soleOrder: soleOrderId, material: partMaterialIds(partMaterials) });
   if (foreign) return foreign;
 
   if (!subcontractorId) return NextResponse.json({ error: 'Fasoncu seçilmedi' }, { status: 400 });
   // Bedensiz üründe numara yerine toplam miktar girilir
-  const product = productId ? await prisma.product.findFirst({ where: { id: productId, companyId: user.companyId }, select: { unit: true, sized: true } }) : null;
+  const product = productId ? await prisma.product.findFirst({ where: { id: productId, companyId: user.companyId }, select: { unit: true, sized: true, parts: { select: { id: true } } } }) : null;
   const unit = fasonUnit(product, user.companyType);
   const byQuantity = companyProfile(user.companyType).productOptions && !hasSizes(sizeDistribution) && (product ? !isSized(product) : !isPairUnit(unit));
-  if (byQuantity && !(Number.isInteger(Number(quantity)) && Number(quantity) > 0 && Number(quantity) <= 10_000_000)) {
-    return NextResponse.json({ error: `Miktar girin (${unit}, tam sayı)` }, { status: 400 });
+  const amount = byQuantity ? cleanQuantity(quantity, unit) : null;
+  if (byQuantity && !(amount && amount <= 10_000_000)) {
+    return NextResponse.json({ error: `Miktar girin (${unit}${unitDecimals(unit) ? '' : ', tam sayı'})` }, { status: 400 });
   }
-  const dist = byQuantity ? { sizes: {}, total: Number(quantity) } : cleanSizeDistribution(sizeDistribution);
+  const dist = byQuantity ? { sizes: {}, total: amount! } : cleanSizeDistribution(sizeDistribution);
   if ('error' in dist) return NextResponse.json({ error: dist.error }, { status: 400 });
 
   const subcontractor = await prisma.subcontractor.findFirst({
@@ -69,6 +70,7 @@ export async function POST(req: NextRequest) {
   if (!subcontractor) return NextResponse.json({ error: 'Fasoncu bulunamadı' }, { status: 404 });
 
   const totalPairs = dist.total;
+  const chosen = cleanPartMaterials(partMaterials, (product?.parts ?? []).map(p => p.id));
 
   // Auto-generate orderNo: FAS-YYYY-NNN
   const orderNo = await nextDocumentNumber('subcontractorOrder', user.companyId, `FAS-${documentYear()}-`, { pad: 3 });
@@ -82,6 +84,7 @@ export async function POST(req: NextRequest) {
       soleOrderId: soleOrderId || null,
       sizeDistribution: dist.sizes,
       totalPairs,
+      ...(chosen.length ? { partMaterials: chosen } : {}),
       dueDate: dueDate ? new Date(dueDate) : null,
       notes: notes || null,
       shippingAddress: shippingAddress || null,

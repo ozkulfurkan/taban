@@ -1,6 +1,8 @@
 import { fasonUnit } from '@/lib/fason-unit';
 import { NextRequest, NextResponse } from 'next/server';
-import { consumeFromSubcontractorStock, isClosed } from '@/lib/fason';
+import { consumeFromSubcontractorStock, isClosed, partMaterialIds, withPartMaterials } from '@/lib/fason';
+import { cleanQuantity, unitDecimals } from '@/lib/order-units';
+import { sumSizes } from '@/lib/sizes';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
@@ -13,7 +15,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
   const order = await prisma.subcontractorOrder.findFirst({
     where: { id: params.id, companyId: user.companyId },
-    include: { product: { select: { unit: true, parts: { select: { materialId: true, gramsPerPiece: true, wasteRate: true, quantity: true } } } } },
+    include: { product: { select: { unit: true, trackStock: true, parts: { select: { id: true, materialId: true, gramsPerPiece: true, wasteRate: true, quantity: true } } } } },
   });
   if (!order) return NextResponse.json({ error: 'Sipariş bulunamadı' }, { status: 404 });
   if (isClosed(order.status)) {
@@ -24,9 +26,9 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   }
 
   const { receivedPairs, notes } = await req.json();
-  const pairs = Number(receivedPairs);
   const unit = fasonUnit(order.product, user.companyType);
-  if (!Number.isInteger(pairs) || pairs <= 0) return NextResponse.json({ error: 'Geçerli adet giriniz' }, { status: 400 });
+  const pairs = cleanQuantity(receivedPairs, unit);
+  if (!pairs) return NextResponse.json({ error: unitDecimals(unit) ? 'Geçerli miktar giriniz' : 'Geçerli adet giriniz' }, { status: 400 });
   if (pairs > order.totalPairs * 2) return NextResponse.json({ error: `Teslim alınan adet sipariş adedinin (${order.totalPairs}) çok üzerinde` }, { status: 400 });
 
   const done = await prisma.$transaction(async (tx) => {
@@ -42,9 +44,16 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       where: { id: order.productId!, companyId: user.companyId, trackStock: true },
       data: { stock: { increment: pairs } },
     });
+    // Ürün hareketlerinde görünür; tamamı teslim alındıysa beden dağılımıyla
+    if (order.product?.trackStock) {
+      const sizes = order.sizeDistribution as Record<string, number>;
+      await tx.productStockAdjustment.create({
+        data: { companyId: user.companyId, productId: order.productId!, delta: pairs, type: 'fason', notes: order.orderNo, ...(sumSizes(sizes) === pairs ? { sizes } : {}) },
+      });
+    }
 
     // 3. Üretimde harcanan hammadde fasoncu zimmetinden düşer (reçeteye göre)
-    await consumeFromSubcontractorStock(tx, order.subcontractorId, order.product?.parts ?? [], pairs);
+    await consumeFromSubcontractorStock(tx, order.subcontractorId, withPartMaterials(order.product?.parts ?? [], order.partMaterials, partMaterialIds(order.partMaterials).map(id => ({ id }))), pairs);
 
     // 4. Üretim güncelleme kaydı
     await tx.productionUpdate.create({
@@ -52,7 +61,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         orderId: params.id,
         status: 'RECEIVED',
         completedPairs: pairs,
-        notes: notes || `${pairs} ${unit} teslim alındı`,
+        notes: notes || `${pairs.toLocaleString('tr-TR')} ${unit} teslim alındı`,
         updatedBy: (user as any).name ?? user.email ?? 'Admin',
       },
     });

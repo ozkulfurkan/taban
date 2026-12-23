@@ -1,6 +1,7 @@
 // Fason (fasoncu) iş kuralları: numara dağılımı, durum geçişleri, sevk kaydı ve hammadde tüketimi.
 import type { Prisma } from '@prisma/client';
 import { partNeed, type RecipeAmount } from './material-needs';
+import { cleanQuantity, unitDecimals } from './order-units';
 
 export const SHIP_NOTE = 'Ürünler sevk edildi.';
 /** Kapanmış siparişte hammadde gönderilmez, fire girilmez, teslim alınmaz */
@@ -39,6 +40,31 @@ export function cleanSizeDistribution(raw: unknown): { sizes: Record<string, num
   return { sizes, total };
 }
 
+export type PartMaterial = { partId: string; materialId: string };
+/** Siparişte seçilen hammaddeler: yalnız ürünün parçaları; seçimi boş bırakılan parçada hammadde istenmez */
+export function cleanPartMaterials(raw: unknown, partIds: string[]): PartMaterial[] {
+  const out = new Map<string, string>();
+  for (const x of Array.isArray(raw) ? raw : []) {
+    if (partIds.includes(x?.partId) && typeof x.materialId === 'string') out.set(x.partId, x.materialId);
+  }
+  return Array.from(out, ([partId, materialId]) => ({ partId, materialId }));
+}
+
+/** Reçete satırları, siparişte seçilen hammaddelerle (seçim yoksa reçetedeki kalır) */
+export function withPartMaterials<M extends { id: string }, P extends { id: string; materialId: string | null; material?: M | null }>(parts: P[], selections: unknown, materials: M[]): P[] {
+  const chosen = new Map((Array.isArray(selections) ? (selections as PartMaterial[]) : []).map(s => [s?.partId, s?.materialId]));
+  return parts.map(p => {
+    const id = chosen.get(p.id);
+    if (id === undefined || id === p.materialId) return p;
+    const material = materials.find(m => m.id === id) ?? null;
+    return { ...p, materialId: material?.id ?? null, material };
+  });
+}
+
+/** withPartMaterials için siparişte seçilmiş hammaddelerin kimlikleri */
+export const partMaterialIds = (selections: unknown): string[] =>
+  (Array.isArray(selections) ? (selections as PartMaterial[]) : []).map(s => s?.materialId).filter((x): x is string => !!x);
+
 /** Teslim alınan çift için reçetedeki hammaddeyi fasoncu zimmetinden düşer (zimmet eksiye inmez) */
 export async function consumeFromSubcontractorStock(
   tx: Prisma.TransactionClient,
@@ -55,11 +81,11 @@ export async function consumeFromSubcontractorStock(
   }
 }
 
-/** Fasoncunun bildirdiği üretilen (toplam) çift: 0 … sipariş adedi arası tam sayı */
-export function completedPairsError(value: unknown, totalPairs: number): string | null {
+/** Fasoncunun bildirdiği üretilen (toplam) miktar: 0 … sipariş miktarı; metre, kg gibi birimde ondalıklı */
+export function completedPairsError(value: unknown, totalPairs: number, unit?: string | null): string | null {
   if (value === undefined || value === null || value === '') return null;
   const n = Number(value);
-  if (!Number.isInteger(n) || n < 0) return 'Üretilen adet 0 veya pozitif tam sayı olmalı';
+  if (n !== 0 && cleanQuantity(n, unit) !== n) return unitDecimals(unit) ? 'Üretilen miktar 0 veya pozitif olmalı (en fazla 3 ondalık)' : 'Üretilen adet 0 veya pozitif tam sayı olmalı';
   if (n > totalPairs) return `Üretilen adet sipariş adedini (${totalPairs}) geçemez`;
   return null;
 }

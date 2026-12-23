@@ -64,7 +64,7 @@ export function AuthShell({ title, subtitle, children, footer, panelTitle, panel
             </ul>
           </div>
 
-          <p className="text-xs tracking-[0.18em] uppercase text-[#F6EDE4]/55">{en ? 'Business software for trade, services and manufacturing' : 'Ticaret, hizmet ve üretim için işletme yazılımı'}</p>
+          <p className="text-xs tracking-[0.18em] uppercase text-[#F6EDE4]/60">{en ? 'Business software for trade, services and manufacturing' : 'Ticaret, hizmet ve üretim için işletme yazılımı'}</p>
         </div>
       </aside>
 

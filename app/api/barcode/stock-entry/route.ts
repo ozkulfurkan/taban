@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
+import { addProducedStock } from '@/lib/production';
 import { rejectForeignRefs } from '@/lib/tenant';
 
 export async function POST(req: NextRequest) {
@@ -23,22 +24,7 @@ export async function POST(req: NextRequest) {
   if (!product) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   if (!product.trackStock) return NextResponse.json({ error: 'Bu kalemde stok takibi kapalı' }, { status: 400 });
 
-  const [updated] = await prisma.$transaction([
-    prisma.product.update({
-      where: { id: productId },
-      data: { stock: { increment: Number(quantity) } },
-      select: { stock: true },
-    }),
-    (prisma as any).productStockAdjustment.create({
-      data: {
-        companyId: user.companyId,
-        productId,
-        delta: Number(quantity),
-        type: 'barkod_yazdir',
-        notes: notes ?? null,
-      },
-    }),
-  ]);
+  const updated = await prisma.$transaction(tx => addProducedStock(tx, user.companyId, productId, Number(quantity), { type: 'barkod_yazdir', notes: notes ?? null }));
 
   return NextResponse.json({ stock: updated.stock });
 }

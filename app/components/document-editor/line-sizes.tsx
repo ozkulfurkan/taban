@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { fromPriceInput, normalizePriceInput } from '@/lib/price-input';
 import { compareSizes } from '@/lib/sizes';
 
-export default function LineSizes({ sizes, word, value, onChange }: { word: string; sizes: string[]; value?: Record<string, number>; onChange: (v: Record<string, number> | undefined) => void }) {
+export default function LineSizes({ sizes, word, value, onChange, narrow }: { narrow?: boolean; word: string; sizes: string[]; value?: Record<string, number>; onChange: (v: Record<string, number> | undefined) => void }) {
   const [open, setOpen] = useState(!!value && Object.keys(value).length > 0);
   // Ürünün bedenleri ve (eski kayıtta kalan) yazılmış diğer bedenler
   const keys = Array.from(new Set([...sizes, ...Object.keys(value ?? {})])).sort(compareSizes);
@@ -25,7 +25,7 @@ export default function LineSizes({ sizes, word, value, onChange }: { word: stri
         {word} dağılımı yaz
       </label>
       {open && (
-        <div className="mt-2 grid grid-cols-5 sm:grid-cols-8 gap-1.5">
+        <div className={`mt-2 grid gap-1.5 ${narrow ? 'grid-cols-4' : 'grid-cols-5 sm:grid-cols-8'}`}>
           {keys.map(k => (
             <label key={k} className="text-center">
               <span className="block text-[11px] text-ink-500 truncate">{k}</span>

@@ -1,3 +1,4 @@
+import { deductsAtProduction } from '@/lib/production';
 import { materialUsage } from '@/lib/material-needs';
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
@@ -57,7 +58,8 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     const d = await prisma.dispatch.findFirst({ where: { invoiceId: invoice.id, companyId: user.companyId }, select: { lines: true } });
     if (d && Array.isArray(d.lines)) items = sizesFromDispatch(items, d.lines as any[]) as typeof items;
   }
-  return NextResponse.json({ ...invoice, items, customerBalance });
+  const company = await prisma.company.findUnique({ where: { id: user.companyId }, select: { companyType: true, materialDeduction: true } });
+  return NextResponse.json({ ...invoice, items, customerBalance, materialsAtProduction: deductsAtProduction(company) });
 }
 
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {

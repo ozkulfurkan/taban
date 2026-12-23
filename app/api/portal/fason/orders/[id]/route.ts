@@ -1,6 +1,6 @@
 import { fasonUnit } from '@/lib/fason-unit';
 import { NextRequest, NextResponse } from 'next/server';
-import { SHIP_NOTE } from '@/lib/fason';
+import { SHIP_NOTE, partMaterialIds, withPartMaterials } from '@/lib/fason';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
@@ -44,5 +44,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
 
   if (!order) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   const { companyId: _c, company, ...rest } = order;
-  return NextResponse.json({ ...rest, unit: fasonUnit(order.product, company.companyType), shipped: order.productionUpdates.some(u => u.notes === SHIP_NOTE) });
+  const chosen = await prisma.material.findMany({ where: { id: { in: partMaterialIds(order.partMaterials) }, companyId: user.companyId }, select: { id: true, name: true, unit: true } });
+  const product = order.product && { ...order.product, parts: withPartMaterials(order.product.parts, order.partMaterials, chosen) };
+  return NextResponse.json({ ...rest, product, unit: fasonUnit(order.product, company.companyType), shipped: order.productionUpdates.some(u => u.notes === SHIP_NOTE) });
 }

@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
+import { deductsAtProduction } from '@/lib/production';
 import { rejectForeignRefs } from '@/lib/tenant';
 
 // GET: faturadaki ürünlere göre hammadde kullanımını hesapla
@@ -78,6 +79,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   if (!invoice) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   // İade edilen ürün stoğa ürün olarak döner; hammadde yeniden düşülmez
   if (invoice.isReturn) return NextResponse.json({ error: 'İade faturasında hammadde düşümü yapılmaz' }, { status: 400 });
+  const company = await prisma.company.findUnique({ where: { id: user.companyId }, select: { companyType: true, materialDeduction: true } });
+  if (deductsAtProduction(company)) return NextResponse.json({ error: 'Hammadde üretim girişinde düşüyor; satışta yeniden düşülmez' }, { status: 400 });
   if (invoice.stockDeducted) return NextResponse.json({ error: 'Stok düşümü zaten yapıldı' }, { status: 400 });
 
   const { adjustments } = await req.json() as { adjustments: { materialId: string; kgAmount: number }[] };
