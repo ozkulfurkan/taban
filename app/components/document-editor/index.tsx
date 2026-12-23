@@ -55,7 +55,7 @@ const asList = (d: any): any[] => (Array.isArray(d) ? d : d?.customers ?? d?.sup
 // Satış, iade ve alış belgelerinin (yeni ve düzenleme) ortak ekranı.
 export default function DocumentEditor({
   kind, mode, title, saveLabel, lockedPartyId, initialHeader, initialLines, prefillLines,
-  infoRows = [], notice, minLines = 1, confirmStock = false, onSubmit, extra, taxAdjust,
+  infoRows = [], notice, minLines = 1, confirmStock = false, onSubmit, extra, taxAdjust, proforma = false, top, onHeadChange,
 }: {
   kind: DocKind;
   mode: 'new' | 'edit';
@@ -74,6 +74,12 @@ export default function DocumentEditor({
   extra?: React.ReactNode;
   /** e-Fatura türü (G-33): istisnada KDV %0, tevkifatta ödenecek tutar (gösterim; kesin tutar sunucuda) */
   taxAdjust?: { zeroVat: boolean; withholdingRate: number | null; vatNotCollected?: boolean };
+  /** Proforma: numara otomatik; vade, irsaliye ve risk uyarısı gösterilmez (bakiyeye ve stoğa yansımaz) */
+  proforma?: boolean;
+  /** Başlığın altında (ör. Satış / Proforma seçimi) */
+  top?: React.ReactNode;
+  /** Seçili cari ve belge günü değişince (ekteki alanların varsayılanları için) */
+  onHeadChange?: (party: any | null, date: string) => void;
   onSubmit: (header: DocHeader, lines: DocLine[], totals: DocTotals) => Promise<SubmitResult>;
 }) {
   const router = useRouter();
@@ -134,7 +140,7 @@ export default function DocumentEditor({
       const needed = lockedPartyId || initialPartyId;
       if (needed && !list.some(p => p.id === needed)) {
         const one = await fetch(`${partyUrl}/${needed}`).then(r => r.json()).catch(() => null);
-        if (one?.id) list.unshift({ id: one.id, name: one.name, currency: one.currency });
+        if (one?.id) list.unshift({ id: one.id, name: one.name, currency: one.currency, isForeign: one.isForeign });
       }
       setParties(list);
     }).catch(() => {});
@@ -150,6 +156,9 @@ export default function DocumentEditor({
   }, [products, prefillLines]);
 
   const party = parties.find(p => p.id === header.partyId);
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { onHeadChange?.(party ?? null, header.date); }, [party, header.date]);
 
   // Cari seçilince para birimi carininkine kilitlenir; satışta müşteriye özel fiyatlar gelir
   useEffect(() => {
@@ -188,7 +197,7 @@ export default function DocumentEditor({
   const isSale = kind === 'sale';
   const recent = useRecentProducts(isSale ? header.partyId : null);
   const recentMap = useMemo(() => new Map(recent.map(r => [r.productId, r])), [recent]);
-  const risk = useCustomerRisk(isSale ? header.partyId : null);
+  const risk = useCustomerRisk(isSale && !proforma ? header.partyId : null);
   // Düzenlemede belge zaten bakiyede; yalnız yeni satışın tutarı riske eklenir (cari dövizinde)
   const riskExtra = isSale && mode === 'new' && risk && header.currency === risk.currency ? totals.total : 0;
   const riskOver = !!risk?.limit && riskStatus(risk.limit, risk.risk, riskExtra).level === 'over';
@@ -278,7 +287,7 @@ export default function DocumentEditor({
     setErrors(errs);
     if (errs.party || errs.lines) return;
     if (problem) { setSaveError(problem); return; }
-    if (rateMissing && !rateAck) {
+    if (rateMissing && !rateAck && !proforma) {
       setRateAck(true);
       setSaveError(`Döviz kuru girilmemiş: 1 ${header.currency} = 1 TL kabul ediliyor. Ayarlar sayfasından kuru güncelleyin ya da yine de kaydetmek için tekrar Kaydet'e basın.`);
       return;
@@ -328,7 +337,9 @@ export default function DocumentEditor({
         </div>
       )}
 
-      {isSale && <RiskBanner risk={risk} extra={riskExtra} tid="doc-risk" />}
+      {top}
+
+      {isSale && !proforma && <RiskBanner risk={risk} extra={riskExtra} tid="doc-risk" />}
 
       <div className="flex gap-4 items-start flex-col lg:flex-row">
         {/* SOL: belge bilgileri */}
@@ -351,10 +362,12 @@ export default function DocumentEditor({
               )}
               {errors.party && <p className="mt-1 text-xs text-red-500 flex items-center gap-1"><AlertTriangle className="w-3 h-3" />{errors.party}</p>}
             </div>
-            <div>
-              <label className={label} htmlFor="doc-no">{tx('docNo')}</label>
-              <input id="doc-no" value={header.invoiceNo} onChange={e => setField('invoiceNo', e.target.value)} placeholder={tx('autoNo')} className={input} />
-            </div>
+            {!proforma && (
+              <div>
+                <label className={label} htmlFor="doc-no">{tx('docNo')}</label>
+                <input id="doc-no" value={header.invoiceNo} onChange={e => setField('invoiceNo', e.target.value)} placeholder={tx('autoNo')} className={input} />
+              </div>
+            )}
             {infoRows.map(r => (
               <div key={r.label}>
                 <span className={label}>{r.label}</span>
@@ -375,7 +388,7 @@ export default function DocumentEditor({
                     {CURRENCIES.map(c => <option key={c}>{c}</option>)}
                   </select>
                 )}
-                {rateMissing && (
+                {rateMissing && !proforma && (
                   <p className="mt-1 text-xs text-amber-700" data-testid="doc-rate-missing">
                     Döviz kuru girilmemiş (1 {header.currency} = 1 TL). <a href="/settings" className="underline">Ayarlar&apos;dan güncelleyin</a>
                   </p>
@@ -405,7 +418,7 @@ export default function DocumentEditor({
             </button>
             {showAdvanced && (
               <div className="space-y-3">
-                <div className="grid grid-cols-2 gap-2">
+                {!proforma && <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className={label} htmlFor="doc-time">{tx('time')}</label>
                     <input id="doc-time" type="time" value={header.time} onChange={e => setField('time', e.target.value)} className={input} />
@@ -416,8 +429,8 @@ export default function DocumentEditor({
                       <input id="doc-due" type="date" value={header.dueDate} onChange={e => setField('dueDate', e.target.value)} className={input} />
                     </div>
                   )}
-                </div>
-                {!isPurchase && (
+                </div>}
+                {!isPurchase && !proforma && (
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <label className={label} htmlFor="doc-waybill">{tx('waybillNo')}</label>

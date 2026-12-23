@@ -2,13 +2,15 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import Link from 'next/link';
 import AppShell from '@/app/components/app-shell';
 import DocumentEditor, { type DocHeader } from '@/app/components/document-editor';
 import { useEInvoiceChoice } from '@/app/invoices/einvoice-option';
 import { useLanguage } from '@/lib/i18n/language-context';
 import { toPriceInput } from '@/lib/price-input';
-import { type DocLine, emptyLine, invoiceItemsPayload } from '@/lib/document-lines';
-import { saveInvoice } from '@/lib/document-submit';
+import { type DocLine, emptyLine, invoiceItemsPayload, lineFromInvoiceItem } from '@/lib/document-lines';
+import { saveInvoice, saveProforma } from '@/lib/document-submit';
+import { ProformaFields, ProformaNote, useProformaForm } from '@/app/invoices/proforma/fields';
 import { copyInvoiceItems, copyNotice } from '@/lib/invoice-copy';
 
 // Yeni satış: ortak belge ekranı. Sipariş ya da portal "Satışa Çevir" ile
@@ -25,6 +27,17 @@ export default function NewInvoicePage() {
   const copyFrom = searchParams?.get('copyFrom') ?? '';
   const [copy, setCopy] = useState<{ lines: DocLine[]; header: Partial<DocHeader>; notice?: string; no: string } | null>(null);
   const [copyError, setCopyError] = useState('');
+
+  // Satış mı proforma mı: ?proforma=1 proforma açar. ?proformaId=<id>: proformayı satışa çevirme (dolu satış ekranı)
+  const proformaId = searchParams?.get('proformaId') ?? '';
+  const [asProforma, setAsProforma] = useState(searchParams?.get('proforma') === '1' && !proformaId && !orderId);
+  const pf = useProformaForm();
+  const [source, setSource] = useState<any>(null);
+  useEffect(() => {
+    if (!proformaId) return;
+    fetch(`/api/proformas/${proformaId}`).then(r => r.json()).then(d => setSource(d?.id ? d : { error: d?.error || 'Proforma bulunamadı' }))
+      .catch(() => setSource({ error: 'Proforma yüklenemedi' }));
+  }, [proformaId]);
 
   useEffect(() => {
     if (!copyFrom) return;
@@ -112,7 +125,11 @@ export default function NewInvoicePage() {
 
   const ei = useEInvoiceChoice(false);
   const onSubmit = async (h: DocHeader, lines: DocLine[]) => {
-    const r = await saveInvoice('POST', '/api/invoices', h, invoiceItemsPayload(lines), { isReturn: false });
+    if (asProforma) {
+      const p = await saveProforma('POST', '/api/proformas', h, invoiceItemsPayload(lines), pf.payload());
+      return p.ok ? { ok: true as const, redirect: `/invoices/proforma/${p.id}` } : p;
+    }
+    const r = await saveInvoice('POST', '/api/invoices', h, invoiceItemsPayload(lines), { isReturn: false, ...(proformaId ? { proformaId } : {}) });
     if (!r.ok) return r;
     if (orderId) {
       await fetch(`/api/orders/${orderId}/mark-converted`, {
@@ -122,6 +139,13 @@ export default function NewInvoicePage() {
     return { ok: true as const, redirect: ei.redirectFor(r.id) ?? (h.partyId ? `/customers/${h.partyId}` : `/invoices/${r.id}`) };
   };
 
+  if (proformaId && !source) return <AppShell><div className="py-16 text-center text-ink-400 text-sm">Proforma yükleniyor…</div></AppShell>;
+  if (source && (source.error || source.invoiceId)) {
+    return <AppShell><div className="max-w-xl mx-auto py-16 text-center space-y-2" data-testid="proforma-blocked">
+      <p className="font-semibold text-ink-800">{source.error || `${source.no} zaten satışa çevrildi.`}</p>
+      {source.invoice && <Link href={`/invoices/${source.invoice.id}`} className="text-sm text-brand-700 hover:underline">{source.invoice.invoiceNo} satışını aç</Link>}
+    </div></AppShell>;
+  }
   if (copyFrom && !copy) return <AppShell><div className="py-16 text-center text-ink-400 text-sm" data-testid="copy-loading">{copyError || 'Satış kopyalanıyor…'}</div></AppShell>;
 
   // Siparişten gelindiyse sipariş yüklenince açılır (irsaliye no ve sevk tarihi sevkiyattan gelir)
@@ -137,20 +161,35 @@ export default function NewInvoicePage() {
     irsaliyeNo: order.shipment.deliveryNoteNo ?? '',
     sevkTarihi: order.shipment.shipmentDate ? new Date(order.shipment.shipmentDate).toISOString().split('T')[0] : undefined,
   } : undefined;
+  const sourceHeader: Partial<DocHeader> | undefined = source ? { partyId: source.customerId, currency: source.currency, vatRate: String(source.vatRate ?? 0), notes: source.notes ?? '' } : undefined;
 
   return (
     <AppShell>
       <DocumentEditor
-        initialHeader={copy ? copy.header : shipmentHeader ? Object.fromEntries(Object.entries(shipmentHeader).filter(([, v]) => v !== undefined)) as any : undefined}
-        initialLines={copy?.lines}
-        notice={copy ? [`${copy.no || 'Satış'} kopyalandı: tarih bugün, belge numarası yeni verilir.`, copy.notice].filter(Boolean).join(' ') : undefined}
+        initialHeader={sourceHeader ?? (copy ? copy.header : shipmentHeader ? Object.fromEntries(Object.entries(shipmentHeader).filter(([, v]) => v !== undefined)) as any : undefined)}
+        initialLines={source ? (source.items ?? []).map(lineFromInvoiceItem) : copy?.lines}
+        notice={source ? `${source.no} proformasından geldi. Miktar ve fiyatları değiştirebilirsiniz; kaydedince satış oluşur, bakiyeye ve stoğa yansır.` : copy ? [`${copy.no || 'Satış'} kopyalandı: tarih bugün, belge numarası yeni verilir.`, copy.notice].filter(Boolean).join(' ') : undefined}
         kind="sale" mode="new"
-        title={t('newInvoice', 'title')}
-        saveLabel={t('newInvoice', 'save')}
-        lockedPartyId={customerId || undefined}
+        title={asProforma ? 'Yeni Proforma' : source ? 'Proformayı Satışa Çevir' : t('newInvoice', 'title')}
+        saveLabel={asProforma ? 'Proformayı Kaydet' : t('newInvoice', 'save')}
+        lockedPartyId={source?.customerId || customerId || undefined}
+        proforma={asProforma}
+        onHeadChange={pf.setHead}
+        top={orderId || source ? undefined : (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <div role="radiogroup" aria-label="Belge türü" className="inline-flex rounded-lg border border-ink-200 bg-white p-0.5">
+              {([[false, 'Satış'], [true, 'Proforma']] as const).map(([v, l]) => (
+                <button key={l} type="button" role="radio" aria-checked={asProforma === v} onClick={() => setAsProforma(v)} data-testid={v ? 'mode-proforma' : 'mode-sale'}
+                  className={`px-4 py-1.5 rounded-md text-sm font-medium transition-colors ${asProforma === v ? 'bg-brand-700 text-white' : 'text-ink-600 hover:bg-ink-50'}`}>{l}</button>
+              ))}
+            </div>
+            {asProforma && <ProformaNote />}
+          </div>
+        )}
+        extra={asProforma ? <ProformaFields form={pf} /> : undefined}
         prefillLines={orderId || prefillProductId ? prefillLines : undefined}
-        infoRows={order?.orderNo ? [{ label: 'Sipariş No', value: order.orderNo }] : []}
-        confirmStock
+        infoRows={order?.orderNo ? [{ label: 'Sipariş No', value: order.orderNo }] : source ? [{ label: 'Proforma No', value: source.no }] : []}
+        confirmStock={!asProforma}
         onSubmit={onSubmit}
       />
     </AppShell>
