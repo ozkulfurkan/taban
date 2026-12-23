@@ -95,7 +95,7 @@ test('fason: ondalık miktar ve seçilen hammadde kaydedilir, teslimde o hammadd
   const left = await prisma.subcontractorStock.findMany({ where: { subcontractorId: sub.id }, select: { materialId: true, quantity: true } });
   expect(Object.fromEntries(left.map(x => [x.materialId, x.quantity]))).toEqual({ [f.keten.id]: 15, [f.kumas.id]: 40 });
   const led = await (await f.owner.get(`/api/products/${f.product.id}/ekstre`)).json();
-  expect(led.entries).toMatchObject([{ party: 'Fason Teslim', qty: 12.5 }]);
+  expect(led.entries).toMatchObject([{ party: 'Fasondan geldi', qty: 12.5 }]);
 
   // Adet gibi birimde ondalık yine reddedilir
   await prisma.product.update({ where: { id: f.product.id }, data: { unit: 'adet' } });
