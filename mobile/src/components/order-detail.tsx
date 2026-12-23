@@ -4,10 +4,11 @@ import { StyleSheet, View } from 'react-native';
 import { SizeProgress } from '@/components/size-progress';
 import { Badge, Card, Section, T } from '@/components/ui';
 import { formatDate } from '@/core/format';
-import { SHORE_NOTE, formatDiff, formatQty, isPairUnit, orderLines, orderSteps, sizeSummary, stageLabel, statusLabel, statusTone, stepIndex, variantText, type PortalOrder } from '@/core/portal';
+import { SHORE_NOTE, formatDiff, formatQty, isPairUnit, orderLines, orderSteps, sizeSummary, stageLabel, statusLabel, statusTone, stepIndex, type PortalOrder } from '@/core/portal';
 import { useTheme } from '@/hooks/use-theme';
 import type { Stage } from '@shared/order-timeline';
 import { shipLines } from '@shared/shipment';
+import { shoreText } from '@shared/shore';
 
 /**
  * Sipariş detay gövdesi: durum adımları, kalemler, bilgiler, sevkiyat ve geçmiş.
@@ -19,8 +20,8 @@ export function OrderDetailBody({ order: o, subtitle, children, timeline, badge 
   order: PortalOrder; subtitle?: string; children?: ReactNode; timeline?: Stage[]; badge?: ReactNode;
 }) {
   const c = useTheme();
-  const current = stepIndex(o.status, o.unit);
-  const steps = orderSteps(o.unit);
+  const current = stepIndex(o.status, o.unit, o.sellerType);
+  const steps = orderSteps(o.unit, o.sellerType);
   const cancelled = o.status === 'CANCELLED';
   const lines = orderLines(o);
   const partials = (o.colorPartials ?? []).filter(p => p.color);
@@ -68,8 +69,8 @@ export function OrderDetailBody({ order: o, subtitle, children, timeline, badge 
             <View key={i} style={[styles.item, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }]} testID={`order-line-${i}`}>
               <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                 <T style={{ fontWeight: '600' }} numberOfLines={1}>{[l.productCode, l.productName].filter(Boolean).join(' · ') || 'Model'}</T>
-                {isPairUnit(l.unit ?? o.unit) ? (l.color ? <T variant="small">Renk: {l.color}</T> : null)
-                  : variantText({ ...l, unit: l.unit ?? o.unit }) ? <T variant="small">Shore: {variantText({ ...l, unit: l.unit ?? o.unit })}</T> : null}
+                {!isPairUnit(l.unit ?? o.unit) && shoreText(l) ? <T variant="small">Shore: {shoreText(l)}</T>
+                  : l.color ? <T variant="small">Renk: {l.color}</T> : null}
                 {sizeSummary(l.sizeDistribution) ? <T variant="small">{sizeSummary(l.sizeDistribution)}</T> : null}
               </View>
               <T style={{ fontWeight: '700' }}>{formatQty(l.totalQuantity, l.unit ?? o.unit)}</T>
@@ -123,7 +124,7 @@ export function OrderDetailBody({ order: o, subtitle, children, timeline, badge 
               <View key={h.id} style={{ flexDirection: 'row', gap: 12 }}>
                 <T variant="small" style={{ width: 84 }}>{formatDate(h.createdAt)}</T>
                 <View style={{ flex: 1 }}>
-                  <T style={{ fontWeight: '600' }}>{statusLabel(h.status, o.unit)}</T>
+                  <T style={{ fontWeight: '600' }}>{statusLabel(h.status, o.unit, o.sellerType)}</T>
                   {h.note ? <T variant="small">{h.note}</T> : null}
                 </View>
               </View>

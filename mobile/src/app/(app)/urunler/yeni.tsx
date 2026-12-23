@@ -4,15 +4,19 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { Picker } from '@/components/picker';
+import { Toggle } from '@/components/toggle';
+import { UnitField, UnitPicker } from '@/components/unit-picker';
 import { ProductImageField } from '@/components/product-image';
 import { uploadProductImage, type PickedImage } from '@/core/product-image';
 import { Button, Card, Field, ListRow, Screen, Segmented, T } from '@/components/ui';
 import { formatAmountInput, parseAmountInput } from '@/core/amount';
 import { api } from '@/core/api';
-import { useAuth } from '@/core/auth';
+import { useProfile } from '@/core/auth';
 import { notify } from '@/core/dialog';
 import { useApi } from '@/core/query';
 import { useTheme } from '@/hooks/use-theme';
+import { isPairUnit } from '@shared/order-units';
+import { canBeSized, cleanSizeList, defaultSizes, isSized } from '@shared/sizes';
 
 const CURRENCIES = ['TRY', 'USD', 'EUR'] as const;
 type Category = { id: string; name: string };
@@ -21,12 +25,17 @@ type Category = { id: string; name: string };
 export default function NewProduct() {
   const c = useTheme();
   const qc = useQueryClient();
-  const { user } = useAuth();
-  const isMaterial = user?.type === 'staff' && user.companyType === 'MATERIAL_SUPPLIER';
-  const units = isMaterial ? ['kg', 'ton', 'lt', 'adet'] : ['çift', 'adet', 'kg', 'metre', 'paket'];
+  const profile = useProfile();
+  const { units, productOptions: options } = profile;
+  const isMaterial = profile.calculator;
   const categories = useApi<Category[]>('/api/product-categories');
 
-  const [f, setF] = useState({ name: '', code: '', unit: units[0], unitPrice: '', currency: 'TRY', stock: '', description: '' });
+  const [f, setF] = useState({ name: '', code: '', unit: profile.defaultUnit, unitPrice: '', currency: 'TRY', stock: '', description: '', sizes: '' });
+  // Taban ve hammaddeci dışındaki tiplerde: bedenli ürün (boş = birime göre) ve stok takibi
+  const [sized, setSized] = useState<boolean | null>(null);
+  const [trackStock, setTrackStock] = useState(true);
+  const [pickUnit, setPickUnit] = useState(false);
+  const showSizes = options && isSized({ unit: f.unit, sized });
   const [category, setCategory] = useState<Category | null>(null);
   const [photo, setPhoto] = useState<PickedImage | null>(null);
   const [pickCategory, setPickCategory] = useState(false);
@@ -43,8 +52,9 @@ export default function NewProduct() {
         method: 'POST',
         body: {
           name: f.name.trim(), code: f.code.trim(), unit: f.unit, currency: f.currency,
-          unitPrice: parseAmountInput(f.unitPrice), stock: parseAmountInput(f.stock),
+          unitPrice: parseAmountInput(f.unitPrice), stock: trackStock ? parseAmountInput(f.stock) : 0,
           description: f.description.trim(), categoryId: category?.id ?? null,
+          ...(options ? { sized, trackStock, sizes: showSizes ? cleanSizeList(f.sizes) : [] } : {}),
         },
       });
       let photoFailed = '';
@@ -66,20 +76,35 @@ export default function NewProduct() {
       <Screen>
         <ProductImageField localUri={photo?.uri} onPicked={setPhoto} onRemove={() => setPhoto(null)} />
         <Field label="Ürün adı *" value={f.name} onChangeText={set('name')}
-          placeholder={isMaterial ? 'örn. PU Sistem 60 Shore' : 'örn. Klasik Erkek Taban'} testID="product-name" />
-        <Field label="Ürün kodu" value={f.code} onChangeText={set('code')} autoCapitalize="characters" placeholder="örn. TB-101" testID="product-code" />
+          placeholder={isMaterial ? 'örn. PU Sistem 60 Shore' : options ? `örn. ${profile.examples.name}` : 'örn. Klasik Erkek Taban'} testID="product-name" />
+        <Field label="Ürün kodu" value={f.code} onChangeText={set('code')} autoCapitalize="characters" placeholder={options ? `örn. ${profile.examples.code}` : 'örn. TB-101'} testID="product-code" />
 
-        <View style={{ gap: 6 }}>
-          <T variant="label">Birim</T>
-          <Segmented value={f.unit} onChange={set('unit')} options={units.map(u => ({ value: u, label: u }))} />
-        </View>
+        {options ? <UnitField value={f.unit} onPress={() => setPickUnit(true)} testID="product-unit" /> : (
+          <View style={{ gap: 6 }}>
+            <T variant="label">Birim</T>
+            <Segmented value={f.unit} onChange={set('unit')} options={units.map(u => ({ value: u, label: u }))} />
+          </View>
+        )}
 
         <Field label={`Satış fiyatı (${f.unit} başına)`} value={f.unitPrice} onChangeText={v => set('unitPrice')(formatAmountInput(v))}
           keyboardType="decimal-pad" placeholder="0,00" testID="product-price" />
         <Segmented value={f.currency} onChange={set('currency')} options={CURRENCIES.map(x => ({ value: x, label: x }))} />
 
-        <Field label={`Açılış stoğu (${f.unit})`} value={f.stock} onChangeText={v => set('stock')(formatAmountInput(v, 3))}
-          keyboardType="decimal-pad" placeholder="0" testID="product-stock" />
+        {options && canBeSized(f.unit) ? (
+          <Toggle label="Bedenli ürün" sub="Siparişte miktar beden beden girilir (S, M, L, 38, 40…). Stok ürün toplamında tutulur."
+            value={showSizes} onChange={setSized} testID="product-sized" />
+        ) : null}
+        {showSizes ? (
+          <Field label={isPairUnit(f.unit) ? 'Numaralar' : 'Bedenler'} value={f.sizes} onChangeText={set('sizes')} autoCapitalize="characters"
+            placeholder={`Boş bırakılırsa ${defaultSizes(f.unit)[0]}–${defaultSizes(f.unit).at(-1)}`} testID="product-sizes" />
+        ) : null}
+        {options ? (
+          <Toggle label="Stok takibi" sub="Danışmanlık, montaj, nakliye gibi hizmet kalemlerinde kapatın."
+            value={trackStock} onChange={setTrackStock} testID="product-track-stock" />
+        ) : null}
+
+        {trackStock ? <Field label={`Açılış stoğu (${f.unit})`} value={f.stock} onChangeText={v => set('stock')(formatAmountInput(v, 3))}
+          keyboardType="decimal-pad" placeholder="0" testID="product-stock" /> : null}
 
         <View style={{ gap: 6 }}>
           <T variant="label">Kategori</T>
@@ -90,10 +115,11 @@ export default function NewProduct() {
         </View>
 
         <Field label="Açıklama" value={f.description} onChangeText={set('description')} multiline style={{ minHeight: 60, paddingTop: 12 }} />
-        {!isMaterial ? <T variant="small">Reçete (hammadde, gramaj) ve kâr için Ana sayfa → Maliyet Hesaplama&apos;yı kullanın; ürün oradan da oluşturulabilir.</T> : null}
+        {profile.recipe ? <T variant="small">Reçete ({options ? 'hammadde, miktar' : 'hammadde, gramaj'}) ve kâr için Ana sayfa → Maliyet Hesaplama&apos;yı kullanın; ürün oradan da oluşturulabilir.</T> : null}
         {error ? <T color={c.danger} testID="product-error">{error}</T> : null}
         <Button title="Kaydet" onPress={save} loading={saving} testID="product-save" />
       </Screen>
+      <UnitPicker visible={pickUnit} units={units} onPick={set('unit')} onClose={() => setPickUnit(false)} />
       <Picker
         visible={pickCategory}
         title="Kategori"

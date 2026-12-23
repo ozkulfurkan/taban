@@ -7,8 +7,9 @@ import { StockAdjustModal } from '@/components/stock-adjust';
 import { Button, Card, ErrorState, Field, ListRow, Loading, Screen, Section, T } from '@/components/ui';
 import { api } from '@/core/api';
 import { isPairUnit } from '@/core/portal';
+import { materialUnit } from '@shared/material-units';
 import { splitColors } from '@shared/product-colors';
-import { useAuth, useCanSee, useCanWrite } from '@/core/auth';
+import { useCanSee, useCanWrite, useProfile } from '@/core/auth';
 import { notify } from '@/core/dialog';
 import { uploadProductImage } from '@/core/product-image';
 import { setPortalVisibility } from '@/core/portal-visibility';
@@ -22,8 +23,8 @@ type Entry = {
   qty?: number; kgAmount?: number; notes?: string | null; product?: string | null;
 };
 type Ekstre = {
-  product?: { id: string; name: string; stock: number; unit: string; imageUpdatedAt?: string | null; portalVisible?: boolean; colors?: string[] };
-  material?: { id: string; name: string; stock: number; category?: string | null };
+  product?: { id: string; name: string; stock: number; unit: string; imageUpdatedAt?: string | null; portalVisible?: boolean; colors?: string[]; trackStock?: boolean };
+  material?: { id: string; name: string; stock: number; category?: string | null; unit?: string | null };
   entries: Entry[];
 };
 
@@ -33,8 +34,8 @@ const MAX_ROWS = 50;
 export default function StockDetail() {
   const c = useTheme();
   const canWrite = useCanWrite();
-  const { user } = useAuth();
-  const canCost = useCanSee('products') && user?.type === 'staff' && user.companyType !== 'MATERIAL_SUPPLIER';
+  const profile = useProfile();
+  const canCost = useCanSee('products') && profile.recipe;
   const { kind: k, id } = useLocalSearchParams<{ kind: StockKind; id: string }>();
   const kind: StockKind = k === 'material' ? 'material' : 'product';
   const q = useApi<Ekstre>(`/api/${KIND_PATH[kind]}/${id}/ekstre`);
@@ -57,7 +58,8 @@ export default function StockDetail() {
   if (q.isLoading) return <><Stack.Screen options={{ title: kind === 'product' ? 'Ürün' : 'Hammadde' }} /><Loading /></>;
   const head = q.data?.product ?? q.data?.material;
   if (q.error || !head) return <><Stack.Screen options={{ title: kind === 'product' ? 'Ürün' : 'Hammadde' }} /><ErrorState message={(q.error as Error)?.message || 'Kayıt bulunamadı'} onRetry={() => { void q.refetch(); }} /></>;
-  const unit = kind === 'product' ? (q.data!.product!.unit || 'çift') : 'kg';
+  const unit = kind === 'product' ? (q.data!.product!.unit || 'çift') : materialUnit(q.data!.material);
+  const noStock = kind === 'product' && q.data!.product!.trackStock === false;
   const item = { id: head.id, name: head.name, stock: head.stock, unit };
   const entries = q.data!.entries.slice(0, MAX_ROWS);
 
@@ -90,16 +92,16 @@ export default function StockDetail() {
               trackColor={{ true: c.primary }} testID="product-portal-visible" />
           </Card>
         ) : null}
-        {kind === 'product' && canWrite && isPairUnit(unit) ? (
+        {kind === 'product' && canWrite && (isPairUnit(unit) || (profile.productOptions && !noStock)) ? (
           <ColorsCard productId={id} colors={q.data!.product!.colors ?? []} onSaved={async () => { await q.refetch(); }} />
         ) : null}
         <Card style={{ backgroundColor: c.strong, borderColor: c.strong }}>
           <T variant="small" color={c.strongText} style={{ opacity: 0.8 }}>{kind === 'product' ? 'Ürün stoku' : 'Hammadde stoku (ana depo)'}</T>
-          <T variant="moneyLarge" color={head.stock < 0 ? c.strongNegative : c.strongText} fit testID="stock-current">{formatQty(head.stock)} {unit}</T>
-          {head.stock < 0 ? <T variant="small" color={c.strongNegative}>Stok eksiye düşmüş</T> : null}
+          <T variant={noStock ? 'heading' : 'moneyLarge'} color={!noStock && head.stock < 0 ? c.strongNegative : c.strongText} fit testID="stock-current">{noStock ? 'Stok takibi kapalı' : `${formatQty(head.stock)} ${unit}`}</T>
+          {!noStock && head.stock < 0 ? <T variant="small" color={c.strongNegative}>Stok eksiye düşmüş</T> : null}
         </Card>
 
-        {canWrite ? (
+        {canWrite && !noStock ? (
           <View style={styles.actions}>
             <Button title="Giriş" icon="arrowDown" onPress={() => setAdjust('in')} style={styles.action} testID="stock-in" />
             <Button title="Çıkış" icon="arrowUp" variant="secondary" onPress={() => setAdjust('out')} style={styles.action} testID="stock-out" />

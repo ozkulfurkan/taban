@@ -10,6 +10,7 @@ import { GIB_DELETE_CONFIRM } from '@/core/einvoice';
 import { shareDocumentPdf, type PdfDoc } from '@/core/document-pdf';
 import { formatDate, money } from '@/core/format';
 import { sizeSummary } from '@/core/portal';
+import { sizeWord } from '@shared/sizes';
 import { useTheme } from '@/hooks/use-theme';
 import { Badge, Button, Card, Screen, Section, T } from './ui';
 
@@ -119,7 +120,7 @@ export function DocumentView({ doc, refreshing, onRefresh }: { doc: DocView; ref
                   {l.unitPrice != null ? ` × ${money(l.unitPrice, '').trim()}` : ''}
                   {l.discount ? ` · %${l.discount} isk.` : ''}
                 </T>
-                {l.sizes && sizeSummary(l.sizes) ? <T variant="small" testID={`doc-line-sizes-${i}`}>Numara: {sizeSummary(l.sizes)}</T> : null}
+                {l.sizes && sizeSummary(l.sizes) ? <T variant="small" testID={`doc-line-sizes-${i}`}>{sizeWord(l.unit) === 'beden' ? 'Beden' : 'Numara'}: {sizeSummary(l.sizes)}</T> : null}
               </View>
               <T variant="money">{money(l.total, '').trim()}</T>
             </View>

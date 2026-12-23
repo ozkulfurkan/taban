@@ -12,7 +12,7 @@ import { Badge, Button, Card, ErrorState, Field, Loading, Screen, T } from '@/co
 import { Spacing } from '@/constants/theme';
 import { formatAmountInput, parseAmountInput } from '@/core/amount';
 import { api } from '@/core/api';
-import { useAuth, useCanDelete, useOrderAccess } from '@/core/auth';
+import { useAuth, useCanDelete, useOrderAccess, useProfile } from '@/core/auth';
 import { printOrders, shareOrdersPdf } from '@/core/order-pdf';
 import { confirm, notify } from '@/core/dialog';
 import { formatDate, isoDay } from '@/core/format';
@@ -21,7 +21,7 @@ import { useApi } from '@/core/query';
 import { useTheme } from '@/hooks/use-theme';
 import { shipLines } from '@shared/shipment';
 import { isShortClosed, nextStep, timelineInput, timelineStages } from '@shared/order-timeline';
-import { materialNeeds, orderJobs, type NeedPart } from '@shared/material-needs';
+import { fmtNeed, materialNeeds, orderJobs, type NeedPart } from '@shared/material-needs';
 
 type Incoming = PortalOrder & {
   productId?: string | null;
@@ -43,6 +43,7 @@ export default function GelenSiparis() {
   // Salt okunur (usta): onay, durum, sevkiyat ve iptal yok; yalnız sipariş bilgisi, PDF ve yazdırma
   const canWrite = useOrderAccess().edit;
   const canDelete = useCanDelete();
+  const profile = useProfile();
   const { user } = useAuth();
   const companyName = user?.type === 'staff' ? user.companyName : null;
   const { id, yeni } = useLocalSearchParams<{ id: string; yeni?: string }>();
@@ -73,7 +74,7 @@ export default function GelenSiparis() {
       await api(`/api/orders/${o.id}`, { method: 'PUT', body: { status, statusNote: note.trim() || undefined } });
       setNote('');
       await refresh();
-      notify('Durum güncellendi', statusLabel(status, o.unit));
+      notify('Durum güncellendi', statusLabel(status, o.unit, o.sellerType));
     } catch (e: any) { notify('Kaydedilemedi', e?.message ?? ''); } finally { setBusy(false); }
   };
   // Yeni gelen sipariş önce onaylanır: sipariş verene "onaylandı" bildirimi (isteğe bağlı termin ve not)
@@ -126,7 +127,7 @@ export default function GelenSiparis() {
             <Card style={{ gap: 8 }} testID="order-new-shortcuts">
               <T style={{ fontWeight: '600' }}>Sipariş kaydedildi</T>
               <View style={styles.actions}>
-                <Button title="Üretim çıktısı al" icon="doc" variant="secondary" style={styles.action} testID="order-new-print"
+                <Button title={profile.recipe || profile.calculator ? 'Üretim çıktısı al' : 'Sipariş çıktısı al'} icon="doc" variant="secondary" style={styles.action} testID="order-new-print"
                   onPress={() => { void printOrders([o], { title: `Sipariş ${o.orderNo}`, companyName }).catch((e: any) => notify('Yazdırılamadı', e?.message ?? '')); }} />
                 {o.customer?.id ? (
                   <Button title="Yeni sipariş" icon="plus" variant="secondary" style={styles.action} testID="order-new-another"
@@ -176,8 +177,8 @@ export default function GelenSiparis() {
         visible={statusOpen}
         onClose={() => setStatusOpen(false)}
         title="Durum güncelle"
-        description={`Şu an: ${statusLabel(o.status, o.unit)}. Müşteriye bildirim gider.`}
-        actions={orderSteps(o.unit).filter(s => s.key !== o.status && s.key !== 'SHIPPED').map(s => ({
+        description={`Şu an: ${statusLabel(o.status, o.unit, o.sellerType)}. Müşteriye bildirim gider.`}
+        actions={orderSteps(o.unit, o.sellerType).filter(s => s.key !== o.status && s.key !== 'SHIPPED').map(s => ({
           label: s.label, onPress: () => { void setStatus(s.key); }, testID: `status-${s.key}`,
         }))}
       >
@@ -205,18 +206,17 @@ export default function GelenSiparis() {
 function MaterialNeedsCard({ order: o }: { order: Incoming }) {
   const c = useTheme();
   // Siparişte başka hammadde seçildiyse onun adı ve stoğu için liste (usta erişemezse reçetedeki hammadde kullanılır)
-  const mats = useApi<{ id: string; name: string; stock?: number | null }[]>(o.partVariantsData?.length ? '/api/materials' : null, undefined, { retry: false });
+  const mats = useApi<{ id: string; name: string; stock?: number | null; unit?: string | null }[]>(o.partVariantsData?.length ? '/api/materials' : null, undefined, { retry: false });
   const needs = materialNeeds(orderJobs(o as any), o.partVariantsData, Array.isArray(mats.data) ? mats.data : []);
   if (!needs.length) return null;
-  const kg = (n: number) => `${n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg`;
   return (
     <Card style={{ gap: 8 }} testID="order-material-needs">
       <T variant="label">Hammadde ihtiyacı</T>
       {needs.map(n => (
         <View key={n.materialId} style={{ gap: 2 }}>
           <T style={{ fontWeight: '600' }} numberOfLines={1}>{n.name}</T>
-          <T variant="small">Gerekli {kg(n.requiredKg)} · Stok {kg(n.currentStock)}</T>
-          {n.shortKg > 0 ? <T variant="small" color={c.danger} style={{ fontWeight: '600' }}>Eksik {kg(n.shortKg)}</T> : null}
+          <T variant="small">Gerekli {fmtNeed(n.requiredKg, n.unit)} · Stok {fmtNeed(n.currentStock, n.unit)}</T>
+          {n.shortKg > 0 ? <T variant="small" color={c.danger} style={{ fontWeight: '600' }}>Eksik {fmtNeed(n.shortKg, n.unit)}</T> : null}
         </View>
       ))}
     </Card>

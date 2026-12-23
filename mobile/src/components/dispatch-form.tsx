@@ -1,6 +1,7 @@
 // Sevk fişi formu (yeni / düzenle): web app/sevkiyat/dispatch-form.tsx ile aynı akış.
 // Müşteri → açık siparişlerin kalan kalemleri (numara numara ya da toplam) → siparişsiz ürün → özet → kaydet.
 // Fiyat yetkisi olmayan kullanıcı (nakliyeci) fiyat görmez; fiş taslak kaydedilir, yetkili kişi cariye işler.
+import { compareSizes, sizeWordTo } from '@shared/sizes';
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
@@ -33,7 +34,7 @@ type Existing = {
 };
 type Form = { date: string; carrier: string; vehiclePlate: string; driverName: string; driverTckn: string; notes: string; vatRate: string };
 const SOURCE: Record<string, string> = { special: 'müşteri fiyatı', list: 'liste fiyatı', manual: 'elle' };
-const sortSizes = (s: Record<string, number>) => Object.keys(s).sort((a, b) => a.localeCompare(b, 'tr', { numeric: true }));
+const sortSizes = (s: Record<string, number>) => Object.keys(s).sort(compareSizes);
 
 export function DispatchForm({ editId, orderId, customerId: initialCustomer }: { editId?: string; orderId?: string; customerId?: string }) {
   const c = useTheme();
@@ -115,7 +116,7 @@ export function DispatchForm({ editId, orderId, customerId: initialCustomer }: {
     setError('');
     if (!customerId) return setError('Müşteri seçin.');
     if (!chosen.length) {
-      return setError(rows.some(r => r.on && r.sizes) ? 'Gönderdiğiniz numaraya adet yazın ya da "Kalanın hepsi" düğmesine basın.' : 'Sevk edilecek en az bir kalem seçin ve miktar girin.');
+      return setError(rows.some(r => r.on && r.sizes) ? `Gönderdiğiniz ${sizeWordTo(rows.find(r => r.on && r.sizes)?.unit)} adet yazın ya da "Kalanın hepsi" düğmesine basın.` : 'Sevk edilecek en az bir kalem seçin ve miktar girin.');
     }
     setAsk(true);
   };
@@ -210,7 +211,7 @@ export function DispatchForm({ editId, orderId, customerId: initialCustomer }: {
           </Section>
         ) : null}
 
-        {tooMuch(rows) ? <T color={c.danger} testID="sv-too-much">Bir numaraya kalanın çok üstünde adet yazdınız. Fazla gönderiyorsanız sorun yok; yanlışlıksa düzeltin.</T> : null}
+        {tooMuch(rows) ? <T color={c.danger} testID="sv-too-much">Bir {sizeWordTo(rows.find(r => r.on && r.sizes)?.unit)} kalanın çok üstünde adet yazdınız. Fazla gönderiyorsanız sorun yok; yanlışlıksa düzeltin.</T> : null}
         {error || open.error ? <T color={c.danger} testID="sv-error">{error || (open.error as Error).message || 'Açık siparişler yüklenemedi'}</T> : null}
         {customerId ? <Button title={editId ? 'Değişiklikleri kaydet' : 'Kaydet'} icon="truck" onPress={review} loading={busy} testID="sv-save" /> : null}
       </Screen>

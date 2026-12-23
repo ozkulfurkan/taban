@@ -8,7 +8,7 @@ import { useApi } from '@/core/query';
 import { useTheme } from '@/hooks/use-theme';
 import { matchesText } from '@shared/search';
 
-type ApiProduct = { id: string; name: string; code?: string | null; unit?: string | null; stock: number; category?: { name: string } | null };
+type ApiProduct = { id: string; name: string; code?: string | null; unit?: string | null; stock: number; trackStock?: boolean; category?: { name: string } | null };
 type ApiMaterial = { id: string; name: string; unit?: string | null; category?: string | null; stock: number };
 
 // Ürün ve hammadde stokları: arama, eksiye düşenler filtresi
@@ -25,12 +25,12 @@ export default function Stok() {
   const active = kind === 'product' ? products : materials;
 
   const all: StockItem[] = useMemo(() => kind === 'product'
-    ? (products.data ?? []).map(p => ({ id: p.id, name: p.name, code: p.code, category: p.category?.name ?? null, stock: p.stock, unit: p.unit || 'çift' }))
+    ? (products.data ?? []).map(p => ({ id: p.id, name: p.name, code: p.code, category: p.category?.name ?? null, stock: p.stock, unit: p.unit || 'çift', noStock: p.trackStock === false }))
     : (materials.data ?? []).map(m => ({ id: m.id, name: m.name, category: m.category, stock: m.stock, unit: m.unit || 'kg' }))
   , [kind, products.data, materials.data]);
-  const negativeCount = all.filter(i => i.stock < 0).length;
+  const negativeCount = all.filter(i => i.stock < 0 && !i.noStock).length;
   const rows = useMemo(() => all
-    .filter(i => !negativeOnly || i.stock < 0)
+    .filter(i => !negativeOnly || (i.stock < 0 && !i.noStock))
     .filter(i => !q || matchesText(`${i.name} ${i.code ?? ''} ${i.category ?? ''}`, q))
     .sort((a, b) => a.name.localeCompare(b.name, 'tr'))
   , [all, negativeOnly, q]);
@@ -88,8 +88,8 @@ export default function Stok() {
               testID={`stock-${item.id}`}
               title={item.name}
               subtitle={[item.code, item.category].filter(Boolean).join(' · ') || undefined}
-              right={`${formatQty(item.stock)} ${item.unit}`}
-              rightColor={item.stock < 0 ? c.danger : item.stock === 0 ? c.textSecondary : c.text}
+              right={item.noStock ? 'Stok takibi yok' : `${formatQty(item.stock)} ${item.unit}`}
+              rightColor={item.noStock ? c.textSecondary : item.stock < 0 ? c.danger : item.stock === 0 ? c.textSecondary : c.text}
               onPress={() => router.push(`/stok/${kind}/${item.id}`)}
             />
           </View>

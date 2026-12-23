@@ -94,7 +94,7 @@ function Form({ kind, base, label, party }: { kind: Kind; base: string; label: s
     <>
       <Stack.Screen options={{ title: party ? `${label} düzenle` : `Yeni ${label.toLocaleLowerCase('tr')}` }} />
       <Screen>
-        <Field label="Ad / unvan *" value={f.name} onChangeText={set('name')} placeholder="örn. Ayakkabı Dünyası A.Ş." testID="party-name" />
+        <Field label="Ad / unvan *" value={f.name} onChangeText={set('name')} placeholder="örn. Yıldız Ticaret A.Ş." testID="party-name" />
         {party ? (
           <T variant="small">Para birimi: {party.currency} (kayıttan sonra değiştirilemez)</T>
         ) : (

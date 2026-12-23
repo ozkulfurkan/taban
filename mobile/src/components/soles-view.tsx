@@ -6,6 +6,8 @@ import { notify } from '@/core/dialog';
 import type { CatalogProduct } from '@/core/portal';
 import { useApi } from '@/core/query';
 import { useTheme } from '@/hooks/use-theme';
+import { useProfile } from '@/core/auth';
+import { materialUnit } from '@shared/material-units';
 import { matchesText } from '@shared/search';
 import { Picker } from './picker';
 import { Empty, ErrorState, Loading, T } from './ui';
@@ -15,8 +17,8 @@ import { Empty, ErrorState, Loading, T } from './ui';
 
 type Brief = { productId: string; code: string | null; name: string; unit: string | null };
 type SolePart = {
-  id: string; name: string; gramsPerPiece: number; wasteRate: number;
-  material: { id: string; name: string } | null; match: Brief | null; suggestion: Brief | null;
+  id: string; name: string; gramsPerPiece: number; wasteRate: number; quantity?: number | null;
+  material: { id: string; name: string; unit?: string | null } | null; match: Brief | null; suggestion: Brief | null;
 };
 type Sole = { id: string; code: string | null; name: string; parts: SolePart[] };
 
@@ -30,6 +32,7 @@ export function SolesView({ solesUrl, mapUrl, products, search, header, bottomPa
   onAdd: (p: CatalogProduct) => void;
 }) {
   const c = useTheme();
+  const sole = !useProfile().productOptions;
   const q = useApi<{ soles: Sole[] }>(solesUrl);
   const [open, setOpen] = useState<string | null>(null);
   const [picking, setPicking] = useState<SolePart | null>(null);
@@ -62,10 +65,10 @@ export function SolesView({ solesUrl, mapUrl, products, search, header, bottomPa
         data={q.isLoading || q.error ? [] : soles}
         keyExtractor={s => s.id}
         contentContainerStyle={{ paddingBottom: bottomPad }}
-        ListHeaderComponent={<>{header}<T variant="small" style={styles.hint}>Tabanınızı açın; reçetedeki hammaddelerin bu tedarikçideki karşılığını sepete ekleyin.</T></>}
+        ListHeaderComponent={<>{header}<T variant="small" style={styles.hint}>{sole ? 'Tabanınızı' : 'Ürününüzü'} açın; reçetedeki hammaddelerin bu tedarikçideki karşılığını sepete ekleyin.</T></>}
         ListEmptyComponent={q.isLoading ? <Loading /> : q.error
           ? <ErrorState message={(q.error as Error).message} onRetry={() => { void q.refetch(); }} />
-          : <Empty message={search ? 'Aramaya uyan taban yok.' : 'Hammadde reçetesi tanımlı tabanınız yok. Web\'de ürün parçalarına hammadde ekleyin.'} />}
+          : <Empty message={search ? `Aramaya uyan ${sole ? 'taban' : 'ürün'} yok.` : `Hammadde reçetesi tanımlı ${sole ? 'tabanınız' : 'ürününüz'} yok. Web'de ürün reçetesine hammadde ekleyin.`} />}
         refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { void q.refetch(); }} />}
         renderItem={({ item: s }) => {
           const isOpen = open === s.id;
@@ -84,7 +87,7 @@ export function SolesView({ solesUrl, mapUrl, products, search, header, bottomPa
                 <View key={part.id} style={[styles.part, { borderTopColor: c.border }]} testID={`sole-part-${part.id}`}>
                   <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                     <T style={{ fontWeight: '500' }} numberOfLines={1}>{part.material?.name ?? part.name}</T>
-                    <T variant="small" numberOfLines={1}>{part.name} · {part.gramsPerPiece} g{part.wasteRate ? ` · fire %${part.wasteRate}` : ''}</T>
+                    <T variant="small" numberOfLines={1}>{part.name} · {part.quantity != null ? `${part.quantity.toLocaleString('tr-TR', { maximumFractionDigits: 4 })} ${materialUnit(part.material)}` : `${part.gramsPerPiece} g`}{part.wasteRate ? ` · fire %${part.wasteRate}` : ''}</T>
                     {part.match ? (
                       <T variant="small" color={c.success} numberOfLines={1}>→ {part.match.code ? `${part.match.code} · ` : ''}{part.match.name}</T>
                     ) : part.suggestion ? (

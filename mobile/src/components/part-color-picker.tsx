@@ -8,8 +8,8 @@ import { joinPartColors, splitPartColors } from '@shared/part-colors';
 // Renk seçimi (web ile aynı): ürün kartındaki renkler tek dokunuşla seçilir, listede olmayan renk yazılabilir.
 // Ürün birden çok parçalıysa her parça için ayrı renk seçilir; değer "1.RENK: Siyah / 2.RENK: Beyaz" metnidir.
 // Bileşen başlangıç değerinden sonra kendi durumunu tutar; ürün değişince üst bileşen `key` ile sıfırlar.
-export function PartColorPicker({ colors, slots, initial = '', onChange, testID }: {
-  colors: string[]; slots: string[]; initial?: string; onChange: (v: string) => void; testID: string;
+export function PartColorPicker({ colors, slots, initial = '', onChange, testID, optional }: {
+  colors: string[]; slots: string[]; initial?: string; onChange: (v: string) => void; testID: string; optional?: boolean;
 }) {
   const c = useTheme();
   const [vals, setVals] = useState<string[]>(() => splitPartColors(initial, slots));
@@ -23,7 +23,7 @@ export function PartColorPicker({ colors, slots, initial = '', onChange, testID 
 
   return (
     <View style={{ gap: 10 }} testID={`${testID}-box`}>
-      <T variant="label">{slots.length > 1 ? 'Renk (her parça için)' : 'Renk'}</T>
+      <T variant="label">{slots.length > 1 ? 'Renk (her parça için)' : optional ? 'Renk (isteğe bağlı)' : 'Renk'}</T>
       {rows.map((slot, i) => {
         const cur = vals[i] ?? '';
         return (

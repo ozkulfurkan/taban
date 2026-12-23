@@ -214,7 +214,7 @@ export function NewDocument({ kind, initialPartyId, edit, prefill, proforma, onS
               </View>
               <View style={styles.lineHead}>
                 <T variant="small" style={{ flex: 1 }}>
-                  {l.quantity || '0'}{l.type === 'material' ? ' kg' : ''} × {l.unitPrice || '0'}
+                  {l.quantity || '0'}{l.type === 'material' ? ` ${catalog.materials.find(m => m.id === l.materialId)?.unit || 'kg'}` : ''} × {l.unitPrice || '0'}
                   {Number(l.discount.replace(',', '.')) > 0 ? ` · %${l.discount} isk.` : ''}
                 </T>
                 <T variant="money">{money(totals.lineTotals[i], currency)}</T>

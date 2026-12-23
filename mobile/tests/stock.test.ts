@@ -34,3 +34,8 @@ test('miktar gösterimi Türkçe', () => {
   assert.equal(formatQty(150.5), '150,5');
   assert.equal(formatQty(-2), '-2');
 });
+
+test('G-78: ürün stoğu birimin ondalık kuralına uyar', () => {
+  assert.equal(validateAdjust('product', 'in', 1.5, 10, 'metre'), null);
+  assert.equal(validateAdjust('product', 'in', 1.5, 10, 'adet'), 'Ürün miktarı tam sayı olmalı.');
+});

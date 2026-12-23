@@ -63,8 +63,8 @@ export function availableSampleActions(s: { status: string; charged: boolean; st
 export type DraftLine = { productId: string | null; description: string; color: string; sizes: Record<string, string>; qty: string };
 
 /** Kalem miktarı: numara dağılımı varsa toplamı, yoksa girilen miktar (kg ondalık) */
-export function lineQty(l: DraftLine, material: boolean) {
-  if (!material) {
+export function lineQty(l: DraftLine, noSizes: boolean) {
+  if (!noSizes) {
     const s = Object.values(l.sizes).reduce((a, v) => a + (Number(v) || 0), 0);
     if (s > 0) return s;
   }
@@ -75,6 +75,8 @@ export function lineQty(l: DraftLine, material: boolean) {
 export function sampleBody(p: {
   customerId: string | null; prospectName: string; prospectPhone: string; material: boolean; lines: DraftLine[];
   deductStock: boolean; charged: boolean; notes: string; sendNow: boolean;
+  /** Kalem bedenle mi yazılır; verilmezse hammaddeci dışında evet */
+  sizedOf?: (l: DraftLine) => boolean;
 }) {
   return {
     customerId: p.customerId,
@@ -83,7 +85,7 @@ export function sampleBody(p: {
     deductStock: p.deductStock, charged: p.customerId ? p.charged : false,
     notes: p.notes.trim() || null, sendNow: p.sendNow,
     items: p.lines.map(l => {
-      const sizes = p.material ? null : Object.fromEntries(Object.entries(l.sizes).filter(([, v]) => Number(v) > 0).map(([k, v]) => [k, Number(v)]));
+      const sizes = !(p.sizedOf?.(l) ?? !p.material) ? null : Object.fromEntries(Object.entries(l.sizes).filter(([, v]) => Number(v) > 0).map(([k, v]) => [k, Number(v)]));
       const hasSizes = !!sizes && Object.keys(sizes).length > 0;
       return {
         productId: l.productId, description: l.description.trim(), color: p.material ? null : l.color.trim() || null,

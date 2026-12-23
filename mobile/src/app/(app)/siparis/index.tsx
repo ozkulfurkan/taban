@@ -5,7 +5,7 @@ import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } fro
 
 import { Badge, Button, Empty, ErrorState, Loading, Segmented, T } from '@/components/ui';
 import { api } from '@/core/api';
-import { useAuth, useCanDelete, useModuleOff, useOrderAccess } from '@/core/auth';
+import { useAuth, useCanDelete, useModuleOff, useOrderAccess, useProfile } from '@/core/auth';
 import { confirm, notify } from '@/core/dialog';
 import { formatDate } from '@/core/format';
 import { printOrders, printProducts, shareOrdersPdf, shareProductsPdf } from '@/core/order-pdf';
@@ -151,6 +151,7 @@ function ProductRowView({ s, open, onToggle }: { s: ProductSummary; open: boolea
 
 function IncomingList({ header }: { header: React.ReactNode }) {
   const c = useTheme();
+  const profile = useProfile();
   const [tab, setTab] = useState<(typeof IN_TABS)[number]['key']>('ORDER_RECEIVED');
   const q = useApi<Incoming[]>('/api/orders', { status: tab, from: '2000-01-01' });
   // Salt okunur (usta): yeni sipariş yok; sipariş detayında durum/sevkiyat/iptal de gizli
@@ -176,7 +177,9 @@ function IncomingList({ header }: { header: React.ReactNode }) {
   const rows = useMemo(() => q.data ?? [], [q.data]);
   const summary = useMemo(() => (view === 'product' ? summarizeByProduct(rows) : []), [rows, view]);
   // Sekmedeki siparişlerin föyü: "Bekleyen siparişler", "Üretimdeki siparişler"...
-  const tabLabel = IN_TABS.find(t => t.key === tab)?.label ?? '';
+  // Al-sat firmasında üretim yok: "Üretimde" yerine "Hazırlanıyor"
+  const tabs = IN_TABS.map(t => (t.key === 'IN_PRODUCTION' && profile.stages === 'goods' ? { ...t, label: 'Hazırlanıyor' } : t));
+  const tabLabel = tabs.find(t => t.key === tab)?.label ?? '';
   const baseTitle = tab === 'ALL' ? 'Siparişler' : tab === 'ORDER_RECEIVED' ? 'Bekleyen siparişler' : `${tabLabel} siparişler`;
   const listTitle = view === 'product' ? `${baseTitle} — ürün bazında` : baseTitle;
   const output = async (kind: 'pdf' | 'print') => {
@@ -208,7 +211,7 @@ function IncomingList({ header }: { header: React.ReactNode }) {
             <Button title="Yeni sipariş" icon="plus" onPress={() => router.push('/siparis/yeni')} testID="order-new" />
           ) : null}
           <DueToday />
-          <Chips tabs={IN_TABS} value={tab} onChange={setTab} />
+          <Chips tabs={tabs} value={tab} onChange={setTab} />
           {canDelete && tab === 'CANCELLED' && rows.length ? (
             <Button title="İptal edilenleri temizle" icon="trash" variant="ghost" loading={busy === 'purge'} disabled={!!busy}
               onPress={() => { void purgeCancelled(); }} testID="orders-purge-cancelled" />
