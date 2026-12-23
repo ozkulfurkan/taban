@@ -2,7 +2,7 @@ import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useDeferredValue, useMemo, useState } from 'react';
 import { FlatList, Platform, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 
-import { Empty, ErrorState, Field, ListRow, Loading, Segmented, T } from '@/components/ui';
+import { Empty, ErrorState, Field, LinkCard, ListRow, Loading, Segmented, T } from '@/components/ui';
 import { formatQty, type StockItem, type StockKind } from '@/core/stock';
 import { useApi } from '@/core/query';
 import { useTheme } from '@/hooks/use-theme';
@@ -61,6 +61,7 @@ export default function Stok() {
               onChange={setKind}
               options={[{ value: 'product', label: 'Ürünler' }, { value: 'material', label: 'Hammaddeler' }]}
             />
+            <LinkCard icon="building" title="Depolar" subtitle="Hangi depoda ne var, depolar arası taşıma" onPress={() => router.push('/depolar')} testID="stock-depots-link" />
             {Platform.OS === 'web' ? (
               <Field label="Ara" value={search} onChangeText={setSearch} placeholder="Ad, kod veya kategori" testID="stock-search" />
             ) : null}

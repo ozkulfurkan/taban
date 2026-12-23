@@ -45,6 +45,7 @@ export const MOVE_LABEL: Record<string, string> = {
   alis_iade: 'Tedarikçiye iade',
   fason_transfer: 'Fasoncu transferi',
   stok_ayar: 'Stok düzeltme',
+  tasima: 'Taşındı',
   artirma: 'Stok girişi',
   azaltma: 'Stok çıkışı',
   stok_guncelleme: 'Sayım',
