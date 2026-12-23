@@ -20,6 +20,8 @@ export type Catalog = {
   materials: { id: string; name: string; unit?: string | null; pricePerKg?: number | null; currency?: string | null; stock?: number | null }[];
   /** Müşteriye özel fiyatlar (productId → fiyat) */
   specialPrices: Record<string, { unitPrice: number; currency: string }>;
+  /** Ürünün son alış fiyatı (productId → fiyat); yeni firma tiplerinde alışta satış fiyatı yerine önerilir */
+  lastPurchase?: Record<string, { unitPrice: number; currency: string }>;
   loading: boolean;
   /** Müşterinin son aldığı ürünler (en yeni önce): listede öne alınır */
   recent?: RecentProduct[];
@@ -47,6 +49,8 @@ export function LineEditor({ kind, currency, initial, catalog, onSave, onClose }
   const [picking, setPicking] = useState(false);
   const [error, setError] = useState('');
   const set = (patch: Partial<FormLine>) => setLine(l => ({ ...l, ...patch }));
+  // Yeni firma tiplerinde alış: satış fiyatı alış maliyeti sayılmaz
+  const buying = purchase && profile.productOptions;
   const recentMap = new Map((catalog.recent ?? []).map(r => [r.productId, r]));
 
   const items: PickerItem[] = line.type === 'material'
@@ -55,12 +59,12 @@ export function LineEditor({ kind, currency, initial, catalog, onSave, onClose }
         right: m.pricePerKg != null ? money(m.pricePerKg, m.currency || '') : undefined,
       }))
     : recentFirst(catalog.products, catalog.recent, p => p.id).map(p => {
-        const sp = catalog.specialPrices[p.id];
+        const sp = buying ? catalog.lastPurchase?.[p.id] : catalog.specialPrices[p.id];
         const r = recentMap.get(p.id);
         return {
           id: p.id, title: p.name,
           subtitle: [r ? `Son aldı ${formatDate(r.lastDate)}` : null, p.code, p.trackStock !== false && p.stock != null ? `Stok ${p.stock} ${p.unit || ''}` : null].filter(Boolean).join(' · ') || undefined,
-          right: sp ? money(sp.unitPrice, sp.currency) : p.unitPrice != null ? money(p.unitPrice, p.currency || '') : undefined,
+          right: sp ? money(sp.unitPrice, sp.currency) : !buying && p.unitPrice != null ? money(p.unitPrice, p.currency || '') : undefined,
           search: p.code ?? undefined,
         };
       });
@@ -73,9 +77,9 @@ export function LineEditor({ kind, currency, initial, catalog, onSave, onClose }
       set({ materialId: id, productId: undefined, description: m.name, code: undefined, unitPrice: price != null ? amountToInput(price, 4) : line.unitPrice });
     } else {
       const p = catalog.products.find(x => x.id === id)!;
-      const sp = !purchase ? catalog.specialPrices[id] : undefined;
-      const price = sp && sp.currency === currency ? sp.unitPrice : p.unitPrice != null && p.currency === currency ? p.unitPrice : null;
-      set({ productId: id, materialId: undefined, description: p.name, code: p.code ?? undefined, unitPrice: price != null ? amountToInput(price, 4) : line.unitPrice });
+      const sp = buying ? catalog.lastPurchase?.[id] : !purchase ? catalog.specialPrices[id] : undefined;
+      const price = sp && sp.currency === currency ? sp.unitPrice : !buying && p.unitPrice != null && p.currency === currency ? p.unitPrice : null;
+      set({ productId: id, materialId: undefined, description: p.name, code: p.code ?? undefined, unitPrice: price != null ? amountToInput(price, 4) : buying ? '' : line.unitPrice });
     }
   };
 
