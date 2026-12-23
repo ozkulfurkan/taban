@@ -33,7 +33,7 @@ test('ürün stok girişi/çıkışı hareket olarak kaydedilir ve ekstrede gör
 
   const ek = await (await A.owner.get(`/api/products/${p.id}/ekstre`)).json();
   const parties = ek.entries.filter((e: any) => e.type === 'stok_ayar').map((e: any) => [e.party, e.qty]);
-  expect(parties).toEqual(expect.arrayContaining([['Manuel Ekleme', 24], ['Manuel Çıkarma', -4]]));
+  expect(parties).toEqual(expect.arrayContaining([['Elle ekleme', 24], ['Elle çıkarma', -4]]));
 });
 
 test('geçersiz delta 400; görüntüleyici 403; başka firmanın ürünü 404', async () => {
