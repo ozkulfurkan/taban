@@ -10,6 +10,7 @@ import { Package, Factory, TrendingUp, Tag, Loader2, X, Edit2, Trash2, Layers, T
 import { toPriceInput, fromPriceInput, blockDot, normalizePriceInput } from '@/lib/price-input';
 import { stockTextClass } from '@/lib/stock-display';
 import DecimalInput from '@/app/components/decimal-input';
+import MoreMenu from '@/app/components/more-menu';
 import BackLink from '@/app/components/back-link';
 import { MATERIAL_UNITS, materialUnit } from '@/lib/material-units';
 import UnitSelect from '@/app/components/unit-select';
@@ -247,10 +248,7 @@ export default function MaterialDetailPage() {
               className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-ink-600 bg-ink-100 hover:bg-ink-200 border border-ink-200 rounded-lg transition-colors">
               <Edit2 className="w-3.5 h-3.5" /> Düzenle
             </button>
-            <button onClick={handleDelete}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg transition-colors">
-              <Trash2 className="w-3.5 h-3.5" /> Sil
-            </button>
+            <MoreMenu items={[{ label: 'Hammaddeyi sil', icon: Trash2, danger: true, testId: 'material-delete', onClick: () => { void handleDelete(); } }]} />
           </div>
         </div>
 
@@ -266,7 +264,7 @@ export default function MaterialDetailPage() {
         <div className="flex flex-wrap gap-2">
           <button onClick={() => openStokModal()}
             className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors">
-            <Layers className="w-4 h-4" /> Stok Güncelle (Ana Depo)
+            <Layers className="w-4 h-4" /> Stok düzelt
           </button>
           {subcontractors.length > 0 && (
             <button onClick={() => { setSendModal(true); setSendSubId(''); setSendQty(''); setSendNotes(''); }}

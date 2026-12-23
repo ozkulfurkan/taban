@@ -13,10 +13,10 @@ import Link from 'next/link';
 import AppShell from '@/app/components/app-shell';
 import { formatDate, toDateInputValue } from '@/lib/time';
 
-import { postPayment } from '@/lib/post-payment';
-import { parseAmount } from '@/lib/money';
-import { Loader2, Pencil, X, CreditCard, User, Package, CheckCircle, ChevronDown, ChevronRight, Layers, AlertTriangle, Trash2, FileText, Printer, Plus, Mail, Copy, RotateCcw } from '@/app/components/icons';
+import { Loader2, Pencil, X, CreditCard, Package, CheckCircle, ChevronDown, ChevronRight, Layers, AlertTriangle, Trash2, FileText, Plus, Mail, Copy, RotateCcw } from '@/app/components/icons';
 import DecimalInput from '@/app/components/decimal-input';
+import DetailHeader, { PRIMARY_BTN, SECONDARY_BTN } from '@/app/components/detail-header';
+import QuickPayment from '@/app/components/quick-payment';
 import BackLink from '@/app/components/back-link';
 import SavedStrip, { useJustSaved } from '@/app/components/saved-strip';
 import PrintMenu from '@/app/components/print-menu';
@@ -32,8 +32,6 @@ import MoreMenu, { type MoreMenuItem } from '@/app/components/more-menu';
 const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtDate = formatDate;
 
-const METHODS = ['Nakit', 'Havale/EFT', 'Çek', 'Kredi Kartı', 'POS'];
-
 export default function InvoiceDetailPage() {
   const params = useParams();
   const router = useRouter();
@@ -46,13 +44,6 @@ export default function InvoiceDetailPage() {
   const [mailing, setMailing] = useState<'invoice' | 'despatch' | null>(null);
   const [copying, setCopying] = useState(false);
   const [showPayForm, setShowPayForm] = useState(false);
-  const [payLoading, setPayLoading] = useState(false);
-
-  // Payment form state
-  const [payForm, setPayForm] = useState({
-    amount: '', method: 'Nakit', date: toDateInputValue(), notes: '',
-  });
-
   // Expand edilmiş item satırları (ürün bileşenlerini göstermek için)
   const [expandedItems, setExpandedItems] = useState<Set<string>>(new Set());
   const toggleItem = (id: string) => setExpandedItems(p => {
@@ -161,30 +152,7 @@ export default function InvoiceDetailPage() {
   const handleGibDelete = () => setConfirmModal({ ...GIB_DELETE_CONFIRM, onConfirm: () => deleteNow(true) });
 
   const handleDelete = () => {
-    setConfirmModal({ message: 'Bu fatura silinecek. Bu faturayla ilgili tahsilatlar silinmez, müşterinin cari hesabında kalır.\n\n⚠️ Bu faturaya bağlı tüm stok hareketleri (ürün ve hammadde stokları) geri alınacaktır.', onConfirm: () => deleteNow(false) });
-  };
-
-  const handlePayment = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!payForm.amount || !(parseAmount(payForm.amount) > 0)) return;
-    setPayLoading(true);
-    try {
-      const result = await postPayment({
-        customerId: invoice.customerId,
-        amount: payForm.amount,
-        currency: invoice.currency,
-        date: payForm.date,
-        method: payForm.method,
-        notes: payForm.notes,
-      });
-      if (!result.ok) {
-        if (result.error) window.alert(result.error);
-        return;
-      }
-      setShowPayForm(false);
-      setPayForm({ amount: '', method: 'Nakit', date: toDateInputValue(), notes: '' });
-      load();
-    } finally { setPayLoading(false); }
+    setConfirmModal({ message: 'Bu satış silinecek. Bu satışla ilgili tahsilatlar silinmez, müşterinin cari hesabında kalır.\n\n⚠️ Bu satışa bağlı tüm stok hareketleri (ürün ve hammadde stokları) geri alınacaktır.', onConfirm: () => deleteNow(false) });
   };
 
   if (loading) return <AppShell><div className="flex justify-center py-16"><Loader2 className="w-8 h-8 animate-spin text-brand-600" /></div></AppShell>;
@@ -198,7 +166,9 @@ export default function InvoiceDetailPage() {
   const despatchSent = !!invoice.dispatch?.edocument && !['QUEUED', 'ERROR', 'PORTAL_DELETED'].includes(invoice.dispatch.edocument.status);
   const editable = !invoiceLocked && !saleDespatchLocked;
   // Sık yapılanlar düğme olarak durur; gerisi "Diğer" menüsünde
+  const party = { name: invoice.customer?.name ?? '', href: `/customers/${invoice.customerId}` };
   const moreItems: MoreMenuItem[] = [
+    ...(invoice.isReturn ? [{ label: 'Tahsilat gir', icon: CreditCard, testId: 'invoice-collect', onClick: () => setShowPayForm(true) }] : []),
     ...(editable ? [{ label: 'Düzenle', icon: Pencil, testId: 'invoice-edit', onClick: () => router.push(`/invoices/${invoice.id}/edit`) }] : []),
     { label: invoice.isReturn ? 'İadeyi e-postala' : 'Satışı e-postala', icon: Mail, testId: 'invoice-email', onClick: () => setMailing('invoice') },
     ...(despatchSent ? [{ label: 'İrsaliyeyi e-postala', icon: Mail, testId: 'invoice-despatch-email', onClick: () => setMailing('despatch') }] : []),
@@ -211,7 +181,7 @@ export default function InvoiceDetailPage() {
     ...(invoiceLocked && !invoice.isReturn ? [{ label: 'İade faturası kes', icon: RotateCcw, testId: 'einvoice-return-link',
       onClick: () => router.push(`/invoices/return?customerId=${invoice.customerId}&refNo=${encodeURIComponent(invoice.edocument.documentNo)}&refDate=${toDateInputValue(new Date(invoice.date))}`) }] : []),
     ...(invoiceLocked ? [{ label: 'Sil', icon: Trash2, danger: true, disabled: deleting, testId: 'invoice-delete-gib', onClick: handleGibDelete }]
-      : editable ? [{ label: 'İptal Et', icon: X, danger: true, disabled: deleting, testId: 'invoice-delete', onClick: handleDelete }] : []),
+      : editable ? [{ label: invoice.isReturn ? 'İadeyi sil' : 'Satışı sil', icon: Trash2, danger: true, disabled: deleting, testId: 'invoice-delete', onClick: handleDelete }] : []),
   ];
   const bal: number | null = typeof invoice.customerBalance === 'number' ? invoice.customerBalance : null;
 
@@ -223,6 +193,10 @@ export default function InvoiceDetailPage() {
     return { totalQty: acc.totalQty + i.quantity, brut: acc.brut + tutar, indirim: acc.indirim + indirimTL, net: acc.net + net };
   }, { totalQty: 0, brut: 0, indirim: 0, net: 0 });
 
+  // İndirim ve KDV sütunları yalnız kullanıldığında görünür
+  const hasDiscount = (invoice.items || []).some((i: any) => (i.discount ?? 0) !== 0);
+  const hasVat = Number(invoice.vatRate) > 0;
+
   return (
     <AppShell>
       <div className="space-y-4">
@@ -231,44 +205,43 @@ export default function InvoiceDetailPage() {
           <SavedStrip testId="invoice-saved" onClose={closeSaved}
             title={invoice.isReturn ? 'İade kaydedildi.' : 'Satış kaydedildi.'} detail={`${invoice.invoiceNo ?? ''} · ${fmt(invoice.total)} ${invoice.currency}`}
             actions={[
-              { label: 'Yazdır', icon: <Printer className="w-4 h-4" />, testId: 'invoice-saved-print', onClick: () => openPdf(invoice) },
               { label: invoice.isReturn ? 'Yeni iade' : 'Yeni satış', icon: <Plus className="w-4 h-4" />, testId: 'invoice-saved-new', href: `${invoice.isReturn ? '/invoices/return' : '/invoices/new'}${invoice.customerId ? `?customerId=${invoice.customerId}` : ''}`, primary: true },
-              ...(invoice.customerId ? [{ label: 'Müşteriye git', icon: <User className="w-4 h-4" />, testId: 'invoice-saved-party', href: `/customers/${invoice.customerId}` }] : []),
             ]} />
         )}
 
         {/* Back */}
         <BackLink href={`/customers/${invoice.customerId}`} prefix="Müşteri" label={invoice.customer?.name ?? ''} />
 
-        {/* Action buttons */}
-        <div className="flex flex-wrap gap-2">
+        <DetailHeader title={`${invoice.isReturn ? 'Müşteri iadesi' : 'Satış'} ${invoice.invoiceNo ?? ''}`} party={party}
+          detail={fmtDate(invoice.date)} amount={`${fmt(invoice.total)} ${invoice.currency}`}>
+          {!invoice.isReturn && (
+            <button onClick={() => setShowPayForm(v => !v)} aria-expanded={showPayForm} data-testid="invoice-collect" className={PRIMARY_BTN}>
+              <CreditCard className="w-4 h-4" /> Tahsilat gir
+            </button>
+          )}
           <PrintMenu onPrint={() => openPdf(invoice)}
             eHref={invoice.edocument && !['QUEUED', 'ERROR'].includes(invoice.edocument.status) ? `/api/einvoice/${invoice.edocument.id}/pdf` : null}
             eLabel={invoice.edocument?.kind === 'EARSIV' ? 'e-Arşiv yazdır' : 'e-Fatura yazdır'}
-            extra={despatchPdf(invoice)}
-            className="flex items-center gap-2 px-3 py-1.5 bg-ink-100 hover:bg-ink-200 text-ink-700 rounded-lg text-sm font-medium" />
+            extra={despatchPdf(invoice)} className={SECONDARY_BTN} />
           <EBelgeMenu preview={ep} isReturn={!!invoice.isReturn} dispatch={invoice.dispatch ?? null}
-            onInvoice={() => setInvoiceModal(true)} onDespatch={() => setDespatchOpen(true)}
-            className="flex items-center gap-2 px-3 py-1.5 bg-brand-50 hover:bg-brand-100 text-brand-800 border border-brand-200 rounded-lg text-sm font-medium" />
-          <button onClick={() => setShowPayForm(v => !v)} data-testid="invoice-collect"
-            className="flex items-center gap-2 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-medium">
-            <CreditCard className="w-4 h-4" /> Tahsilat Gir
-          </button>
+            onInvoice={() => setInvoiceModal(true)} onDespatch={() => setDespatchOpen(true)} className={SECONDARY_BTN} />
           <MoreMenu text="Diğer" align="left" testId="invoice-more" items={moreItems} />
-          {/* Stok düşümü: iadede hammadde düşülmez; reçetesiz üründe düşülecek hammadde yoktur */}
-          {!invoice.isReturn && (invoice.stockDeducted || !invoice.materialsAtProduction && (invoice.items || []).some((i: any) => i.product?.parts?.length)) && (
-            invoice.stockDeducted ? (
-              <span className="flex items-center gap-1.5 px-1 py-1.5 text-emerald-700 text-xs font-medium">
-                <CheckCircle className="w-4 h-4" /> Hammadde stoktan düşüldü
-              </span>
-            ) : (
-              <button onClick={handleStokOpen}
-                className="flex items-center gap-2 px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-sm font-medium">
-                <Package className="w-4 h-4" /> Stok Düşümünü Onayla
-              </button>
-            )
-          )}
-        </div>
+        </DetailHeader>
+
+        {showPayForm && (
+          <QuickPayment party={{ customerId: invoice.customerId }} currency={invoice.currency} balance={bal}
+            onClose={() => setShowPayForm(false)} onSaved={() => { setShowPayForm(false); load(); }} />
+        )}
+
+        {/* Hammadde stoktan henüz düşülmediyse sıradaki iş olarak yazılır (iadede ve reçetesiz üründe yoktur) */}
+        {!invoice.isReturn && !invoice.stockDeducted && !invoice.materialsAtProduction && (invoice.items || []).some((i: any) => i.product?.parts?.length) && (
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" data-testid="materials-pending">
+            <span className="flex-1 min-w-[12rem]">Bu satışta kullanılan hammadde stoktan henüz düşülmedi.</span>
+            <button onClick={handleStokOpen} className="inline-flex items-center gap-2 px-3 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-semibold">
+              <Package className="w-4 h-4" /> Hammaddeyi stoktan düş
+            </button>
+          </div>
+        )}
 
         {saleDespatchLocked && !invoiceLocked && (
           <p className="text-xs text-ink-500" data-testid="sale-despatch-locked">
@@ -309,65 +282,17 @@ export default function InvoiceDetailPage() {
             }} />
         )}
 
-        {/* Payment form inline */}
-        {showPayForm && (
-          <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4">
-            <form onSubmit={handlePayment} className="flex flex-wrap gap-3 items-end">
-              <div>
-                <label className="block text-xs font-medium text-emerald-700 mb-1">Tutar</label>
-                <DecimalInput required step="0.01" value={payForm.amount}
-                  onChange={e => setPayForm(p => ({ ...p, amount: e.target.value }))}
-                  placeholder={bal != null && bal > 0 ? `Bakiye: ${fmt(bal)}` : '0,00'}
-                  className="w-36 px-3 py-2 border border-emerald-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-emerald-400" />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-emerald-700 mb-1">Yöntem</label>
-                <select value={payForm.method} onChange={e => setPayForm(p => ({ ...p, method: e.target.value }))}
-                  className="px-3 py-2 border border-emerald-300 rounded-lg text-sm outline-none bg-white">
-                  {METHODS.map(m => <option key={m}>{m}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-emerald-700 mb-1">Tarih</label>
-                <input type="date" value={payForm.date} onChange={e => setPayForm(p => ({ ...p, date: e.target.value }))}
-                  className="px-3 py-2 border border-emerald-300 rounded-lg text-sm outline-none" />
-              </div>
-              <div className="flex-1 min-w-[140px]">
-                <label className="block text-xs font-medium text-emerald-700 mb-1">Not</label>
-                <input value={payForm.notes} onChange={e => setPayForm(p => ({ ...p, notes: e.target.value }))}
-                  className="w-full px-3 py-2 border border-emerald-300 rounded-lg text-sm outline-none" />
-              </div>
-              <button type="submit" disabled={payLoading}
-                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold flex items-center gap-2 disabled:opacity-60">
-                {payLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <CreditCard className="w-4 h-4" />} Kaydet
-              </button>
-              <button type="button" onClick={() => setShowPayForm(false)}
-                className="px-3 py-2 border border-ink-200 rounded-lg text-sm text-ink-600 hover:bg-ink-50">
-                İptal
-              </button>
-            </form>
-          </div>
-        )}
-
         {/* Main two-column layout */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
 
           {/* LEFT: Customer info + Invoice meta */}
           <div className="space-y-3">
-            {/* Customer header */}
-            <div className="bg-brand-800 rounded-xl px-4 py-3 flex items-center justify-between">
-              <div>
-                <p className="text-white font-bold text-sm">{invoice.customer?.name}</p>
-                {invoice.customer?.taxId && <p className="text-brand-200 text-xs mt-0.5">{invoice.customer.isForeign ? `Tax No: ${invoice.customer.taxId} · ${invoice.customer.country ?? ""}` : `VKN: ${invoice.customer.taxId}`}</p>}
-              </div>
-              <User className="w-5 h-5 text-brand-300" />
-            </div>
-
             {/* Invoice meta card */}
             <div className="bg-white rounded-xl shadow-card overflow-hidden border border-ink-200/80">
               <div className="divide-y divide-ink-100">
                 {[
                   { label: 'Belge No', field: 'invoiceNo', type: 'text', value: invoice.invoiceNo },
+                  ...(invoice.customer?.taxId ? [{ label: invoice.customer.isForeign ? 'Vergi No' : 'VKN', field: 'taxId', type: 'readonly', value: `${invoice.customer.taxId}${invoice.customer.isForeign && invoice.customer.country ? ` · ${invoice.customer.country}` : ''}` }] : []),
                   { label: 'Tarihi', field: 'date', type: 'date', value: fmtDate(invoice.date) },
                   { label: 'Vadesi', field: 'dueDate', type: 'date', value: invoice.dueDate ? fmtDate(invoice.dueDate) : '—' },
                   { label: 'Para Birimi', field: 'currency', type: 'readonly', value: invoice.currency },
@@ -414,7 +339,7 @@ export default function InvoiceDetailPage() {
           </div>
 
           {/* RIGHT: Items + Totals */}
-          <div className="lg:col-span-2 space-y-3">
+          <div className="lg:col-span-2 space-y-3 order-first lg:order-none">
             <div className="bg-white rounded-xl shadow-card overflow-hidden border border-ink-200/80">
               {/* Header */}
               <div className="bg-emerald-600 px-4 py-3 flex items-center justify-between">
@@ -423,7 +348,7 @@ export default function InvoiceDetailPage() {
 
               {/* Items table */}
               <div className="overflow-x-auto">
-                <table className="w-full text-sm min-w-[600px]">
+                <table className={`w-full text-sm ${hasDiscount ? 'min-w-[600px]' : ''}`}>
                   <thead>
                     <tr className="bg-emerald-50 text-xs font-semibold text-ink-600 border-b border-emerald-100">
                       <th className="px-3 py-2.5 text-left w-8">#</th>
@@ -431,9 +356,9 @@ export default function InvoiceDetailPage() {
                       <th className="px-3 py-2.5 text-right">Miktar</th>
                       <th className="px-3 py-2.5 text-right">Fiyat</th>
                       <th className="px-3 py-2.5 text-right">Tutar</th>
-                      <th className="px-3 py-2.5 text-right">İndirim</th>
-                      <th className="px-3 py-2.5 text-right">Net</th>
-                      <th className="px-3 py-2.5 text-right">KDV</th>
+                      {hasDiscount && <th className="px-3 py-2.5 text-right">İndirim</th>}
+                      {hasDiscount && <th className="px-3 py-2.5 text-right">Net</th>}
+                      {hasVat && <th className="px-3 py-2.5 text-right">KDV</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-ink-50">
@@ -469,12 +394,12 @@ export default function InvoiceDetailPage() {
                                 <span>{item.description}</span>
                               </div>
                             </td>
-                            <td className="px-3 py-2.5 text-right text-ink-600">{item.quantity.toLocaleString('tr-TR')}{raw.entered ? ` ${item.unit}` : ''}{raw.entered && <span className="block text-xs text-ink-400 whitespace-nowrap">{baseNote(raw, raw.unit ?? raw.product?.unit)}</span>}</td>
+                            <td className="px-3 py-2.5 text-right text-ink-600">{item.quantity.toLocaleString('tr-TR')}{item.unit ? ` ${item.unit}` : ''}{raw.entered && <span className="block text-xs text-ink-400 whitespace-nowrap">{baseNote(raw, raw.unit ?? raw.product?.unit)}</span>}</td>
                             <td className="px-3 py-2.5 text-right text-ink-600">{fmt(item.unitPrice)}</td>
                             <td className="px-3 py-2.5 text-right text-ink-600">{fmt(tutar)}</td>
-                            <td className="px-3 py-2.5 text-right text-ink-500">{fmt(indirimTL)}</td>
-                            <td className="px-3 py-2.5 text-right font-medium text-ink-700">{fmt(net)}</td>
-                            <td className="px-3 py-2.5 text-right text-ink-500">{fmt(kdv)}</td>
+                            {hasDiscount && <td className="px-3 py-2.5 text-right text-ink-500">{fmt(indirimTL)}</td>}
+                            {hasDiscount && <td className="px-3 py-2.5 text-right font-medium text-ink-700">{fmt(net)}</td>}
+                            {hasVat && <td className="px-3 py-2.5 text-right text-ink-500">{fmt(kdv)}</td>}
                           </tr>
                           {item.sizes && typeof item.sizes === 'object' && Object.keys(item.sizes).length > 0 && (
                             <tr key={`${item.id}-sizes`}>
@@ -529,6 +454,10 @@ export default function InvoiceDetailPage() {
                 </table>
               </div>
 
+              {!invoice.isReturn && invoice.stockDeducted && (
+                <p className="flex items-center gap-1.5 px-4 pt-3 text-emerald-700 text-xs font-medium"><CheckCircle className="w-4 h-4" /> Hammadde stoktan düşüldü</p>
+              )}
+
               {/* Totals summary */}
               <div className="px-4 py-4 border-t border-ink-100">
                 <div className="flex justify-end">
@@ -544,6 +473,7 @@ export default function InvoiceDetailPage() {
                             <span>Toplam Miktar</span>
                             <span>{t.totalQty.toLocaleString('tr-TR')}</span>
                           </div>
+                          {hasDiscount && (<>
                           <div className="flex justify-between text-ink-600">
                             <span>Brüt Toplam</span>
                             <span>{fmt(t.brut)} {invoice.currency}</span>
@@ -551,7 +481,8 @@ export default function InvoiceDetailPage() {
                           <div className="flex justify-between text-ink-500">
                             <span>İndirim</span>
                             <span>{fmt(t.indirim)} {invoice.currency}</span>
-                          </div>
+                          </div></>)}
+                          {(hasDiscount || hasVat) && (<>
                           <div className="flex justify-between text-ink-600">
                             <span>Net Toplam</span>
                             <span>{fmt(t.net)} {invoice.currency}</span>
@@ -559,7 +490,7 @@ export default function InvoiceDetailPage() {
                           <div className="flex justify-between text-ink-600">
                             <span>KDV (%{vr})</span>
                             <span>{fmt(kdv)} {invoice.currency}</span>
-                          </div>
+                          </div></>)}
                           {(invoice.withholdingAmount > 0 || (!invoice.isReturn && invoice.einvoiceType === 'IHRACKAYITLI')) && (
                             <div className="flex justify-between text-ink-600">
                               <span>Vergiler Dahil</span>
@@ -609,7 +540,7 @@ export default function InvoiceDetailPage() {
                 <div className="flex justify-center py-8"><Loader2 className="w-8 h-8 animate-spin text-amber-500" /></div>
               ) : stokAdjustments.length === 0 ? (
                 <div className="text-center py-8 text-ink-400 text-sm">
-                  Bu faturada ürün kataloğundan seçilmiş kalem bulunamadı.
+                  Bu satışta reçeteli ürün yok; düşülecek hammadde bulunmuyor.
                 </div>
               ) : (
                 <>
@@ -621,10 +552,10 @@ export default function InvoiceDetailPage() {
                       <thead>
                         <tr className="text-xs font-semibold text-ink-500 border-b bg-ink-50">
                           <th className="px-3 py-2 text-left">Hammadde</th>
-                          <th className="px-3 py-2 text-right">Mevcut Stok (kg)</th>
-                          <th className="px-3 py-2 text-right">Hesaplanan (kg)</th>
-                          <th className="px-3 py-2 text-right">Düşülecek (kg)</th>
-                          <th className="px-3 py-2 text-right">Sonraki Stok (kg)</th>
+                          <th className="px-3 py-2 text-right">Mevcut stok</th>
+                          <th className="px-3 py-2 text-right">Hesaplanan</th>
+                          <th className="px-3 py-2 text-right">Düşülecek</th>
+                          <th className="px-3 py-2 text-right">Kalacak stok</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-ink-100">
@@ -670,7 +601,7 @@ export default function InvoiceDetailPage() {
                     <button onClick={handleStokOnayla} disabled={stokSaving}
                       className="flex items-center gap-2 px-5 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-sm font-semibold disabled:opacity-60">
                       {stokSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Package className="w-4 h-4" />}
-                      Onayla ve Düşür
+                      Stoktan düş
                     </button>
                   </div>
                 </>
@@ -694,9 +625,9 @@ export default function InvoiceDetailPage() {
             </div>
             <div className="flex gap-3">
               <button onClick={() => setConfirmModal(null)}
-                className="flex-1 py-2 border border-ink-200 text-ink-600 rounded-lg text-sm hover:bg-ink-50">{confirmModal.no ?? 'İptal'}</button>
+                className="flex-1 py-2 border border-ink-200 text-ink-600 rounded-lg text-sm hover:bg-ink-50">{confirmModal.no ?? 'Vazgeç'}</button>
               <button onClick={() => { const fn = confirmModal.onConfirm; setConfirmModal(null); fn(); }}
-                className="flex-1 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-sm font-medium" data-testid="confirm-yes">{confirmModal.yes ?? 'Tamam'}</button>
+                className="flex-1 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-sm font-medium" data-testid="confirm-yes">{confirmModal.yes ?? 'Sil'}</button>
             </div>
           </div>
         </div>

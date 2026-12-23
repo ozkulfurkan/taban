@@ -1,6 +1,6 @@
 'use client';
 
-// Gelen e-faturadan kaydedilen alışın fatura kalemleri ve "Hammaddeyle eşleştir" penceresi.
+// Gelen e-faturadan kaydedilen alışın fatura kalemleri ve "Stoğa al" penceresi.
 // Eşleştirme stoğa hammadde / ürün girer; alış toplamı (fatura tutarı) değişmez.
 import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
@@ -16,38 +16,47 @@ const fmtQty = (n: number) => (Number(n) || 0).toLocaleString('tr-TR', { maximum
 type Line = { i: number; name: string; code: string | null; qty: number; unitCode: string | null; unitPrice: number; net: number; vatRate: number | null;
   match?: { action: MatchAction; materialId?: string | null; productId?: string | null; factor: number } };
 
-/** Alış detayında fatura kalemleri kartı */
-export function EInvoiceLinesCard({ purchase, purchaseMaterials, onSaved }: { purchase: any; purchaseMaterials: any[]; onSaved: () => void }) {
+const near = (a: number, b: number) => Math.abs(a - b) < 0.001;
+
+/** Alışın stok kalemleri fatura eşleşmesinden geldiği gibi mi (alış sonradan elle düzenlenmemiş mi) */
+export function sameAsMatch(lines: Line[], entries: any[]) {
+  const matched = lines.filter(l => l.match && l.match.action !== 'skip');
+  return matched.length === entries.length && matched.every(l => entries.some(e =>
+    (l.match!.materialId ? e.materialId === l.match!.materialId : e.productId === l.match!.productId) && near(e.kgAmount, l.qty * l.match!.factor)));
+}
+
+/** Alış detayındaki tablo: gelen faturanın kalemleri ve hangi stoğa girdikleri */
+export function EInvoiceLines({ purchase, purchaseMaterials, onSaved }: { purchase: any; purchaseMaterials: any[]; onSaved: () => void }) {
   const doc = purchase.incomingDocument;
   const [open, setOpen] = useState(false);
   const { data: session } = useSession() || {};
   const canManage = hasFullAccess(session?.user as any);
   const trade = buysProducts((session?.user as any)?.companyType);
-  const matchTitle = trade ? 'Ürünle eşleştir' : 'Hammaddeyle eşleştir';
+  const matchTitle = purchase.stockViaDespatch ? 'Kalemleri eşleştir' : 'Stoğa al';
   if (!doc) return null;
   const lines: Line[] | null = Array.isArray(doc.lines) ? doc.lines : null;
   const matched = !!doc.matchedAt;
   const nameOf = (m: Line['match']) => {
     if (!m || m.action === 'skip') return null;
     const pm = purchaseMaterials.find(x => (m.materialId && x.materialId === m.materialId) || (m.productId && x.productId === m.productId));
-    return pm?.material?.name ?? pm?.product?.name ?? null;
+    const name = pm?.material?.name ?? pm?.product?.name;
+    return name ? { name, unit: pm.material?.unit ?? pm.product?.unit ?? pm.unit ?? '' } : null;
   };
 
   return (
-    <div className="bg-white rounded-xl shadow-card overflow-hidden border border-ink-200/80" data-testid="einvoice-lines">
+    <div data-testid="einvoice-lines">
       <div className="flex flex-wrap items-center gap-2 px-4 py-3 border-b border-ink-100">
-        <h3 className="font-semibold text-ink-800 text-sm">e-Fatura kalemleri</h3>
         {purchase.stockViaDespatch ? (
           <span className="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 text-xs font-medium" data-testid="einvoice-lines-status">Stok irsaliyeyle girdi</span>
         ) : matched ? (
           <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-medium" data-testid="einvoice-lines-status">Stoğa işlendi</span>
         ) : (
-          <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-xs font-medium" data-testid="einvoice-lines-status">Eşleştirilmedi, stok değişmedi</span>
+          <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-xs font-medium" data-testid="einvoice-lines-status">Stoğa henüz girmedi</span>
         )}
         {canManage && (
           <button onClick={() => setOpen(true)} data-testid="einvoice-match-open"
             className="ml-auto flex items-center gap-1.5 px-3 py-1.5 bg-brand-700 hover:bg-brand-800 text-white rounded-lg text-sm font-medium">
-            <Package className="w-4 h-4" /> {matched ? 'Eşleştirmeyi düzenle' : matchTitle}
+            <Package className="w-4 h-4" /> {matched ? 'Stok kaydını düzenle' : matchTitle}
           </button>
         )}
       </div>
@@ -61,7 +70,7 @@ export function EInvoiceLinesCard({ purchase, purchaseMaterials, onSaved }: { pu
                 <th className="px-4 py-2 text-right">Miktar</th>
                 <th className="px-4 py-2 text-right">Birim fiyat</th>
                 <th className="px-4 py-2 text-right">Tutar</th>
-                {matched && <th className="px-4 py-2 text-left">Stok</th>}
+                {matched && <th className="px-4 py-2 text-left">Stoktaki karşılığı</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-ink-100">
@@ -77,8 +86,9 @@ export function EInvoiceLinesCard({ purchase, purchaseMaterials, onSaved }: { pu
                   <td className="px-4 py-2 text-right tabular-nums font-semibold text-ink-700">{fmt(l.net)} {doc.currency || purchase.currency}</td>
                   {matched && (
                     <td className="px-4 py-2 text-xs">
-                      {l.match?.action === 'skip' || !l.match ? <span className="text-ink-400">Stok dışı</span>
-                        : <span className="text-emerald-800 font-medium">→ {nameOf(l.match) ?? (l.match.action === 'product' ? 'Ürün' : 'Hammadde')}</span>}
+                      {l.match?.action === 'skip' || !l.match ? <span className="text-ink-400">Stoğa girmez</span>
+                        : <span className="text-emerald-800 font-medium">{nameOf(l.match)?.name ?? (l.match.action === 'product' ? 'Ürün' : 'Hammadde')}
+                            {l.match.factor !== 1 && <span className="block text-ink-500 font-normal">{fmtQty(l.qty * l.match.factor)} {nameOf(l.match)?.unit}</span>}</span>}
                     </td>
                   )}
                 </tr>
@@ -91,7 +101,7 @@ export function EInvoiceLinesCard({ purchase, purchaseMaterials, onSaved }: { pu
       )}
       {!matched && !purchase.stockViaDespatch && (
         <p className="px-4 py-2 text-xs text-ink-500 bg-ink-50/60 border-t border-ink-100">
-          Faturadaki mallar {trade ? 'ürünlerinizle' : 'hammadde ya da ürün olarak'} eşleştirilince stoğa girer. Nakliye, hizmet gibi kalemler stok dışı bırakılabilir. Alış tutarı değişmez.
+          &quot;Stoğa al&quot; ile her kalemin {trade ? 'hangi ürününüz' : 'hangi hammadde ya da ürününüz'} olduğunu seçin; miktarlar stoğunuza eklenir. Nakliye gibi kalemler dışarıda bırakılır. Alış tutarı değişmez.
         </p>
       )}
       {open && <MatchModal title={matchTitle} purchaseId={purchase.id} onClose={() => setOpen(false)} onSaved={() => { setOpen(false); onSaved(); }} />}

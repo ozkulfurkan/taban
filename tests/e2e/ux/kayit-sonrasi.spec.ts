@@ -38,7 +38,7 @@ test('satış: detay açılır, kutu bir kez çıkar, geri düğmesi boş forma 
   const strip = page.getByTestId('invoice-saved');
   await expect(strip).toContainText('Satış kaydedildi.');
   await expect(page.getByTestId('invoice-saved-new')).toHaveAttribute('href', `/invoices/new?customerId=${c.id}`);
-  await expect(page.getByTestId('invoice-saved-party')).toHaveAttribute('href', `/customers/${c.id}`);
+  await expect(page.getByTestId('detail-header').getByRole('link', { name: `Kayıt Müşteri ${R}` })).toHaveAttribute('href', `/customers/${c.id}`);
   expect(await (await page.request.get(`/api/invoices?customerId=${c.id}`)).json()).toHaveLength(1);
 
   await page.reload();
@@ -66,7 +66,7 @@ test('müşteri iadesi, alış ve tedarikçi iadesi kendi detayını açar', asy
     await page.getByRole('button', { name: label }).click();
     await expect(page).toHaveURL(/\/purchases\/(?!new|return)[^/?]+$/);
     await expect(page.getByTestId('purchase-saved')).toContainText(title);
-    await expect(page.getByTestId('purchase-saved-party')).toHaveAttribute('href', `/suppliers/${s.id}`);
+    await expect(page.getByTestId('detail-header').getByRole('link', { name: `Alış Tedarikçi ${R}` })).toHaveAttribute('href', `/suppliers/${s.id}`);
   }
 });
 
@@ -81,7 +81,7 @@ test('müşteri, tedarikçi, hammadde, personel ve fasoncu kaydı detay sayfası
   }
 
   await page.goto('/materials');
-  await page.getByRole('button', { name: 'Malzeme Ekle' }).first().click();
+  await page.getByRole('button', { name: 'Yeni Hammadde' }).first().click();
   await page.locator('#mat-name').fill(`Yeni Hammadde ${R}`);
   await page.locator('#mat-price').fill('3');
   await page.getByRole('dialog').getByRole('button', { name: 'Kaydet' }).click();
@@ -153,7 +153,7 @@ test('reddedilen kayıtta neden görünür, yazılanlar durur', async ({ page })
 
   await reject('**/api/materials', 'Hammadde reddedildi');
   await page.goto('/materials');
-  await page.getByRole('button', { name: 'Malzeme Ekle' }).first().click();
+  await page.getByRole('button', { name: 'Yeni Hammadde' }).first().click();
   await page.locator('#mat-name').fill(`Red Hammadde ${R}`);
   await page.locator('#mat-price').fill('3');
   await page.getByRole('dialog').getByRole('button', { name: 'Kaydet' }).click();

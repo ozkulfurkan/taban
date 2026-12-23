@@ -145,7 +145,9 @@ export default function DocumentEditor({
   const [saveError, setSaveError] = useState('');
   const [saving, setSaving] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(() => {
-    try { return localStorage.getItem('doc_editor_advanced') !== 'false'; } catch { return true; }
+    // Kapalı başlar; açan kullanıcıda ve düzenlemede açık kalır
+    if (mode === 'edit') return true;
+    try { return localStorage.getItem('doc_editor_advanced') === 'true'; } catch { return false; }
   });
   const prefilled = useRef(false);
   // Firma ayarları: yeni belgede varsayılan KDV oranı; kur girilmemişse (1) dövizli belgede uyarı
@@ -459,7 +461,7 @@ export default function DocumentEditor({
             <button type="button"
               onClick={() => { const n = !showAdvanced; setShowAdvanced(n); try { localStorage.setItem('doc_editor_advanced', String(n)); } catch {} }}
               className={`flex items-center gap-1 text-xs font-medium py-0.5 ${a.text}`} aria-expanded={showAdvanced}>
-              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showAdvanced ? 'rotate-180' : ''}`} /> {tx('advanced')}
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showAdvanced ? 'rotate-180' : ''}`} /> {tx(isPurchase || proforma ? 'advanced' : 'advancedSale')}
             </button>
             {showAdvanced && (
               <div className="space-y-3">

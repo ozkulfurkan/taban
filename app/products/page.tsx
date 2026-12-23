@@ -207,23 +207,16 @@ export default function ProductsPage() {
             <p className="text-ink-500 text-sm">{products.length} {language === 'en' ? t('products', 'title').toLowerCase() : 'ürün'}</p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
-            <button onClick={() => setCatModalOpen(true)} className="flex items-center gap-1.5 px-3 py-2 border border-ink-200 bg-white hover:bg-ink-50 text-ink-600 rounded-lg text-sm font-medium transition-colors">
-              <Tag className="w-4 h-4" /> Kategoriler
-            </button>
-            <button onClick={downloadTemplate} className="flex items-center gap-1.5 px-3 py-2 border border-ink-200 bg-white hover:bg-ink-50 text-ink-600 rounded-lg text-sm font-medium transition-colors">
-              <Download className="w-4 h-4" /> Şablon
-            </button>
-            <button onClick={() => fileInputRef.current?.click()} disabled={importing} className="flex items-center gap-1.5 px-3 py-2 border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg text-sm font-medium transition-colors">
-              {importing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-              {importing ? 'İçe Aktarılıyor...' : 'Excel\'den İçe Aktar'}
-            </button>
             <input ref={fileInputRef} type="file" accept=".xlsx,.xls" className="hidden" onChange={handleImport} />
-            <Link href="/products/katalog" className="flex items-center gap-1.5 px-3 py-2 border border-brand-200 bg-brand-50 hover:bg-brand-100 text-brand-700 rounded-lg text-sm font-medium transition-colors" data-testid="open-catalog">
-              <BookOpen className="w-4 h-4" /> Katalog PDF
-            </Link>
             <Link href="/products/new" className="flex items-center gap-2 px-4 py-2 bg-brand-700 hover:bg-brand-800 text-white rounded-lg font-medium transition-colors shadow-sm text-sm">
               <Plus className="w-4 h-4" /> {t('products', 'newProduct')}
             </Link>
+            <MoreMenu text="Diğer" testId="products-more" items={[
+              { label: 'Kategoriler', icon: Tag, onClick: () => setCatModalOpen(true) },
+              { label: 'Katalog PDF', icon: BookOpen, testId: 'open-catalog', onClick: () => router.push('/products/katalog') },
+              { label: importing ? 'İçe aktarılıyor…' : "Excel'den içe aktar", icon: Upload, disabled: importing, onClick: () => fileInputRef.current?.click() },
+              { label: 'Boş Excel şablonu indir', icon: Download, onClick: downloadTemplate },
+            ]} />
           </div>
         </div>
 

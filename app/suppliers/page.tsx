@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState, useRef } from 'react';
+import MoreMenu from '@/app/components/more-menu';
 import AppShell from '@/app/components/app-shell';
 import { useLanguage } from '@/lib/i18n/language-context';
 import { Truck, Plus, Loader2, Search, Upload, Download, Filter } from '@/app/components/icons';
@@ -79,20 +80,6 @@ export default function SuppliersPage() {
             <p className="text-ink-500 text-sm">{suppliers.length} {language === 'en' ? t('suppliers', 'title').toLowerCase() : 'tedarikçi'}</p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
-            <button
-              onClick={() => window.location.href = '/api/suppliers/import/template'}
-              className="flex items-center gap-2 px-3 py-2 border border-ink-200 bg-white hover:bg-ink-50 text-ink-600 rounded-lg text-sm font-medium transition-colors"
-            >
-              <Download className="w-4 h-4" /> Şablon
-            </button>
-            <button
-              onClick={() => fileInputRef.current?.click()}
-              disabled={importing}
-              className="flex items-center gap-2 px-3 py-2 border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg text-sm font-medium transition-colors disabled:opacity-60"
-            >
-              {importing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-              Excel&apos;den İçe Aktar
-            </button>
             <input ref={fileInputRef} type="file" accept=".xlsx,.xls" className="hidden" onChange={handleImport} />
             <Link
               href="/suppliers/new"
@@ -100,6 +87,10 @@ export default function SuppliersPage() {
             >
               <Plus className="w-4 h-4" /> {t('suppliers', 'newSupplier')}
             </Link>
+            <MoreMenu text="Diğer" testId="suppliers-more" items={[
+              { label: importing ? 'İçe aktarılıyor…' : "Excel'den içe aktar", icon: Upload, disabled: importing, onClick: () => fileInputRef.current?.click() },
+              { label: 'Boş Excel şablonu indir', icon: Download, onClick: () => { window.location.href = '/api/suppliers/import/template'; } },
+            ]} />
           </div>
         </div>
 

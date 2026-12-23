@@ -21,7 +21,7 @@ async function fixtures(page: Page) {
 
 async function expectSameLayout(page: Page) {
   await expect(page.getByRole('region', { name: 'Kalemler' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Elle Kalem Ekle' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Serbest satır yaz' })).toBeVisible();
   await expect(page.getByText('Genel Toplam').last()).toBeVisible();
   await expect(page.getByRole('link', { name: /(Müşteri|Tedarikçi): .* sayfasına dön/ })).toBeVisible();
 }
@@ -50,6 +50,7 @@ test('satış kaydı ve düzenleme aynı ekranda', async ({ page }) => {
   const RUN = f.RUN;
   await page.goto(`/invoices/new?customerId=${f.customer.id}`);
   await addFromSearch(page, `BT${RUN}`, '3');
+  await page.getByRole('button', { name: /^Diğer bilgiler/ }).click();
   await page.getByLabel('İrsaliye No').fill('IRS-UI');
   // Yeni fatura firmanın KDV oranıyla açılır (test raporu H-3); bu test tutarları KDV'siz karşılaştırır
   await expect(page.locator('#doc-vat')).not.toHaveValue('');
@@ -96,7 +97,8 @@ test('alış tedarikçi sayfasından aynı ekranla açılır, kaydedilir ve düz
   expect(mat.stock).toBe(10);
 
   await page.goto(`/purchases/${purchase.id}`);
-  await page.getByRole('link', { name: 'Düzenle' }).click();
+  await page.getByTestId('purchase-more').click();
+  await page.getByTestId('purchase-edit').click();
   await expectSameLayout(page);
   await addFromSearch(page, `BT${RUN}`, '2');
   await page.getByRole('button', { name: 'Değişiklikleri Kaydet' }).click();
@@ -112,7 +114,8 @@ test('tedarikçi sayfasından iade: aynı ekran, stok düşer, listede İade roz
   await page.request.post('/api/purchases', { data: { supplierId: f.supplier.id, items: [{ materialId: f.material.id, qty: 10, unitPrice: 2 }] } });
 
   await page.goto(`/suppliers/${f.supplier.id}`);
-  await page.getByRole('link', { name: 'İade', exact: true }).click();
+  await page.getByTestId('party-more').click();
+  await page.getByTestId('party-return').click();
   await expect(page).toHaveURL(new RegExp(`/purchases/return\\?supplierId=${f.supplier.id}`));
   await expectSameLayout(page);
   await addFromSearch(page, `Belge Kauçuk ${RUN}`, '4');
