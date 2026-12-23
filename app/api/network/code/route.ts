@@ -10,7 +10,7 @@ import { ensureCompanyCode, regenerateCompanyCode } from '@/lib/network';
 export async function GET() {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   // Firma kodu yalnız firma sahibi / yöneticide görünür (bağlantıyı o kurar)
   if (!hasFullAccess(user)) return NextResponse.json({ error: 'Firma kodunu yalnızca firma yöneticisi görebilir' }, { status: 403 });
   return NextResponse.json({ code: await ensureCompanyCode(user.companyId) });
@@ -20,7 +20,7 @@ export async function GET() {
 export async function POST() {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   if (!hasFullAccess(user)) return NextResponse.json({ error: 'Firma kodunu yalnızca firma yöneticisi yenileyebilir' }, { status: 403 });
   return NextResponse.json({ code: await regenerateCompanyCode(user.companyId) });
 }

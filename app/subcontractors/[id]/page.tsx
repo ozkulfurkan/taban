@@ -119,7 +119,7 @@ export default function SubcontractorDetailPage() {
           <div className="flex items-center gap-3">
             <Factory className="w-6 h-6 text-amber-200" />
             <div>
-              <p className="text-white font-bold text-lg">{data.name}</p>
+              <h1 className="text-white font-bold text-lg">{data.name}</h1>
               {data.contactPerson && <p className="text-amber-200 text-sm">{data.contactPerson}</p>}
               {data.portalCustomer && (
                 <span className="inline-flex items-center gap-1 text-xs bg-white/20 text-white px-2 py-0.5 rounded-full mt-1">

@@ -21,8 +21,8 @@ export type DocMailUser = { id: string; name?: string | null; email?: string | n
 export async function docMailUser(): Promise<DocMailUser | NextResponse> {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  if (!user.companyId || user.type === 'portal') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  if (!user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
+  if (!user.companyId || user.type === 'portal') return NextResponse.json({ error: 'Bu işlem için yetkiniz yok.' }, { status: 403 });
   if (user.role === 'VIEWER') return NextResponse.json({ error: 'Salt okuma yetkisiyle e-posta gönderilemez' }, { status: 403 });
   return user as DocMailUser;
 }

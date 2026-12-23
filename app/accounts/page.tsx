@@ -168,7 +168,8 @@ function AccountCard({ account, onEdit, onDelete, t }: { account: Account; onEdi
       <div className="absolute right-2 top-2">
         <button
           onClick={(e) => { e.stopPropagation(); setShowMenu(s => !s); }}
-          className="p-1 rounded hover:bg-ink-100 text-ink-400 hover:text-ink-600">
+          aria-label={`${account.name} işlemleri`} title="İşlemler"
+          className="p-2 -m-1 rounded hover:bg-ink-100 text-ink-400 hover:text-ink-600">
           <ChevronDown className="w-4 h-4" />
         </button>
         {showMenu && (

@@ -7,7 +7,7 @@ import { authOptions } from '@/lib/auth-options';
 export async function GET() {
   const session = await getServerSession(authOptions);
   const u = session?.user as any;
-  if (!u) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!u) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = u.type === 'portal'
     ? { id: u.id, name: u.name, email: u.email, type: 'portal', portalType: u.portalType ?? 'CUSTOMER' }
     : {

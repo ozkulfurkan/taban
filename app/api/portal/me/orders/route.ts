@@ -16,7 +16,7 @@ async function getPortalSession() {
 
 export async function GET() {
   const user = await getPortalSession();
-  if (!user?.customerId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.customerId) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
 
   const orders = await prisma.soleOrder.findMany({
     where: portalOrdersWhere(user),
@@ -29,7 +29,7 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   const user = await getPortalSession();
-  if (!user?.customerId || !user?.companyId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.customerId || !user?.companyId) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
 
   const body = await req.json().catch(() => ({}));
   // Yalnızca portal kataloğunda bu müşteriye açık ürünler sipariş edilebilir

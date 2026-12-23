@@ -12,7 +12,7 @@ import { notifyOrderStatus } from '@/lib/order-notify';
 export async function POST(req: NextRequest, { params }: { params: { id: string; mid: string } }) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const msg = await prisma.orderMessage.findFirst({
     where: { id: params.mid, orderId: params.id, companyId: user.companyId, kind: { in: ['CANCEL_REQUEST', 'CHANGE_REQUEST'] } },
     include: { order: { select: { id: true, status: true } } },

@@ -9,7 +9,7 @@ import { partyInputError } from '@/lib/party-input';
 
 export async function GET(_: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
 
   const supplier = await prisma.supplier.findFirst({
@@ -26,7 +26,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
       payments: { orderBy: [{ date: 'desc' }, { createdAt: 'desc' }], select: { amount: true, method: true, notes: true, id: true, date: true, currency: true, accountId: true, originalAmount: true, originalCurrency: true, exchangeRate: true, invoiceId: true, purchaseId: true } },
     },
   });
-  if (!supplier) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!supplier) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
 
   // Net alış (iadeler düşülür) − ödemeler (+ borç fişleri)
   const { totalPurchased, totalPaid, balance } = supplierBalance(supplier.purchases as any, supplier.payments as any);
@@ -41,7 +41,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
 
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
 
   const body = await req.json();
@@ -96,7 +96,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 
 export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
 
   try {

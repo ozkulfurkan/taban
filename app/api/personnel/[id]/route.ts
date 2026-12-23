@@ -8,14 +8,14 @@ type Params = { params: { id: string } };
 
 export async function GET(req: NextRequest, { params }: Params) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
-  if (!user.companyId) return NextResponse.json({ error: 'No company' }, { status: 400 });
+  if (!user.companyId) return NextResponse.json({ error: 'Firma bulunamadı.' }, { status: 400 });
 
   const employee = await (prisma.employee as any).findFirst({
     where: { id: params.id, companyId: user.companyId },
   });
-  if (!employee) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!employee) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
 
   const ledger = await (prisma.personnelLedger as any).findMany({
     where: { employeeId: params.id },
@@ -27,14 +27,14 @@ export async function GET(req: NextRequest, { params }: Params) {
 
 export async function PUT(req: NextRequest, { params }: Params) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
-  if (!user.companyId) return NextResponse.json({ error: 'No company' }, { status: 400 });
+  if (!user.companyId) return NextResponse.json({ error: 'Firma bulunamadı.' }, { status: 400 });
 
   const existing = await (prisma.employee as any).findFirst({
     where: { id: params.id, companyId: user.companyId },
   });
-  if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!existing) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
 
   const body = await req.json();
   const { name, department, role, salary, currency, hireDate, payday, phone, email, notes, status } = body;
@@ -72,14 +72,14 @@ export async function PUT(req: NextRequest, { params }: Params) {
 
 export async function DELETE(req: NextRequest, { params }: Params) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
-  if (!user.companyId) return NextResponse.json({ error: 'No company' }, { status: 400 });
+  if (!user.companyId) return NextResponse.json({ error: 'Firma bulunamadı.' }, { status: 400 });
 
   const existing = await (prisma.employee as any).findFirst({
     where: { id: params.id, companyId: user.companyId },
   });
-  if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!existing) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
 
   await (prisma.personnelLedger as any).deleteMany({ where: { employeeId: params.id } });
   await (prisma.employee as any).delete({ where: { id: params.id } });

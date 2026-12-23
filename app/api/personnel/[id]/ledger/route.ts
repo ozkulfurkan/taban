@@ -9,14 +9,14 @@ type Params = { params: { id: string } };
 
 export async function POST(req: NextRequest, { params }: Params) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
-  if (!user.companyId) return NextResponse.json({ error: 'No company' }, { status: 400 });
+  if (!user.companyId) return NextResponse.json({ error: 'Firma bulunamadı.' }, { status: 400 });
 
   const employee = await (prisma.employee as any).findFirst({
     where: { id: params.id, companyId: user.companyId },
   });
-  if (!employee) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!employee) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
 
   const body = await req.json();
   const { date, type, description, amount, account, accountId } = body;
@@ -95,7 +95,7 @@ export async function POST(req: NextRequest, { params }: Params) {
 
 export async function DELETE(req: NextRequest, { params }: Params) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
 
   const { searchParams } = new URL(req.url);
@@ -105,7 +105,7 @@ export async function DELETE(req: NextRequest, { params }: Params) {
   const entry = await (prisma.personnelLedger as any).findFirst({
     where: { id: entryId, employeeId: params.id, companyId: user.companyId },
   });
-  if (!entry) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!entry) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
 
   // Eğer bağlı Payment varsa → sil + kasa bakiyesini geri yükle
   if (entry.paymentId) {

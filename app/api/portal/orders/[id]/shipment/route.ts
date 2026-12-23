@@ -10,7 +10,7 @@ import { saveShipment } from '@/lib/order-notify';
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
 
   const body = await req.json();
   const { shipmentDate, deliveryNoteNo, trackingNo, carrier, notes } = body;
@@ -19,7 +19,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     where: { id: params.id, companyId: user.companyId },
     include: { portalCustomer: true },
   });
-  if (!order) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!order) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
 
   const r = await saveShipment(order, { shipmentDate, deliveryNoteNo, trackingNo, carrier, notes, items: body.items });
   if (r.error) return NextResponse.json({ error: r.error }, { status: 400 });

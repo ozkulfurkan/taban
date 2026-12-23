@@ -11,9 +11,9 @@ import { notifyStaffOfMessage } from '@/lib/order-messages';
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (user?.type !== 'portal' || !user?.customerId || !user?.companyId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (user?.type !== 'portal' || !user?.customerId || !user?.companyId) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const order = await prisma.soleOrder.findFirst({ where: { id: params.id, ...portalOrdersWhere(user) }, select: { id: true } });
-  if (!order) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!order) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
   const body = await req.json().catch(() => ({}));
   const reason = typeof body?.reason === 'string' && body.reason.trim() ? body.reason.trim().slice(0, 500) : null;
 

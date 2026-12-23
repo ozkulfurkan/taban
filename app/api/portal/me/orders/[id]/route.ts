@@ -10,14 +10,14 @@ import { PORTAL_ORDER_SELECT, portalOrdersWhere, toPortalOrder } from '@/lib/por
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.id || user?.type !== 'portal' || !user?.customerId || !user?.companyId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.id || user?.type !== 'portal' || !user?.customerId || !user?.companyId) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
 
   const order = await prisma.soleOrder.findFirst({
     where: { id: params.id, ...portalOrdersWhere(user) },
     select: PORTAL_ORDER_SELECT,
   });
 
-  if (!order) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!order) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
   const [prices, open] = await Promise.all([
     portalPrices(user.companyId, user.customerId, orderProductIds(order)),
     // Yanıt bekleyen talep varken yenisi açılamaz; ekran talep düğmesi yerine bekleme notu gösterir

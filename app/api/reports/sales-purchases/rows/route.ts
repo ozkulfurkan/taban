@@ -8,7 +8,7 @@ import { salesPurchasesRows } from '@/lib/reports/sales-purchases';
 // Satış ve Alış raporu tablosu: seçilen gruplamaya göre satırlar, sıralama, sayfalama, ara toplamlar
 export async function GET(req: NextRequest) {
   const user = await reportUser();
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const sp = req.nextUrl.searchParams;
   return NextResponse.json(await salesPurchasesRows(user.companyId, parseReportParams(sp), parseRowOptions(sp)));
 }

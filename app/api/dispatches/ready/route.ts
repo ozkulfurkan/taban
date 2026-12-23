@@ -9,7 +9,7 @@ import { prisma } from '@/lib/prisma';
 export async function GET() {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const orders = await prisma.soleOrder.findMany({
     where: { companyId: user.companyId, status: 'READY_FOR_SHIPMENT' },
     select: { id: true, orderNo: true, totalQuantity: true, unit: true, customer: { select: { id: true, name: true } } },

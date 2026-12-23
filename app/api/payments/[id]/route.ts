@@ -12,7 +12,7 @@ import { applyChequeEdit, parseChequeEdit, paymentChequeOf } from '@/lib/cek-upd
 
 export async function DELETE(_: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
 
   const deletedPayment = await prisma.payment.findFirst({
@@ -72,9 +72,9 @@ export async function DELETE(_: NextRequest, { params }: { params: { id: string 
 // Çek ile yapılan kayıtta çek bilgileri (no, banka, vade, çek tutarı) de değişir; bağlı çek kaydı birlikte güncellenir.
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
-  if (!user.companyId) return NextResponse.json({ error: 'No company' }, { status: 400 });
+  if (!user.companyId) return NextResponse.json({ error: 'Firma bulunamadı.' }, { status: 400 });
   const old = await prisma.payment.findFirst({ where: { id: params.id, companyId: user.companyId } });
   if (!old) return NextResponse.json({ error: 'Kayıt bulunamadı' }, { status: 404 });
   const body = await req.json().catch(() => ({}));

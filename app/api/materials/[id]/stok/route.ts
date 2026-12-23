@@ -12,13 +12,13 @@ import { rejectForeignRefs } from '@/lib/tenant';
 // mode 'absolute': yeni stok değeri gir, type = 'stok_guncelleme'
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
 
   const material = await prisma.material.findFirst({
     where: { id: params.id, companyId: user.companyId },
   });
-  if (!material) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!material) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
 
   const body = await req.json() as {
     delta?: number;

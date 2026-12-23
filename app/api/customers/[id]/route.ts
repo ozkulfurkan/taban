@@ -10,7 +10,7 @@ import { countryName } from '@/lib/countries';
 
 export async function GET(_: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
 
   const [customer, cekler] = await Promise.all([
@@ -32,7 +32,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
       orderBy: { islemTarihi: 'desc' },
     }),
   ]);
-  if (!customer) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!customer) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
 
   const salesInvoices = customer.invoices.filter((inv: any) => !inv.isReturn);
   const returnInvoices = customer.invoices.filter((inv: any) => inv.isReturn);
@@ -62,7 +62,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
 
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
 
   const body = await req.json();
@@ -121,7 +121,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 
 export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
 
   try {

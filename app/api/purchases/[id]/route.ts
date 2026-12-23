@@ -11,7 +11,7 @@ import { validatePurchaseLines, applyPurchaseLines, reversePurchaseLines, purcha
 
 export async function GET(_: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
 
   const purchase = await prisma.purchase.findFirst({
@@ -38,7 +38,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
     },
   });
 
-  if (!purchase) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!purchase) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
   // Ödemeler alışa değil tedarikçinin carisine işlenir: ekranda güncel bakiye gösterilir
   const supplierBalance = purchase.supplierId ? await supplierBalanceOf(user.companyId, purchase.supplierId) : null;
   return NextResponse.json({ ...purchase, supplierBalance });
@@ -48,11 +48,11 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
 // stok etkisi geri alınır, yenileri uygulanır, toplam ve ödeme durumu yeniden hesaplanır.
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
 
   const existing = await prisma.purchase.findFirst({ where: { id: params.id, companyId: user.companyId } });
-  if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!existing) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
   // e-Belgesi gönderilmiş iade değiştirilemez
   if (await purchaseLocked(existing.id)) return NextResponse.json({ error: PURCHASE_LOCKED_MESSAGE, code: 'EINVOICE_LOCKED' }, { status: 409 });
 
@@ -129,7 +129,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 
 export async function DELETE(_: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
 
   const purchase = await prisma.purchase.findFirst({
@@ -139,7 +139,7 @@ export async function DELETE(_: NextRequest, { params }: { params: { id: string 
     },
   });
 
-  if (!purchase) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!purchase) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
   if (await purchaseLocked(purchase.id)) return NextResponse.json({ error: PURCHASE_LOCKED_MESSAGE, code: 'EINVOICE_LOCKED' }, { status: 409 });
 
   await prisma.$transaction(async (tx) => {

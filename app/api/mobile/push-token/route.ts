@@ -16,7 +16,7 @@ async function owner() {
 
 export async function POST(req: NextRequest) {
   const who = await owner();
-  if (!who) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!who) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const body = await req.json().catch(() => ({}));
   if (!isExpoToken(body?.token)) return NextResponse.json({ error: 'Geçersiz bildirim anahtarı' }, { status: 400 });
   const platform = body.platform === 'ios' || body.platform === 'android' ? body.platform : null;
@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
 // Çıkışta: yalnızca bu hesaba bağlı token silinir
 export async function DELETE(req: NextRequest) {
   const who = await owner();
-  if (!who) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!who) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const body = await req.json().catch(() => ({}));
   if (!isExpoToken(body?.token)) return NextResponse.json({ error: 'Geçersiz bildirim anahtarı' }, { status: 400 });
   await prisma.pushToken.deleteMany({

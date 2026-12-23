@@ -12,7 +12,7 @@ export async function GET() {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
   if (user?.type !== 'portal' || !user?.customerId || !user?.companyId) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   }
 
   const link = await prisma.statementShareLink.findFirst({

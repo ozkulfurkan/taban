@@ -9,7 +9,7 @@ import { createSample, listRow, sampleCounts, sampleWhere, staffUser } from '@/l
 // Numune listesi: durum, müşteri, ürün, tarih, arama filtreleri + üst sayaçlar
 export async function GET(req: NextRequest) {
   const user = await staffUser();
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const sp = req.nextUrl.searchParams;
   const page = Math.max(1, Number(sp.get('page')) || 1);
   const limit = Math.min(100, Math.max(1, Number(sp.get('limit')) || 50));
@@ -29,7 +29,7 @@ export async function GET(req: NextRequest) {
 
 async function create(req: NextRequest) {
   const user = await staffUser();
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const body = await req.json().catch(() => ({}));
   const r = await createSample(user, body);
   if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status });

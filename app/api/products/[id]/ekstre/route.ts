@@ -5,14 +5,14 @@ import { prisma } from '@/lib/prisma';
 
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
 
   const product = await prisma.product.findFirst({
     where: { id: params.id, companyId: user.companyId },
     select: { id: true, name: true, stock: true, unit: true, currency: true, code: true, imageUpdatedAt: true, portalVisible: true, colors: true, sized: true, trackStock: true },
   });
-  if (!product) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!product) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
 
   // Purchases
   const purchaseItems = await (prisma.purchaseMaterial as any).findMany({

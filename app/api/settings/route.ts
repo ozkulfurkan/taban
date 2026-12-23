@@ -30,6 +30,6 @@ export async function PUT(req: NextRequest) {
     return NextResponse.json({ name: updated.name, language: updated.language, currency: updated.currency });
   } catch (error: any) {
     console.error('Settings error:', error);
-    return NextResponse.json({ error: 'Failed' }, { status: 500 });
+    return NextResponse.json({ error: 'İşlem yapılamadı. Yeniden deneyin.' }, { status: 500 });
   }
 }

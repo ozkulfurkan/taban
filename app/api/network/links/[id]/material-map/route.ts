@@ -12,9 +12,9 @@ import { rejectForeignRefs } from '@/lib/tenant';
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const link = await linkFor(user.companyId, params.id, 'buyer');
-  if (!link) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!link) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
   if (link.status !== 'ACTIVE') return NextResponse.json({ error: 'Bağlantı onaylanmadı' }, { status: 403 });
 
   const body = await req.json().catch(() => ({}));

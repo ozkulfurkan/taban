@@ -148,7 +148,7 @@ export default function SuppliersPage() {
         ) : (
           <div className="bg-white rounded-xl shadow-card overflow-hidden border border-ink-200/80">
             {/* Table header */}
-            <div className="grid grid-cols-[1fr_180px] items-center px-4 py-2.5 bg-ink-50 text-ink-500 text-[11px] font-semibold uppercase tracking-[0.08em] border-b border-ink-200">
+            <div className="grid grid-cols-[1fr_auto] sm:grid-cols-[1fr_180px] items-center px-4 py-2.5 bg-ink-50 text-ink-500 text-[11px] font-semibold uppercase tracking-[0.08em] border-b border-ink-200">
               <span>{t('suppliers', 'nameTitle')}</span>
               <span className="text-right pr-1">{t('suppliers', 'openBalance')}</span>
             </div>
@@ -159,18 +159,18 @@ export default function SuppliersPage() {
                 <Link
                   key={s.id}
                   href={`/suppliers/${s.id}`}
-                  className="grid grid-cols-[1fr_180px] items-center hover:bg-ink-50/80 transition-colors group"
+                  className="grid grid-cols-[1fr_auto] sm:grid-cols-[1fr_180px] items-center hover:bg-ink-50/80 transition-colors group"
                 >
                   {/* Name cell — full-width button */}
                   <div className="flex items-center gap-3 px-4 py-3 min-w-0">
                     <span aria-hidden className="w-8 h-8 shrink-0 rounded-full bg-ink-100 text-ink-700 ring-1 ring-inset ring-ink-200 grid place-items-center text-xs font-semibold">
                       {s.name.trim().charAt(0).toLocaleUpperCase('tr-TR')}
                     </span>
-                    <span className="text-sm font-medium text-ink-900 group-hover:text-brand-700 truncate">{s.name}</span>
+                    <span className="text-sm font-medium text-ink-900 group-hover:text-brand-700 break-words sm:truncate">{s.name}</span>
                   </div>
 
                   {/* Balance */}
-                  <div className="text-right pr-4 py-2">
+                  <div className="text-right pr-4 py-2 whitespace-nowrap">
                     <span className={`text-sm font-semibold ${s.balance > 0 ? 'text-brand-700' : 'text-ink-500'}`}>
                       {(s.balance || 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       <span className="text-xs font-normal ml-1 opacity-70">{s.currency}</span>

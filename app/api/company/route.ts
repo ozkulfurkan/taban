@@ -14,15 +14,15 @@ export async function GET(req: NextRequest) {
     if (!session?.user) return unauthorized();
 
     const companyId = session.user.companyId;
-    if (!companyId) return NextResponse.json({ error: 'No company' }, { status: 400 });
+    if (!companyId) return NextResponse.json({ error: 'Firma bulunamadı.' }, { status: 400 });
 
     const company = await prisma.company.findUnique({ where: { id: companyId } });
-    if (!company) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    if (!company) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
 
     return NextResponse.json(company);
   } catch (error: any) {
     console.error('GET company error:', error);
-    return NextResponse.json({ error: 'Failed' }, { status: 500 });
+    return NextResponse.json({ error: 'İşlem yapılamadı. Yeniden deneyin.' }, { status: 500 });
   }
 }
 
@@ -31,11 +31,11 @@ export async function PUT(req: NextRequest) {
     const session = await getAuthSession() as any;
     if (!session?.user) return unauthorized();
     if (!['ADMIN', 'COMPANY_OWNER'].includes(session.user.role)) {
-      return NextResponse.json({ error: 'No permission' }, { status: 403 });
+      return NextResponse.json({ error: 'Bu işlem için yetkiniz yok.' }, { status: 403 });
     }
 
     const companyId = session.user.companyId;
-    if (!companyId) return NextResponse.json({ error: 'No company' }, { status: 400 });
+    if (!companyId) return NextResponse.json({ error: 'Firma bulunamadı.' }, { status: 400 });
 
     const body = await req.json();
     const { name, address, taxId, phone, bankInfo, logoUrl, usdToTry, eurToTry, vatRate, companyType, materialDeduction, dailySummaryEmail, portalShowPrices, disabledModules } = body ?? {};
@@ -78,6 +78,6 @@ export async function PUT(req: NextRequest) {
     return NextResponse.json(updated);
   } catch (error: any) {
     console.error('PUT company error:', error);
-    return NextResponse.json({ error: 'Failed' }, { status: 500 });
+    return NextResponse.json({ error: 'İşlem yapılamadı. Yeniden deneyin.' }, { status: 500 });
   }
 }

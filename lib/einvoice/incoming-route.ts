@@ -9,7 +9,7 @@ import { IncomingError } from './incoming';
 export async function incomingUser(opts: { manage?: boolean } = {}) {
   const session = await getAuthSession() as any;
   const user = session?.user;
-  if (!user?.companyId || user.type === 'portal') return { res: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) } as const;
+  if (!user?.companyId || user.type === 'portal') return { res: NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 }) } as const;
   if (opts.manage && !hasFullAccess(user)) {
     return { res: NextResponse.json({ error: 'Gelen faturayı yalnız firma yöneticisi işleyebilir' }, { status: 403 }) } as const;
   }
