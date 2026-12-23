@@ -51,6 +51,7 @@ export function partyMenu(a: PartyAccess): PartyMenuGroup[] {
       a.canWrite && { id: 'debit', label: 'Borç fişi', icon: 'arrowUp', testID: 'pay-debit-note', href: `${base}/fis?tip=${encodeURIComponent('Borç Fişi')}` },
     ] },
     { title: 'Belgeler', items: [
+      customer && { id: 'proformas', label: 'Proformalar', icon: 'doc', testID: 'party-proformas', href: `/belgeler?tab=proforma&customerId=${a.id}` },
       { id: 'receipts', label: 'Makbuzlar', icon: 'doc', testID: 'party-receipts', href: `${base}/makbuzlar` },
       customer && a.seesSamples && { id: 'samples', label: 'Numuneler', icon: 'send', testID: 'party-samples', href: `/numune?customerId=${a.id}` },
       !!a.counterLinkId && { id: 'counter', label: 'Karşı ekstre', icon: 'transfer', testID: 'party-counter-statement', href: `${base}/ekstre?link=${a.counterLinkId}` },

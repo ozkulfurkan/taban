@@ -33,7 +33,9 @@ export type DocView = Omit<PdfDoc, 'lines'> & {
    * Düzenleme ekranı ve silme adresi (stok ve cari bakiyesi sunucuda geri alınır).
    * locked: e-Belgesi gönderilmiş satış; düzenlenemez, yalnız yönetici "GİB portalında sildim" onayıyla siler (G-28b).
    */
-  manage?: { editHref: Href; deletePath: string; locked?: boolean };
+  manage?: { editHref: Href; deletePath: string; locked?: boolean; /** Silme sorusundaki açıklama; verilmezse stok ve bakiye uyarısı */ deleteNote?: string };
+  /** Sunucuda üretilen PDF (proforma); verilmezse PDF telefonda hazırlanır */
+  sharePdf?: () => Promise<void>;
   /** Cari kartının altına eklenen kart (örn. e-Belge) */
   extra?: ReactNode;
   /** Eylem düğmelerinin altına eklenenler (örn. satış kopyalama) */
@@ -57,7 +59,7 @@ export function DocumentView({ doc, refreshing, onRefresh }: { doc: DocView; ref
     const locked = !!doc.manage.locked;
     const ok = locked
       ? await confirm(GIB_DELETE_CONFIRM.title, GIB_DELETE_CONFIRM.message, GIB_DELETE_CONFIRM.yes, true)
-      : await confirm(`${doc.title} silinsin mi?`, `${doc.number} · ${money(doc.total, doc.currency)}\nStok ve cari bakiyesi geri alınır. Bu işlem geri alınamaz.`, 'Sil', true);
+      : await confirm(`${doc.title} silinsin mi?`, `${doc.number} · ${money(doc.total, doc.currency)}\n${doc.manage.deleteNote ?? 'Stok ve cari bakiyesi geri alınır.'} Bu işlem geri alınamaz.`, 'Sil', true);
     if (!ok) return;
     setDeleting(true);
     try {
@@ -74,7 +76,7 @@ export function DocumentView({ doc, refreshing, onRefresh }: { doc: DocView; ref
 
   const pdf = async () => {
     setBusy(true);
-    try { await shareDocumentPdf({ ...doc, companyName }); }
+    try { await (doc.sharePdf ? doc.sharePdf() : shareDocumentPdf({ ...doc, companyName })); }
     catch (e: any) { notify('PDF oluşturulamadı', e?.message || ''); }
     finally { setBusy(false); }
   };
