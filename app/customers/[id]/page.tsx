@@ -1,5 +1,7 @@
 'use client';
 
+import { companyProfile } from '@/lib/company-profile';
+import { useSession } from 'next-auth/react';
 import CustomerProformas from '@/app/invoices/proforma/customer-proformas';
 import RelatedSamples from '@/app/samples/related-samples';
 import { RiskBar } from '@/app/components/customer-insights';
@@ -803,6 +805,8 @@ function CekKayitModal({ customer, onClose, onSaved }: { customer: any; onClose:
 }
 
 export default function CustomerDetailPage() {
+  const { data: session } = useSession() || {};
+  const profile = companyProfile((session?.user as any)?.companyType);
   const { t } = useLanguage();
   const params = useParams();
   const router = useRouter();
@@ -1133,12 +1137,13 @@ export default function CustomerDetailPage() {
           >
             <FileText className="w-3.5 h-3.5 text-brand-700" /> Proforma
           </Link>
-          <Link
+          {/* Eski teklif formu taban ve numara üzerine kurulu; diğer firmalar proforma kullanır */}
+          {!profile.productOptions && <Link
             href={`/quotes/new?customerId=${customer.id}`}
             className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-ink-200 hover:bg-ink-50 text-ink-700 rounded-lg text-xs font-medium transition-colors"
           >
             <FileText className="w-3.5 h-3.5 text-ink-500" /> Teklif Hazırla
-          </Link>
+          </Link>}
           <Link
             href={`/invoices/return?customerId=${customer.id}`}
             className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-ink-200 hover:bg-ink-50 text-ink-700 rounded-lg text-xs font-medium transition-colors"

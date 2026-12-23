@@ -31,6 +31,8 @@ export type CompanyProfile = {
   /** Kayıtta kapalı gelen modüller (lib/modules.ts anahtarları) */
   disabledModules: readonly string[];
   examples: { name: string; code: string };
+  /** Ekranlardaki adlar: reçete satırı, firmanın kendi ürünleri, hammadde örnekleri */
+  terms: { part: string; mine: string; material: string; materialCategories: string };
 };
 
 const PROFILES: Record<CompanyTypeKey, CompanyProfile> = {
@@ -41,6 +43,7 @@ const PROFILES: Record<CompanyTypeKey, CompanyProfile> = {
     units: ['çift', 'adet', 'kg', 'metre', 'paket'], editUnits: ['çift', 'adet', 'kg', 'ton', 'lt', 'metre', 'paket'],
     defaultUnit: 'çift', costCurrency: 'USD', recipe: true, recipeQuantity: false, calculator: false, shore: true, productOptions: false, stages: 'byUnit', disabledModules: [],
     examples: { name: 'Campus Taban', code: 'TBN-001' },
+    terms: { part: 'Parça', mine: 'Tabanlarım', material: 'Deri Taban', materialCategories: 'Taban, Astar, Bağcık' },
   },
   MATERIAL_SUPPLIER: {
     type: 'MATERIAL_SUPPLIER',
@@ -49,6 +52,7 @@ const PROFILES: Record<CompanyTypeKey, CompanyProfile> = {
     units: ['kg', 'ton', 'lt', 'adet'], editUnits: ['kg', 'ton', 'lt', 'adet'],
     defaultUnit: 'kg', costCurrency: 'USD', recipe: false, recipeQuantity: false, calculator: true, shore: true, productOptions: false, stages: 'byUnit', disabledModules: [],
     examples: { name: '701 Krep Termogranül', code: 'GRN-001' },
+    terms: { part: 'Parça', mine: 'Tabanlarım', material: 'Deri Taban', materialCategories: 'Taban, Astar, Bağcık' },
   },
   SHOE_MANUFACTURER: {
     type: 'SHOE_MANUFACTURER',
@@ -57,6 +61,7 @@ const PROFILES: Record<CompanyTypeKey, CompanyProfile> = {
     units: ALL_UNIT_KEYS, editUnits: ALL_UNIT_KEYS,
     defaultUnit: 'çift', costCurrency: 'TRY', recipe: true, recipeQuantity: true, calculator: false, shore: false, productOptions: true, stages: 'shoe', disabledModules: [],
     examples: { name: 'Klasik Erkek Ayakkabı', code: 'AYK-001' },
+    terms: { part: 'Malzeme', mine: 'Modellerim', material: 'Deri, Astar', materialCategories: 'Deri, Taban, Astar' },
   },
   GENERAL_MANUFACTURER: {
     type: 'GENERAL_MANUFACTURER',
@@ -65,6 +70,7 @@ const PROFILES: Record<CompanyTypeKey, CompanyProfile> = {
     units: ALL_UNIT_KEYS, editUnits: ALL_UNIT_KEYS,
     defaultUnit: 'adet', costCurrency: 'TRY', recipe: true, recipeQuantity: true, calculator: false, shore: false, productOptions: true, stages: 'general', disabledModules: [],
     examples: { name: 'Keten Gömlek', code: 'URN-001' },
+    terms: { part: 'Malzeme', mine: 'Ürünlerim', material: 'Keten Kumaş', materialCategories: 'Kumaş, Aksesuar, Ambalaj' },
   },
   TRADE_SERVICE: {
     type: 'TRADE_SERVICE',
@@ -72,7 +78,8 @@ const PROFILES: Record<CompanyTypeKey, CompanyProfile> = {
     desc: { tr: 'Toptan, perakende ve hizmet firmaları: ürün alıp satma, her birim', en: 'Wholesale, retail and services: buy and sell in any unit' },
     units: ALL_UNIT_KEYS, editUnits: ALL_UNIT_KEYS,
     defaultUnit: 'adet', costCurrency: 'TRY', recipe: false, recipeQuantity: false, calculator: false, shore: false, productOptions: true, stages: 'goods', disabledModules: ['fason', 'numune'],
-    examples: { name: 'Pamuklu Kumaş', code: 'URN-001' },
+    examples: { name: 'Masa Lambası', code: 'URN-001' },
+    terms: { part: 'Malzeme', mine: 'Ürünlerim', material: 'Ambalaj Kutusu', materialCategories: 'Ambalaj, Sarf' },
   },
 };
 

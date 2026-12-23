@@ -28,15 +28,15 @@ export function docEmailSubject(i: Pick<DocEmailInput, 'company' | 'title' | 'su
 const TEXT = {
   tr: {
     phone: 'Tel', dear: 'Sayın', intro: (t: string) => `${t} bilgileri aşağıdadır. Belgenin tamamı bu e-postanın ekinde PDF olarak yer almaktadır.`, attach: 'Ek', reply: 'Sorularınız için bu e-postayı yanıtlayabilirsiniz.',
-    made: 'Bu belge SoleCost ile hazırlandı.', ad: 'Ayakkabı ve taban üreticileri için cari hesap, çek portföyü, sipariş, sevkiyat, maliyet ve e-Fatura tek yerde.\n          Web ve mobilden, her yerden.', cta: "SoleCost'u ücretsiz deneyin →",
+    made: 'Bu belge SoleCost ile hazırlandı.', ad: 'Cari hesap, çek portföyü, sipariş, sevkiyat, maliyet ve e-Fatura tek yerde.\n          Web ve mobilden, her yerden.', cta: "SoleCost'u ücretsiz deneyin →",
     sent: (n: string) => `Bu e-posta ${n} tarafından SoleCost üzerinden gönderilmiştir`,
-    full: (f: string) => `Belgenin tamamı ekte PDF olarak yer almaktadır (${f}).`, tail: 'Bu belge SoleCost ile hazırlandı. Ayakkabı ve taban üreticileri için cari, çek, sipariş, sevkiyat ve e-Fatura tek yerde',
+    full: (f: string) => `Belgenin tamamı ekte PDF olarak yer almaktadır (${f}).`, tail: 'Bu belge SoleCost ile hazırlandı. Cari, çek, sipariş, sevkiyat ve e-Fatura tek yerde',
   },
   en: {
     phone: 'Phone', dear: 'Dear', intro: (t: string) => `Please find the ${t.toLowerCase()} details below. The full document is attached to this e-mail as a PDF.`, attach: 'Attachment', reply: 'If you have any questions, simply reply to this e-mail.',
-    made: 'This document was prepared with SoleCost.', ad: 'Accounts, orders, shipping, costing and e-invoicing in one place for footwear and sole manufacturers. On web and mobile.', cta: 'Discover SoleCost →',
+    made: 'This document was prepared with SoleCost.', ad: 'Accounts, orders, shipping, costing and e-invoicing in one place. On web and mobile.', cta: 'Discover SoleCost →',
     sent: (n: string) => `This e-mail was sent by ${n} via SoleCost`,
-    full: (f: string) => `The full document is attached as a PDF (${f}).`, tail: 'This document was prepared with SoleCost, for footwear and sole manufacturers',
+    full: (f: string) => `The full document is attached as a PDF (${f}).`, tail: 'This document was prepared with SoleCost: accounts, orders, shipping and e-invoicing in one place',
   },
 };
 

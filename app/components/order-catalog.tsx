@@ -1,5 +1,7 @@
 'use client';
 
+import { companyProfile } from '@/lib/company-profile';
+import { useSession } from 'next-auth/react';
 import { defaultSizes } from '@/lib/sizes';
 import { useEffect, useState } from 'react';
 import { Loader2, Package, Plus, ShoppingCart, Trash2, Send, ChevronUp } from '@/app/components/icons';
@@ -53,6 +55,11 @@ export default function OrderCatalog({ catalogUrl, orderUrl, onSubmitted, title,
   /** Firma ağı: alıcının tabanları ve hammadde eşleştirme ("Tabanlarım" görünümü) */
   solesUrl?: string; mapUrl?: string;
 }) {
+  const { data: session } = useSession() || {};
+  const buyer = companyProfile((session?.user as any)?.companyType);
+  const mine = buyer.terms.mine;
+  // Reçetesi olmayan al-sat firmasında kendi ürünlerinden sipariş görünümü yok
+  const withSoles = !!solesUrl && !!mapUrl && (buyer.recipe || !buyer.productOptions);
   const [mode, setMode] = useState<'products' | 'soles'>('products');
   const { tp } = usePortalText();
   const [products, setProducts] = useState<Product[]>([]);
@@ -193,17 +200,17 @@ export default function OrderCatalog({ catalogUrl, orderUrl, onSubmitted, title,
         <h1 className="page-title">{title ?? tp('Ürün Kataloğu')}</h1>
 
         {/* Firma ağı: "Ürünler | Tabanlarım" (tabandan sepete ekleyince ilgili ürünün formu açılır) */}
-        {solesUrl && mapUrl && (
+        {withSoles && (
           <div className="inline-flex rounded-lg border border-ink-200 bg-white p-0.5" role="tablist" data-testid="catalog-mode">
-            {([['products', 'Ürünler'], ['soles', 'Tabanlarım']] as const).map(([k, label]) => (
+            {([['products', 'Ürünler'], ['soles', mine]] as const).map(([k, label]) => (
               <button key={k} type="button" role="tab" aria-selected={mode === k} onClick={() => setMode(k)}
                 className={`px-4 py-1.5 rounded-md text-sm font-medium ${mode === k ? 'bg-ink-800 text-white' : 'text-ink-600 hover:bg-ink-100'}`}>{label}</button>
             ))}
           </div>
         )}
 
-        {solesUrl && mapUrl && mode === 'soles' ? (
-          <SolesPanel solesUrl={solesUrl} mapUrl={mapUrl} products={products}
+        {withSoles && mode === 'soles' ? (
+          <SolesPanel sole={mine === 'Tabanlarım'} solesUrl={solesUrl!} mapUrl={mapUrl!} products={products}
             onAdd={id => {
               const p = products.find(x => x.id === id);
               if (!p) return;

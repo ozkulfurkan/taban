@@ -9,6 +9,13 @@ import * as XLSX from 'xlsx';
 
 const VALID_CURRENCIES = ['TRY', 'USD', 'EUR'];
 
+/** Şablondaki örnek satırlar firmanın kendi ürününe benzesin */
+const templateRows = (companyType?: string | null) => {
+  const p = companyProfile(companyType);
+  if (!p.productOptions) return [['GRN-001', '701 Krep Termogranül', 85, 500, 'kg', 'TRY'], ['GRN-002', 'Siyah Taban Granülü', 72, 250, 'kg', 'TRY']];
+  return [[p.examples.code, p.examples.name, 450, 120, p.defaultUnit, 'TRY'], ['URN-002', 'Pamuklu Kumaş', 85, 250.5, 'metre', 'TRY']];
+};
+
 export async function GET() {
   const session = await getServerSession(authOptions);
   if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -16,8 +23,7 @@ export async function GET() {
   const wb = XLSX.utils.book_new();
   const data = [
     ['Ürün Kodu', 'Ürün Adı', 'Birim Fiyat', 'Stok', 'Birim', 'Para Birimi'],
-    ['GRN-001', '701 Krep Termogranül', 85, 500, 'kg', 'TRY'],
-    ['GRN-002', 'Siyah Taban Granülü', 72, 250, 'kg', 'TRY'],
+    ...templateRows((session.user as any).companyType),
   ];
   const ws = XLSX.utils.aoa_to_sheet(data);
   ws['!cols'] = [{ wch: 14 }, { wch: 28 }, { wch: 14 }, { wch: 10 }, { wch: 8 }, { wch: 14 }];

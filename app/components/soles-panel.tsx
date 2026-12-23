@@ -8,13 +8,15 @@ import { ChevronDown, ChevronUp, Link2, Loader2, Plus } from '@/app/components/i
 
 type Brief = { productId: string; code: string | null; name: string; unit: string | null };
 type SolePart = {
-  id: string; name: string; gramsPerPiece: number; wasteRate: number;
-  material: { id: string; name: string } | null; match: Brief | null; suggestion: Brief | null;
+  id: string; name: string; gramsPerPiece: number; quantity?: number | null; wasteRate: number;
+  material: { id: string; name: string; unit?: string | null } | null; match: Brief | null; suggestion: Brief | null;
 };
 type Sole = { id: string; code: string | null; name: string; parts: SolePart[] };
 type CatalogItem = { id: string; code: string | null; name: string };
 
-export default function SolesPanel({ solesUrl, mapUrl, products, onAdd }: {
+export default function SolesPanel({ solesUrl, mapUrl, products, onAdd, sole }: {
+  /** Alıcı taban üreticisi: metinler "taban" der */
+  sole: boolean;
   solesUrl: string; mapUrl: string; products: CatalogItem[]; onAdd: (productId: string) => void;
 }) {
   const [soles, setSoles] = useState<Sole[] | null>(null);
@@ -57,13 +59,13 @@ export default function SolesPanel({ solesUrl, mapUrl, products, onAdd }: {
   return (
     <div className="space-y-3" data-testid="soles-panel">
       <div className="flex flex-wrap items-center gap-3">
-        <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Taban ya da hammadde ara"
+        <input value={search} onChange={e => setSearch(e.target.value)} placeholder={sole ? 'Taban ya da hammadde ara' : 'Ürün ya da hammadde ara'}
           className="flex-1 min-w-[220px] px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" />
-        <p className="text-xs text-ink-500">Tabanınızı açın; reçetedeki hammaddelerin bu tedarikçideki karşılığını sepete ekleyin.</p>
+        <p className="text-xs text-ink-500">{sole ? 'Tabanınızı' : 'Ürününüzü'} açın; reçetedeki hammaddelerin bu tedarikçideki karşılığını sepete ekleyin.</p>
       </div>
       {list.length === 0 ? (
         <div className="bg-white rounded-xl p-8 text-center text-ink-500 text-sm shadow-card border border-ink-200/80">
-          {q ? 'Aramaya uyan taban yok.' : 'Hammadde reçetesi tanımlı tabanınız yok. Ürün sayfasında parçalara hammadde ekleyin.'}
+          {q ? `Aramaya uyan ${sole ? 'taban' : 'ürün'} yok.` : sole ? 'Hammadde reçetesi tanımlı tabanınız yok. Ürün sayfasında parçalara hammadde ekleyin.' : 'Reçetesi olan ürününüz yok. Ürün sayfasından reçeteye hammadde ekleyin.'}
         </div>
       ) : list.map(s => {
         const isOpen = open === s.id;
@@ -84,7 +86,7 @@ export default function SolesPanel({ solesUrl, mapUrl, products, onAdd }: {
                   <div key={part.id} className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm" data-testid={`sole-part-${part.id}`}>
                     <div className="flex-1 min-w-[200px]">
                       <p className="font-medium text-ink-800">{part.material?.name ?? part.name}</p>
-                      <p className="text-xs text-ink-500">{part.name} · {part.gramsPerPiece} g{part.wasteRate ? ` · fire %${part.wasteRate}` : ''}</p>
+                      <p className="text-xs text-ink-500">{part.name} · {part.quantity != null ? `${part.quantity.toLocaleString('tr-TR')} ${part.material?.unit ?? 'adet'}` : `${part.gramsPerPiece} g`}{part.wasteRate ? ` · fire %${part.wasteRate}` : ''}</p>
                       {part.match ? <p className="text-xs text-emerald-700 mt-0.5">→ {label(part.match)}</p>
                         : part.suggestion ? <p className="text-xs text-amber-700 mt-0.5">Öneri: {label(part.suggestion)}</p>
                         : <p className="text-xs text-ink-400 mt-0.5">Tedarikçide karşılığı seçilmedi</p>}

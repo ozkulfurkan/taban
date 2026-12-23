@@ -98,7 +98,7 @@ export const translations = {
       companyTypeHint: 'Ekranlar buna göre hazırlanır. Ayarlar\'dan değiştirebilirsiniz.',
       companyTypeRequired: 'Firma tipini seçin',
       registerTitle: 'Yeni Hesap Oluşturun',
-      loginDesc: 'Ayakkabı sektörünün işletme platformuna hoş geldiniz',
+      loginDesc: 'İşletme platformunuza hoş geldiniz',
       registerDesc: 'Hesabınızı oluşturun, 1 yıl ücretsiz kullanın',
     },
     dashboard: {

@@ -33,7 +33,7 @@ const outputs = [
   await page.setContent(`<html><body style="margin:0;width:1200px;height:630px;background:${BORDO};display:flex;align-items:center;justify-content:center;gap:56px;font-family:Inter,'Helvetica Neue',Arial,sans-serif">
     <div style="width:220px;height:220px;border-radius:48px;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.35)">${markSvg({ bg: BORDO, scale: 1.12 }).replace('width="256" height="256"', 'width="220" height="220"')}</div>
     <div style="color:#fff"><div style="font-size:92px;font-weight:800;letter-spacing:1px">SoleCost</div>
-    <div style="font-size:34px;opacity:.85;margin-top:8px">Taban üretiminde maliyet, cari ve sipariş</div></div></body></html>`);
+    <div style="font-size:34px;opacity:.85;margin-top:8px">Cari, stok, sipariş ve fatura tek yerde</div></div></body></html>`);
   await page.screenshot({ path: path.join(root, 'public/og-image.png') });
   console.log('yazıldı public/og-image.png');
   fs.writeFileSync(path.join(root, 'public/favicon.svg'), markSvg({ bg: BORDO }) + '\n');

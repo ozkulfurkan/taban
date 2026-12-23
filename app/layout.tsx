@@ -12,8 +12,8 @@ const fraunces = Fraunces({ subsets: ['latin', 'latin-ext'], variable: '--font-f
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXTAUTH_URL || 'http://localhost:3000'),
-  title: 'SoleCost - Ayakkabı Sektörü için Maliyet, Cari, Stok ve Sipariş',
-  description: 'Ayakkabı, taban ve yan sanayi firmaları için maliyet, cari, stok ve sipariş yönetimi',
+  title: 'SoleCost - Cari, Stok, Sipariş, Fatura ve Maliyet Takibi',
+  description: 'Alım-satım, hizmet ve üretim firmaları için ön muhasebe: cari, stok, sipariş, e-Fatura ve maliyet. Ayakkabı ve taban üreticilerine özel akışlar.',
   icons: {
     icon: '/favicon.svg',
     shortcut: '/favicon.svg',

@@ -22,7 +22,7 @@ import { recentFirst } from '@/lib/recent-products';
 import { riskStatus } from '@/lib/money';
 import { RiskBanner, lastBoughtNote, useCustomerRisk, useRecentProducts } from '@/app/components/customer-insights';
 import { useSession } from 'next-auth/react';
-import { buysProducts } from '@/lib/company-profile';
+import { buysProducts, companyProfile } from '@/lib/company-profile';
 
 export interface DocHeader {
   partyId: string;
@@ -680,7 +680,7 @@ function LineName({ l, kind, products, tx }: { l: DocLine; kind: DocKind; produc
       {kind === 'sale' && product && (
         (product.parts ?? []).length
           ? <p className="text-xs text-brand-700 truncate">{product.parts.map((p: any) => p.name).join(', ')}</p>
-          : needsRecipe(product, companyType) ? <p className="text-xs text-amber-600">⚠ {tx('noPartsShort')}</p> : null
+          : needsRecipe(product, companyType) ? <p className="text-xs text-amber-600">⚠ {tx(companyProfile(companyType).recipeQuantity ? 'noRecipeShort' : 'noPartsShort')}</p> : null
       )}
       {l.notes && <p className="text-xs text-ink-400 truncate">{l.notes}</p>}
     </div>
