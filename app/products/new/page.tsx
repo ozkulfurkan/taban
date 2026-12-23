@@ -9,6 +9,7 @@ import { Loader2 } from '@/app/components/icons';
 import { fromPriceInput, blockDot, normalizePriceInput } from '@/lib/price-input';
 import DecimalInput from '@/app/components/decimal-input';
 import BackLink from '@/app/components/back-link';
+import { saveRecord } from '@/lib/post-record';
 import Link from 'next/link';
 import UnitSelect from '@/app/components/unit-select';
 import { companyProfile } from '@/lib/company-profile';
@@ -21,6 +22,7 @@ export default function NewProductPage() {
   const profile = companyProfile((session?.user as any)?.companyType);
 
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const [categories, setCategories] = useState<any[]>([]);
   const [form, setForm] = useState({
     name: '', code: '', gtip: '', description: '',
@@ -48,22 +50,17 @@ export default function NewProductPage() {
     e.preventDefault();
     if (!form.name.trim()) return;
     setSaving(true);
-    try {
-      const res = await fetch('/api/products', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...form,
-          unitPrice: fromPriceInput(form.unitPrice),
-          categoryId: form.categoryId || null,
-          // Seçilmediyse boş gider: çift bedenli, diğer birimler bedensiz sayılır
-          ...(profile.productOptions ? { sized, trackStock, ...(trackStock ? {} : { stock: '0' }) } : {}),
-        }),
-      });
-      const data = await res.json();
-      if (data.id) router.replace('/products/' + data.id + '?edit=true&created=1');
-    } catch (e) { console.error(e); }
-    finally { setSaving(false); }
+    setSaveError('');
+    const r = await saveRecord('/api/products', {
+      ...form,
+      unitPrice: fromPriceInput(form.unitPrice),
+      categoryId: form.categoryId || null,
+      // Seçilmediyse boş gider: çift bedenli, diğer birimler bedensiz sayılır
+      ...(profile.productOptions ? { sized, trackStock, ...(trackStock ? {} : { stock: '0' }) } : {}),
+    });
+    if (r.ok) { router.replace(`/products/${r.id}?edit=true&created=1`); return; }
+    setSaveError(r.error);
+    setSaving(false);
   };
 
   return (
@@ -74,6 +71,7 @@ export default function NewProductPage() {
           <h1 className="page-title">Yeni Ürün</h1>
         </div>
 
+        {saveError && <div role="alert" className="bg-red-50 border border-red-200 text-red-700 rounded-lg px-3 py-2.5 text-sm">{saveError}</div>}
         <form onSubmit={handleSubmit} className="bg-white rounded-xl shadow-card p-6 space-y-4 border border-ink-200/80">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="sm:col-span-2">

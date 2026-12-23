@@ -12,9 +12,10 @@ import { formatDate, toDateInputValue } from '@/lib/time';
 
 import { postPayment } from '@/lib/post-payment';
 import { parseAmount } from '@/lib/money';
-import { Loader2, Pencil, X, CreditCard, User, Package, CheckCircle, ChevronDown, ChevronRight, Layers, AlertTriangle, Trash2, FileText } from '@/app/components/icons';
+import { Loader2, Pencil, X, CreditCard, User, Package, CheckCircle, ChevronDown, ChevronRight, Layers, AlertTriangle, Trash2, FileText, Printer, Plus } from '@/app/components/icons';
 import DecimalInput from '@/app/components/decimal-input';
 import BackLink from '@/app/components/back-link';
+import SavedStrip, { useJustSaved } from '@/app/components/saved-strip';
 import PrintMenu from '@/app/components/print-menu';
 import DocMailButton from '@/app/components/doc-mail-button';
 import EInvoiceCard, { LOCKING_STATUSES, GIB_DELETE_CONFIRM, type EInvoicePreview } from '@/app/invoices/einvoice-card';
@@ -34,6 +35,7 @@ export default function InvoiceDetailPage() {
   const params = useParams();
   const router = useRouter();
 
+  const [justSaved, closeSaved] = useJustSaved();
   const [invoice, setInvoice] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState(false);
@@ -199,6 +201,16 @@ export default function InvoiceDetailPage() {
   return (
     <AppShell>
       <div className="space-y-4">
+
+        {justSaved && (
+          <SavedStrip testId="invoice-saved" onClose={closeSaved}
+            title={invoice.isReturn ? 'İade kaydedildi.' : 'Satış kaydedildi.'} detail={`${invoice.invoiceNo ?? ''} · ${fmt(invoice.total)} ${invoice.currency}`}
+            actions={[
+              { label: 'Yazdır', icon: <Printer className="w-4 h-4" />, testId: 'invoice-saved-print', onClick: () => { void handlePdf(invoice); } },
+              { label: invoice.isReturn ? 'Yeni iade' : 'Yeni satış', icon: <Plus className="w-4 h-4" />, testId: 'invoice-saved-new', href: `${invoice.isReturn ? '/invoices/return' : '/invoices/new'}${invoice.customerId ? `?customerId=${invoice.customerId}` : ''}`, primary: true },
+              ...(invoice.customerId ? [{ label: 'Müşteriye git', icon: <User className="w-4 h-4" />, testId: 'invoice-saved-party', href: `/customers/${invoice.customerId}` }] : []),
+            ]} />
+        )}
 
         {/* Back */}
         <BackLink href={`/customers/${invoice.customerId}`} prefix="Müşteri" label={invoice.customer?.name ?? ''} />
