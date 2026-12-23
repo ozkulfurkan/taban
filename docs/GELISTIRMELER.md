@@ -73,8 +73,8 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-78a | Firma tipleri ve birimler | Kayıtta ve Ayarlar'da 5 firma tipi (taban, hammaddeci, ayakkabı, genel üretim, alım-satım). 22 birim ürün eklerken seçilir, e-Faturaya doğru birim kodu gider. Migration: `20270101000001_firma_tipleri` (yalnız ekleme) | L | dev'de [#217](https://github.com/ozkulfurkan/taban/pull/217) |
 | G-78b | Genel reçete | Kg dışındaki hammaddeler kendi biriminde (2 metre, 7 adet); taban üreticisi aynı. Hammadde hesabı tek dosyada; satış silmede stok geri alma düzeltmesi. Migration yok | L | dev'de [#218](https://github.com/ozkulfurkan/taban/pull/218) |
 | G-78c | Beden, hizmet kalemi, sipariş aşamaları | İsteğe bağlı beden (S, M, L), stoksuz hizmet kalemi, firma tipine göre aşama adları | L | dev'de [#219](https://github.com/ozkulfurkan/taban/pull/219) |
-| G-78d | Metinler ve tanıtım sayfası | Her işletmeye seslenen metinler (TR + EN), tanıtım ve giriş sayfası | M | PR [#220](https://github.com/ozkulfurkan/taban/pull/220) |
-| G-78e | Mobil uyarlama | Aynı profil mobilde; sürüm 1.0.10 | L | Yapılıyor |
+| G-78d | Metinler ve tanıtım sayfası | Her işletmeye seslenen metinler (TR + EN), tanıtım ve giriş sayfası | M | dev'de [#220](https://github.com/ozkulfurkan/taban/pull/220) |
+| G-78e | Mobil uyarlama | Aynı profil mobilde; sürüm 1.0.10 | L | PR [#221](https://github.com/ozkulfurkan/taban/pull/221) |
 
 ## Mobilde bekleyenler
 

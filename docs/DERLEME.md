@@ -9,10 +9,11 @@ mobil uygulamayı etkileyen **10 iş** (hata düzeltmesi ya da yeni geliştirme)
 - Her derlemeden sonra sayaç sıfırlanır ve aşağıya not edilir.
 - **Sürüm numarası:** App Store'da yayınlanan sürüme yeni derleme gönderilemez. Her mağaza derlemesinden önce `mobile/app.json` içindeki `version` artırılır (1.0.1, 1.0.2…). Derleme numarasını EAS kendisi artırır.
 
-## Derleme bekleyen mobil işler: 0 / 10
+## Derleme bekleyen mobil işler: 1 / 10
 
 | İş | Açıklama | PR |
 | --- | --- | --- |
+| G-78e | Mobil ekranlar firma tipine göre (birim, beden, reçete, aşamalar); `mobile/app.json` 1.0.10 hazır. G-78 production'a alındıktan sonra derlenir | [#221](https://github.com/ozkulfurkan/taban/pull/221) |
 
 Not: İlk Android derlemesi (Google Play dahili test, [#42](https://github.com/ozkulfurkan/taban/pull/42)) sayaçtan bağımsız yapılır; o derleme yukarıdaki işleri de Android'e getirir.
 
