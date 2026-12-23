@@ -23,6 +23,8 @@ import { unitLabel } from '@/lib/units';
 import { calcProductCost, costInputOf } from '@/lib/product-cost';
 import UnitSelect from '@/app/components/unit-select';
 import { companyProfile } from '@/lib/company-profile';
+import { isDecimalUnit } from '@/lib/units';
+import ProductionEntry from './production-entry';
 
 
 const CURRENCIES = ['USD', 'EUR', 'TRY'];
@@ -617,15 +619,17 @@ export default function ProductDetailPage() {
                 <h2 className="text-white font-bold text-sm uppercase tracking-wide">Stok Yönetimi</h2>
               </div>
               <div className="p-4 space-y-3">
-                <div className="flex items-center justify-between bg-brand-50 rounded-xl px-4 py-3">
+                <div className="flex items-center justify-between bg-brand-50 rounded-xl px-4 py-3" data-testid="product-stock">
                   <span className="text-xs font-semibold text-brand-800">Güncel Stok</span>
                   <span className="text-2xl font-bold text-brand-900">
                     {product.stock} <span className="text-sm font-normal text-brand-700">{product.unit}</span>
                   </span>
                 </div>
+                {profile.recipe && <ProductionEntry product={product} onStock={stock => setProduct((p: any) => ({ ...p, stock }))} />}
                 <div className="space-y-2">
+                  {profile.recipe && <p className="text-xs font-medium text-ink-500">Elle düzeltme</p>}
                   <DecimalInput
-                    integer
+                    integer={!isDecimalUnit(product.unit)}
                     min="0"
                     step="1"
                     value={stokAmt}

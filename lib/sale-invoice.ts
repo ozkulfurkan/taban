@@ -1,6 +1,6 @@
 // Satış / satış iadesi kaydı: fatura ekranı (/api/invoices) ve sevk fişi (lib/dispatch.ts) aynı kodu kullanır.
 // Belge numarası, kalem doğrulaması, ürün stoğu ve (taban üreticisinde) reçeteden hammadde düşümü burada.
-import { companyProfile } from '@/lib/company-profile';
+import { deductsAtSale } from '@/lib/production';
 import { materialUsage } from '@/lib/material-needs';
 import { prisma } from '@/lib/prisma';
 import { nowUtc, parseDateInput, parseDocDate } from '@/lib/time';
@@ -104,9 +104,9 @@ export async function createSaleInvoice(companyId: string, userId: string | null
     data: { stock: { increment: isReturn ? i.quantity : -i.quantity } },
   })));
 
-  // Otomatik hammadde stoğu düşümü (yalnız reçeteyle üreten firmaların satışlarında)
-  const company = await prisma.company.findUnique({ where: { id: companyId }, select: { companyType: true } });
-  if (productItems.length > 0 && !isReturn && companyProfile(company?.companyType).recipe) {
+  // Otomatik hammadde stoğu düşümü (yalnız reçeteyle üreten ve hammaddeyi üretim girişinde düşmeyen firmada)
+  const company = await prisma.company.findUnique({ where: { id: companyId }, select: { companyType: true, materialDeduction: true } });
+  if (productItems.length > 0 && !isReturn && deductsAtSale(company)) {
     const uniqueProductIds = Array.from(new Set(productItems.map(i => i.productId)));
     const products = await prisma.product.findMany({ where: { id: { in: uniqueProductIds }, companyId }, include: { parts: true } });
     const used = materialUsage(productItems, id => products.find(p => p.id === id)?.parts);

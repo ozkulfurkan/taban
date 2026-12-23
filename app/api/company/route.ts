@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 
 import { cleanModules } from '@/lib/modules';
 import { NextRequest, NextResponse } from 'next/server';
+import { isDeductionMode } from '@/lib/production';
 import { prisma } from '@/lib/prisma';
 import { MAX_LOGO_BYTES, decodeImage, toDataUrl } from '@/lib/product-image';
 import { getAuthSession, unauthorized } from '@/lib/helpers';
@@ -37,7 +38,7 @@ export async function PUT(req: NextRequest) {
     if (!companyId) return NextResponse.json({ error: 'No company' }, { status: 400 });
 
     const body = await req.json();
-    const { name, address, taxId, phone, bankInfo, logoUrl, usdToTry, eurToTry, vatRate, companyType, dailySummaryEmail, portalShowPrices, disabledModules } = body ?? {};
+    const { name, address, taxId, phone, bankInfo, logoUrl, usdToTry, eurToTry, vatRate, companyType, materialDeduction, dailySummaryEmail, portalShowPrices, disabledModules } = body ?? {};
 
     // Logo: yalnızca gerçek JPEG/PNG/WebP (tür içerikten okunur); SVG ve dış adres kabul edilmez
     let logo: string | null | undefined = undefined;
@@ -53,6 +54,7 @@ export async function PUT(req: NextRequest) {
     }
 
     if (companyType !== undefined && !isCompanyType(companyType)) return NextResponse.json({ error: 'Geçersiz firma tipi' }, { status: 400 });
+    if (materialDeduction !== undefined && !isDeductionMode(materialDeduction)) return NextResponse.json({ error: 'Geçersiz hammadde düşüm seçimi' }, { status: 400 });
     const updated = await prisma.company.update({
       where: { id: companyId },
       data: {
@@ -69,6 +71,7 @@ export async function PUT(req: NextRequest) {
         ...(typeof portalShowPrices === 'boolean' ? { portalShowPrices } : {}),
         ...(disabledModules !== undefined ? { disabledModules: cleanModules(disabledModules) } : {}),
         ...(isCompanyType(companyType) ? { companyType } : {}),
+        ...(isDeductionMode(materialDeduction) ? { materialDeduction } : {}),
       },
     });
 

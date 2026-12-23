@@ -102,3 +102,13 @@ test('stok takibi kapalı kalem yetersiz stok uyarısına girmez', () => {
   const r = stockImpact([line('a'), line('h')], [{ id: 'a', name: 'A', unit: 'adet', stock: 1 }, { id: 'h', name: 'Montaj', unit: 'saat', stock: 0, trackStock: false }], []);
   assert.deepEqual(r.shortages.map(s => s.name), ['A']);
 });
+
+test('hammadde üretim girişinde düşüyorsa satış onayında hammadde listelenmez', () => {
+  const product = { id: 'g', name: 'Gömlek', unit: 'adet', stock: 5, parts: [{ id: 'p', name: 'Gövde', materialId: 'k', gramsPerPiece: 0, wasteRate: 0, quantity: 2 }] };
+  const lines = [{ key: '1', itemType: 'product', productId: 'g', description: 'Gömlek', quantity: '6', unitPrice: '1', discount: '0', notes: '' }] as any;
+  const materials = [{ id: 'k', name: 'Kumaş', unit: 'metre', stock: 1 }];
+  assert.equal(stockImpact(lines, [product], materials).deductions[0].kgAmount, 12);
+  const r = stockImpact(lines, [product], materials, false);
+  assert.equal(r.deductions.length, 0);
+  assert.equal(r.shortages.length, 1);
+});

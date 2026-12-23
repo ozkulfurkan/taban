@@ -16,7 +16,8 @@ import UnitSelect from '@/app/components/unit-select';
 
 const CURRENCY_SYMBOLS: Record<string, string> = { USD: '$', EUR: '€', TRY: '₺' };
 
-function typeBadge(type: string, kgAmount: number) {
+function typeBadge(type: string, kgAmount: number, party?: string) {
+  if (party === 'Üretim') return <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-brand-100 text-brand-800 rounded-full text-xs font-semibold"><Factory className="w-3 h-3" /> Üretim</span>;
   if (type === 'alis') return <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded-full text-xs font-semibold"><TrendingUp className="w-3 h-3" /> Alış</span>;
   if (type === 'alis_iade') return <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-amber-100 text-amber-700 rounded-full text-xs font-semibold"><RotateCcw className="w-3 h-3" /> Alış İadesi</span>;
   if (type === 'satis') return <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-red-100 text-red-700 rounded-full text-xs font-semibold"><TrendingDown className="w-3 h-3" /> Satış</span>;
@@ -294,7 +295,7 @@ export default function MaterialDetailPage() {
                 {ekstre.entries.map((e: any) => (
                   <li key={e.id} className="px-4 py-3 flex items-start justify-between gap-3">
                     <div className="min-w-0 space-y-1">
-                      <p className="flex items-center gap-2 text-xs text-ink-500">{typeBadge(e.type, e.kgAmount)} {new Date(e.date).toLocaleDateString('tr-TR')}</p>
+                      <p className="flex items-center gap-2 text-xs text-ink-500">{typeBadge(e.type, e.kgAmount, e.party)} {new Date(e.date).toLocaleDateString('tr-TR')}</p>
                       <p className="text-sm text-ink-800 break-words">{e.party}</p>
                       {(e.invoiceNo || e.product) && <p className="text-xs text-ink-400 break-words">{[e.invoiceNo, e.product].filter(Boolean).join(' · ')}</p>}
                     </div>
@@ -320,7 +321,7 @@ export default function MaterialDetailPage() {
                         <td className="px-3 py-2.5 text-xs text-ink-500 whitespace-nowrap">
                           {new Date(e.date).toLocaleDateString('tr-TR')}
                         </td>
-                        <td className="px-3 py-2.5">{typeBadge(e.type, e.kgAmount)}</td>
+                        <td className="px-3 py-2.5">{typeBadge(e.type, e.kgAmount, e.party)}</td>
                         <td className="px-3 py-2.5 text-ink-600 truncate max-w-[120px] text-xs">
                           {e.party}
                           {e.invoiceNo && <div className="text-ink-400">{e.invoiceNo}</div>}

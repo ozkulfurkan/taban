@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
+import { addProducedStock } from '@/lib/production';
 import { rejectForeignRefs } from '@/lib/tenant';
 import { koliBarcode, koliSequenceKey, planBoxes, type KoliMode } from '@/lib/koli';
 import { hidesOrderCustomer } from '@/lib/access';
@@ -88,10 +89,9 @@ export async function POST(req: NextRequest) {
     await tx.koli.createMany({ data: rows });
     if (addToStock) {
       const total = rows.reduce((a, r) => a + r.totalQuantity, 0);
-      await tx.product.update({ where: { id: product!.id }, data: { stock: { increment: total } } });
-      await tx.productStockAdjustment.create({
-        data: { companyId: user.companyId, productId: product!.id, delta: total, type: 'koli_etiketi', notes: `${rows.length} koli · ${rows[0].barcode}${rows.length > 1 ? ` – ${rows[rows.length - 1].barcode}` : ''}` },
-      });
+      const sizes: Record<string, number> = {};
+      for (const r of rows) for (const [k, n] of Object.entries((r.sizes ?? {}) as Record<string, number>)) sizes[k] = (sizes[k] ?? 0) + Number(n);
+      await addProducedStock(tx, user.companyId, product!.id, total, { type: 'koli_etiketi', sizes, notes: `${rows.length} koli · ${rows[0].barcode}${rows.length > 1 ? ` – ${rows[rows.length - 1].barcode}` : ''}` });
     }
     return rows;
   });

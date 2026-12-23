@@ -146,11 +146,13 @@ export default function DocumentEditor({
   const prefilled = useRef(false);
   // Firma ayarları: yeni belgede varsayılan KDV oranı; kur girilmemişse (1) dövizli belgede uyarı
   const [rates, setRates] = useState<{ usdToTry: number; eurToTry: number } | null>(null);
+  const [deductAtSale, setDeductAtSale] = useState(true);
   const [rateAck, setRateAck] = useState(false);
   const vatTouched = useRef(false); // kullanıcı KDV seçtiyse geç gelen firma oranı onu ezmesin
   useEffect(() => {
     fetch('/api/company').then(r => r.json()).then(c => {
       if (!c || c.error) return;
+      setDeductAtSale(c.materialDeduction !== 'PRODUCTION');
       setRates({ usdToTry: Number(c.usdToTry) || 1, eurToTry: Number(c.eurToTry) || 1 });
       if (mode === 'new' && initialHeader?.vatRate === undefined && c.vatRate != null && !vatTouched.current) setHeader(h => ({ ...h, vatRate: String(c.vatRate) }));
     }).catch(() => {});
@@ -339,7 +341,7 @@ export default function DocumentEditor({
       return;
     }
     if (confirmStock) {
-      const impact = stockImpact(lines, products, materials);
+      const impact = stockImpact(lines, products, materials, deductAtSale);
       if (impact.deductions.length || impact.shortages.length) { setStock(impact); return; }
     }
     submit();

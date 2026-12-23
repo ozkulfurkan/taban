@@ -251,7 +251,7 @@ export default function InvoiceDetailPage() {
           </button>
           <MoreMenu text="Diğer" align="left" testId="invoice-more" items={moreItems} />
           {/* Stok düşümü: iadede hammadde düşülmez; reçetesiz üründe düşülecek hammadde yoktur */}
-          {!invoice.isReturn && (invoice.stockDeducted || (invoice.items || []).some((i: any) => i.product?.parts?.length)) && (
+          {!invoice.isReturn && (invoice.stockDeducted || !invoice.materialsAtProduction && (invoice.items || []).some((i: any) => i.product?.parts?.length)) && (
             invoice.stockDeducted ? (
               <span className="flex items-center gap-1.5 px-1 py-1.5 text-emerald-700 text-xs font-medium">
                 <CheckCircle className="w-4 h-4" /> Hammadde stoktan düşüldü

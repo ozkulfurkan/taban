@@ -62,6 +62,13 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     orderBy: { createdAt: 'desc' },
   });
 
+  // Üretim girişinde düşülen hammadde (firma "hammadde üretimde düşsün" seçtiyse)
+  const produced = await prisma.productStockAdjustment.findMany({
+    where: { companyId: user.companyId, materials: { array_contains: [{ materialId: params.id }] } },
+    include: { product: { select: { id: true, name: true } } },
+    orderBy: { createdAt: 'desc' },
+  });
+
   type Entry = {
     id: string;
     date: Date;
@@ -151,6 +158,14 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       pricePerKg: null,
       currency: null,
       invoiceNo: null,
+    });
+  }
+
+  for (const p of produced) {
+    const amount = (p.materials as Array<{ materialId: string; amount: number }>).filter(m => m.materialId === params.id).reduce((a, m) => a + m.amount, 0);
+    entries.push({
+      id: `prod-${p.id}`, date: p.createdAt, createdAt: p.createdAt, type: 'azaltma', party: 'Üretim', partyId: '',
+      product: p.product.name, productId: p.product.id, kgAmount: -Math.round(amount * 1000) / 1000, pricePerKg: null, currency: null, invoiceNo: null,
     });
   }
 

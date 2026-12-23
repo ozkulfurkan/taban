@@ -3,6 +3,8 @@
 import { compareSizes, sizeWord } from '@/lib/sizes';
 import { materialUnit } from '@/lib/material-units';
 import { partNeed, partUnit } from '@/lib/material-needs';
+import { unitDecimals } from '@/lib/order-units';
+import { fromPriceInput } from '@/lib/price-input';
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -86,7 +88,7 @@ export default function FasonOrderDetailPage() {
   const handleStatusUpdate = async (newStatus: string) => {
     setStatusLoading(true);
     setStatusMsg('');
-    const pairs = donePairs.trim() === '' ? (newStatus === 'COMPLETED' ? order.totalPairs : undefined) : Number(donePairs);
+    const pairs = donePairs.trim() === '' ? (newStatus === 'COMPLETED' ? order.totalPairs : undefined) : fromPriceInput(donePairs);
     const res = await fetch(`/api/portal/fason/orders/${id}/status`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -219,8 +221,8 @@ export default function FasonOrderDetailPage() {
           <div className="mt-4 flex items-end gap-2 flex-wrap" data-testid="fason-progress">
             <div>
               <label className="block text-xs font-medium text-ink-600 mb-1">Şu ana kadar üretilen (toplam {unit})</label>
-              <input inputMode="numeric" value={donePairs} onChange={e => setDonePairs(e.target.value.replace(/[^\d]/g, ''))}
-                placeholder={lastDone != null ? String(lastDone) : `0 – ${order.totalPairs}`}
+              <input inputMode={unitDecimals(unit) ? 'decimal' : 'numeric'} value={donePairs} onChange={e => setDonePairs(e.target.value.replace(unitDecimals(unit) ? /[^\d,]/g : /[^\d]/g, ''))}
+                placeholder={lastDone != null ? lastDone.toLocaleString('tr-TR') : `0 – ${order.totalPairs.toLocaleString('tr-TR')}`}
                 className="w-40 px-3 py-1.5 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" />
             </div>
             <button onClick={() => handleStatusUpdate(order.status)} disabled={statusLoading || donePairs.trim() === ''}

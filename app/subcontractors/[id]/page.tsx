@@ -218,7 +218,7 @@ export default function SubcontractorDetailPage() {
                         <Link href={`/subcontractor-orders/${o.id}`} className="text-brand-700 hover:underline font-medium">{o.orderNo}</Link>
                       </td>
                       <td className="px-4 py-3 text-ink-600">{o.product?.name || <span className="text-ink-300">—</span>}</td>
-                      <td className="px-4 py-3 text-right text-ink-700 font-medium">{o.totalPairs}</td>
+                      <td className="px-4 py-3 text-right text-ink-700 font-medium">{o.totalPairs.toLocaleString('tr-TR')}</td>
                       <td className="px-4 py-3 text-center">
                         <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${STATUS_COLORS[o.status]}`}>{STATUS_LABELS[o.status]}</span>
                       </td>

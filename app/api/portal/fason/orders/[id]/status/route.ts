@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { fasonUnit } from '@/lib/fason-unit';
 import { completedPairsError } from '@/lib/fason';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
@@ -22,10 +23,11 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 
   const order = await prisma.subcontractorOrder.findFirst({
     where: { id: params.id, subcontractorId: user.subcontractorId, companyId: user.companyId },
+    include: { product: { select: { unit: true } }, company: { select: { companyType: true } } },
   });
   if (!order) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
-  const pairsErr = completedPairsError(completedPairs, order.totalPairs);
+  const pairsErr = completedPairsError(completedPairs, order.totalPairs, fasonUnit(order.product, order.company.companyType));
   if (pairsErr) return NextResponse.json({ error: pairsErr }, { status: 400 });
   // Üretim sürerken aynı durumda kalıp yalnızca üretilen adet bildirilebilir
   const progressOnly = status === order.status && ['IN_PRODUCTION', 'IN_PROGRESS'].includes(status) && completedPairs !== undefined && completedPairs !== '';

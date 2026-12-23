@@ -2,6 +2,7 @@ import { partNeed, partUnit } from '@/lib/material-needs';
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
+import { partMaterialIds, withPartMaterials } from '@/lib/fason';
 import { prisma } from '@/lib/prisma';
 
 export async function GET(_: NextRequest, { params }: { params: { id: string } }) {
@@ -40,7 +41,9 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
   const sentMap = new Map<string, number>();
   for (const t of transfers) sentMap.set(t.materialId, (sentMap.get(t.materialId) ?? 0) + (t.direction === 'OUTGOING' ? t.quantity : -t.quantity));
 
-  const requirements = order.product.parts.map(part => {
+  // Siparişte başka hammadde seçildiyse o kullanılır
+  const chosen = await prisma.material.findMany({ where: { id: { in: partMaterialIds(order.partMaterials) }, companyId: user.companyId }, select: { id: true, name: true, stock: true, unit: true } });
+  const requirements = withPartMaterials(order.product.parts, order.partMaterials, chosen).map(part => {
     const kgRequired = partNeed(part, order.totalPairs);
     const currentStock = stockMap.get(part.materialId ?? '') ?? 0;
     return {

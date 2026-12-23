@@ -322,7 +322,7 @@ export default function LandingPage() {
           <div className="relative px-8 py-16 md:py-20 text-center">
             <p className="text-xs tracking-[0.18em] uppercase text-[#F6EDE4]/70">Lansmana özel kampanya</p>
             <h2 className="mt-4 font-display text-4xl md:text-5xl font-medium" style={display}>İlk 1 yıl tamamen ücretsiz</h2>
-            <p className="mt-4 text-lg text-[#F6EDE4]/85">Sonrasında aylık yalnızca <strong className="font-semibold text-white">500 ₺</strong>. Kurulum yok; tarayıcıdan girin, dakikalar içinde başlayın.</p>
+            <p className="mt-4 text-lg text-[#F6EDE4]/90">Sonrasında aylık yalnızca <strong className="font-semibold text-white">500 ₺</strong>. Kurulum yok; tarayıcıdan girin, dakikalar içinde başlayın.</p>
             <div className="mt-9 flex flex-col sm:flex-row gap-3 justify-center">
               <Link href="/register" className="btn bg-[#F6EDE4] text-brand-800 hover:bg-white px-7 py-3 text-[15px] font-semibold">
                 Ücretsiz başla <ArrowRight className="w-4 h-4" />

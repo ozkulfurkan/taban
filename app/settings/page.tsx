@@ -46,6 +46,7 @@ export default function SettingsPage() {
   const [logoUrl, setLogoUrl] = useState('');
   const [banks, setBanks] = useState<BankEntry[]>([]);
   const [companyType, setCompanyType] = useState<string>('SOLE_MANUFACTURER');
+  const [materialDeduction, setMaterialDeduction] = useState('SALE');
   const [companyLoading, setCompanyLoading] = useState(true);
   const [membership, setMembership] = useState<{ status: string; trialEndsAt: string | null } | null>(null);
 
@@ -65,6 +66,7 @@ export default function SettingsPage() {
           setVatRate(String(d.vatRate ?? 20));
           setLogoUrl(d.logoUrl ?? '');
           setCompanyType(d.companyType ?? 'SOLE_MANUFACTURER');
+          setMaterialDeduction(d.materialDeduction ?? 'SALE');
           setMembership({ status: d.subscriptionStatus ?? 'TRIAL', trialEndsAt: d.trialEndsAt ?? null });
           try {
             setBanks(d.bankInfo ? JSON.parse(d.bankInfo) : []);
@@ -118,6 +120,7 @@ export default function SettingsPage() {
           logoUrl,
           bankInfo: JSON.stringify(banks),
           companyType,
+          materialDeduction,
         }),
       });
       if (res.ok) {
@@ -392,6 +395,22 @@ export default function SettingsPage() {
               <CompanyTypePicker labelledBy="company-type-label" value={companyType} onChange={setCompanyType} disabled={!canEditCompany} language={language} />
               <p className="text-xs text-ink-500 mt-2">Tipi değiştirmek kayıtlarınızı silmez; menüyü, ekranları ve yeni ürünlerin varsayılanlarını değiştirir.</p>
             </div>
+
+            {companyProfile(companyType).recipe && (
+              <fieldset data-testid="material-deduction">
+                <legend className="block text-sm font-medium text-ink-700 mb-2">Reçetedeki hammadde ne zaman düşsün?</legend>
+                <div className="space-y-2">
+                  {([['SALE', 'Satışta', 'Satış kaydedilince ürünün reçetesindeki hammadde stoktan düşer.'],
+                    ['PRODUCTION', 'Üretim girişinde', 'Ürün sayfasında "Üretim gir" deyince düşer; satışta yalnız ürün stoğu azalır.']] as const).map(([v, label, desc]) => (
+                    <label key={v} className="flex items-start gap-2.5 p-3 border border-ink-200 rounded-lg cursor-pointer has-[:checked]:border-brand-600 has-[:checked]:bg-brand-50">
+                      <input type="radio" name="material-deduction" value={v} checked={materialDeduction === v} onChange={() => setMaterialDeduction(v)} disabled={!canEditCompany} className="mt-0.5" />
+                      <span className="text-sm"><b className="font-medium text-ink-800">{label}</b><span className="block text-xs text-ink-500">{desc}</span></span>
+                    </label>
+                  ))}
+                </div>
+                <p className="text-xs text-ink-500 mt-2">Değişiklik bundan sonraki kayıtlara uygulanır. Üretimde düşmeyi seçmeden önce eldeki ürünlerin hammadde stoğunu kontrol edin; daha önce üretilenler satılırken hammadde yeniden düşmez.</p>
+              </fieldset>
+            )}
 
             {/* Bank Info */}
             <div className="pt-2">

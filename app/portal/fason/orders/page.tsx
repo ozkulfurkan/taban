@@ -95,7 +95,7 @@ export default function FasonOrdersPage() {
                 className="flex items-center justify-between px-4 py-4 hover:bg-ink-50 group">
                 <div>
                   <p className="font-semibold text-ink-800 text-sm">{o.orderNo}</p>
-                  <p className="text-xs text-ink-400 mt-0.5">{o.product?.name || '—'} · {o.totalPairs} {o.unit ?? 'çift'}</p>
+                  <p className="text-xs text-ink-400 mt-0.5">{o.product?.name || '—'} · {o.totalPairs.toLocaleString('tr-TR')} {o.unit ?? 'çift'}</p>
                 </div>
                 <div className="flex items-center gap-3">
                   <div className="text-right">

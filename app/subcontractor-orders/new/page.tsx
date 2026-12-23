@@ -4,7 +4,7 @@ import DecimalInput from '@/app/components/decimal-input';
 import { useSession } from 'next-auth/react';
 import { companyProfile } from '@/lib/company-profile';
 import { fasonUnit } from '@/lib/fason-unit';
-import { isPairUnit } from '@/lib/order-units';
+import { cleanQuantity, isPairUnit, unitDecimals } from '@/lib/order-units';
 import { isSized, sizeWord } from '@/lib/sizes';
 import { productSizes } from '@/lib/order-entry';
 import { useEffect, useState } from 'react';
@@ -74,7 +74,7 @@ export default function NewSubcontractorOrderPage() {
 
   const unit = fasonUnit(selectedProduct, companyType);
   const sized = !companyProfile(companyType).productOptions || (selectedProduct ? isSized(selectedProduct) : isPairUnit(unit));
-  const totalPairs = sized ? Object.values(form.sizeDistribution).reduce((s, v) => s + (Number(v) || 0), 0) : Math.floor(Number(quantity)) || 0;
+  const totalPairs = sized ? Object.values(form.sizeDistribution).reduce((s, v) => s + (Number(v) || 0), 0) : cleanQuantity(Number(quantity), unit) ?? 0;
 
   // Step 2'ye geçince fasoncu stokunu çek
   useEffect(() => {
@@ -120,6 +120,7 @@ export default function NewSubcontractorOrderPage() {
       soleOrderId: prefillSoleOrderId || null,
       sizeDistribution: sized ? form.sizeDistribution : {},
       ...(sized ? {} : { quantity: totalPairs }),
+      partMaterials: Object.entries(partMaterialOverrides).map(([partId, materialId]) => ({ partId, materialId })),
       dueDate: form.dueDate || null,
       notes: form.notes || null,
       shippingAddress: form.shippingAddress || null,
@@ -194,11 +195,11 @@ export default function NewSubcontractorOrderPage() {
               ) : (
                 <>
                   <h3 className="font-medium text-ink-700">Miktar ({unit})</h3>
-                  <DecimalInput integer min={0} value={quantity} onChange={e => setQuantity(e.target.value)} placeholder="0" data-testid="fason-quantity"
+                  <DecimalInput integer={!unitDecimals(unit)} min={0} value={quantity} onChange={e => setQuantity(e.target.value)} placeholder="0" data-testid="fason-quantity"
                     className="w-48 px-3 py-2 border border-ink-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-brand-500" />
                 </>
               )}
-              <p className="text-sm text-ink-500">Toplam: <span className="font-bold text-ink-700">{totalPairs} {unit}</span></p>
+              <p className="text-sm text-ink-500">Toplam: <span className="font-bold text-ink-700">{totalPairs.toLocaleString('tr-TR')} {unit}</span></p>
 
               {/* Hammadde Seçimi */}
               {selectedProduct?.parts?.length > 0 && (
@@ -312,7 +313,7 @@ export default function NewSubcontractorOrderPage() {
               <div className="bg-amber-50 rounded-lg p-4 text-sm space-y-1">
                 <p><span className="text-ink-500">Fasoncu:</span> <span className="font-medium">{subcontractors.find(s => s.id === form.subcontractorId)?.name}</span></p>
                 <p><span className="text-ink-500">Ürün:</span> <span className="font-medium">{selectedProduct?.name || '—'}</span></p>
-                <p><span className="text-ink-500">Toplam:</span> <span className="font-bold text-amber-700">{totalPairs} {unit}</span></p>
+                <p><span className="text-ink-500">Toplam:</span> <span className="font-bold text-amber-700">{totalPairs.toLocaleString('tr-TR')} {unit}</span></p>
               </div>
             </div>
           )}
