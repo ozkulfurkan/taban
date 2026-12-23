@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { CheckCircle2, Loader2, Mail } from '@/app/components/icons';
 import Modal from '@/app/components/modal';
 
-export default function DocMailButton({ endpoint, body, email, what, editHref, testId = 'doc-email', className, label = 'E-posta gönder' }: {
+export default function DocMailButton({ endpoint, body, email, what, editHref, testId = 'doc-email', className, label = 'E-posta gönder', control }: {
   /** POST adresi */
   endpoint: string;
   body?: Record<string, unknown>;
@@ -20,14 +20,17 @@ export default function DocMailButton({ endpoint, body, email, what, editHref, t
   testId?: string;
   className?: string;
   label?: string;
+  /** Pencere dışarıdan (ör. "Diğer" menüsünden) açılır; düğme çizilmez */
+  control?: { open: boolean; onClose: () => void };
 }) {
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = control ? control.open : ownOpen;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [sentTo, setSentTo] = useState('');
   const addr = (email || '').split(/[;,]/).map(s => s.trim()).find(Boolean) || '';
 
-  const close = () => { if (!busy) { setOpen(false); setError(''); setSentTo(''); } };
+  const close = () => { if (!busy) { if (control) control.onClose(); else setOwnOpen(false); setError(''); setSentTo(''); } };
   const send = async () => {
     setBusy(true); setError('');
     try {
@@ -41,10 +44,10 @@ export default function DocMailButton({ endpoint, body, email, what, editHref, t
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} data-testid={testId}
+      {!control && <button type="button" onClick={() => setOwnOpen(true)} data-testid={testId}
         className={className ?? 'flex items-center gap-2 px-4 py-2 bg-ink-800 hover:bg-ink-900 text-white rounded-lg text-sm font-medium transition-colors'}>
         <Mail className="w-4 h-4" /> {label}
-      </button>
+      </button>}
       <Modal isOpen={open} onClose={close} title="E-postayla gönder">
         <div className="space-y-4" data-testid="doc-email-modal">
           {sentTo ? (

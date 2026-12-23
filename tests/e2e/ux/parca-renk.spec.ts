@@ -71,7 +71,8 @@ test('sipariş, sevk fişi ve satış faturası: her parçanın rengi ayrı', as
   expect(inv.items[0].description).toContain('1.RENK: Siyah / 2.RENK: Kahve');
   await page.goto(`/invoices/${inv.id}`);
   await expect(page.getByText('2.RENK: Kahve').first()).toBeVisible();
-  await page.getByRole('link', { name: 'Düzenle' }).click();
+  await page.getByTestId('invoice-more').click();
+  await page.getByTestId('invoice-edit').click();
   await expect(page).toHaveURL(new RegExp(`/invoices/${inv.id}/edit`));
   await page.getByTitle('Detay (iskonto, açıklama)').first().click();
   await expect(page.getByTestId('line-color')).toBeVisible();

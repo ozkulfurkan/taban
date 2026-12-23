@@ -78,6 +78,7 @@ const EN: Record<string, string> = {
   'Paketleme': 'Packaging',
   'Sevkiyata Hazır': 'Ready to Ship',
   'Sevk Edildi': 'Shipped',
+  'Kısmen Sevk Edildi': 'Partly Shipped',
   'İptal': 'Cancelled',
   'İptal Edildi': 'Cancelled',
 

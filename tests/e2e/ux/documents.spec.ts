@@ -54,7 +54,7 @@ test('satış kaydı ve düzenleme aynı ekranda', async ({ page }) => {
   // Yeni fatura firmanın KDV oranıyla açılır (test raporu H-3); bu test tutarları KDV'siz karşılaştırır
   await expect(page.locator('#doc-vat')).not.toHaveValue('');
   await page.locator('#doc-vat').selectOption('0');
-  await page.getByRole('button', { name: 'Faturayı Kaydet' }).click();
+  await page.getByRole('button', { name: 'Satışı Kaydet' }).click();
   // Ürünün parça bilgisi yok ama stok yeterli: onay penceresi çıkmaz
   await expect(page).toHaveURL(/\/invoices\/(?!new)[^/]+$/);
 
@@ -64,7 +64,8 @@ test('satış kaydı ve düzenleme aynı ekranda', async ({ page }) => {
 
   await page.goto(`/invoices/${list[0].id}`);
   await expect(page.getByText('IRS-UI')).toBeVisible();
-  await page.getByRole('link', { name: 'Düzenle' }).click();
+  await page.getByTestId('invoice-more').click();
+  await page.getByTestId('invoice-edit').click();
   await expect(page).toHaveURL(new RegExp(`/invoices/${list[0].id}/edit`));
   await expectSameLayout(page);
   await page.getByTestId('line-qty-0').fill('4');

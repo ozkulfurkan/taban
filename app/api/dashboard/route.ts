@@ -44,7 +44,7 @@ export async function GET() {
       cekTotal,
       upcomingChecks,
     ] = await Promise.all([
-      prisma.company.findUnique({ where: { id: companyId }, select: { usdToTry: true, eurToTry: true } }),
+      prisma.company.findUnique({ where: { id: companyId }, select: { usdToTry: true, eurToTry: true, taxId: true, address: true, phone: true } }),
       prisma.material.count({ where }),
       prisma.soleCalculation.count({ where }),
       prisma.soleCalculation.findMany({
@@ -132,7 +132,17 @@ export async function GET() {
     // Bu ay satılan / alınan miktarlar birim başına (rapor hesabıyla aynı): "Kasım: 12.400 çift · 38.750 kg"
     const monthlyQtyByUnit = await monthlyQty(companyId, presetRange('month').from, istanbulToday()).catch(() => ({ sold: [], bought: [] }));
 
+    // "İlk adımlar" kartı: müşteri, ürün ve satış tamamlanınca gösterilmez
+    const [hasCustomer, hasProduct, hasSale] = (await Promise.all([
+      prisma.customer.findFirst({ where, select: { id: true } }),
+      prisma.product.findFirst({ where, select: { id: true } }),
+      prisma.invoice.findFirst({ where, select: { id: true } }),
+    ])).map(Boolean);
+    const firstSteps = hasCustomer && hasProduct && hasSale ? null
+      : { company: !!(company?.taxId || company?.address || company?.phone), customer: hasCustomer, product: hasProduct, sale: hasSale };
+
     return NextResponse.json({
+      firstSteps,
       monthlyQtyByUnit,
       // Eksi stok uyarısı ana sayfadan kaldırıldı; alan eski mobil sürümler uyarıyı gizlesin diye boş döner
       negativeStock: { materials: [], products: [] },

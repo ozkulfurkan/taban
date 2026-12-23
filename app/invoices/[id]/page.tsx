@@ -12,7 +12,7 @@ import { formatDate, toDateInputValue } from '@/lib/time';
 
 import { postPayment } from '@/lib/post-payment';
 import { parseAmount } from '@/lib/money';
-import { Loader2, Pencil, X, CreditCard, User, Package, CheckCircle, ChevronDown, ChevronRight, Layers, AlertTriangle, Trash2, FileText, Printer, Plus } from '@/app/components/icons';
+import { Loader2, Pencil, X, CreditCard, User, Package, CheckCircle, ChevronDown, ChevronRight, Layers, AlertTriangle, Trash2, FileText, Printer, Plus, Mail, Copy, RotateCcw } from '@/app/components/icons';
 import DecimalInput from '@/app/components/decimal-input';
 import BackLink from '@/app/components/back-link';
 import SavedStrip, { useJustSaved } from '@/app/components/saved-strip';
@@ -23,7 +23,8 @@ import SaleDespatchCard from '@/app/invoices/sale-despatch-card';
 import EDespatchModal from '@/app/invoices/edespatch-modal';
 import EInvoiceModal from '@/app/invoices/einvoice-modal';
 import EBelgeMenu from '@/app/invoices/ebelge-menu';
-import CopyMenu from '@/app/invoices/copy-menu';
+import CopyToOther, { copyInvoiceHref } from '@/app/invoices/copy-to-other';
+import MoreMenu, { type MoreMenuItem } from '@/app/components/more-menu';
 import { invoicePdfDoc, invoicePdfName } from '@/lib/invoice-pdf';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -40,6 +41,8 @@ export default function InvoiceDetailPage() {
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState(false);
   const [confirmModal, setConfirmModal] = useState<{ message: string; onConfirm: () => void; title?: string; yes?: string; no?: string } | null>(null);
+  const [mailing, setMailing] = useState<'invoice' | 'despatch' | null>(null);
+  const [copying, setCopying] = useState(false);
   const [showPayForm, setShowPayForm] = useState(false);
   const [payLoading, setPayLoading] = useState(false);
 
@@ -145,7 +148,7 @@ export default function InvoiceDetailPage() {
     if (!r.ok) {
       const d = await r.json().catch(() => ({}));
       setDeleting(false);
-      alert(d.error || 'Fatura silinemedi');
+      alert(d.error || 'Satış silinemedi');
       return;
     }
     router.replace(`/customers/${invoice.customerId}`);
@@ -182,12 +185,30 @@ export default function InvoiceDetailPage() {
   };
 
   if (loading) return <AppShell><div className="flex justify-center py-16"><Loader2 className="w-8 h-8 animate-spin text-brand-600" /></div></AppShell>;
-  if (!invoice) return <AppShell><div className="text-center py-16 text-ink-400">Fatura bulunamadı</div></AppShell>;
+  if (!invoice) return <AppShell><div className="text-center py-16 text-ink-400">Satış bulunamadı</div></AppShell>;
 
   // Tahsilatlar faturaya bağlanmaz; müşterinin güncel cari bakiyesi gösterilir
   const invoiceLocked = !!invoice.edocument && LOCKING.includes(invoice.edocument.status);
   // Satış ekranından kesilmiş, gönderilmiş e-İrsaliye: satış değiştirilemez ve silinemez (önce irsaliye silinir)
   const saleDespatchLocked = !!invoice.dispatch?.fromInvoice && !!invoice.dispatch.edocument && LOCKING.includes(invoice.dispatch.edocument.status);
+  const eSent = !!invoice.edocument && !['QUEUED', 'ERROR'].includes(invoice.edocument.status);
+  const despatchSent = !!invoice.dispatch?.edocument && !['QUEUED', 'ERROR', 'PORTAL_DELETED'].includes(invoice.dispatch.edocument.status);
+  const editable = !invoiceLocked && !saleDespatchLocked;
+  // Sık yapılanlar düğme olarak durur; gerisi "Diğer" menüsünde
+  const moreItems: MoreMenuItem[] = [
+    ...(editable ? [{ label: 'Düzenle', icon: Pencil, testId: 'invoice-edit', onClick: () => router.push(`/invoices/${invoice.id}/edit`) }] : []),
+    { label: invoice.isReturn ? 'İadeyi e-postala' : 'Satışı e-postala', icon: Mail, testId: 'invoice-email', onClick: () => setMailing('invoice') },
+    ...(despatchSent ? [{ label: 'İrsaliyeyi e-postala', icon: Mail, testId: 'invoice-despatch-email', onClick: () => setMailing('despatch') }] : []),
+    ...(!invoice.isReturn ? [
+      { label: 'Aynı cariye kopyala', icon: Copy, testId: 'invoice-copy-same', onClick: () => router.push(copyInvoiceHref(invoice.id)) },
+      { label: 'Farklı cariye kopyala…', icon: Copy, testId: 'invoice-copy-other', onClick: () => setCopying(true) },
+      { label: 'Proforma oluştur', icon: FileText, testId: 'invoice-to-proforma', onClick: () => router.push(`${copyInvoiceHref(invoice.id)}&proforma=1`) },
+    ] : []),
+    ...(invoiceLocked && !invoice.isReturn ? [{ label: 'İade faturası kes', icon: RotateCcw, testId: 'einvoice-return-link',
+      onClick: () => router.push(`/invoices/return?customerId=${invoice.customerId}&refNo=${encodeURIComponent(invoice.edocument.documentNo)}&refDate=${toDateInputValue(new Date(invoice.date))}`) }] : []),
+    ...(invoiceLocked ? [{ label: 'Sil', icon: Trash2, danger: true, disabled: deleting, testId: 'invoice-delete-gib', onClick: handleGibDelete }]
+      : editable ? [{ label: 'İptal Et', icon: X, danger: true, disabled: deleting, testId: 'invoice-delete', onClick: handleDelete }] : []),
+  ];
   const bal: number | null = typeof invoice.customerBalance === 'number' ? invoice.customerBalance : null;
 
   // Computed display values from invoice items
@@ -222,66 +243,19 @@ export default function InvoiceDetailPage() {
             eLabel={invoice.edocument?.kind === 'EARSIV' ? 'e-Arşiv yazdır' : 'e-Fatura yazdır'}
             extra={despatchPdf(invoice)}
             className="flex items-center gap-2 px-3 py-1.5 bg-ink-100 hover:bg-ink-200 text-ink-700 rounded-lg text-sm font-medium" />
-          <DocMailButton endpoint={`/api/invoices/${invoice.id}/mail`} testId="invoice-email" label={invoice.isReturn ? "İadeyi e-postala" : "Faturayı e-postala"} email={invoice.customer?.email}
-            editHref={`/customers/${invoice.customerId}`}
-            what={`${invoice.edocument && !['QUEUED', 'ERROR'].includes(invoice.edocument.status) ? invoice.edocument.documentNo : invoice.invoiceNo} numaralı ${invoice.isReturn ? 'iade faturası' : 'fatura'}`}
-            className="flex items-center gap-2 px-3 py-1.5 bg-ink-100 hover:bg-ink-200 text-ink-700 rounded-lg text-sm font-medium" />
-          {invoice.dispatch?.edocument && !['QUEUED', 'ERROR', 'PORTAL_DELETED'].includes(invoice.dispatch.edocument.status) && (
-            <DocMailButton endpoint={`/api/dispatches/${invoice.dispatch.id}/mail`} testId="invoice-despatch-email" label="İrsaliyeyi e-postala" email={invoice.customer?.email}
-              editHref={`/customers/${invoice.customerId}`} what={`${invoice.dispatch.edocument.documentNo} numaralı e-İrsaliye`}
-              className="flex items-center gap-2 px-3 py-1.5 bg-ink-100 hover:bg-ink-200 text-ink-700 rounded-lg text-sm font-medium" />
-          )}
           <EBelgeMenu preview={ep} isReturn={!!invoice.isReturn} dispatch={invoice.dispatch ?? null}
             onInvoice={() => setInvoiceModal(true)} onDespatch={() => setDespatchOpen(true)}
             className="flex items-center gap-2 px-3 py-1.5 bg-brand-50 hover:bg-brand-100 text-brand-800 border border-brand-200 rounded-lg text-sm font-medium" />
-          {invoiceLocked ? (<>
-            {!invoice.isReturn && (
-              <Link href={`/invoices/return?customerId=${invoice.customerId}&refNo=${encodeURIComponent(invoice.edocument.documentNo)}&refDate=${toDateInputValue(new Date(invoice.date))}`}
-                className="flex items-center gap-2 px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-lg text-sm font-medium" data-testid="einvoice-return-link">
-                <X className="w-4 h-4" /> İade faturası kes
-              </Link>
-            )}
-            <button onClick={handleGibDelete} disabled={deleting}
-              className="flex items-center gap-2 px-3 py-1.5 bg-white hover:bg-red-50 text-red-600 border border-red-200 rounded-lg text-sm font-medium disabled:opacity-60" data-testid="invoice-delete-gib">
-              <Trash2 className="w-4 h-4" /> Sil
-            </button>
-          </>) : saleDespatchLocked ? (
-            <span className="flex items-center gap-2 px-3 py-1.5 text-xs text-ink-500" data-testid="sale-despatch-locked">
-              e-İrsaliyesi gönderildi; değiştirmek için önce <Link href={`/sevkiyat/${invoice.dispatch.id}`} className="text-brand-700 hover:underline">{invoice.dispatch.no}</Link> fişini GİB onayıyla silin
-            </span>
-          ) : (<>
-            <Link href={`/invoices/${invoice.id}/edit`}
-              className="flex items-center gap-2 px-3 py-1.5 bg-yellow-400 hover:bg-yellow-500 text-white rounded-lg text-sm font-medium" data-testid="invoice-edit">
-              <Pencil className="w-4 h-4" /> Düzenle
-            </Link>
-            <button onClick={handleDelete} disabled={deleting}
-              className="flex items-center gap-2 px-3 py-1.5 bg-red-500 hover:bg-red-600 text-white rounded-lg text-sm font-medium disabled:opacity-60" data-testid="invoice-delete">
-              <X className="w-4 h-4" /> İptal Et
-            </button>
-          </>)}
-          {!invoice.isReturn && (
-            <Link href={`/invoices/new?copyFrom=${invoice.id}&proforma=1`} data-testid="invoice-to-proforma"
-              className="flex items-center gap-2 px-3 py-1.5 bg-white hover:bg-ink-50 text-ink-700 border border-ink-200 rounded-lg text-sm font-medium">
-              <FileText className="w-4 h-4" /> Proforma oluştur
-            </Link>
-          )}
-          {!invoice.isReturn && (
-            <CopyMenu invoiceId={invoice.id} customerId={invoice.customerId}
-              className="flex items-center gap-2 px-3 py-1.5 bg-white hover:bg-ink-50 text-ink-700 border border-ink-200 rounded-lg text-sm font-medium" />
-          )}
-          <button onClick={() => setShowPayForm(s => !s)}
+          <button onClick={() => setShowPayForm(v => !v)} data-testid="invoice-collect"
             className="flex items-center gap-2 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-medium">
             <CreditCard className="w-4 h-4" /> Tahsilat Gir
           </button>
-          <Link href={`/customers/${invoice.customerId}`}
-            className="flex items-center gap-2 px-3 py-1.5 bg-brand-500 hover:bg-brand-600 text-white rounded-lg text-sm font-medium">
-            <User className="w-4 h-4" /> Müşteri Sayfası
-          </Link>
+          <MoreMenu text="Diğer" align="left" testId="invoice-more" items={moreItems} />
           {/* Stok düşümü: iadede hammadde düşülmez; reçetesiz üründe düşülecek hammadde yoktur */}
           {!invoice.isReturn && (invoice.stockDeducted || (invoice.items || []).some((i: any) => i.product?.parts?.length)) && (
             invoice.stockDeducted ? (
-              <span className="flex items-center gap-2 px-3 py-1.5 bg-emerald-100 text-emerald-700 rounded-lg text-sm font-medium">
-                <CheckCircle className="w-4 h-4" /> Stok Düşümü Yapıldı
+              <span className="flex items-center gap-1.5 px-1 py-1.5 text-emerald-700 text-xs font-medium">
+                <CheckCircle className="w-4 h-4" /> Hammadde stoktan düşüldü
               </span>
             ) : (
               <button onClick={handleStokOpen}
@@ -291,6 +265,19 @@ export default function InvoiceDetailPage() {
             )
           )}
         </div>
+
+        {saleDespatchLocked && !invoiceLocked && (
+          <p className="text-xs text-ink-500" data-testid="sale-despatch-locked">
+            e-İrsaliyesi gönderildi; değiştirmek için önce <Link href={`/sevkiyat/${invoice.dispatch.id}`} className="text-brand-700 hover:underline">{invoice.dispatch.no}</Link> fişini GİB onayıyla silin
+          </p>
+        )}
+        <DocMailButton control={{ open: mailing === 'invoice', onClose: () => setMailing(null) }} endpoint={`/api/invoices/${invoice.id}/mail`} email={invoice.customer?.email}
+          editHref={`/customers/${invoice.customerId}`} what={`${eSent ? invoice.edocument.documentNo : invoice.invoiceNo} numaralı ${invoice.isReturn ? 'iade faturası' : 'fatura'}`} />
+        {despatchSent && (
+          <DocMailButton control={{ open: mailing === 'despatch', onClose: () => setMailing(null) }} endpoint={`/api/dispatches/${invoice.dispatch.id}/mail`} email={invoice.customer?.email}
+            editHref={`/customers/${invoice.customerId}`} what={`${invoice.dispatch.edocument.documentNo} numaralı e-İrsaliye`} />
+        )}
+        <CopyToOther invoiceId={invoice.id} customerId={invoice.customerId} open={copying} onClose={() => setCopying(false)} />
 
         {invoice.proforma && (
           <p className="text-sm text-ink-600" data-testid="from-proforma">

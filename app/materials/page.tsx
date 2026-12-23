@@ -47,7 +47,10 @@ export default function MaterialsPage() {
   useEffect(() => { fetchMaterials(); }, [fetchMaterials]);
 
   const openNew = () => {
-    setForm({ name: '', category: '', supplier: '', pricePerKg: '', currency, description: '', unit: 'kg' });
+    // Yeni firma tiplerinde son eklenen hammaddenin birimi önerilir (kumaşçı hep metre girer)
+    const last = companyProfile(user?.companyType).productOptions
+      ? [...materials].sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')))[0] : null;
+    setForm({ name: '', category: '', supplier: '', pricePerKg: '', currency, description: '', unit: last ? materialUnit(last) : 'kg' });
     setNameError(''); setSaveError('');
     setModalOpen(true);
   };

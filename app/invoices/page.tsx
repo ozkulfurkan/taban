@@ -81,7 +81,7 @@ export default function InvoicesPage() {
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div>
             <h1 className="page-title">{t('invoices', 'title')}</h1>
-            <p className="text-ink-500 text-sm">{total.toLocaleString('tr-TR')} {language === 'en' ? t('invoices', 'title').toLowerCase() : 'fatura'}</p>
+            <p className="text-ink-500 text-sm">{total.toLocaleString('tr-TR')} {language === 'en' ? t('invoices', 'title').toLowerCase() : 'satış'}</p>
           </div>
           <div className="flex items-center gap-3 flex-wrap">
             {/* Search */}
@@ -134,7 +134,7 @@ export default function InvoicesPage() {
               <>
                 <p className="text-ink-400 text-sm mb-3">{t('invoices', 'empty')}</p>
                 <Link href="/invoices/new" className="inline-flex items-center gap-1.5 px-4 py-2 bg-brand-700 hover:bg-brand-800 text-white rounded-lg text-sm font-medium transition-colors">
-                  <Plus className="w-4 h-4" /> Fatura kes
+                  <Plus className="w-4 h-4" /> {t('invoices', 'newInvoice')}
                 </Link>
               </>
             )}

@@ -8,6 +8,7 @@ export type MoreMenuItem = {
   label: string;
   icon?: LucideIcon;
   onClick: () => void;
+  testId?: string;
   danger?: boolean;
   disabled?: boolean;
 };
@@ -19,11 +20,16 @@ export default function MoreMenu({
   label = 'Diğer işlemler',
   align = 'right',
   size = 'md',
+  text,
+  testId,
 }: {
   items: MoreMenuItem[];
   label?: string;
   align?: 'left' | 'right';
   size?: 'sm' | 'md';
+  /** Simge yerine yazılı düğme (ör. "Diğer") */
+  text?: string;
+  testId?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<React.CSSProperties>({});
@@ -72,14 +78,15 @@ export default function MoreMenu({
       <button
         ref={btnRef}
         type="button"
-        aria-label={label}
+        data-testid={testId}
+        aria-label={text ? undefined : label}
         title={label}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={e => { e.stopPropagation(); e.preventDefault(); toggle(); }}
-        className={`flex items-center justify-center rounded-lg text-ink-500 hover:bg-ink-100 hover:text-ink-700 transition-colors ${size === 'sm' ? 'w-8 h-8' : 'h-full min-h-[30px] px-2 border border-ink-200 bg-white'}`}
+        className={`flex items-center justify-center rounded-lg text-ink-500 hover:bg-ink-100 hover:text-ink-700 transition-colors ${size === 'sm' ? 'w-8 h-8' : `h-full min-h-[30px] border border-ink-200 bg-white ${text ? 'px-3 py-1.5 gap-2 text-sm font-medium text-ink-700' : 'px-2'}`}`}
       >
-        <MoreHorizontal className="w-4 h-4" />
+        <MoreHorizontal className="w-4 h-4" />{text}
       </button>
       {open && createPortal(
         <div ref={menuRef} role="menu" style={pos} className={`bg-white rounded-xl shadow-lg border border-ink-100 z-50 min-w-[180px] py-1`}>
@@ -88,6 +95,7 @@ export default function MoreMenu({
               key={item.label}
               type="button"
               role="menuitem"
+              data-testid={item.testId}
               disabled={item.disabled}
               onClick={e => { e.stopPropagation(); e.preventDefault(); setOpen(false); item.onClick(); }}
               className={`w-full flex items-center gap-2 px-4 py-2.5 text-sm text-left disabled:opacity-50 ${item.danger ? 'text-red-600 hover:bg-red-50' : 'text-ink-700 hover:bg-ink-50'}`}
