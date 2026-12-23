@@ -1,3 +1,5 @@
+import { fasonUnit } from '@/lib/fason-unit';
+import { compareSizes, sizeWord } from '@/lib/sizes';
 import { partNeed, partUnit } from '@/lib/material-needs';
 import { NextRequest, NextResponse } from 'next/server';
 import { esc } from '@/lib/order-email';
@@ -34,9 +36,12 @@ export async function POST(_: NextRequest, { params }: { params: { id: string } 
     return NextResponse.json({ error: 'Fasoncunun e-posta adresi yok' }, { status: 400 });
   }
 
+  const unit = fasonUnit(order.product, user.companyType);
+  const word = sizeWord(unit) === 'beden' ? 'Beden' : 'Numara';
   const sizeRows = Object.entries(order.sizeDistribution as Record<string, number>)
     .filter(([, qty]) => qty > 0)
-    .map(([size, qty]) => `<tr><td style="padding:4px 12px;border:1px solid #E7E1D9;">${esc(size)}</td><td style="padding:4px 12px;border:1px solid #E7E1D9;text-align:right;">${esc(qty)} çift</td></tr>`)
+    .sort(([a], [b]) => compareSizes(a, b))
+    .map(([size, qty]) => `<tr><td style="padding:4px 12px;border:1px solid #E7E1D9;">${esc(size)}</td><td style="padding:4px 12px;border:1px solid #E7E1D9;text-align:right;">${esc(qty)} ${esc(unit)}</td></tr>`)
     .join('');
 
   const bomRows = order.product?.parts.map(part => {
@@ -66,14 +71,14 @@ export async function POST(_: NextRequest, { params }: { params: { id: string } 
         <table style="border-collapse:collapse;width:100%;margin-bottom:16px;">
           <tr><td style="padding:6px 12px;background:#FAF8F5;font-weight:600;">Sipariş No</td><td style="padding:6px 12px;">${esc(order.orderNo)}</td></tr>
           <tr><td style="padding:6px 12px;background:#FAF8F5;font-weight:600;">Ürün</td><td style="padding:6px 12px;">${esc(order.product?.name ?? '—')} ${order.product?.code ? `(${esc(order.product.code)})` : ''}</td></tr>
-          <tr><td style="padding:6px 12px;background:#FAF8F5;font-weight:600;">Toplam Adet</td><td style="padding:6px 12px;">${order.totalPairs} çift</td></tr>
+          <tr><td style="padding:6px 12px;background:#FAF8F5;font-weight:600;">Toplam Adet</td><td style="padding:6px 12px;">${order.totalPairs} ${esc(unit)}</td></tr>
           <tr><td style="padding:6px 12px;background:#FAF8F5;font-weight:600;">Termin</td><td style="padding:6px 12px;">${dueDateStr}</td></tr>
         </table>
-        <h3 style="color:#374151;border-bottom:1px solid #e5e7eb;padding-bottom:8px;">Numara Dağılımı</h3>
+        ${sizeRows ? `<h3 style="color:#374151;border-bottom:1px solid #e5e7eb;padding-bottom:8px;">${word} Dağılımı</h3>
         <table style="border-collapse:collapse;margin-bottom:16px;">
-          <thead><tr><th style="padding:6px 12px;background:#F3EFEA;border:1px solid #E7E1D9;text-align:left;">Numara</th><th style="padding:6px 12px;background:#F3EFEA;border:1px solid #E7E1D9;">Adet</th></tr></thead>
+          <thead><tr><th style="padding:6px 12px;background:#F3EFEA;border:1px solid #E7E1D9;text-align:left;">${word}</th><th style="padding:6px 12px;background:#F3EFEA;border:1px solid #E7E1D9;">Adet</th></tr></thead>
           <tbody>${sizeRows}</tbody>
-        </table>
+        </table>` : ''}
         ${bomRows ? `
         <h3 style="color:#374151;border-bottom:1px solid #e5e7eb;padding-bottom:8px;">Gerekli Hammaddeler (BOM)</h3>
         <table style="border-collapse:collapse;width:100%;margin-bottom:16px;">

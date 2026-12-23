@@ -1,3 +1,4 @@
+import { fasonUnit } from '@/lib/fason-unit';
 import { NextRequest, NextResponse } from 'next/server';
 import { consumeFromSubcontractorStock, isClosed } from '@/lib/fason';
 import { getServerSession } from 'next-auth';
@@ -12,7 +13,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
   const order = await prisma.subcontractorOrder.findFirst({
     where: { id: params.id, companyId: user.companyId },
-    include: { product: { select: { parts: { select: { materialId: true, gramsPerPiece: true, wasteRate: true, quantity: true } } } } },
+    include: { product: { select: { unit: true, parts: { select: { materialId: true, gramsPerPiece: true, wasteRate: true, quantity: true } } } } },
   });
   if (!order) return NextResponse.json({ error: 'Sipariş bulunamadı' }, { status: 404 });
   if (isClosed(order.status)) {
@@ -24,6 +25,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
   const { receivedPairs, notes } = await req.json();
   const pairs = Number(receivedPairs);
+  const unit = fasonUnit(order.product, user.companyType);
   if (!Number.isInteger(pairs) || pairs <= 0) return NextResponse.json({ error: 'Geçerli adet giriniz' }, { status: 400 });
   if (pairs > order.totalPairs * 2) return NextResponse.json({ error: `Teslim alınan adet sipariş adedinin (${order.totalPairs}) çok üzerinde` }, { status: 400 });
 
@@ -36,8 +38,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     if (!claimed.count) return false;
 
     // 2. Ürün stoğunu artır
-    await tx.product.update({
-      where: { id: order.productId! },
+    await tx.product.updateMany({
+      where: { id: order.productId!, companyId: user.companyId, trackStock: true },
       data: { stock: { increment: pairs } },
     });
 
@@ -50,7 +52,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         orderId: params.id,
         status: 'RECEIVED',
         completedPairs: pairs,
-        notes: notes || `${pairs} çift teslim alındı`,
+        notes: notes || `${pairs} ${unit} teslim alındı`,
         updatedBy: (user as any).name ?? user.email ?? 'Admin',
       },
     });

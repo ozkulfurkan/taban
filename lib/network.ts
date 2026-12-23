@@ -1,3 +1,5 @@
+import { isSized } from '@/lib/sizes';
+import { usesShore } from '@/lib/shore';
 import { SHIPMENT_ORDER, SHIPMENT_PUBLIC_SELECT } from '@/lib/order-shipments';
 import { randomInt } from 'crypto';
 import { prisma } from '@/lib/prisma';
@@ -77,7 +79,7 @@ export async function sellerCatalog(link: { sellerCompanyId: string; sellerCusto
         ...(portal ? [{ portalCustomers: { some: { portalCustomerId: portal.id } } }] : []),
       ],
     },
-    select: { id: true, code: true, name: true, description: true, sizes: true, unit: true, imageUpdatedAt: true, colors: true, parts: { select: { name: true, sortOrder: true }, orderBy: { sortOrder: 'asc' } } },
+    select: { id: true, code: true, name: true, description: true, sizes: true, sized: true, unit: true, imageUpdatedAt: true, colors: true, parts: { select: { name: true, sortOrder: true }, orderBy: { sortOrder: 'asc' } } },
     orderBy: { name: 'asc' },
   });
 }
@@ -111,10 +113,16 @@ export async function purchaseHistory(sellerCompanyId: string, customerId: strin
   return historyFromRecords(records);
 }
 
+/** Katalog ürünü: bedenle mi miktarla mı sipariş edilir, shore sorulur mu (satıcının firma tipine göre) */
+export const catalogProduct = <T extends { unit: string; sized: boolean | null }>(p: T, sellerType?: string | null) => ({ ...p, sized: isSized(p), shore: usesShore(p.unit, sellerType) });
+
 /** Satıcı kataloğu, alıcının daha önce aldıkları üstte */
 export async function sellerCatalogWithHistory(link: { sellerCompanyId: string; sellerCustomerId: string | null }) {
-  const [products, history] = await Promise.all([sellerCatalog(link), purchaseHistory(link.sellerCompanyId, link.sellerCustomerId)]);
-  return sortByHistory(products, history);
+  const [products, history, seller] = await Promise.all([
+    sellerCatalog(link), purchaseHistory(link.sellerCompanyId, link.sellerCustomerId),
+    prisma.company.findUnique({ where: { id: link.sellerCompanyId }, select: { companyType: true } }),
+  ]);
+  return sortByHistory(products, history).map(p => catalogProduct(p, seller?.companyType));
 }
 
 /** Alıcıya gösterilen sipariş alanları (satıcının iç kayıt kimlikleri dönmez) */
@@ -125,9 +133,16 @@ export const BUYER_ORDER_SELECT = {
   requestedDeliveryDate: true, confirmedDeliveryDate: true, confirmedAt: true,
   linkId: true,
   link: { select: { sellerCompany: { select: { name: true } } } },
+  company: { select: { companyType: true } },
   statusHistory: { select: { id: true, status: true, note: true, createdAt: true }, orderBy: { createdAt: 'asc' as const } },
   shipments: { select: SHIPMENT_PUBLIC_SELECT, orderBy: SHIPMENT_ORDER },
 } as const;
+
+/** Alıcıya dönen sipariş: aşama adları satıcının firma tipine göre (sellerType) */
+export function toBuyerOrder<T extends { company?: { companyType: string } | null }>(o: T) {
+  const { company, ...rest } = o;
+  return { ...rest, sellerType: company?.companyType ?? null };
+}
 
 /** Sepet kalemlerindeki ürünler satıcının alıcıya açık kataloğunda mı */
 export function itemsInCatalog(orderItems: unknown, catalogIds: Set<string>) {

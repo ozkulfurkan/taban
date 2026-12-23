@@ -1,3 +1,4 @@
+import { fasonUnit } from '@/lib/fason-unit';
 import { NextRequest, NextResponse } from 'next/server';
 import { SHIP_NOTE } from '@/lib/fason';
 import { getServerSession } from 'next-auth';
@@ -14,6 +15,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
   const order = await prisma.subcontractorOrder.findFirst({
     where: { id: params.id, subcontractorId: user.subcontractorId, companyId: user.companyId },
     include: {
+      company: { select: { companyType: true } },
       // Fasoncuya yalnızca üretim için gereken ürün bilgisi (fiyat, maliyet ve iç notlar gönderilmez)
       product: {
         select: {
@@ -41,6 +43,6 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
   });
 
   if (!order) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  const { companyId: _c, ...rest } = order;
-  return NextResponse.json({ ...rest, shipped: order.productionUpdates.some(u => u.notes === SHIP_NOTE) });
+  const { companyId: _c, company, ...rest } = order;
+  return NextResponse.json({ ...rest, unit: fasonUnit(order.product, company.companyType), shipped: order.productionUpdates.some(u => u.notes === SHIP_NOTE) });
 }

@@ -133,7 +133,7 @@ async function create(req: NextRequest) {
     const pIds = lines.map(l => l.productId).filter(Boolean) as string[];
     const mIds = lines.filter(l => l.materialId && !l.subcontractorId).map(l => l.materialId) as string[];
     const [ps, ms] = await Promise.all([
-      pIds.length ? prisma.product.findMany({ where: { id: { in: pIds }, companyId: user.companyId, stock: { lt: 0 } }, select: { id: true, name: true, stock: true, unit: true } }) : [],
+      pIds.length ? prisma.product.findMany({ where: { id: { in: pIds }, companyId: user.companyId, trackStock: true, stock: { lt: 0 } }, select: { id: true, name: true, stock: true, unit: true } }) : [],
       mIds.length ? prisma.material.findMany({ where: { id: { in: mIds }, companyId: user.companyId, stock: { lt: 0 } }, select: { id: true, name: true, stock: true, unit: true } }) : [],
     ]);
     stockWarnings = [...ps, ...ms];

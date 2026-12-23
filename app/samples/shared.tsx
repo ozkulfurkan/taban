@@ -1,6 +1,7 @@
 'use client';
 
 // Numune ekranlarının ortak parçaları: durum rozeti, miktar yazımı, gün sayısı, liste verileri.
+import { compareSizes } from '@/lib/sizes';
 import { useEffect, useState } from 'react';
 import { SAMPLE_STATUS_LABEL, type SampleStatus } from '@/lib/sample-rules';
 import { fmtQty } from '@/lib/reports/registry';
@@ -35,11 +36,11 @@ export function daysSince(d?: string | Date | null) {
 /** Numara dağılımı: "38×2, 39×1" */
 export function sizesText(sizes: unknown) {
   if (!sizes || typeof sizes !== 'object') return '';
-  return Object.entries(sizes as Record<string, number>).map(([k, v]) => `${k}×${v}`).join(', ');
+  return Object.entries(sizes as Record<string, number>).sort(([a], [b]) => compareSizes(a, b)).map(([k, v]) => `${k}×${v}`).join(', ');
 }
 
 export type Opt = { id: string; label: string; sub?: string };
-export type ProductLite = { id: string; name: string; code: string | null; unit: string; sizes: string[]; colors: string[]; parts?: { name: string; sortOrder?: number }[]; stock?: number; unitPrice?: number };
+export type ProductLite = { id: string; name: string; code: string | null; unit: string; sized?: boolean | null; trackStock?: boolean; sizes: string[]; colors: string[]; parts?: { name: string; sortOrder?: number }[]; stock?: number; unitPrice?: number };
 
 /** Filtre ve form için müşteri ve ürün listeleri */
 export function usePickLists() {

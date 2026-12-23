@@ -4,6 +4,7 @@
 // - Fiyatı eksik kalem varsa ya da kullanıcının fiyat yetkisi yoksa fiş "taslak" kalır; yetkili kullanıcı sonradan işler.
 // - Çift işleme yok: tamamı "Satışa Çevir" ile faturalanmış siparişin kalemi tekrar işlenmez; hesaba işlenmiş sevkiyatı olan
 //   sipariş "Satışa Çevir" ile ikinci kez faturalanamaz (mark-converted).
+import { sizeWord } from '@/lib/sizes';
 import { prisma } from '@/lib/prisma';
 import { nowUtc, parseDateInput, parseDocDate } from '@/lib/time';
 import { nextDocumentNumber, documentYear } from '@/lib/doc-number';
@@ -91,8 +92,8 @@ function lineSizes(raw: unknown, sl: ShipLine, prior: ReturnType<typeof shippedS
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
     if (v === '' || v === null || v === undefined) continue;
     const n = Number(String(v).replace(',', '.'));
-    if (!Number.isFinite(n) || n < 0 || !Number.isInteger(n)) return { error: `${label} ${k} numara: geçerli bir çift sayısı girin` };
-    if (!(k in sl.sizes)) return { error: `${label}: ${k} numara siparişte yok` };
+    if (!Number.isFinite(n) || n < 0 || !Number.isInteger(n)) return { error: `${label} ${k} ${sizeWord(sl.unit)}: geçerli bir ${sl.unit} sayısı girin` };
+    if (!(k in sl.sizes)) return { error: `${label}: ${k} ${sizeWord(sl.unit)} siparişte yok` };
     if (n > 0) out[k] = n;
   }
   return { sizes: out };

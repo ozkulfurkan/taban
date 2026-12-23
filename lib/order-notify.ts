@@ -16,7 +16,7 @@ async function recipientOf(orderId: string) {
     where: { id: orderId },
     select: {
       orderNo: true, unit: true, totalQuantity: true, buyerUserId: true, confirmedDeliveryDate: true,
-      company: { select: { name: true } },
+      company: { select: { name: true, companyType: true } },
       portalCustomer: { select: { email: true, name: true, isActive: true } },
       link: { select: { status: true, buyerCompanyId: true } },
     },
@@ -62,17 +62,17 @@ export async function pushToBuyer(orderId: string, title: (company: string, orde
 }
 
 export async function notifyOrderStatus(orderId: string, status: string, note?: string | null) {
-  const unit = (await prisma.soleOrder.findUnique({ where: { id: orderId }, select: { unit: true } }).catch(() => null))?.unit;
+  const so = await prisma.soleOrder.findUnique({ where: { id: orderId }, select: { unit: true, company: { select: { companyType: true } } } }).catch(() => null);
   await pushToBuyer(
     orderId,
     (company, no) => `${company} · ${no}`,
-    `${status === 'CANCELLED' ? 'Siparişiniz iptal edildi' : `Siparişiniz: ${statusLabel(status, unit)}`}${note ? ` — ${note}` : ''}`,
+    `${status === 'CANCELLED' ? 'Siparişiniz iptal edildi' : `Siparişiniz: ${statusLabel(status, so?.unit, so?.company.companyType)}`}${note ? ` — ${note}` : ''}`,
   );
   try {
     const r = await recipientOf(orderId);
     if (!r) return;
     const { order } = r;
-    const label = statusLabel(status, order.unit);
+    const label = statusLabel(status, order.unit, order.company.companyType);
     const termin = order.confirmedDeliveryDate ? new Date(order.confirmedDeliveryDate).toLocaleDateString('tr-TR') : null;
     const lead = status === 'CANCELLED'
       ? `<strong>${esc(order.orderNo)}</strong> numaralı siparişiniz <strong>iptal edildi</strong>.`

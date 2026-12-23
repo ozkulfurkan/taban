@@ -32,5 +32,5 @@ export async function GET(req: NextRequest) {
     orderBy: { createdAt: 'desc' },
   });
 
-  return NextResponse.json(orders.map(o => withMessageInfo(withLastShipment(o))));
+  return NextResponse.json(orders.map(o => withMessageInfo(withLastShipment({ ...o, sellerType: user.companyType }))));
 }

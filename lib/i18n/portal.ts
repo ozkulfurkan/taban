@@ -40,6 +40,8 @@ const EN: Record<string, string> = {
   'Teslim Edildi': 'Delivered',
 
   // Sipariş durumları
+  'Kesim / Saya': 'Cutting / Upper',
+  'Montaj': 'Lasting',
   'Sipariş Alındı': 'Order Received',
   'Onay bekliyor': 'Awaiting confirmation',
   'Firma seçin': 'Choose a company',
@@ -50,6 +52,11 @@ const EN: Record<string, string> = {
   'Sert': 'Hard',
   'Shore değeri ±2 oynayabilir.': 'Shore value may vary by ±2.',
   'Renk / Shore': 'Color / Shore',
+  'Renk (isteğe bağlı)': 'Color (optional)',
+  'Bedenler': 'Sizes',
+  'Beden': 'Size',
+  'Mevcut Bedenler': 'Available sizes',
+  'Adet (Bedene Göre)': 'Quantity (by size)',
   'Hesabım': 'My account',
   'Bildirimler': 'Notifications',
   'Katalogdan sipariş verin': 'Order from the catalog',

@@ -24,6 +24,10 @@ export type CompanyProfile = {
   calculator: boolean;
   /** Shore (sertlik) alanı */
   shore: boolean;
+  /** Ürün formunda "Bedenli ürün" ve "Stok takibi" seçenekleri (ilk iki tipte ekran bugünkü gibi kalır) */
+  productOptions: boolean;
+  /** Sipariş aşamaları: byUnit = çiftte kalıplama/boya, diğer birimlerde kısa akış (lib/order-status.ts) */
+  stages: 'byUnit' | 'shoe' | 'general' | 'goods';
   /** Kayıtta kapalı gelen modüller (lib/modules.ts anahtarları) */
   disabledModules: readonly string[];
   examples: { name: string; code: string };
@@ -35,7 +39,7 @@ const PROFILES: Record<CompanyTypeKey, CompanyProfile> = {
     label: { tr: 'Taban Üreticisi', en: 'Sole manufacturer' },
     desc: { tr: 'Çift ve numara, gramajlı reçete, maliyet hesaplama', en: 'Pairs and sizes, gram-based recipes, costing' },
     units: ['çift', 'adet', 'kg', 'metre', 'paket'], editUnits: ['çift', 'adet', 'kg', 'ton', 'lt', 'metre', 'paket'],
-    defaultUnit: 'çift', costCurrency: 'USD', recipe: true, recipeQuantity: false, calculator: false, shore: true, disabledModules: [],
+    defaultUnit: 'çift', costCurrency: 'USD', recipe: true, recipeQuantity: false, calculator: false, shore: true, productOptions: false, stages: 'byUnit', disabledModules: [],
     examples: { name: 'Campus Taban', code: 'TBN-001' },
   },
   MATERIAL_SUPPLIER: {
@@ -43,7 +47,7 @@ const PROFILES: Record<CompanyTypeKey, CompanyProfile> = {
     label: { tr: 'Hammaddeci', en: 'Raw material supplier' },
     desc: { tr: 'Kg bazlı katalog, doğrudan satış, hesaplayıcı', en: 'Kg-based catalogue, direct sales, calculator' },
     units: ['kg', 'ton', 'lt', 'adet'], editUnits: ['kg', 'ton', 'lt', 'adet'],
-    defaultUnit: 'kg', costCurrency: 'USD', recipe: false, recipeQuantity: false, calculator: true, shore: true, disabledModules: [],
+    defaultUnit: 'kg', costCurrency: 'USD', recipe: false, recipeQuantity: false, calculator: true, shore: true, productOptions: false, stages: 'byUnit', disabledModules: [],
     examples: { name: '701 Krep Termogranül', code: 'GRN-001' },
   },
   SHOE_MANUFACTURER: {
@@ -51,7 +55,7 @@ const PROFILES: Record<CompanyTypeKey, CompanyProfile> = {
     label: { tr: 'Ayakkabı Üreticisi', en: 'Shoe manufacturer' },
     desc: { tr: 'Numaralı sipariş, saya ve taban malzemeli reçete, maliyet', en: 'Sized orders, upper and sole materials, costing' },
     units: ALL_UNIT_KEYS, editUnits: ALL_UNIT_KEYS,
-    defaultUnit: 'çift', costCurrency: 'TRY', recipe: true, recipeQuantity: true, calculator: false, shore: false, disabledModules: [],
+    defaultUnit: 'çift', costCurrency: 'TRY', recipe: true, recipeQuantity: true, calculator: false, shore: false, productOptions: true, stages: 'shoe', disabledModules: [],
     examples: { name: 'Klasik Erkek Ayakkabı', code: 'AYK-001' },
   },
   GENERAL_MANUFACTURER: {
@@ -59,7 +63,7 @@ const PROFILES: Record<CompanyTypeKey, CompanyProfile> = {
     label: { tr: 'Genel Üretim', en: 'General manufacturing' },
     desc: { tr: 'Tekstil, mobilya, gıda ve diğer üreticiler: reçete, maliyet, her birim', en: 'Textile, furniture, food and more: recipes, costing, any unit' },
     units: ALL_UNIT_KEYS, editUnits: ALL_UNIT_KEYS,
-    defaultUnit: 'adet', costCurrency: 'TRY', recipe: true, recipeQuantity: true, calculator: false, shore: false, disabledModules: [],
+    defaultUnit: 'adet', costCurrency: 'TRY', recipe: true, recipeQuantity: true, calculator: false, shore: false, productOptions: true, stages: 'general', disabledModules: [],
     examples: { name: 'Keten Gömlek', code: 'URN-001' },
   },
   TRADE_SERVICE: {
@@ -67,7 +71,7 @@ const PROFILES: Record<CompanyTypeKey, CompanyProfile> = {
     label: { tr: 'Alım-Satım / Hizmet', en: 'Trade / services' },
     desc: { tr: 'Toptan, perakende ve hizmet firmaları: ürün alıp satma, her birim', en: 'Wholesale, retail and services: buy and sell in any unit' },
     units: ALL_UNIT_KEYS, editUnits: ALL_UNIT_KEYS,
-    defaultUnit: 'adet', costCurrency: 'TRY', recipe: false, recipeQuantity: false, calculator: false, shore: false, disabledModules: ['fason', 'numune'],
+    defaultUnit: 'adet', costCurrency: 'TRY', recipe: false, recipeQuantity: false, calculator: false, shore: false, productOptions: true, stages: 'goods', disabledModules: ['fason', 'numune'],
     examples: { name: 'Pamuklu Kumaş', code: 'URN-001' },
   },
 };

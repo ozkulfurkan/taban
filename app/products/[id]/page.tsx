@@ -1,5 +1,7 @@
 'use client';
 
+import ProductOptions from '@/app/components/product-options';
+import { isSized } from '@/lib/sizes';
 import RelatedSamples from '@/app/samples/related-samples';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
@@ -145,6 +147,8 @@ export default function ProductDetailPage() {
           gtip: prod.gtip || '',
           description: prod.description || '',
           unit: prod.unit || 'çift',
+          sized: prod.sized ?? null,
+          trackStock: prod.trackStock !== false,
           unitPrice: toPriceInput(prod.unitPrice ?? ''),
           currency: prod.currency || 'USD',
           stock: String(prod.stock ?? ''),
@@ -230,7 +234,7 @@ export default function ProductDetailPage() {
       qtyPerPack: s.defaultQtyPerPack ?? '1',
       qtyUnit: profile.shore ? (s.defaultQtyUnit ?? 'adet') : (product?.unit || profile.defaultUnit),
       labelCount: '1',
-      addToStock: true,
+      addToStock: product?.trackStock !== false,
     });
     setShowBarcode(true);
   };
@@ -596,8 +600,14 @@ export default function ProductDetailPage() {
                 </div>
 
                 {/* Boylar */}
-                <div className="px-4 py-2.5">
-                  <span className="text-xs font-semibold text-ink-500 block mb-2">Boylar</span>
+                {editing && profile.productOptions && (
+                  <div className="px-4 py-3 space-y-3">
+                    <ProductOptions unit={editForm.unit || 'adet'} sized={editForm.sized ?? null} trackStock={editForm.trackStock !== false}
+                      onSized={v => setEditForm((p: any) => ({ ...p, sized: v }))} onTrackStock={v => setEditForm((p: any) => ({ ...p, trackStock: v }))} />
+                  </div>
+                )}
+                {(!profile.productOptions || isSized(editing ? { unit: editForm.unit, sized: editForm.sized } : product)) && <div className="px-4 py-2.5">
+                  <span className="text-xs font-semibold text-ink-500 block mb-2">{profile.productOptions ? 'Bedenler' : 'Boylar'}</span>
                   {editing ? (
                     <div className="space-y-2">
                       <div className="flex gap-2">
@@ -636,7 +646,7 @@ export default function ProductDetailPage() {
                         </button>
                       </div>
                       <p className="text-xs text-ink-400">
-                        Asorti aralığı girerseniz o numaralar listelenir: <span className="font-medium text-ink-500">36-40</span>
+                        {profile.productOptions ? 'Aralık yazarsanız aradaki bedenler listelenir:' : 'Asorti aralığı girerseniz o numaralar listelenir:'} <span className="font-medium text-ink-500">36-40</span>
                         {' '}· Virgülle toplu ekleyebilirsiniz: <span className="font-medium text-ink-500">36,37,38</span>
                       </p>
                       <div className="flex flex-wrap gap-1.5">
@@ -648,7 +658,7 @@ export default function ProductDetailPage() {
                             </button>
                           </span>
                         ))}
-                        {editSizes.length === 0 && <span className="text-xs text-ink-400 italic">Henüz boy eklenmedi</span>}
+                        {editSizes.length === 0 && <span className="text-xs text-ink-400 italic">{profile.productOptions ? 'Beden eklemezseniz siparişte hazır liste gelir' : 'Henüz boy eklenmedi'}</span>}
                       </div>
                     </div>
                   ) : (
@@ -661,12 +671,12 @@ export default function ProductDetailPage() {
                       }
                     </div>
                   )}
-                </div>
+                </div>}
               </div>
             </div>
 
-            {/* Stok Yönetimi */}
-            <div className="bg-white rounded-xl shadow-card overflow-hidden border border-ink-200/80">
+            {/* Stok Yönetimi (hizmet kaleminde yok) */}
+            {product.trackStock !== false && <div className="bg-white rounded-xl shadow-card overflow-hidden border border-ink-200/80">
               <div className="bg-brand-700 px-4 py-3 flex items-center gap-2">
                 <Warehouse className="w-4 h-4 text-white" />
                 <h2 className="text-white font-bold text-sm uppercase tracking-wide">Stok Yönetimi</h2>
@@ -708,7 +718,7 @@ export default function ProductDetailPage() {
                   </div>
                 </div>
               </div>
-            </div>
+            </div>}
 
             {/* Maliyet Özeti */}
             {!isMaterial && costs && (
@@ -1288,7 +1298,8 @@ export default function ProductDetailPage() {
       {showKoli && !isMaterial && product && (
         <KoliLabelModal
           items={[{ key: product.id, label: product.name, productId: product.id, productCode: product.code, productName: product.name, unit: product.unit, color: product.renk, sizes: product.sizes ?? [] }]}
-          defaultAddToStock
+          defaultAddToStock={product.trackStock !== false}
+          canStock={product.trackStock !== false}
           onClose={() => setShowKoli(false)}
           onPrinted={() => load()}
         />

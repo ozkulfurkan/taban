@@ -6,7 +6,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
 import { portalCatalogWhere } from '@/lib/portal-public';
-import { purchaseHistory } from '@/lib/network';
+import { catalogProduct, purchaseHistory } from '@/lib/network';
 import { sortByHistory } from '@/lib/catalog-history';
 
 export async function GET() {
@@ -19,7 +19,7 @@ export async function GET() {
       ...portalCatalogWhere(user),
     },
     select: {
-      id: true, code: true, name: true, description: true, sizes: true, unit: true, imageUpdatedAt: true, colors: true,
+      id: true, code: true, name: true, description: true, sizes: true, sized: true, unit: true, imageUpdatedAt: true, colors: true,
       parts: { select: { id: true, name: true }, orderBy: { sortOrder: 'asc' } },
     },
     orderBy: { name: 'asc' },
@@ -29,6 +29,9 @@ export async function GET() {
   const history = await purchaseHistory(user.companyId, user.customerId ?? null);
   // Firma ayarı açıksa birim fiyat (müşteriye özel fiyat öncelikli)
   const prices = await portalPrices(user.companyId, user.customerId ?? null, products.map(p => p.id));
-  const sorted = sortByHistory(products, history);
-  return NextResponse.json(prices ? sorted.map(p => ({ ...p, price: prices[p.id] ?? null })) : sorted);
+  const seller = await prisma.company.findUnique({ where: { id: user.companyId }, select: { companyType: true } });
+  const sorted = sortByHistory(products, history).map(p => catalogProduct(p, seller?.companyType));
+  return NextResponse.json(prices ? sorted.map(p => ({ ...p, price: prices[p.id] ?? null })) : sorted, {
+    headers: { 'X-Seller-Type': seller?.companyType ?? 'SOLE_MANUFACTURER' },
+  });
 }

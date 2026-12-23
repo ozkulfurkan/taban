@@ -21,6 +21,7 @@ export async function POST(req: NextRequest) {
     where: { id: productId, companyId: user.companyId },
   });
   if (!product) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!product.trackStock) return NextResponse.json({ error: 'Bu kalemde stok takibi kapalı' }, { status: 400 });
 
   const [updated] = await prisma.$transaction([
     prisma.product.update({

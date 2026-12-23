@@ -89,7 +89,7 @@ export type ReceiveInput = {
 };
 
 async function changeStock(tx: Tx, companyId: string, m: DespatchMatch, delta: number) {
-  if (m.productId) await tx.product.updateMany({ where: { id: m.productId, companyId }, data: { stock: { increment: delta } } });
+  if (m.productId) await tx.product.updateMany({ where: { id: m.productId, companyId, trackStock: true }, data: { stock: { increment: delta } } });
   else if (m.materialId) await tx.material.updateMany({ where: { id: m.materialId, companyId }, data: { stock: { increment: delta } } });
 }
 

@@ -1,5 +1,6 @@
 'use client';
 
+import { compareSizes } from '@/lib/sizes';
 import { allKg, fmtNeed } from '@/lib/material-needs';
 import { canEditOrders, hasFullAccess, hidesOrderCustomer } from '@/lib/access';
 import { formatQty } from '@/lib/order-units';
@@ -639,7 +640,7 @@ export default function OrdersPage() {
 function ProductSummaryTable({ summary }: { summary: ProductSummary[] }) {
   const [open, setOpen] = useState<string | null>(null);
   const sizeText = (d: Record<string, number>) => Object.entries(d)
-    .sort(([a], [b]) => a.localeCompare(b, 'tr', { numeric: true })).map(([s, q]) => `${s}×${q}`).join(' · ');
+    .sort(([a], [b]) => compareSizes(a, b)).map(([s, q]) => `${s}×${q}`).join(' · ');
   return (
     <div className="bg-white rounded-xl shadow-card overflow-hidden border border-ink-200/80" data-testid="orders-product-table">
       <div className="grid grid-cols-[1fr_120px] sm:grid-cols-[1fr_2fr_90px_130px_120px] gap-3 px-4 py-2.5 bg-ink-50 text-ink-500 text-[11px] font-semibold uppercase tracking-[0.08em] border-b border-ink-200">

@@ -15,6 +15,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     where: { id: params.id, companyId: user.companyId },
   });
   if (!product) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!product.trackStock) return NextResponse.json({ error: 'Bu kalemde stok takibi kapalı' }, { status: 400 });
 
   const body = await req.json().catch(() => ({}));
   const d = Number(body?.delta);

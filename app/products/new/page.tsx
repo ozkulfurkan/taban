@@ -1,5 +1,6 @@
 'use client';
 
+import ProductOptions from '@/app/components/product-options';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
@@ -38,6 +39,9 @@ export default function NewProductPage() {
     if (!unitTouched) setForm(f => ({ ...f, unit: profile.defaultUnit }));
   }, [profile.defaultUnit, unitTouched]);
 
+  const [sized, setSized] = useState<boolean | null>(null);
+  const [trackStock, setTrackStock] = useState(true);
+
   const set = (field: string, val: string) => setForm(prev => ({ ...prev, [field]: val }));
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -52,6 +56,8 @@ export default function NewProductPage() {
           ...form,
           unitPrice: fromPriceInput(form.unitPrice),
           categoryId: form.categoryId || null,
+          // Seçilmediyse boş gider: çift bedenli, diğer birimler bedensiz sayılır
+          ...(profile.productOptions ? { sized, trackStock, ...(trackStock ? {} : { stock: '0' }) } : {}),
         }),
       });
       const data = await res.json();
@@ -104,10 +110,15 @@ export default function NewProductPage() {
                 {CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}
               </select>
             </div>
-            <div>
+            {trackStock && <div>
               <label className="block text-xs font-medium text-ink-600 mb-1">Mevcut Stok {profile.type === 'SOLE_MANUFACTURER' ? '' : `(${form.unit})`}</label>
               <DecimalInput step="any" min="0" value={form.stock} onChange={e => set('stock', e.target.value)} placeholder="0" className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" />
-            </div>
+            </div>}
+            {profile.productOptions && (
+              <div className="sm:col-span-2 space-y-3 rounded-lg border border-ink-200 p-3">
+                <ProductOptions unit={form.unit} sized={sized} trackStock={trackStock} onSized={setSized} onTrackStock={setTrackStock} />
+              </div>
+            )}
             <div className="sm:col-span-2">
               <label className="block text-xs font-medium text-ink-600 mb-1">Açıklama</label>
               <textarea value={form.description} onChange={e => set('description', e.target.value)} rows={2} className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none resize-none" />

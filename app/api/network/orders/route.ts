@@ -5,7 +5,7 @@ import { withLastShipment } from '@/lib/order-shipments';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
-import { BUYER_ORDER_SELECT } from '@/lib/network';
+import { BUYER_ORDER_SELECT, toBuyerOrder } from '@/lib/network';
 
 // Alıcının bağlı firmalara verdiği siparişler (satıcıdaki kayıtların alıcıya açık alanları)
 export async function GET(req: NextRequest) {
@@ -20,5 +20,5 @@ export async function GET(req: NextRequest) {
     take: 500,
   });
   // unreadMessages: satıcının okunmamış mesajları
-  return NextResponse.json(orders.map(({ _count, ...o }) => ({ ...withLastShipment(o), unreadMessages: _count.messages })));
+  return NextResponse.json(orders.map(({ _count, ...o }) => ({ ...withLastShipment(toBuyerOrder(o)), unreadMessages: _count.messages })));
 }

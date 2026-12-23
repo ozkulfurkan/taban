@@ -1,5 +1,8 @@
 'use client';
 
+import { sizeWord } from '@/lib/sizes';
+import { isPairUnit } from '@/lib/order-units';
+import { compareSizes } from '@/lib/sizes';
 import { TYPE_LABELS, SCENARIO_LABELS, PACKAGE_TYPES, TRANSPORT_MODES, codeName, legalNote } from '@/lib/einvoice/codes';
 import { useEffect, useState, useCallback } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
@@ -476,12 +479,12 @@ export default function InvoiceDetailPage() {
                                 <table className="text-xs border border-ink-200 rounded" data-testid="invoice-sizes">
                                   <tbody>
                                     <tr className="bg-ink-50">
-                                      <td className="px-2 py-1 text-ink-500 border-r border-ink-200">Numara</td>
-                                      {Object.keys(item.sizes).sort((a, b) => a.localeCompare(b, 'tr', { numeric: true })).map(k => <td key={k} className="px-2 py-1 text-center font-semibold text-ink-700 min-w-[2.25rem]">{k}</td>)}
+                                      <td className="px-2 py-1 text-ink-500 border-r border-ink-200">{sizeWord(item.product?.unit ?? 'çift') === 'numara' ? 'Numara' : 'Beden'}</td>
+                                      {Object.keys(item.sizes).sort((a, b) => compareSizes(a, b)).map(k => <td key={k} className="px-2 py-1 text-center font-semibold text-ink-700 min-w-[2.25rem]">{k}</td>)}
                                     </tr>
                                     <tr>
-                                      <td className="px-2 py-1 text-ink-500 border-r border-ink-200">Çift</td>
-                                      {Object.keys(item.sizes).sort((a, b) => a.localeCompare(b, 'tr', { numeric: true })).map(k => <td key={k} className="px-2 py-1 text-center text-ink-700 tabular-nums" data-size={k}>{item.sizes[k]}</td>)}
+                                      <td className="px-2 py-1 text-ink-500 border-r border-ink-200">{isPairUnit(item.product?.unit ?? 'çift') ? 'Çift' : 'Miktar'}</td>
+                                      {Object.keys(item.sizes).sort((a, b) => compareSizes(a, b)).map(k => <td key={k} className="px-2 py-1 text-center text-ink-700 tabular-nums" data-size={k}>{item.sizes[k]}</td>)}
                                     </tr>
                                   </tbody>
                                 </table>

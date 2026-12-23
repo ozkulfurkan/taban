@@ -124,7 +124,7 @@ export default function FasonDashboardPage() {
               <Link key={o.id} href={`/portal/fason/orders/${o.id}`} className="flex items-center justify-between px-4 py-3 hover:bg-ink-50">
                 <div>
                   <p className="font-medium text-ink-700 text-sm">{o.orderNo}</p>
-                  <p className="text-xs text-ink-400">{o.product?.name || '—'} · {o.totalPairs.toLocaleString('tr-TR')} çift</p>
+                  <p className="text-xs text-ink-400">{o.product?.name || '—'} · {o.totalPairs.toLocaleString('tr-TR')} {o.unit ?? 'çift'}</p>
                 </div>
                 <div className="text-right">
                   <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${STATUS_COLORS[o.status]}`}>{STATUS_LABELS[o.status]}</span>

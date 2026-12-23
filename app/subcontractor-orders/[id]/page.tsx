@@ -5,6 +5,7 @@ import { allKg } from '@/lib/material-needs';
 import { useEffect, useState, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import AppShell from '@/app/components/app-shell';
+import { compareSizes, hasSizes, sizeWord } from '@/lib/sizes';
 import SizeTable from '@/app/portal/components/size-table';
 import Link from 'next/link';
 import DecimalInput from '@/app/components/decimal-input';
@@ -138,6 +139,7 @@ export default function SubcontractorOrderDetailPage() {
 
   const canReceive = ['IN_PRODUCTION', 'IN_PROGRESS', 'COMPLETED'].includes(order.status);
   const shipped = order.status === 'COMPLETED' && (order.productionUpdates ?? []).some((u: any) => u.notes === SHIP_NOTE);
+  const unit: string = order.unit ?? 'çift';
   const lastDone = (order.productionUpdates ?? []).find((u: any) => u.completedPairs != null)?.completedPairs ?? null;
   // Bütün satırlar kg ise birim başlıkta, değilse her satırda yazar
   const reqUnit = (r: any) => (allKg(requirements) ? '' : ` ${r.unit}`);
@@ -187,7 +189,7 @@ export default function SubcontractorOrderDetailPage() {
           </div>
           <div className="flex flex-col items-end gap-1">
             <span className={`inline-flex px-3 py-1 rounded-full text-sm font-semibold ${STATUS_COLORS[order.status]}`}>{STATUS_LABELS[order.status]}</span>
-            <span className="text-[#F6EDE4]/85 text-sm">{lastDone != null && order.status !== 'RECEIVED' ? `${lastDone.toLocaleString('tr-TR')} / ` : ''}{order.totalPairs.toLocaleString('tr-TR')} çift</span>
+            <span className="text-[#F6EDE4]/85 text-sm">{lastDone != null && order.status !== 'RECEIVED' ? `${lastDone.toLocaleString('tr-TR')} / ` : ''}{order.totalPairs.toLocaleString('tr-TR')} {unit}</span>
             {shipped && <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-semibold">Fasoncu sevk etti · teslim bekleniyor</span>}
             {order.dueDate && <span className="text-[#F6EDE4]/70 text-xs">Termin: {new Date(order.dueDate).toLocaleDateString('tr-TR')}</span>}
             {order.shippingAddress && <span className="text-[#F6EDE4]/70 text-xs">Sevk: {order.shippingAddress}</span>}
@@ -198,18 +200,18 @@ export default function SubcontractorOrderDetailPage() {
           {/* Left Column */}
           <div className="space-y-4">
             {/* Numara Dağılımı */}
-            <div className="bg-white rounded-xl shadow-card p-4 border border-ink-200/80">
-              <p className="text-xs font-bold text-ink-500 uppercase tracking-wide mb-3">Numara Dağılımı</p>
+            {(unit === 'çift' || hasSizes(order.sizeDistribution)) && <div className="bg-white rounded-xl shadow-card p-4 border border-ink-200/80">
+              <p className="text-xs font-bold text-ink-500 uppercase tracking-wide mb-3">{sizeWord(unit) === 'numara' ? 'Numara' : 'Beden'} Dağılımı</p>
               <div className="hidden sm:block"><SizeTable value={order.sizeDistribution || {}} readOnly /></div>
               <div className="sm:hidden grid grid-cols-3 gap-2">
-                {Object.entries(order.sizeDistribution || {}).filter(([, q]) => Number(q) > 0).map(([sz, q]) => (
+                {Object.entries(order.sizeDistribution || {}).filter(([, q]) => Number(q) > 0).sort(([a], [b]) => compareSizes(a, b)).map(([sz, q]) => (
                   <div key={sz} className="rounded-lg bg-ink-50 text-center py-2">
                     <div className="text-[11px] text-ink-500">{sz}</div>
                     <div className="font-bold text-ink-900">{Number(q).toLocaleString('tr-TR')}</div>
                   </div>
                 ))}
               </div>
-            </div>
+            </div>}
 
             {/* BOM Gereksinimleri */}
             <div className="bg-white rounded-xl shadow-card overflow-hidden border border-ink-200/80">
@@ -272,7 +274,7 @@ export default function SubcontractorOrderDetailPage() {
                       <div className="w-1.5 h-1.5 rounded-full bg-brand-500 mt-1.5 flex-shrink-0" />
                       <div>
                         <span className={`inline-flex px-1.5 py-0.5 rounded text-xs font-medium mr-2 ${STATUS_COLORS[u.status]}`}>{STATUS_LABELS[u.status]}</span>
-                        {u.completedPairs != null && <span className="text-ink-600">{u.completedPairs.toLocaleString('tr-TR')} çift</span>}
+                        {u.completedPairs != null && <span className="text-ink-600">{u.completedPairs.toLocaleString('tr-TR')} {unit}</span>}
                         {u.notes && <p className="text-ink-500 text-xs mt-0.5">{u.notes}</p>}
                         <p className="text-ink-400 text-xs">{new Date(u.createdAt).toLocaleString('tr-TR')} — {u.updatedBy}</p>
                       </div>
@@ -324,9 +326,9 @@ export default function SubcontractorOrderDetailPage() {
                   <Package className="w-3.5 h-3.5" /> Ürün Teslim Al
                 </p>
                 <div className="space-y-2">
-                  {lastDone != null && <p className="text-xs text-ink-500">Fasoncunun bildirdiği üretim: <b>{lastDone.toLocaleString('tr-TR')}</b> / {order.totalPairs.toLocaleString('tr-TR')} çift</p>}
+                  {lastDone != null && <p className="text-xs text-ink-500">Fasoncunun bildirdiği üretim: <b>{lastDone.toLocaleString('tr-TR')}</b> / {order.totalPairs.toLocaleString('tr-TR')} {unit}</p>}
                   <DecimalInput min="1" value={receiveForm.receivedPairs} onChange={e => setReceiveForm(p => ({ ...p, receivedPairs: e.target.value }))}
-                    placeholder="Teslim alınan çift adedi" className="w-full px-2 py-1.5 border border-ink-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-emerald-400" />
+                    placeholder={unit === 'çift' ? 'Teslim alınan çift adedi' : `Teslim alınan miktar (${unit})`} className="w-full px-2 py-1.5 border border-ink-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-emerald-400" />
                   <input value={receiveForm.notes} onChange={e => setReceiveForm(p => ({ ...p, notes: e.target.value }))}
                     placeholder="Not" className="w-full px-2 py-1.5 border border-ink-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-emerald-400" />
                   <button onClick={handleReceive} disabled={receiveSaving || !receiveForm.receivedPairs}

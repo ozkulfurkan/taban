@@ -1,3 +1,4 @@
+import { fasonUnit } from '@/lib/fason-unit';
 import { NextRequest, NextResponse } from 'next/server';
 import { firmStatusError } from '@/lib/fason';
 import { getServerSession } from 'next-auth';
@@ -64,7 +65,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
   });
 
   if (!order) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  return NextResponse.json(order);
+  return NextResponse.json({ ...order, unit: fasonUnit(order.product, user.companyType) });
 }
 
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {

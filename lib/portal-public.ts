@@ -29,13 +29,15 @@ export const PORTAL_ORDER_SELECT = {
   shipments: { select: SHIPMENT_PUBLIC_SELECT, orderBy: SHIPMENT_ORDER },
   // Yalnızca kaynağı ("Portaldan" / "Firma tarafından") ve okunmamış mesajı hesaplamak için; yanıtta dönmez
   portalCustomerId: true, linkId: true,
+  // Aşama adları satıcının firma tipine göre (yanıtta sellerType)
+  company: { select: { companyType: true } },
   _count: { select: { messages: { where: { authorType: 'staff', readByCustomerAt: null } } } },
 } as const;
 
 /** Müşteriye dönen sipariş: son sevkiyat, kaynak ve okunmamış mesaj sayısı; iç kimlikler çıkarılır */
 export function toPortalOrder(o: any) {
-  const { portalCustomerId, linkId, _count, ...rest } = o;
-  return { ...withLastShipment(rest), source: portalCustomerId ? 'portal' : linkId ? 'network' : 'firm', unreadMessages: _count?.messages ?? 0 };
+  const { portalCustomerId, linkId, _count, company, ...rest } = o;
+  return { ...withLastShipment(rest), sellerType: company?.companyType ?? null, source: portalCustomerId ? 'portal' : linkId ? 'network' : 'firm', unreadMessages: _count?.messages ?? 0 };
 }
 
 /** Portal müşterisinin siparişleri: müşterinin tüm siparişleri (firmanın onun adına açtıkları dahil) */

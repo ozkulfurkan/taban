@@ -11,7 +11,8 @@ import SampleForm from '../sample-form';
 export default function NewSamplePage() {
   const router = useRouter();
   const { data: session, status } = useSession();
-  const material = companyProfile((session?.user as any)?.companyType).calculator;
+  const profile = companyProfile((session?.user as any)?.companyType);
+  const material = profile.calculator;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -31,7 +32,7 @@ export default function NewSamplePage() {
         <BackLink href="/samples" label="Numuneler" />
         <h1 className="page-title">Yeni numune</h1>
         {status !== 'loading' && (
-          <SampleForm material={material} busy={busy} error={error} submitLabel="Kaydet" onSubmit={submit} allowSendNow />
+          <SampleForm material={material} defaultUnit={profile.defaultUnit} busy={busy} error={error} submitLabel="Kaydet" onSubmit={submit} allowSendNow />
         )}
       </div>
     </AppShell>

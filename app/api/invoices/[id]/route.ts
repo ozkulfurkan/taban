@@ -158,7 +158,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
       for (const [productId, delta] of Array.from(stockDelta.entries())) {
         if (Math.abs(delta) < 1e-9) continue;
         await tx.product.updateMany({
-          where: { id: productId, companyId: user.companyId },
+          where: { id: productId, companyId: user.companyId, trackStock: true },
           data: { stock: { increment: delta } },
         });
       }

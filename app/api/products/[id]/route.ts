@@ -1,3 +1,6 @@
+import { companyProfile } from '@/lib/company-profile';
+import { cleanSizeList } from '@/lib/sizes';
+import { productOptions } from '@/lib/product-options';
 import { NextRequest, NextResponse } from 'next/server';
 import { normalizeGtip } from '@/lib/einvoice/codes';
 import { getServerSession } from 'next-auth';
@@ -63,6 +66,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
       ? (Math.abs(newStock - loadedStock) > 1e-9 ? { stock: { increment: newStock - loadedStock } } : {})
       : { stock: newStock };
 
+  const options = productOptions(companyProfile(user.companyType), productFields);
   await prisma.$transaction(async (tx) => {
     await tx.product.updateMany({
       where: { id: params.id, companyId: user.companyId },
@@ -74,10 +78,11 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
         unit,
         unitPrice: parseFloat(productFields.unitPrice) || 0,
         currency: productFields.currency || 'USD',
-        ...stockChange,
+        ...(options.trackStock === false ? {} : stockChange),
+        ...options,
         notes: productFields.notes || null,
         categoryId: productFields.categoryId || null,
-        sizes: Array.isArray(productFields.sizes) ? productFields.sizes : [],
+        sizes: cleanSizeList(productFields.sizes),
         // Renk/shore eskiden kaydedilmiyordu; gönderildiyse yazılır
         ...(productFields.colors !== undefined ? { colors: normColors(productFields.colors), renk: normColors(productFields.colors).join(', ') || null } : {}),
         ...(productFields.shore !== undefined ? { shore: String(productFields.shore || '').trim() || null } : {}),

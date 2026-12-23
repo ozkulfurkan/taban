@@ -1,5 +1,7 @@
 'use client';
 
+import { companyProfile } from '@/lib/company-profile';
+import { defaultSizes, sumSizes } from '@/lib/sizes';
 import { useEffect, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -21,6 +23,8 @@ export default function NewOrderPage() {
   const searchParams = useSearchParams();
 
   const [catalog, setCatalog] = useState<any[]>([]);
+  // Satıcının firma tipi: katalogda olmayan modelin birimi buna göre (katalog yanıtının başlığında gelir)
+  const [sellerType, setSellerType] = useState<string | null>(null);
   const [form, setForm] = useState({
     productId: searchParams.get('productId') || '',
     productCode: searchParams.get('productCode') || '',
@@ -40,7 +44,7 @@ export default function NewOrderPage() {
   useEffect(() => {
     if (status === 'unauthenticated') { router.replace('/portal/login'); return; }
     if (status !== 'authenticated') return;
-    fetch('/api/portal/me/catalog').then(r => r.json()).then(d => {
+    fetch('/api/portal/me/catalog').then(r => { setSellerType(r.headers.get('x-seller-type')); return r.json(); }).then(d => {
       const data = Array.isArray(d) ? d : [];
       setCatalog(data);
       // If a productId was pre-selected via URL param, init color partials from its parts
@@ -58,6 +62,8 @@ export default function NewOrderPage() {
   const handleProductSelect = (id: string) => {
     const p = catalog.find(c => c.id === id);
     setForm(f => ({ ...f, productId: id, productCode: p?.code || '' }));
+    // Beden listesi üründen ürüne değişir; önceki ürünün bedenleri taşınmaz
+    if (companyProfile(sellerType).productOptions) setSizes({});
     const parts = p?.parts ?? [];
     setColorPartials(parts.length > 0
       ? parts.map((pt: any) => ({ name: pt.name, color: '' }))
@@ -69,10 +75,13 @@ export default function NewOrderPage() {
   };
 
   const selected = catalog.find(c => c.id === form.productId);
-  const unit = orderUnit(selected?.unit);
-  const pair = isPairUnit(unit);
-  const pairTotal = Object.values(sizes).reduce((s, v) => s + (Number(v) || 0), 0);
-  const qty = pair ? pairTotal : cleanQuantity(Number(String(quantity).replace(',', '.')), unit) ?? 0;
+  const profile = companyProfile(sellerType);
+  // Katalogda olmayan model satıcının varsayılan birimiyle yazılır (taban üreticisi ve hammaddecide bugünkü gibi çift)
+  const unit = orderUnit(selected?.unit ?? (profile.productOptions ? profile.defaultUnit : null));
+  const sized = selected ? selected.sized ?? isPairUnit(unit) : isPairUnit(unit);
+  const productSizes: string[] | undefined = selected && !isPairUnit(unit) ? (selected.sizes?.length ? selected.sizes : defaultSizes(unit)) : profile.productOptions && selected?.sizes?.length ? selected.sizes : undefined;
+  const sizeTotal = sumSizes(sizes);
+  const qty = sized ? sizeTotal : cleanQuantity(Number(String(quantity).replace(',', '.')), unit) ?? 0;
   const price = selected?.price as { unitPrice: number; currency: string } | null | undefined;
   const estimate = price && qty > 0 ? price.unitPrice * qty : null;
 
@@ -81,7 +90,7 @@ export default function NewOrderPage() {
     if (loading || sending.current) return;
     setError('');
     if (!form.productId && !form.productCode.trim()) { setError(tp('Katalogdan bir ürün seçin.')); return; }
-    if (!qty) { setError(pair ? tp('En az 1 adet girmelisiniz.') : tp('Geçerli bir miktar girin.')); return; }
+    if (!qty) { setError(sized ? tp('En az 1 adet girmelisiniz.') : tp('Geçerli bir miktar girin.')); return; }
     setLoading(true); sending.current = true;
     try {
       const filledPartials = colorPartials.filter(p => p.color.trim());
@@ -91,7 +100,7 @@ export default function NewOrderPage() {
         body: JSON.stringify({
           ...form,
           color: filledPartials[0]?.color || '',
-          ...(pair ? { sizeDistribution: sizes } : { quantity: qty, sizeDistribution: {} }),
+          ...(sized ? { sizeDistribution: sizes } : { quantity: qty, sizeDistribution: {} }),
           colorPartials: filledPartials.length > 0 ? filledPartials : null,
         }),
       });
@@ -175,10 +184,10 @@ export default function NewOrderPage() {
 
           {/* Size distribution */}
           <div className="bg-white rounded-xl p-5 shadow-card space-y-3 border border-ink-200/80">
-            {pair ? (
+            {sized ? (
               <>
                 <h2 className="font-semibold text-ink-700">{tp('Beden Dağılımı')}</h2>
-                <SizeTable value={sizes} onChange={setSizes} />
+                <SizeTable value={sizes} onChange={setSizes} sizes={productSizes} />
               </>
             ) : (
               <>
