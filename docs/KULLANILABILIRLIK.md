@@ -1,6 +1,6 @@
 # Kullanılabilirlik denemesi ve öneriler (23 Aralık 2026)
 
-Program beş firma tipiyle, boş bir firmadan başlanarak denendi. Önerilerin **tamamı web'de yapıldı**, PR'lar `dev`'e birleştirilmeyi bekliyor:
+Program beş firma tipiyle, boş bir firmadan başlanarak denendi. Önerilerin **tamamı web'de yapıldı**, hepsi `dev`'de:
 
 | Öneri | PR |
 | --- | --- |

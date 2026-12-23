@@ -75,13 +75,13 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-78c | Beden, hizmet kalemi, sipariş aşamaları | İsteğe bağlı beden (S, M, L), stoksuz hizmet kalemi, firma tipine göre aşama adları | L | dev'de [#219](https://github.com/ozkulfurkan/taban/pull/219) |
 | G-78d | Metinler ve tanıtım sayfası | Her işletmeye seslenen metinler (TR + EN), tanıtım ve giriş sayfası | M | dev'de [#220](https://github.com/ozkulfurkan/taban/pull/220) |
 | G-78e | Mobil uyarlama | Aynı profil mobilde; sürüm 1.0.10 | L | PR [#221](https://github.com/ozkulfurkan/taban/pull/221) |
-| G-79a | Kayıttan sonra detay sayfası | Satış, alış, iade, hammadde, personel, fasoncu, fason ve portal siparişi kendi detayını açar; "kaydedildi" kutusu; reddedilen kayıtta mesaj. Migration yok | M | PR [#222](https://github.com/ozkulfurkan/taban/pull/222) |
-| G-79b | Beş firma tipiyle deneme: bulunan hatalar | Hammadde ekstresi, iadede stok düşümü, son alış fiyatı, ilk gün kuru, muhasebe açılış sayfası, metinler. Öneriler: `docs/KULLANILABILIRLIK.md`. Migration yok | M | PR [#223](https://github.com/ozkulfurkan/taban/pull/223) |
-| G-80a | Ekran sadeleştirme (Ö-3, 4, 10–16) | İlk adımlar kartı, satış detayında "Diğer" menüsü, ilk formda beden, tek sözcük "Satış", telefonda kartlar, "Kısmen sevk edildi". Migration yok | M | PR [#224](https://github.com/ozkulfurkan/taban/pull/224) |
-| G-80b | Satış ve ekstre PDF'i (Ö-1) | Proforma tasarımında; firma adı, logo, birim. Migration yok | M | PR [#225](https://github.com/ozkulfurkan/taban/pull/225) |
-| G-80c | Peşin tahsilat, "Kaydet ve yeni", Teklif → proforma (Ö-5, Ö-17) | Tahsilat satışla aynı işlemde yazılır. Migration yok | M | PR [#226](https://github.com/ozkulfurkan/taban/pull/226) |
-| G-80d | Üretimden stok girişi, fasonda ondalık ve hammadde seçimi (Ö-2, Ö-9) | Hammadde satışta (varsayılan) ya da üretimde düşer. **Migration:** `20270102000001_uretim_cevrim_beden_tekrar` | L | PR [#227](https://github.com/ozkulfurkan/taban/pull/227) |
-| G-80e | Birim çevrimi, beden bazında stok, tekrarlayan satış (Ö-6, 7, 8) | Taban ve hammaddecide görünmez. SQL G-80d ile gelir | L | PR [#228](https://github.com/ozkulfurkan/taban/pull/228) |
+| G-79a | Kayıttan sonra detay sayfası | Satış, alış, iade, hammadde, personel, fasoncu, fason ve portal siparişi kendi detayını açar; "kaydedildi" kutusu; reddedilen kayıtta mesaj. Migration yok | M | dev'de [#222](https://github.com/ozkulfurkan/taban/pull/222) |
+| G-79b | Beş firma tipiyle deneme: bulunan hatalar | Hammadde ekstresi, iadede stok düşümü, son alış fiyatı, ilk gün kuru, muhasebe açılış sayfası, metinler. Öneriler: `docs/KULLANILABILIRLIK.md`. Migration yok | M | dev'de [#223](https://github.com/ozkulfurkan/taban/pull/223) |
+| G-80a | Ekran sadeleştirme (Ö-3, 4, 10–16) | İlk adımlar kartı, satış detayında "Diğer" menüsü, ilk formda beden, tek sözcük "Satış", telefonda kartlar, "Kısmen sevk edildi". Migration yok | M | dev'de [#224](https://github.com/ozkulfurkan/taban/pull/224) |
+| G-80b | Satış ve ekstre PDF'i (Ö-1) | Proforma tasarımında; firma adı, logo, birim. Migration yok | M | dev'de [#225](https://github.com/ozkulfurkan/taban/pull/225) |
+| G-80c | Peşin tahsilat, "Kaydet ve yeni", Teklif → proforma (Ö-5, Ö-17) | Tahsilat satışla aynı işlemde yazılır. Migration yok | M | dev'de [#226](https://github.com/ozkulfurkan/taban/pull/226) |
+| G-80d | Üretimden stok girişi, fasonda ondalık ve hammadde seçimi (Ö-2, Ö-9) | Hammadde satışta (varsayılan) ya da üretimde düşer. **Migration:** `20270102000001_uretim_cevrim_beden_tekrar` | L | dev'de [#227](https://github.com/ozkulfurkan/taban/pull/227) |
+| G-80e | Birim çevrimi, beden bazında stok, tekrarlayan satış (Ö-6, 7, 8) | Taban ve hammaddecide görünmez. SQL G-80d ile gelir | L | dev'de [#228](https://github.com/ozkulfurkan/taban/pull/228) |
 
 ## Mobilde bekleyenler
 
