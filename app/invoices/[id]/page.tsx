@@ -2,6 +2,7 @@
 
 import { companyProfile } from '@/lib/company-profile';
 import { useSession } from 'next-auth/react';
+import { docText, pdfName } from '@/lib/doc-share-text';
 import { baseNote, shownLine } from '@/lib/pack';
 import { sizeWord } from '@/lib/sizes';
 import { isPairUnit } from '@/lib/order-units';
@@ -203,6 +204,8 @@ export default function InvoiceDetailPage() {
 
         {justSaved && (
           <SavedStrip testId="invoice-saved" onClose={closeSaved}
+            onPrint={() => openPdf(invoice)}
+            share={{ pdfUrl: `/api/invoices/${invoice.id}/pdf`, fileName: pdfName(invoice.invoiceNo), phone: invoice.customer?.phone, text: docText({ name: invoice.customer?.name, what: invoice.isReturn ? 'iade belgeniz' : 'satış belgeniz', no: invoice.invoiceNo, total: invoice.total, currency: invoice.currency }) }}
             title={invoice.isReturn ? 'İade kaydedildi.' : 'Satış kaydedildi.'} detail={`${invoice.invoiceNo ?? ''} · ${fmt(invoice.total)} ${invoice.currency}`}
             actions={[
               { label: invoice.isReturn ? 'Yeni iade' : 'Yeni satış', icon: <Plus className="w-4 h-4" />, testId: 'invoice-saved-new', href: `${invoice.isReturn ? '/invoices/return' : '/invoices/new'}${invoice.customerId ? `?customerId=${invoice.customerId}` : ''}`, primary: true },

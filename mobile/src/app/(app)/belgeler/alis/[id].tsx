@@ -83,7 +83,7 @@ function IncomingPdfs({ doc }: { doc: NonNullable<Purchase['incomingDocument']> 
 const styles = StyleSheet.create({ line: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 } });
 
 export default function PurchaseDetail() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, yeni } = useLocalSearchParams<{ id: string; yeni?: string }>();
   const q = useApi<Purchase>(`/api/purchases/${id}`);
   // Cariler sekmesinden açıldıysa yeni belge de orada açılır (geri tuşu cariye döner)
   const inCariler = (useSegments() as string[]).includes('cariler');
@@ -98,6 +98,8 @@ export default function PurchaseDetail() {
         refreshing={q.isRefetching}
         onRefresh={() => { void q.refetch(); }}
         doc={{
+          pdfPath: `/api/purchases/${p.id}/pdf`,
+          justSaved: yeni ? (p.isReturn ? 'İade kaydedildi' : 'Alış kaydedildi') : null,
           title: p.isReturn ? 'Tedarikçiye İade' : 'Alış',
           number: no,
           date: p.date,

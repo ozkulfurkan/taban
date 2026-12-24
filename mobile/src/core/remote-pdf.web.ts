@@ -8,3 +8,6 @@ export async function shareRemotePdf(path: string, _name: string) {
   const url = URL.createObjectURL(await res.blob());
   window.open(url, '_blank');
 }
+
+/** Web önizlemesi: PDF yeni sekmede açılır, oradan yazdırılır */
+export const printRemotePdf = (path: string, name: string) => shareRemotePdf(path, name);

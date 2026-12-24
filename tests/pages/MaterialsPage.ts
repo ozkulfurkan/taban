@@ -14,7 +14,7 @@ export class MaterialsPage {
   }
 
   async openAddModal() {
-    const btn = this.page.getByRole('button', { name: /ekle|yeni|add|new/i }).first();
+    const btn = this.page.getByTestId('material-add');
     await btn.waitFor({ state: 'visible', timeout: 8000 });
     await btn.click();
     await this.page.waitForTimeout(500);

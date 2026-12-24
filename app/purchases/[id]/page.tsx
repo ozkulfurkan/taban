@@ -5,6 +5,7 @@ import { proformaSizes } from '@/lib/proforma';
 import { useEffect, useState, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { docText, pdfName } from '@/lib/doc-share-text';
 import AppShell from '@/app/components/app-shell';
 import { formatDate } from '@/lib/time';
 import DetailHeader, { PRIMARY_BTN, SECONDARY_BTN } from '@/app/components/detail-header';
@@ -135,6 +136,8 @@ export default function PurchaseDetailPage() {
 
         {justSaved && (
           <SavedStrip testId="purchase-saved" onClose={closeSaved}
+            onPrint={() => window.open(`/api/purchases/${purchase.id}/pdf`, '_blank', 'noopener')}
+            share={{ pdfUrl: `/api/purchases/${purchase.id}/pdf`, fileName: pdfName(purchase.invoiceNo, 'alis'), phone: purchase.supplier?.phone, text: docText({ name: purchase.supplier?.name, what: purchase.isReturn ? 'iade belgemiz' : 'alış kaydımız', no: purchase.invoiceNo, total: purchase.total, currency: purchase.currency }) }}
             title={purchase.isReturn ? 'İade kaydedildi.' : 'Alış kaydedildi.'} detail={`${purchase.invoiceNo ? `${purchase.invoiceNo} · ` : ''}${fmt(purchase.total)} ${purchase.currency}`}
             actions={[
               { label: purchase.isReturn ? 'Yeni iade' : 'Yeni alış', icon: <Plus className="w-4 h-4" />, testId: 'purchase-saved-new', href: `${purchase.isReturn ? '/purchases/return' : '/purchases/new'}?supplierId=${purchase.supplierId}`, primary: true },

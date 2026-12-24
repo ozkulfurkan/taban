@@ -298,4 +298,10 @@ export const APP_EN: Record<string, string> = {
   'Sipariş gönderilemedi': 'The order could not be sent',
   'Kalemi sil': 'Remove item',
   'Siparişi gönder · {x}': 'Send order · {x}',
+  'Yeni': 'New',
+  'Ne ekleyeceksiniz?': 'What would you like to add?',
+  'Satış': 'Sale',
+  'Tahsilat': 'Payment received',
+  'Müşteri': 'Customer',
+  'Hangi müşteriden?': 'From which customer?',
 };

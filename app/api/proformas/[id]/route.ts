@@ -21,7 +21,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
   if (!user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const p = await prisma.proforma.findFirst({
     where: { id: params.id, companyId: user.companyId },
-    include: { customer: { select: { id: true, name: true, email: true, currency: true, isForeign: true } }, invoice: { select: { id: true, invoiceNo: true } } },
+    include: { customer: { select: { id: true, name: true, email: true, phone: true, currency: true, isForeign: true } }, invoice: { select: { id: true, invoiceNo: true } } },
   });
   if (!p) return NextResponse.json({ error: 'Proforma bulunamadı' }, { status: 404 });
   // Bu arada silinmiş ürünün kalemi serbest kalem olarak döner: düzenleme ve satışa çevirme takılmaz
