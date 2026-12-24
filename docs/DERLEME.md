@@ -9,10 +9,13 @@ mobil uygulamayı etkileyen **10 iş** (hata düzeltmesi ya da yeni geliştirme)
 - Her derlemeden sonra sayaç sıfırlanır ve aşağıya not edilir.
 - **Sürüm numarası:** App Store'da yayınlanan sürüme yeni derleme gönderilemez. Her mağaza derlemesinden önce `mobile/app.json` içindeki `version` artırılır (1.0.1, 1.0.2…). Derleme numarasını EAS kendisi artırır.
 
-## Derleme bekleyen mobil işler: 0 / 10
+## Derleme bekleyen mobil işler: 3 / 10
 
 | İş | Açıklama | PR |
 | --- | --- | --- |
+| G-84 | "+ Yeni" düğmesi, kayıttan sonra WhatsApp ve Yazdır | [#235](https://github.com/ozkulfurkan/taban/pull/235) |
+| G-85 | Geciken alacaklar ekranı | [#236](https://github.com/ozkulfurkan/taban/pull/236) |
+| G-87 | Giderler ekranı (SQL bekliyor) | [#238](https://github.com/ozkulfurkan/taban/pull/238) |
 
 iOS 1.0.10 ile gönderildi; **Android henüz derlenmedi** (son Android sürümü 1.0.9, versionCode 8).
 
