@@ -6,7 +6,7 @@ import { translations } from '../../lib/i18n/translations';
 
 const hrefs = (u: NavUser) => { const n = buildNav(u); return navLinks([...n.main, ...n.footer]).map(l => l.href).sort(); };
 const COMMON = ['/dashboard', '/customers', '/suppliers', '/invoices', '/purchases', '/purchases/incoming', '/raporlar', '/orders', '/sevkiyat',
-  '/verilen-siparisler', '/samples', '/products', '/accounts', '/cek-portfolyo', '/makbuzlar', '/personnel', '/settings'];
+  '/verilen-siparisler', '/samples', '/products', '/accounts', '/geciken-alacaklar', '/cek-portfolyo', '/makbuzlar', '/personnel', '/settings'];
 const PRODUCER = ['/maliyet', '/materials', '/subcontractors', '/subcontractor-orders'];
 const MANAGER = ['/portal-admin', '/settings/efatura', '/settings/users'];
 const owner: NavUser = { role: 'COMPANY_OWNER' };
