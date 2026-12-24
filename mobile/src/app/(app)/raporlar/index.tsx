@@ -20,6 +20,7 @@ export default function Raporlar() {
   const c = useTheme();
   // Tutarlı rapor web'deki gibi ayrı izin ister
   const canReport = useCanSee('reports');
+  const canOverdue = useCanSee('customers');
   const d = useApi<Dashboard>('/api/dashboard');
   const portfoy = useApi<CekTotals>('/api/cek', { durum: 'PORTFOY' });
   const bankada = useApi<CekTotals>('/api/cek', { durum: 'BANKAYA_VERILDI' });
@@ -50,6 +51,13 @@ export default function Raporlar() {
           <Card onPress={() => router.push('/raporlar/satis-alis')} testID="report-sales-purchases" style={{ gap: 4 }}>
             <T style={{ fontWeight: '600' }}>Satış ve Alış raporu</T>
             <T variant="small">Hangi üründen ne kadar satıldı, kim ne kadar aldı; dönem seçin, PDF olarak paylaşın.</T>
+          </Card>
+        ) : null}
+
+        {canOverdue ? (
+          <Card onPress={() => router.push('/raporlar/gecikenler')} testID="report-overdue" style={{ gap: 4 }}>
+            <T style={{ fontWeight: '600' }}>Geciken alacaklar</T>
+            <T variant="small">Kimin ne kadar borcu kaç gün gecikti; WhatsApp’tan hatırlatın.</T>
           </Card>
         ) : null}
 

@@ -13,6 +13,7 @@ export type AccessUser = {
 export const PAGE_KEYS: Array<[string, string | string[]]> = [
   ['/dashboard', 'dashboard'],
   ['/customers', 'customers'],
+  ['/geciken-alacaklar', 'customers'],
   ['/suppliers', 'suppliers'],
   // Verilen (hammadde) siparişleri: tedarikçi izni ya da yalnız "Hammadde siparişi ver" izni
   ['/verilen-siparisler', ['suppliers', 'material-orders']],
@@ -56,6 +57,8 @@ const API_PAGE_KEYS: Array<[string, string | string[]]> = [
   // Sevk fişi: Sevkiyat ekranı (nakliyeci) ve sipariş detayındaki sevkiyat (Siparişler izni)
   ['/api/dispatches', ['sevkiyat', 'orders']],
   ['/api/reports', 'reports'],
+  // Geciken alacaklar: tüm müşterilerin borcu
+  ['/api/overdue', 'customers'],
   ['/api/product-costs', 'products'],
   // Depo listesi (/api/warehouses GET) satış ve alış ekranlarında da kullanılır; ayrıntı ve taşıma ürün / hammadde izni ister
   ['/api/warehouses/', ['products', 'materials']],

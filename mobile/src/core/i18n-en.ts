@@ -303,5 +303,6 @@ export const APP_EN: Record<string, string> = {
   'Satış': 'Sale',
   'Tahsilat': 'Payment received',
   'Müşteri': 'Customer',
+  'Gecikenler': 'Overdue',
   'Hangi müşteriden?': 'From which customer?',
 };

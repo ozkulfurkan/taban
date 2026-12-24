@@ -20,3 +20,26 @@ export function allocate(docs: Doc[], creditByParty: Map<string, number>, today 
   return out;
 }
 
+
+export type Debit = { id: string; date: Date; dueDate: Date | null; amount: number };
+
+/**
+ * Açık borçlar ve kalan tutarları. Ödemeler en eski borcu kapattığı için bakiye, en yeni borçlarda kalır:
+ * bakiye en yeniden geriye doğru dağıtılır. Kalanların toplamı her zaman bakiyeye eşittir (kuruşu kuruşuna).
+ * Bakiye yoksa ya da müşteri alacaklıysa liste boştur. Sonuç en eskiden yeniye sıralıdır.
+ */
+export function openDebts<T extends Debit>(debits: T[], balance: number): Array<T & { remaining: number }> {
+  let left = Math.round(balance * 100);
+  const out: Array<T & { remaining: number }> = [];
+  const sorted = debits.filter(d => Math.round(d.amount * 100) > 0)
+    .sort((a, b) => b.date.getTime() - a.date.getTime() || b.id.localeCompare(a.id));
+  for (const d of sorted) {
+    if (left <= 0) break;
+    const take = Math.min(left, Math.round(d.amount * 100));
+    out.push({ ...d, remaining: take / 100 });
+    left -= take;
+  }
+  // Eski kayıtlardaki kuruş altı tutarlardan kalan fark en eski açık borca yazılır
+  if (left > 0 && out.length) out[out.length - 1].remaining = Math.round(out[out.length - 1].remaining * 100 + left) / 100;
+  return out.reverse();
+}

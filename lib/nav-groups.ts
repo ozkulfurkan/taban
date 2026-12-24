@@ -58,6 +58,7 @@ export function buildNav(user: NavUser | null | undefined): { main: NavItem[]; f
       ]),
     group('finance', 'groupFinance', [
       ['/accounts', 'accounts'],
+      ['/geciken-alacaklar', 'overdue'],
       ['/cek-portfolyo', 'checkPortfolio'],
       ['/makbuzlar', 'receipts'],
     ]),
