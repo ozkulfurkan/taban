@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Switch, View } from 'react-native';
 import { KeyboardScroll, KeyboardSheet } from '@/components/keyboard-modal';
 
 import { OrderDetailBody } from '@/components/order-detail';
+import { OrderMessages } from '@/components/order-messages';
 import { Sheet } from '@/components/sheet';
 import { DateField } from '@/components/date-field';
 import { EDocCard } from '@/components/edoc-card';
@@ -35,6 +36,8 @@ type Incoming = PortalOrder & {
   link?: { buyerCompany?: { name: string } | null } | null;
   /** Sipariş tümüyle satışa çevrildiyse sevkiyatlar ayrıca cariye işlenmez */
   invoiceId?: string | null;
+  /** Mesajlaşılacak karşı taraf var mı (portal hesabı ya da firma ağı) */
+  messaging?: boolean; counterparty?: 'network' | 'portal' | null;
 };
 
 // Gelen sipariş (satıcı): durum güncelleme, sevkiyat (sevk edilen gerçek miktar), iptal
@@ -167,8 +170,16 @@ export default function GelenSiparis() {
               onPress={() => { void shareOrdersPdf([o], { title: `Sipariş ${o.orderNo}`, companyName }).catch((e: any) => notify('PDF oluşturulamadı', e?.message ?? '')); }} />
             <Button title="Yazdır" icon="doc" variant="secondary" style={styles.action} testID="order-print"
               onPress={() => { void printOrders([o], { title: `Sipariş ${o.orderNo}`, companyName }).catch((e: any) => notify('Yazdırılamadı', e?.message ?? '')); }} />
+            {/* Etiketi sipariş düzenleyebilen basar; usta kolinin içini okutarak görür */}
+            {!profile.recipe || closed ? null : canWrite
+              ? <Button title="Koli etiketi" icon="barcode" variant="secondary" style={styles.action} onPress={() => router.push(`/koli/etiket?orderId=${o.id}`)} testID="order-koli" />
+              : <Button title="Koli okut" icon="barcode" variant="secondary" style={styles.action} onPress={() => router.push('/koli/okut')} testID="order-koli-scan" />}
           </View>
         </OrderDetailBody>
+        {canWrite && o.messaging ? (
+          <OrderMessages endpoint={`/api/orders/${o.id}/messages`} viewer="staff" listKey="/api/orders" onChanged={refresh}
+            subtitle={`${o.counterparty === 'network' ? 'Firma ağı' : 'Müşteri portalı'} · ${o.customer?.name ?? ''}`} />
+        ) : null}
         {canWrite && hasShipments ? <ShipmentsCari order={o} onDone={refresh} canDelete={canDelete} /> : null}
         {o.status !== 'SHIPPED' && !closed ? <MaterialNeedsCard order={o} /> : null}
       </Screen>

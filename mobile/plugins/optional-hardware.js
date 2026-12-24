@@ -4,7 +4,8 @@
 // Burada bu özellikler isteğe bağlı (required=false) işaretlenir; birleştirme sırasında bizimki geçerli olur.
 const { withAndroidManifest } = require('@expo/config-plugins');
 
-const OPTIONAL = ['android.hardware.screen.portrait', 'android.hardware.wifi'];
+// CAMERA izni (fotoğraf, koli barkodu) kamerayı zorunlu donanım saydırır; kamerasız cihaz barkodu elle yazar.
+const OPTIONAL = ['android.hardware.screen.portrait', 'android.hardware.wifi', 'android.hardware.camera', 'android.hardware.camera.autofocus'];
 
 module.exports = function withOptionalHardware(config) {
   return withAndroidManifest(config, cfg => {

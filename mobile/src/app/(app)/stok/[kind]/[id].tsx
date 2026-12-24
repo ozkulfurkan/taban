@@ -117,6 +117,10 @@ export default function StockDetail() {
 
         {kind === 'product' && canWrite && !noStock && isSized({ unit, sized: q.data!.product!.sized ?? null }) ? <SizeStockCard productId={id} unit={unit} sizes={productSizes({ unit, sizes: q.data!.product!.sizes } as any)} /> : null}
 
+        {kind === 'product' && canWrite && profile.recipe ? (
+          <Button title="Koli etiketi" icon="barcode" variant="secondary" onPress={() => router.push(`/koli/etiket?productId=${id}`)} testID="product-koli" />
+        ) : null}
+
         {kind === 'product' && canCost ? (
           <Button title="Maliyet ve kâr" icon="calculator" variant="secondary" onPress={() => router.push(`/maliyet/${id}`)} testID="product-cost" />
         ) : null}

@@ -25,6 +25,8 @@ export type CatalogProduct = {
   purchased?: { count: number; lastAt: string } | null;
   /** Fotoğraf sürümü (yoksa fotoğraf yok); katalog adresinin altında /{id}/image */
   imageUpdatedAt?: string | null;
+  /** Firma portalda fiyat gösteriyorsa müşterinin fiyatı */
+  price?: { unitPrice: number; currency: string } | null;
 };
 
 export type OrderItem = {
@@ -46,6 +48,12 @@ export type PortalOrder = {
   requestedDeliveryDate?: string | null; confirmedDeliveryDate?: string | null;
   /** Satıcının onay zamanı ("Alındı" adımında onay bekliyor / onaylandı) */
   confirmedAt?: string | null;
+  /** Portal / liste: siparişin nereden geldiği, karşı tarafın okunmamış mesajları ve yanıt bekleyen talep */
+  source?: 'portal' | 'network' | 'firm';
+  unreadMessages?: number;
+  openRequest?: 'CANCEL_REQUEST' | 'CHANGE_REQUEST' | null;
+  /** Firma portalda fiyat gösteriyorsa: ürün kimliği → birim fiyat */
+  prices?: Record<string, { unitPrice: number; currency: string }> | null;
   product?: { id: string; name: string; code: string | null } | null;
   /** Gelen siparişte sevk edilmemiş kalan miktar ve onun hammadde kg'ı (reçete yoksa null) */
   remainingQty?: number | null; remainingKg?: number | null;

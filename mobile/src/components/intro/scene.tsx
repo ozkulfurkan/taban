@@ -5,6 +5,7 @@ import Svg, { ClipPath, Defs, LinearGradient, Path, RadialGradient, Rect, Stop }
 import { Colors } from '@/constants/theme';
 import { HALF_GAP, SHOE, coverScale, footPose, landings, smooth, type Foot, type Timeline } from './gait';
 import { Footprint, Shoe, ShoeShadow, outlinePath } from './shoe';
+import { useT } from '@/core/i18n';
 
 // Açılış sahnesi: tüm hareket tek süreden (t, ms) türer. Zemin, ayakkabı biçiminde delinip büyüyen bir perdedir;
 // delikten arkadaki uygulama görünür.
@@ -165,6 +166,7 @@ export function IntroScene({ t, tl, name }: { t: SharedValue<number>; tl: Timeli
     const k = smooth(60, 300, t.value);
     return { opacity: 1 - k, transform: [{ scale: 1 - 0.25 * k }] };
   });
+  const say = useT();
   const greet = useAnimatedStyle(() => {
     const k = smooth(greetAt, greetAt + 380, t.value);
     return { opacity: k, transform: [{ translateY: (1 - k) * 16 }] };
@@ -177,7 +179,7 @@ export function IntroScene({ t, tl, name }: { t: SharedValue<number>; tl: Timeli
         {tl.prints.map(p => <Print key={p.letter} t={t} tl={tl} l={l} {...p} />)}
         {landings(tl).map(d => <Dust key={`${d.foot}${d.at}`} t={t} l={l} foot={d.foot} at={d.at} y={d.y} />)}
         <Animated.View style={[styles.greet, { bottom: l.top + 30 * l.u }, greet]}>
-          <Text style={[styles.hello, { fontSize: 21 * l.u }]} numberOfLines={1}>{name ? `Hoş geldiniz, ${name}` : 'Hoş geldiniz'}</Text>
+          <Text style={[styles.hello, { fontSize: 21 * l.u }]} numberOfLines={1}>{name ? say('Hoş geldiniz, {name}', { name }) : say('Hoş geldiniz')}</Text>
         </Animated.View>
       </Animated.View>
       <Walker t={t} tl={tl} l={l} foot="L" label="SOLE" />

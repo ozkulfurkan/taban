@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Card, ErrorState, Loading, Screen, Section, T } from '@/components/ui';
 import { formatDate, money } from '@/core/format';
+import { useCanSee } from '@/core/auth';
 import { useApi } from '@/core/query';
 import { useTheme } from '@/hooks/use-theme';
 import { daysToVade } from '@shared/cek';
@@ -17,6 +18,8 @@ type CekTotals = { totals: { currency: string; count: number; total: number }[] 
 // Raporlar: alacak/borç, kasa-banka, çek portföyü ve vadesi yaklaşan/geçmiş çekler (TL karşılıkları firma kuruyla)
 export default function Raporlar() {
   const c = useTheme();
+  // Tutarlı rapor web'deki gibi ayrı izin ister
+  const canReport = useCanSee('reports');
   const d = useApi<Dashboard>('/api/dashboard');
   const portfoy = useApi<CekTotals>('/api/cek', { durum: 'PORTFOY' });
   const bankada = useApi<CekTotals>('/api/cek', { durum: 'BANKAYA_VERILDI' });
@@ -42,6 +45,13 @@ export default function Raporlar() {
           <Metric label="Net (alacak − borç)" value={money(net)} color={c.strongText} big />
           <T variant="small" color={c.strongText} style={{ opacity: 0.7 }}>Döviz bakiyeleri firma kuruyla TL karşılığına çevrilmiştir.</T>
         </Card>
+
+        {canReport ? (
+          <Card onPress={() => router.push('/raporlar/satis-alis')} testID="report-sales-purchases" style={{ gap: 4 }}>
+            <T style={{ fontWeight: '600' }}>Satış ve Alış raporu</T>
+            <T variant="small">Hangi üründen ne kadar satıldı, kim ne kadar aldı; dönem seçin, PDF olarak paylaşın.</T>
+          </Card>
+        ) : null}
 
         <Section title="Satış ve nakit">
           <Card style={{ gap: 12 }}>

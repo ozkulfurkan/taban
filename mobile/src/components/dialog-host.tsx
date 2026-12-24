@@ -8,6 +8,7 @@ import { setDialogListener, type DialogRequest, type Tone } from '@/core/dialog'
 import { useTheme } from '@/hooks/use-theme';
 import { Icon, type IconName } from './icon';
 import { T } from './ui';
+import { useT } from '@/core/i18n';
 
 // Uygulamanın temalı uyarı penceresi ve kısa bildirimi (core/dialog çağrılarını gösterir).
 // Pencereler sırayla açılır; başarı bildirimi pencereyi beklemeden üstte görünür.
@@ -47,6 +48,7 @@ export function DialogHost() {
 const TONE_ICON: Record<Tone, IconName> = { success: 'check', error: 'alert', info: 'info' };
 
 function DialogCard({ request, onDone }: { request: Modalish | null; onDone: (v: boolean) => void }) {
+  const t = useT();
   const c = useTheme();
   const scale = useSharedValue(0.92);
   const opacity = useSharedValue(0);
@@ -68,7 +70,7 @@ function DialogCard({ request, onDone }: { request: Modalish | null; onDone: (v:
   return (
     <Modal visible transparent animationType="fade" onRequestClose={cancel} statusBarTranslucent>
       <View style={styles.backdrop}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={isConfirm ? cancel : () => onDone(true)} accessibilityLabel="Kapat" />
+        <Pressable style={StyleSheet.absoluteFill} onPress={isConfirm ? cancel : () => onDone(true)} accessibilityLabel={t('Kapat')} />
         <Animated.View style={[styles.card, { backgroundColor: c.card, shadowColor: c.shadow }, cardStyle]} testID="dialog">
           <View style={[styles.icon, { backgroundColor: bg }]}>
             <Icon name={isConfirm && request.destructive ? 'trash' : TONE_ICON[tone]} size={26} color={fg} />
@@ -78,12 +80,12 @@ function DialogCard({ request, onDone }: { request: Modalish | null; onDone: (v:
           <View style={styles.buttons}>
             {isConfirm ? (
               <>
-                <DialogButton label="Vazgeç" onPress={cancel} color={c.text} bg={c.background} border={c.border} testID="dialog-cancel" />
+                <DialogButton label={t('Vazgeç')} onPress={cancel} color={c.text} bg={c.background} border={c.border} testID="dialog-cancel" />
                 <DialogButton label={request.ok} onPress={() => onDone(true)} color="#fff"
                   bg={request.destructive ? c.danger : c.primary} testID="dialog-ok" />
               </>
             ) : (
-              <DialogButton label="Tamam" onPress={() => onDone(true)} color="#fff" bg={tone === 'error' ? c.danger : c.primary} testID="dialog-ok" />
+              <DialogButton label={t('Tamam')} onPress={() => onDone(true)} color="#fff" bg={tone === 'error' ? c.danger : c.primary} testID="dialog-ok" />
             )}
           </View>
         </Animated.View>

@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { useScheme, useTheme } from '@/hooks/use-theme';
 import { Icon, type IconName } from './icon';
+import { useT } from '@/core/i18n';
 
 type TextVariant = 'title' | 'heading' | 'body' | 'label' | 'small' | 'money' | 'moneyLarge';
 
@@ -206,12 +207,13 @@ export function Loading() {
 }
 
 export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  const t = useT();
   const c = useTheme();
   return (
     <View style={[styles.center, { gap: 12 }]}>
       <Icon name="alert" size={28} color={c.warning} />
       <T style={{ textAlign: 'center' }}>{message}</T>
-      {onRetry ? <Button title="Tekrar dene" variant="secondary" onPress={onRetry} /> : null}
+      {onRetry ? <Button title={t('Tekrar dene')} variant="secondary" onPress={onRetry} /> : null}
     </View>
   );
 }
