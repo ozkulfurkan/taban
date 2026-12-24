@@ -24,7 +24,7 @@ const LINK_ICONS: Record<string, any> = {
   '/dashboard': LayoutDashboard, '/customers': Users, '/invoices': Receipt, '/orders': ClipboardList, '/sevkiyat': Truck,
   '/samples': PackageOpen, '/portal-admin': Globe, '/suppliers': Truck, '/purchases': ShoppingCart, '/purchases/incoming': FileCheck,
   '/verilen-siparisler': Send, '/products': BoxIcon, '/hesaplayici': Calculator, '/materials': Package, '/maliyet': Calculator,
-  '/subcontractors': Factory, '/subcontractor-orders': Factory, '/accounts': Landmark, '/geciken-alacaklar': Clock, '/cek-portfolyo': ScrollText, '/makbuzlar': FileCheck,
+  '/subcontractors': Factory, '/subcontractor-orders': Factory, '/accounts': Landmark, '/geciken-alacaklar': Clock, '/giderler': Wallet, '/cek-portfolyo': ScrollText, '/makbuzlar': FileCheck,
   '/personnel': UserCheck, '/raporlar': BarChart3, '/settings': Settings, '/settings/efatura': FileCheck, '/settings/users': UserCog,
   '/logs': ClipboardList, '/admin/destek': LifeBuoy, '/admin': Shield,
 };

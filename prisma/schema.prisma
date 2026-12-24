@@ -704,9 +704,12 @@ model Payment {
   date             DateTime
   method           String      @default("Nakit")
   notes            String?
+  /// Gider kategorisi (Kira, Elektrik…); yalnız carisiz kasa / banka çıkışında dolu (lib/expenses.ts)
+  expenseCategory  String?
   createdAt        DateTime    @default(now())
 
   @@index([companyId, date])
+  @@index([companyId, expenseCategory])
   @@index([customerId])
   @@index([supplierId])
   @@index([invoiceId])

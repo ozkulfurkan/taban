@@ -23,6 +23,8 @@ export const PAGE_KEYS: Array<[string, string | string[]]> = [
   ['/products', 'products'],
   ['/materials', 'materials'],
   ['/accounts', 'accounts'],
+  // Giderler kasadan çıkar: Hesaplarım izni
+  ['/giderler', 'accounts'],
   ['/cek-portfolyo', 'cek-portfolyo'],
   // Makbuzlar (tahsilat / tediye / çek iade): çek portföyü ya da cari izni
   ['/makbuzlar', ['cek-portfolyo', 'customers', 'suppliers', 'payments']],
@@ -59,6 +61,7 @@ const API_PAGE_KEYS: Array<[string, string | string[]]> = [
   ['/api/reports', 'reports'],
   // Geciken alacaklar: tüm müşterilerin borcu
   ['/api/overdue', 'customers'],
+  ['/api/expenses', 'accounts'],
   ['/api/product-costs', 'products'],
   // Toplu fiyat değişikliği
   ['/api/price-changes', 'products'],

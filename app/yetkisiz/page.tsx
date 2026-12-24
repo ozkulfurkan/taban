@@ -15,6 +15,7 @@ const NAV_LABELS: Record<string, [string, string]> = {
   '/materials': ['nav', 'rawMaterials'],
   '/accounts': ['nav', 'accounts'],
   '/geciken-alacaklar': ['nav', 'overdue'],
+  '/giderler': ['nav', 'expenses'],
   '/cek-portfolyo': ['nav', 'checkPortfolio'],
   '/settings': ['nav', 'settings'],
 };

@@ -51,3 +51,17 @@ export function defaultBucket(from: string, to: string): 'day' | 'week' | 'month
 }
 
 export const isDay = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
+
+// ---- Ay seçimi (YYYY-MM) ----
+export const isMonth = (s: unknown): s is string => typeof s === 'string' && /^20\d{2}-(0[1-9]|1[0-2])$/.test(s);
+export const thisMonth = (now = new Date()) => istanbulToday(now).slice(0, 7);
+export function shiftMonth(month: string, by: number) {
+  const [y, m] = month.split('-').map(Number);
+  return iso(utc(y, m - 1 + by, 1)).slice(0, 7);
+}
+export function monthRange(month: string) {
+  const [y, m] = month.split('-').map(Number);
+  return { from: `${month}-01`, to: iso(utc(y, m, 0)) };
+}
+export const monthLabel = (month: string) =>
+  new Intl.DateTimeFormat('tr-TR', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01T00:00:00Z`));

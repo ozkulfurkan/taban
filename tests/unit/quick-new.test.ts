@@ -7,7 +7,8 @@ import { docText, pdfName } from '../../lib/doc-share-text';
 const keys = (u: any) => quickNewItems(u).map(i => i.key);
 
 test('G-84: "+ Yeni" yetkiye göre süzülür', () => {
-  assert.deepEqual(keys({ role: 'COMPANY_OWNER' }), ['sale', 'collection', 'customer', 'product']);
+  assert.deepEqual(keys({ role: 'COMPANY_OWNER' }), ['sale', 'collection', 'expense', 'customer', 'product']);
+  assert.deepEqual(keys({ role: 'EDITOR', allowedPages: ['accounts'] }), ['expense']);
   assert.deepEqual(keys({ role: 'EDITOR', allowedPages: ['invoices', 'dashboard'] }), ['sale']);
   assert.deepEqual(keys({ role: 'EDITOR', allowedPages: ['customers'] }), ['collection', 'customer']);
   // Salt okunur, usta, nakliyeci ve portal: düğme yok
