@@ -23,7 +23,7 @@ export const REPORTS: ReportDef[] = [
     href: '/raporlar/numune', status: 'ready',
   },
   { key: 'aging', title: 'Geciken alacaklar', description: 'Kimin ne kadar borcu kaç gün gecikti; vadesi girilmemiş açık satışlar.', href: '/geciken-alacaklar', status: 'ready' },
-  { key: 'customer-sales', title: 'Müşteri bazında satış', description: 'En çok alan müşteriler, son alım ve dönem karşılaştırması.', href: null, status: 'soon' },
+  { key: 'customer-sales', title: 'Müşteri satış ve kârlılığı', description: 'En çok kim alıyor, kim azalttı ya da bıraktı, hangi müşteri kazandırıyor.', href: '/raporlar/musteri', status: 'ready' },
   { key: 'material-usage', title: 'Hammadde tüketimi', description: 'Satılan çiftlerin reçetesinden kg hammadde tüketimi.', general: 'Satılan ürünlerin reçetesinden hammadde tüketimi.', recipe: true, href: null, status: 'soon' },
   { key: 'profit', title: 'Aylık kâr', description: 'Satış − ürün maliyeti − giderler; ay ay ve ürün bazında.', href: '/raporlar/kar', status: 'ready' },
   { key: 'purchase-prices', title: 'Alış fiyatı trendi', description: 'Tedarikçi ve hammadde bazında ortalama alış fiyatı.', href: null, status: 'soon' },

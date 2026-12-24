@@ -1,6 +1,7 @@
 // Rapor dışa aktarma (Excel, PDF). Değerler sunucunun hesapladığı rapordan gelir; burada yalnız dosyaya yazılır.
 // Dosyada uygulanan filtreler ve kullanılan kur bilgisi de yer alır.
 import { fmtMoney, fmtQty } from './registry';
+import type { CustomerRow } from './customer-rows';
 import { addJsPdfFooter } from '@/lib/pdf-footer';
 
 export type ExportInput = {
@@ -40,6 +41,22 @@ export async function exportExcel(p: ExportInput) {
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head, ...body]), 'Satırlar');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Filtreler ve kur'], ...p.filters.map(f => [f]), [`Kur: ${p.rateNote}`]]), 'Filtreler ve kur');
   XLSX.writeFile(wb, `${fileName(p.title)}.xlsx`);
+}
+
+/** Müşteri satış ve kârlılığı: ekrandaki (süzülmüş, sıralanmış) satırlar. Tutarlar TL, KDV hariç */
+export async function exportCustomersExcel(p: { from: string; to: string; notes: string[]; rows: CustomerRow[] }) {
+  const XLSX = await import('xlsx');
+  const sum = (f: (r: CustomerRow) => number) => Math.round(p.rows.reduce((s, r) => s + f(r), 0) * 100) / 100;
+  const ws = XLSX.utils.aoa_to_sheet([
+    ['Müşteri', 'Net satış (TL)', 'Pay %', 'Önceki dönem (TL)', 'Değişim %', 'Satış sayısı', 'Son alım', 'Brüt kâr (TL)', 'Kâr oranı %', 'Maliyeti bilinmeyen satış (TL)'],
+    ...p.rows.map(r => [r.name, r.net, r.share, r.prevNet, r.change ?? '', r.docs, r.lastSale?.split('-').reverse().join('.') ?? '', r.profit ?? '', r.margin ?? '', r.unknown]),
+    ['Toplam', sum(r => r.net), '', sum(r => r.prevNet), '', sum(r => r.docs), '', sum(r => r.profit ?? 0), '', sum(r => r.unknown)],
+  ]);
+  ws['!cols'] = [32, 16, 8, 18, 11, 12, 12, 16, 12, 28].map(wch => ({ wch }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Müşteriler');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(p.notes.map(n => [n])), 'Notlar');
+  XLSX.writeFile(wb, `musteri-satis-kar-${p.from}-${p.to}.xlsx`);
 }
 
 // jsPDF'in yerleşik yazı tipi Türkçe karakter içermez (lib/statement-export.ts ile aynı dönüşüm)
