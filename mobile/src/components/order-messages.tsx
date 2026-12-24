@@ -8,6 +8,7 @@ import { confirm, notify } from '@/core/dialog';
 import { REQUEST_LABEL, type RequestKind } from '@/core/portal-orders';
 import { useApi } from '@/core/query';
 import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/core/i18n';
 
 type Msg = {
   id: string; kind: string; authorType: 'staff' | 'customer'; authorName: string; body: string; createdAt: string;
@@ -23,6 +24,7 @@ const stamp = (iso: string) => new Date(iso).toLocaleString('tr-TR', { timeZone:
 export function OrderMessages({ endpoint, viewer, listKey, subtitle, onChanged }: {
   endpoint: string; viewer: 'staff' | 'customer'; listKey: string; subtitle?: string; onChanged?: () => unknown;
 }) {
+  const t = useT();
   const c = useTheme();
   const qc = useQueryClient();
   const q = useApi<Msg[]>(endpoint);
@@ -43,41 +45,41 @@ export function OrderMessages({ endpoint, viewer, listKey, subtitle, onChanged }
       await api(endpoint, { method: 'POST', body: { body: text.trim() } });
       setText('');
       await q.refetch();
-    } catch (e: any) { notify('Mesaj gönderilemedi', e?.message ?? '', 'error'); } finally { setBusy(false); }
+    } catch (e: any) { notify(t('Mesaj gönderilemedi'), e?.message ?? '', 'error'); } finally { setBusy(false); }
   };
   const resolve = async (m: Msg, resolution: 'approved' | 'rejected') => {
     if (m.kind === 'CANCEL_REQUEST' && resolution === 'approved'
-      && !(await confirm('Sipariş iptal edilsin mi?', 'Talebi onaylarsanız sipariş iptal edilir ve müşteriye bildirim gider.', 'Onayla ve iptal et', true))) return;
+      && !(await confirm(t('Sipariş iptal edilsin mi?'), t('Talebi onaylarsanız sipariş iptal edilir ve müşteriye bildirim gider.'), t('Onayla ve iptal et'), true))) return;
     setBusy(true);
     try {
       await api(`${endpoint}/${m.id}/resolve`, { method: 'POST', body: { resolution, note: note.trim() || undefined } });
       setNote('');
       await q.refetch();
       await onChanged?.();
-      notify(resolution === 'approved' ? 'Talep onaylandı' : 'Talep reddedildi', 'Müşteriye bildirim gönderildi.', 'success');
-    } catch (e: any) { notify('Talep yanıtlanamadı', e?.message ?? '', 'error'); } finally { setBusy(false); }
+      notify(resolution === 'approved' ? t('Talep onaylandı') : t('Talep reddedildi'), t('Müşteriye bildirim gönderildi.'), 'success');
+    } catch (e: any) { notify(t('Talep yanıtlanamadı'), e?.message ?? '', 'error'); } finally { setBusy(false); }
   };
 
   return (
-    <Section title="Mesajlar">
+    <Section title={t('Mesajlar')}>
       <Card style={{ gap: 12 }} testID="order-messages">
         {subtitle ? <T variant="small" testID="order-messages-with">{subtitle}</T> : null}
         {open.map(m => (
           <View key={m.id} style={[styles.request, { borderColor: c.warning, backgroundColor: c.warningSoft }]} testID="open-request">
-            <T style={{ fontWeight: '700' }} color={c.warning}>{requestLabel(m.kind)} · {m.authorName}</T>
+            <T style={{ fontWeight: '700' }} color={c.warning}>{t(requestLabel(m.kind)!)} · {m.authorName}</T>
             <T>{m.body}</T>
-            <Field label="Müşteriye açıklama (isteğe bağlı)" value={note} onChangeText={setNote} testID="request-note" />
+            <Field label={t('Müşteriye açıklama (isteğe bağlı)')} value={note} onChangeText={setNote} testID="request-note" />
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Button title={m.kind === 'CANCEL_REQUEST' ? 'Onayla ve iptal et' : 'Onayla'} onPress={() => { void resolve(m, 'approved'); }} disabled={busy} style={{ flex: 1 }} testID="request-approve" />
-              <Button title="Reddet" variant="secondary" onPress={() => { void resolve(m, 'rejected'); }} disabled={busy} style={{ flex: 1 }} testID="request-reject" />
+              <Button title={m.kind === 'CANCEL_REQUEST' ? t('Onayla ve iptal et') : t('Onayla')} onPress={() => { void resolve(m, 'approved'); }} disabled={busy} style={{ flex: 1 }} testID="request-approve" />
+              <Button title={t('Reddet')} variant="secondary" onPress={() => { void resolve(m, 'rejected'); }} disabled={busy} style={{ flex: 1 }} testID="request-reject" />
             </View>
-            {m.kind === 'CHANGE_REQUEST' ? <T variant="small">Onay siparişi kendiliğinden değiştirmez; değişikliği web&apos;deki sipariş sayfasından yapın.</T> : null}
+            {m.kind === 'CHANGE_REQUEST' ? <T variant="small">{t('Onay siparişi kendiliğinden değiştirmez; değişikliği web\'deki sipariş sayfasından yapın.')}</T> : null}
           </View>
         ))}
 
-        {q.isLoading ? <T variant="small">Yükleniyor…</T>
-          : q.error ? <T variant="small" color={c.danger}>Mesajlar alınamadı. Ekranı aşağı çekip yenileyin.</T>
-          : list.length === 0 ? <T variant="small">Henüz mesaj yok.</T>
+        {q.isLoading ? <T variant="small">{t('Yükleniyor…')}</T>
+          : q.error ? <T variant="small" color={c.danger}>{t('Mesajlar alınamadı. Ekranı aşağı çekip yenileyin.')}</T>
+          : list.length === 0 ? <T variant="small">{t('Henüz mesaj yok.')}</T>
           : list.map(m => {
             const mine = m.authorType === viewer;
             const label = requestLabel(m.kind);
@@ -87,7 +89,7 @@ export function OrderMessages({ endpoint, viewer, listKey, subtitle, onChanged }
                 style={[styles.bubble, { alignSelf: mine ? 'flex-end' : 'flex-start', backgroundColor: mine ? c.primary : c.background }]}>
                 {label ? (
                   <T variant="small" color={mine ? c.primaryText : c.warning} style={{ fontWeight: '700' }}>
-                    {label} · {m.resolvedAt ? (m.resolution === 'approved' ? 'onaylandı' : 'reddedildi') : 'yanıt bekliyor'}
+                    {t(label)} · {m.resolvedAt ? (m.resolution === 'approved' ? t('onaylandı') : 'reddedildi') : t('yanıt bekliyor')}
                   </T>
                 ) : null}
                 <T color={fg}>{m.body}</T>
@@ -96,9 +98,9 @@ export function OrderMessages({ endpoint, viewer, listKey, subtitle, onChanged }
             );
           })}
 
-        <Field label="Mesajınız" value={text} onChangeText={setText} placeholder="Mesajınızı yazın…" multiline maxLength={2000}
+        <Field label={t('Mesajınız')} value={text} onChangeText={setText} placeholder={t('Mesajınızı yazın…')} multiline maxLength={2000}
           style={{ minHeight: 64, paddingTop: 12, textAlignVertical: 'top' }} testID="message-input" />
-        <Button title="Gönder" icon="send" variant="secondary" onPress={() => { void send(); }} loading={busy} disabled={!text.trim()} testID="message-send" />
+        <Button title={t('Gönder')} icon="send" variant="secondary" onPress={() => { void send(); }} loading={busy} disabled={!text.trim()} testID="message-send" />
       </Card>
     </Section>
   );

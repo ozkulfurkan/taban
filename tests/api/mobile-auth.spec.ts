@@ -38,6 +38,10 @@ test('firma kullanıcısı: giriş, oturum bilgisi ve Bearer ile API erişimi (y
   expect(me.status()).toBe(200);
   expect((await me.json()).user.email).toBe(A.ownerEmail);
 
+  // Dil: ayarlardan değişince açık oturumda da güncel hâli döner
+  expect((await anon.put('/api/settings', { headers: auth(body.token), data: { language: 'en' } })).ok()).toBeTruthy();
+  expect((await (await anon.get('/api/mobile/auth/me', { headers: auth(body.token) })).json()).user.language).toBe('en');
+
   const name = `Mobil Müşteri ${RUN}`;
   const created = await anon.post('/api/customers', { headers: auth(body.token), data: { name, currency: 'TRY' } });
   expect(created.ok(), await created.text()).toBeTruthy();

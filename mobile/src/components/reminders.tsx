@@ -17,6 +17,7 @@ import { Icon } from './icon';
 import { KeyboardScroll, KeyboardSheet } from './keyboard-modal';
 import { Picker } from './picker';
 import { Button, Card, Field, Section, T } from './ui';
+import { useT } from '@/core/i18n';
 
 // Ödeme hatırlatıcıları (web ile aynı uçlar): Panel kartı, cari detayındaki liste ve ekleme penceresi.
 // O gün TR 10:00'da atanan kişiye bildirim gelir; dokununca cari detayı açılır.
@@ -32,12 +33,13 @@ const tomorrow = () => reminderDayKey(new Date(Date.now() + 86_400_000));
 
 // Pencere açılınca kurulur (çağıran yalnız açıkken gösterir): alanlar hatırlatıcıdan ya da varsayılandan gelir
 function ReminderSheet({ onClose, party, reminder }: { onClose: () => void; party?: Party; reminder?: Reminder | null }) {
+  const t = useT();
   const c = useTheme();
   const qc = useQueryClient();
   const { user } = useAuth();
   const [date, setDate] = useState(() => (reminder ? reminderDayKey(reminder.dueDate) : tomorrow()));
   const [amount, setAmount] = useState(() => (reminder?.amount ? amountToInput(reminder.amount) : ''));
-  const [note, setNote] = useState(() => reminder?.note ?? (party?.kind === 'customer' ? 'Ödeme sözü' : ''));
+  const [note, setNote] = useState(() => reminder?.note ?? (party?.kind === 'customer' ? t('Ödeme sözü') : ''));
   const [userId, setUserId] = useState<string | null>(() => reminder?.userId ?? user?.id ?? null);
   const [pickUser, setPickUser] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -48,8 +50,8 @@ function ReminderSheet({ onClose, party, reminder }: { onClose: () => void; part
   const assignee = users.data?.find(u => u.id === userId);
   const save = async () => {
     setError('');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return setError('Tarih seçin.');
-    if (!note.trim()) return setError('Not yazın.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return setError(t('Tarih seçin.'));
+    if (!note.trim()) return setError(t('Not yazın.'));
     setSaving(true);
     try {
       const body = { date, note: note.trim(), amount: amount.trim() ? parseAmountInput(amount) : null, userId: userId ?? undefined };
@@ -57,9 +59,9 @@ function ReminderSheet({ onClose, party, reminder }: { onClose: () => void; part
       else await api(KEY, { method: 'POST', body: { ...body, ...(party ? { [party.kind === 'customer' ? 'customerId' : 'supplierId']: party.id } : {}) } });
       await qc.invalidateQueries({ queryKey: [KEY] });
       onClose();
-      notify(reminder ? 'Hatırlatıcı güncellendi' : 'Hatırlatıcı eklendi', `${reminderDayLabel(`${date}T09:00:00Z`)} günü saat 10:00'da bildirim gelir.`);
+      notify(reminder ? t('Hatırlatıcı güncellendi') : t('Hatırlatıcı eklendi'), t("{x} günü saat 10:00'da bildirim gelir.", { x: reminderDayLabel(`${date}T09:00:00Z`) }));
     } catch (e: any) {
-      setError(e?.message || 'Kaydedilemedi');
+      setError(e?.message || t('Kaydedilemedi'));
     } finally { setSaving(false); }
   };
 
@@ -67,27 +69,27 @@ function ReminderSheet({ onClose, party, reminder }: { onClose: () => void; part
     <>
       <KeyboardSheet visible onClose={onClose} testID="reminder-sheet" style={{ gap: Spacing.two }}>
         <KeyboardScroll contentContainerStyle={{ gap: Spacing.two }}>
-          <T variant="heading">{reminder ? 'Hatırlatıcıyı düzenle' : 'Hatırlatıcı ekle'}</T>
+          <T variant="heading">{reminder ? t('Hatırlatıcıyı düzenle') : t('Hatırlatıcı ekle')}</T>
           {party?.name || reminder?.partyName ? <T variant="small">{party?.name ?? reminder?.partyName}</T> : null}
-          <DateField label="Tarih" value={date} onChange={setDate} testID="reminder-date" />
-          <Field label={`Tutar (${currency}, isteğe bağlı)`} value={amount} onChangeText={v => setAmount(formatAmountInput(v))} keyboardType="decimal-pad" testID="reminder-amount" />
-          <Field label="Not" value={note} onChangeText={setNote} multiline placeholder="ör. Pazartesi havale yapacak" style={{ minHeight: 60, paddingTop: 12 }} testID="reminder-note" />
+          <DateField label={t('Tarih')} value={date} onChange={setDate} testID="reminder-date" />
+          <Field label={t('Tutar ({x}, isteğe bağlı)', { x: currency })} value={amount} onChangeText={v => setAmount(formatAmountInput(v))} keyboardType="decimal-pad" testID="reminder-amount" />
+          <Field label={t('Not')} value={note} onChangeText={setNote} multiline placeholder={t('ör. Pazartesi havale yapacak')} style={{ minHeight: 60, paddingTop: 12 }} testID="reminder-note" />
           {(users.data?.length ?? 0) > 1 ? (
             <Card onPress={() => setPickUser(true)} testID="reminder-user">
-              <T variant="label">Bildirim kime gitsin</T>
-              <T style={{ fontWeight: '600' }}>{assignee?.name ?? 'Ben'}{assignee?.id === user?.id ? ' (ben)' : ''}</T>
+              <T variant="label">{t('Bildirim kime gitsin')}</T>
+              <T style={{ fontWeight: '600' }}>{assignee?.name ?? t('Ben')}{assignee?.id === user?.id ? t(' (ben)') : ''}</T>
             </Card>
           ) : null}
-          <T variant="small">O gün saat 10:00&apos;da bildirim gelir; Panel&apos;de de görünür.</T>
+          <T variant="small">{t('O gün saat 10:00\'da bildirim gelir; Panel\'de de görünür.')}</T>
           {error ? <T color={c.danger}>{error}</T> : null}
-          <Button title="Kaydet" onPress={save} loading={saving} testID="reminder-save" />
-          <Button title="Vazgeç" variant="ghost" onPress={onClose} />
+          <Button title={t('Kaydet')} onPress={save} loading={saving} testID="reminder-save" />
+          <Button title={t('Vazgeç')} variant="ghost" onPress={onClose} />
         </KeyboardScroll>
       </KeyboardSheet>
       <Picker
         visible={pickUser}
-        title="Bildirim kime gitsin"
-        items={(users.data ?? []).map(u => ({ id: u.id, title: `${u.name || 'Kullanıcı'}${u.id === user?.id ? ' (ben)' : ''}` }))}
+        title={t('Bildirim kime gitsin')}
+        items={(users.data ?? []).map(u => ({ id: u.id, title: `${u.name || t('Kullanıcı')}${u.id === user?.id ? t(' (ben)') : ''}` }))}
         onPick={id => { setUserId(id); setPickUser(false); }}
         onClose={() => setPickUser(false)}
       />
@@ -96,6 +98,7 @@ function ReminderSheet({ onClose, party, reminder }: { onClose: () => void; part
 }
 
 function Row({ r, showParty, onEdit }: { r: Reminder; showParty: boolean; onEdit: () => void }) {
+  const t = useT();
   const c = useTheme();
   const qc = useQueryClient();
   const canWrite = useCanWrite();
@@ -105,7 +108,7 @@ function Row({ r, showParty, onEdit }: { r: Reminder; showParty: boolean; onEdit
     try {
       await api(`${KEY}/${r.id}`, { method: 'PATCH', body: { done: true } });
       await qc.invalidateQueries({ queryKey: [KEY] });
-    } catch (e: any) { notify('Kaydedilemedi', e?.message ?? ''); }
+    } catch (e: any) { notify(t('Kaydedilemedi'), e?.message ?? ''); }
   };
   const openParty = () => {
     if (r.customerId) router.push(`/cariler/customer/${r.customerId}`);
@@ -114,16 +117,16 @@ function Row({ r, showParty, onEdit }: { r: Reminder; showParty: boolean; onEdit
   return (
     <View style={[styles.row, { borderTopColor: c.border }]} testID="reminder-row">
       <Pressable style={{ flex: 1, gap: 2 }} onPress={showParty ? openParty : onEdit} accessibilityRole="button">
-        <T variant="small" color={tone} style={{ fontWeight: '700' }}>{b === 'today' ? 'Bugün' : reminderDayLabel(r.dueDate)}{b === 'overdue' ? ' · gecikti' : ''}</T>
+        <T variant="small" color={tone} style={{ fontWeight: '700' }}>{b === 'today' ? t('Bugün') : reminderDayLabel(r.dueDate)}{b === 'overdue' ? t(' · gecikti') : ''}</T>
         {showParty && r.partyName ? <T style={{ fontWeight: '600' }} numberOfLines={1}>{r.partyName}</T> : null}
         <T variant="small" numberOfLines={2}>{r.note}</T>
         {r.amount ? <T variant="small" style={{ fontWeight: '600' }}>{money(r.amount, r.currency || 'TRY')}</T> : null}
       </Pressable>
       {canWrite ? (
-        <Pressable onPress={done} accessibilityRole="button" accessibilityLabel="Tamamlandı" hitSlop={8} testID="reminder-done"
+        <Pressable onPress={done} accessibilityRole="button" accessibilityLabel={t('Tamamlandı')} hitSlop={8} testID="reminder-done"
           style={[styles.done, { borderColor: c.success, backgroundColor: c.successSoft }]}>
           <Icon name="check" size={16} color={c.success} />
-          <T variant="small" color={c.success} style={{ fontWeight: '600' }}>Tamam</T>
+          <T variant="small" color={c.success} style={{ fontWeight: '600' }}>{t('Tamam')}</T>
         </Pressable>
       ) : null}
     </View>
@@ -132,6 +135,7 @@ function Row({ r, showParty, onEdit }: { r: Reminder; showParty: boolean; onEdit
 
 /** Panel kartı: geciken ve bugünkü hatırlatıcılar öne çıkar; önümüzdeki 7 gün altta */
 export function RemindersCard() {
+  const t = useT();
   const c = useTheme();
   const canWrite = useCanWrite();
   const q = useApi<Reminder[]>(KEY, undefined, { retry: false });
@@ -141,19 +145,19 @@ export function RemindersCard() {
   const urgent = shown.filter(r => reminderBucket(r.dueDate) !== 'week').length;
   return (
     <Section
-      title={urgent ? `Hatırlatıcılar · ${urgent} bugün/geciken` : 'Hatırlatıcılar'}
+      title={urgent ? t('Hatırlatıcılar · {n} bugün/geciken', { n: urgent }) : t('Hatırlatıcılar')}
       action={canWrite ? (
         <Pressable onPress={() => setSheet({})} accessibilityRole="button" hitSlop={8} testID="home-reminder-add" style={styles.add}>
           <Icon name="plus" size={16} color={c.primary} />
-          <T color={c.primary} style={{ fontWeight: '600' }}>Ekle</T>
+          <T color={c.primary} style={{ fontWeight: '600' }}>{t('Ekle')}</T>
         </Pressable>
       ) : undefined}
     >
       <Card style={{ paddingVertical: 4, gap: 0 }} testID="home-reminders">
         {shown.length ? shown.slice(0, 8).map(r => <Row key={r.id} r={r} showParty onEdit={() => setSheet({ reminder: r })} />) : (
-          <T variant="small" style={{ paddingVertical: 10 }}>Önümüzdeki 7 gün için hatırlatıcı yok. Müşteri sayfasından ödeme sözü ekleyebilirsiniz.</T>
+          <T variant="small" style={{ paddingVertical: 10 }}>{t('Önümüzdeki 7 gün için hatırlatıcı yok. Müşteri sayfasından ödeme sözü ekleyebilirsiniz.')}</T>
         )}
-        {shown.length > 8 ? <T variant="small" style={{ paddingVertical: 8 }}>+{shown.length - 8} hatırlatıcı daha</T> : null}
+        {shown.length > 8 ? <T variant="small" style={{ paddingVertical: 8 }}>{t('+{n} hatırlatıcı daha', { n: shown.length - 8 })}</T> : null}
       </Card>
       {sheet ? <ReminderSheet onClose={() => setSheet(null)} reminder={sheet.reminder} /> : null}
     </Section>
@@ -162,6 +166,7 @@ export function RemindersCard() {
 
 /** Cari detayındaki liste ve "Hatırlatıcı ekle" */
 export function PartyReminders({ party }: { party: Party }) {
+  const t = useT();
   const c = useTheme();
   const canWrite = useCanWrite();
   const q = useApi<Reminder[]>(KEY, { [party.kind === 'customer' ? 'customerId' : 'supplierId']: party.id }, { retry: false });
@@ -170,11 +175,11 @@ export function PartyReminders({ party }: { party: Party }) {
   if (q.error) return null;
   return (
     <Section
-      title={list.length ? `Hatırlatıcılar (${list.length})` : 'Hatırlatıcılar'}
+      title={list.length ? t('Hatırlatıcılar ({n})', { n: list.length }) : t('Hatırlatıcılar')}
       action={canWrite ? (
         <Pressable onPress={() => setSheet({})} accessibilityRole="button" hitSlop={8} testID="party-reminder-add" style={styles.add}>
           <Icon name="bell" size={16} color={c.primary} />
-          <T color={c.primary} style={{ fontWeight: '600' }}>Hatırlatıcı ekle</T>
+          <T color={c.primary} style={{ fontWeight: '600' }}>{t('Hatırlatıcı ekle')}</T>
         </Pressable>
       ) : undefined}
     >
@@ -183,7 +188,7 @@ export function PartyReminders({ party }: { party: Party }) {
           {list.map(r => <Row key={r.id} r={r} showParty={false} onEdit={() => setSheet({ reminder: r })} />)}
         </Card>
       ) : (
-        <T variant="small">Müşteri &ldquo;şu gün ödeyeceğim&rdquo; dediğinde hatırlatıcı ekleyin; o gün bildirim gelir.</T>
+        <T variant="small">{t('Müşteri “şu gün ödeyeceğim” dediğinde hatırlatıcı ekleyin; o gün bildirim gelir.')}</T>
       )}
       {sheet ? <ReminderSheet onClose={() => setSheet(null)} party={party} reminder={sheet.reminder} /> : null}
     </Section>

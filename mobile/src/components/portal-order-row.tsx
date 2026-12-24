@@ -3,16 +3,18 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Badge, T } from '@/components/ui';
 import { formatDate } from '@/core/format';
-import { formatQty, stageLabel, statusTone, type PortalOrder } from '@/core/portal';
+import { stageLabel, statusTone, type PortalOrder } from '@/core/portal';
 import { sourceLabel } from '@/core/portal-orders';
 import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/core/i18n';
 
 // Portal sipariş satırı: numara, tarih, model/adet ve durum rozeti
 export function OrderRow({ order: o, first, showTermin }: { order: PortalOrder; first?: boolean; showTermin?: boolean }) {
+  const t = useT();
   const c = useTheme();
   const model = Array.isArray(o.orderItems) && o.orderItems.length
-    ? `${o.orderItems.length} model`
-    : (o.productCode || o.product?.name || 'Sipariş');
+    ? t('{n} model', { n: o.orderItems.length })
+    : (o.productCode || o.product?.name || t('Sipariş detayı'));
   return (
     <Pressable
       onPress={() => router.push(`/siparisler/${o.id}`)}
@@ -22,13 +24,13 @@ export function OrderRow({ order: o, first, showTermin }: { order: PortalOrder; 
     >
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <T style={{ fontWeight: '600' }} numberOfLines={1}>{o.orderNo}</T>
-        <T variant="small" numberOfLines={1}>{formatDate(o.createdAt)} · {model} · {formatQty(o.totalQuantity, o.unit)}</T>
-        {showTermin && o.requestedDeliveryDate ? <T variant="small" color={c.warning} style={{ fontWeight: '600' }}>İstenen termin {formatDate(o.requestedDeliveryDate)}</T>
-          : sourceLabel(o) ? <T variant="small" color={c.textMuted}>{sourceLabel(o)}</T> : null}
+        <T variant="small" numberOfLines={1}>{formatDate(o.createdAt)} · {model} · {t.qty(o.totalQuantity, o.unit)}</T>
+        {showTermin && o.requestedDeliveryDate ? <T variant="small" color={c.warning} style={{ fontWeight: '600' }}>{t('İstenen termin {d}', { d: formatDate(o.requestedDeliveryDate) })}</T>
+          : sourceLabel(o) ? <T variant="small" color={c.textMuted}>{t(sourceLabel(o))}</T> : null}
       </View>
       <View style={{ alignItems: 'flex-end', gap: 4 }}>
-        <Badge label={stageLabel(o)} tone={statusTone(o.status, o.confirmedAt)} />
-        {o.unreadMessages ? <Badge label={`${o.unreadMessages} yeni mesaj`} tone="primary" testID={`order-${o.id}-unread`} /> : null}
+        <Badge label={t(stageLabel(o))} tone={statusTone(o.status, o.confirmedAt)} />
+        {o.unreadMessages ? <Badge label={t('{n} yeni mesaj', { n: o.unreadMessages })} tone="primary" testID={`order-${o.id}-unread`} /> : null}
       </View>
     </Pressable>
   );

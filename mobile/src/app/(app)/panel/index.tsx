@@ -17,8 +17,11 @@ import { pendingCount, type IncomingList } from '@/core/einvoice';
 import { visibleGroups, type Tone } from '@/core/home-tiles';
 import { homeRates } from '@/core/rates';
 import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/core/i18n';
+import { localeOf } from '@/core/i18n-core';
 
 export default function Home() {
+  const t = useT();
   const c = useTheme();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
@@ -66,12 +69,12 @@ export default function Home() {
             <BrandMark size={38} inverse />
             <View style={{ flex: 1, minWidth: 0 }}>
               <T color={c.strongText} numberOfLines={1} style={styles.brand} testID="home-brand">SOLE COST</T>
-              <T variant="small" color={c.strongMuted} numberOfLines={1} testID="home-user">{user?.name ? `Merhaba, ${user.name}` : 'Hoş geldiniz'}</T>
+              <T variant="small" color={c.strongMuted} numberOfLines={1} testID="home-user">{user?.name ? t('Merhaba, {name}', { name: user.name }) : t('Hoş geldiniz')}</T>
             </View>
             <BellButton href="/bildirimler" unread={unread.data ?? 0} color={c.strongText}
               background="rgba(255,255,255,0.14)" border="rgba(255,255,255,0.22)" />
             <Pressable onPress={() => router.push('/ayarlar')} hitSlop={10} accessibilityRole="button" testID="home-settings"
-              accessibilityLabel={networkPending ? `Ayarlar, ${networkPending} bağlantı isteği bekliyor` : 'Ayarlar'}
+              accessibilityLabel={networkPending ? t('Ayarlar, {n} bağlantı isteği bekliyor', { n: networkPending }) : t('Ayarlar')}
               style={[styles.round, { backgroundColor: 'rgba(255,255,255,0.14)', borderColor: 'rgba(255,255,255,0.22)' }]}>
               <Icon name="settings" size={20} color={c.strongText} />
               {networkPending ? (
@@ -82,36 +85,36 @@ export default function Home() {
             </Pressable>
           </View>
           <View style={styles.subline}>
-            <T variant="small" color={c.strongMuted}>{new Date().toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' })}</T>
-            {rateText ? <T variant="small" color={c.strongMuted} testID="home-rates">{rateText}</T> : null}
+            <T variant="small" color={c.strongMuted}>{new Date().toLocaleDateString(localeOf(t.lang), { weekday: 'long', day: 'numeric', month: 'long' })}</T>
+            {rateText ? <T variant="small" color={c.strongMuted} testID="home-rates">{t.lang === 'en' ? rateText.replace('(kayıtlı)', '(saved)') : rateText}</T> : null}
           </View>
         </View>
 
         <View style={styles.page}>
         {groups.map(g => (
           <View key={g.title} style={{ gap: 10 }}>
-            {groups.length > 1 ? <View accessible accessibilityRole="header"><T variant="label" style={styles.groupTitle}>{g.title}</T></View> : null}
+            {groups.length > 1 ? <View accessible accessibilityRole="header"><T variant="label" style={styles.groupTitle}>{t(g.title)}</T></View> : null}
             <View style={styles.grid}>
-              {g.tiles.map(t => {
-                const tone = tones[t.tone];
+              {g.tiles.map(tile => {
+                const tone = tones[tile.tone];
                 return (
                   <Pressable
-                    key={t.label}
-                    onPress={() => router.push(t.href)}
+                    key={tile.label}
+                    onPress={() => router.push(tile.href)}
                     accessibilityRole="button"
-                    accessibilityLabel={t.badge && badges[t.badge] ? `${t.label}, ${badges[t.badge]} kaydedilmemiş gelen fatura` : t.label}
-                    testID={t.testID}
+                    accessibilityLabel={tile.badge && badges[tile.badge] ? t('{x}, {n} kaydedilmemiş gelen fatura', { x: t(tile.label), n: badges[tile.badge] }) : t(tile.label)}
+                    testID={tile.testID}
                     style={({ pressed }) => [styles.tile, { backgroundColor: c.card, borderColor: c.border, shadowColor: c.shadow }, pressed && { opacity: 0.7, transform: [{ scale: 0.97 }] }]}
                   >
                     <View style={[styles.tileIcon, { backgroundColor: tone.bg }]}>
-                      <Icon name={t.icon} size={26} color={tone.fg} />
+                      <Icon name={tile.icon} size={26} color={tone.fg} />
                     </View>
-                    {t.badge && badges[t.badge] ? (
-                      <View style={[styles.badge, { backgroundColor: c.danger }]} testID={`${t.testID}-badge`}>
-                        <T color="#fff" style={{ fontSize: 12, fontWeight: '700' }}>{badges[t.badge]}</T>
+                    {tile.badge && badges[tile.badge] ? (
+                      <View style={[styles.badge, { backgroundColor: c.danger }]} testID={`${tile.testID}-badge`}>
+                        <T color="#fff" style={{ fontSize: 12, fontWeight: '700' }}>{badges[tile.badge]}</T>
                       </View>
                     ) : null}
-                    <T style={styles.tileLabel} numberOfLines={2}>{t.label}</T>
+                    <T style={styles.tileLabel} numberOfLines={2}>{t(tile.label)}</T>
                   </Pressable>
                 );
               })}

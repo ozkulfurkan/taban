@@ -5,6 +5,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { Icon, type IconName } from './icon';
 import { KeyboardScroll, KeyboardSheet } from './keyboard-modal';
 import { T } from './ui';
+import { useT } from '@/core/i18n';
 
 export type SheetAction = { label: string; icon?: IconName; destructive?: boolean; onPress: () => void; testID?: string };
 
@@ -18,6 +19,7 @@ export function Sheet({ visible, onClose, title, description, actions = [], grou
   groups?: { title: string; actions: SheetAction[] }[];
   placement?: 'bottom' | 'top';
 }) {
+  const t = useT();
   const c = useTheme();
   // Gruplu menüde satırlar kutu içindedir; ilk satırın üst çizgisi olmaz
   const row = (a: SheetAction, i: number) => (
@@ -49,7 +51,7 @@ export function Sheet({ visible, onClose, title, description, actions = [], grou
             </View>
           ))}
           <Pressable onPress={onClose} accessibilityRole="button" style={[styles.action, { borderTopColor: c.border, justifyContent: 'center' }]}>
-            <T color={c.textSecondary}>Vazgeç</T>
+            <T color={c.textSecondary}>{t('Vazgeç')}</T>
           </Pressable>
         </View>
       </KeyboardScroll>

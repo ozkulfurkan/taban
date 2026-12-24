@@ -37,11 +37,11 @@ export function portalActions(o: PortalOrder) {
 export const sourceLabel = (o: Pick<PortalOrder, 'source'>) =>
   (o.source === 'portal' ? 'Portaldan' : o.source === 'network' ? 'Firma ağından' : o.source === 'firm' ? 'Firma tarafından' : '');
 
-const money = (n: number, cur: string) => `${n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}`;
-export const priceText = (p?: PortalPrice | null) => (p ? money(p.unitPrice, p.currency) : '');
+const money = (n: number, cur: string, locale: string) => `${n.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}`;
+export const priceText = (p?: PortalPrice | null, locale = 'tr-TR') => (p ? money(p.unitPrice, p.currency, locale) : '');
 
 /** Tahmini tutar (firma portalda fiyat gösteriyorsa); dövizler ayrı yazılır. missing: fiyatı olmayan kalem var */
-export function orderEstimate(o: PortalOrder): { text: string; missing: boolean } | null {
+export function orderEstimate(o: PortalOrder, locale = 'tr-TR'): { text: string; missing: boolean } | null {
   if (!o.prices) return null;
   const sum: Record<string, number> = {};
   let missing = false;
@@ -50,6 +50,6 @@ export function orderEstimate(o: PortalOrder): { text: string; missing: boolean 
     if (p) sum[p.currency] = (sum[p.currency] ?? 0) + p.unitPrice * Number(l.totalQuantity || 0);
     else missing = true;
   }
-  const parts = Object.entries(sum).map(([c, v]) => money(v, c));
+  const parts = Object.entries(sum).map(([c, v]) => money(v, c, locale));
   return parts.length ? { text: parts.join(' + '), missing } : null;
 }

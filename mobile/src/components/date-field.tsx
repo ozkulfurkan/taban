@@ -7,6 +7,7 @@ import { useScheme, useTheme } from '@/hooks/use-theme';
 import { Icon } from './icon';
 import { Field, T } from './ui';
 import { dateFromIso, displayDate, isoFromDate, isoFromDisplay } from '@/core/dates';
+import { useT } from '@/core/i18n';
 
 export { dateFromIso, displayDate, isoFromDate, isoFromDisplay };
 
@@ -24,6 +25,7 @@ export function DateField({ label, value, onChange, optional, placeholder, minim
   minimumDate?: Date;
   testID?: string;
 }) {
+  const t = useT();
   const c = useTheme();
   const insets = useSafeAreaInsets();
   const scheme = useScheme();
@@ -56,28 +58,28 @@ export function DateField({ label, value, onChange, optional, placeholder, minim
       <Pressable
         onPress={press}
         accessibilityRole="button"
-        accessibilityLabel={`${label}: ${value ? displayDate(value) : 'seçilmedi'}`}
+        accessibilityLabel={`${label}: ${value ? displayDate(value) : t('seçilmedi')}`}
         accessibilityState={{ expanded: open }}
         testID={testID}
         style={({ pressed }) => [styles.box, { backgroundColor: c.card, borderColor: open ? c.primary : c.border }, pressed && { opacity: 0.7 }]}
       >
         <Icon name="calendar" size={18} color={c.primary} />
         <T style={{ flex: 1, fontSize: 16 }} color={value ? c.text : c.textMuted}>
-          {value ? displayDate(value) : placeholder ?? 'Tarih seçin'}
+          {value ? displayDate(value) : placeholder ?? t('Tarih seçin')}
         </T>
         {optional && value ? (
-          <Pressable onPress={() => { onChange(''); setOpen(false); }} hitSlop={10} accessibilityRole="button" accessibilityLabel={`${label} temizle`}>
-            <T color={c.danger} variant="small">Temizle</T>
+          <Pressable onPress={() => { onChange(''); setOpen(false); }} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('{x} temizle', { x: label })}>
+            <T color={c.danger} variant="small">{t('Temizle')}</T>
           </Pressable>
         ) : null}
       </Pressable>
       {/* Takvim alttan açılan tam genişlik panelde: alan yarım genişlikte (ör. Tutar | Vade) olsa da sığar */}
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
-        <Pressable style={styles.backdrop} onPress={() => setOpen(false)} accessibilityLabel="Kapat" />
+        <Pressable style={styles.backdrop} onPress={() => setOpen(false)} accessibilityLabel={t('Kapat')} />
         <View style={[styles.sheet, { backgroundColor: c.card, paddingBottom: insets.bottom + 12 }]} testID={testID ? `${testID}-sheet` : undefined}>
           <View style={styles.sheetHead}>
             <T variant="heading">{label}</T>
-            <Pressable onPress={() => setOpen(false)} hitSlop={12} accessibilityRole="button"><T color={c.primary}>Kapat</T></Pressable>
+            <Pressable onPress={() => setOpen(false)} hitSlop={12} accessibilityRole="button"><T color={c.primary}>{t('Kapat')}</T></Pressable>
           </View>
           <DateTimePicker
             value={current}
@@ -93,12 +95,12 @@ export function DateField({ label, value, onChange, optional, placeholder, minim
           <View style={styles.sheetActions}>
             {!minimumDate || new Date() >= minimumDate ? (
               <Pressable onPress={() => { onChange(isoFromDate(new Date())); setOpen(false); }} hitSlop={8} accessibilityRole="button">
-                <T color={c.primary} style={{ fontWeight: '600' }}>Bugün</T>
+                <T color={c.primary} style={{ fontWeight: '600' }}>{t('Bugün')}</T>
               </Pressable>
             ) : <View />}
             {optional && value ? (
               <Pressable onPress={() => { onChange(''); setOpen(false); }} hitSlop={8} accessibilityRole="button">
-                <T color={c.danger} style={{ fontWeight: '600' }}>Temizle</T>
+                <T color={c.danger} style={{ fontWeight: '600' }}>{t('Temizle')}</T>
               </Pressable>
             ) : null}
           </View>
