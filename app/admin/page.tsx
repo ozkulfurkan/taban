@@ -7,8 +7,9 @@ import { useLanguage } from '@/lib/i18n/language-context';
 import { formatDate } from '@/lib/time';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
-import { Shield, Building2, Clock, Crown, Users, Package, Calculator, Loader2, Mail, Send, Eye } from '@/app/components/icons';
+import { Shield, Building2, Clock, Crown, Users, Package, Calculator, Loader2, Mail, Send, Eye, Trash2 } from '@/app/components/icons';
 import { motion } from 'framer-motion';
+import CompanyDeleteModal from './company-delete-modal';
 
 export default function AdminPage() {
   const { t } = useLanguage();
@@ -18,6 +19,8 @@ export default function AdminPage() {
   const [companies, setCompanies] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [impersonating, setImpersonating] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<{ id: string; name: string } | null>(null);
+  const [deleted, setDeleted] = useState('');
   const [mailTest, setMailTest] = useState({ email: '', loading: false, result: null as any });
 
   useEffect(() => {
@@ -159,6 +162,7 @@ export default function AdminPage() {
             <div className="p-4 border-b">
               <h2 className="font-semibold text-ink-700">{t('admin', 'companies')}</h2>
             </div>
+            {deleted && <p role="status" className="px-4 py-3 text-sm text-emerald-700 bg-emerald-50" data-testid="company-deleted">{deleted}</p>}
             <div className="divide-y">
               {(companies ?? []).map((company: any, i: number) => (
                 <motion.div
@@ -166,7 +170,7 @@ export default function AdminPage() {
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   transition={{ delay: i * 0.05 }}
-                  className="p-4 flex items-center justify-between hover:bg-ink-50 transition-colors"
+                  className="p-4 flex flex-wrap items-center justify-between gap-3 hover:bg-ink-50 transition-colors"
                 >
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 bg-brand-100 rounded-lg flex items-center justify-center">
@@ -179,7 +183,7 @@ export default function AdminPage() {
                       </p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-4">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                     <div className="flex items-center gap-3 text-xs text-ink-500">
                       <span className="flex items-center gap-1"><Users className="w-3.5 h-3.5" />{company?._count?.users ?? 0}</span>
                       <span className="flex items-center gap-1"><Package className="w-3.5 h-3.5" />{company?._count?.materials ?? 0}</span>
@@ -205,6 +209,13 @@ export default function AdminPage() {
                       )}
                       Kullanıcı Gözünden Gör
                     </button>
+                    <button
+                      onClick={() => { setDeleted(''); setDeleting({ id: company.id, name: company.name }); }}
+                      data-testid={`company-delete-${company.id}`}
+                      className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-red-200 hover:bg-red-50 text-red-700 rounded-lg text-xs font-medium transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> Sil
+                    </button>
                   </div>
                 </motion.div>
               ))}
@@ -212,6 +223,17 @@ export default function AdminPage() {
           </div>
         )}
       </div>
+      {deleting && (
+        <CompanyDeleteModal
+          company={deleting}
+          onClose={() => setDeleting(null)}
+          onDeleted={() => {
+            setCompanies(list => list.filter(c => c.id !== deleting.id));
+            setDeleted(`${deleting.name} tüm verileriyle silindi.`);
+            setDeleting(null);
+          }}
+        />
+      )}
     </AppShell>
   );
 }
