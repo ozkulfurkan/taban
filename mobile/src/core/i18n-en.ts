@@ -306,5 +306,6 @@ export const APP_EN: Record<string, string> = {
   'Gecikenler': 'Overdue',
   'Gider': 'Expense',
   'Giderler': 'Expenses',
+  'Telefonda size açık bir ekran yok. SoleCost’u bilgisayarınızın tarayıcısından açın.': 'There is no screen available to you on the phone. Open SoleCost in your computer’s browser.',
   'Hangi müşteriden?': 'From which customer?',
 };

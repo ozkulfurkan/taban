@@ -117,6 +117,7 @@ export const config = {
     '/cek-portfolyo/:path*',
     '/geciken-alacaklar',
     '/giderler',
+    '/muhasebe',
     '/portal/dashboard/:path*',
     '/portal/orders/:path*',
     '/portal/catalog/:path*',
