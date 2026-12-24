@@ -84,7 +84,7 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-80e | Birim çevrimi, beden bazında stok, tekrarlayan satış (Ö-6, 7, 8) | Taban ve hammaddecide görünmez. SQL G-80d ile gelir | L | dev'de [#228](https://github.com/ozkulfurkan/taban/pull/228) |
 | G-81a | Satış ve alış detayı sadeleşti | Üstte asıl düğmeler, kalanı "Diğer" menüsünde; e-Faturadan gelen kalemler ana tabloda; alış PDF'i kalemleri listeler. Migration yok | M | dev'de [#229](https://github.com/ozkulfurkan/taban/pull/229) |
 | G-81b | Ekran turu | Cari, ürün, hammadde ve yeni belge ekranlarında tek asıl düğme; seyrek alanlar kapalı başlar. Migration yok | M | dev'de [#229](https://github.com/ozkulfurkan/taban/pull/229) |
-| G-81c | Depo sistemi | Ana Depo varsayılan; ek depo açılınca alış, satış, iade ve üretimde depo seçimi; depolar arası taşıma, giren ve çıkanlar. **Migration:** `20270103000001_depolar` | L | [#230](https://github.com/ozkulfurkan/taban/pull/230), Neon dev SQL'i bekliyor |
+| G-81c | Depo sistemi | Ana Depo varsayılan; ek depo açılınca alış, satış, iade ve üretimde depo seçimi; depolar arası taşıma, giren ve çıkanlar. **Migration:** `20270103000001_depolar` | L | dev'de [#230](https://github.com/ozkulfurkan/taban/pull/230) |
 | G-81d | Neon'da geri gelen dallar | Vercel yalnız `main` ve `dev`'i yayınlar | S | dev'de [#229](https://github.com/ozkulfurkan/taban/pull/229) |
 | G-83 | Telefonda kesilen tablolar, boş ekranlar, Türkçe hata iletileri | Ödemeler ve Sevkiyat kart görünümü, portal bağlantısı portal girişine gider. Migration yok | M | dev'de [#232](https://github.com/ozkulfurkan/taban/pull/232) |
 
@@ -94,10 +94,10 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 
 | No | Başlık | Mobil kapsamı | Büyüklük | Durum |
 | --- | --- | --- | --- | --- |
-| G-1 | Dil seçimi (Türkçe / İngilizce) | Çeviri altyapısı, Ayarlar → Uygulama dili. 1. aşama: giriş, ana sayfa, ayarlar, müşteri portalı. **Kalan:** diğer firma ekranları | L | 1. aşama [#233](https://github.com/ozkulfurkan/taban/pull/233), derlenmedi |
-| G-7 | Koli etiketi, 2. aşama | Ürün ve siparişten koli etiketi (yazdırma, PDF), kamerayla barkod okutma | M | [#233](https://github.com/ozkulfurkan/taban/pull/233), derlenmedi |
-| G-8 | Müşteri portalı geliştirmeleri | İptal/talep, mesajlaşma, fiyat, irsaliye PDF, kısmi sevk | L | [#233](https://github.com/ozkulfurkan/taban/pull/233), derlenmedi |
-| G-16 | Raporlar: Satış ve Alış | Raporlar → Satış ve Alış ekranı, PDF paylaşma | M | [#233](https://github.com/ozkulfurkan/taban/pull/233), derlenmedi |
+| G-1 | Dil seçimi (Türkçe / İngilizce) | Çeviri altyapısı, Ayarlar → Uygulama dili. 1. aşama: giriş, ana sayfa, ayarlar, müşteri portalı. **Kalan:** diğer firma ekranları | L | 1. aşama dev'de [#233](https://github.com/ozkulfurkan/taban/pull/233), derlenmedi |
+| G-7 | Koli etiketi, 2. aşama | Ürün ve siparişten koli etiketi (yazdırma, PDF), kamerayla barkod okutma | M | dev'de [#233](https://github.com/ozkulfurkan/taban/pull/233), derlenmedi |
+| G-8 | Müşteri portalı geliştirmeleri | İptal/talep, mesajlaşma, fiyat, irsaliye PDF, kısmi sevk | L | dev'de [#233](https://github.com/ozkulfurkan/taban/pull/233), derlenmedi |
+| G-16 | Raporlar: Satış ve Alış | Raporlar → Satış ve Alış ekranı, PDF paylaşma | M | dev'de [#233](https://github.com/ozkulfurkan/taban/pull/233), derlenmedi |
 
 ### Birleşti, mobil derleme bekliyor
 
@@ -140,7 +140,7 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-33 | e-Fatura türleri | Satış detayında fatura türü (ticari, istisna, ihraç kayıtlı, tevkifat) ve tevkifat satırı | S | Birleşti ([#147](https://github.com/ozkulfurkan/taban/pull/147)), 1.0.5 derlemesinde (15.12) |
 | G-34 | e-İrsaliye PDF | Satış detayında sevk fişinin e-irsaliye kartı; alış detayında gelen e-fatura ve bağlı e-irsaliye PDF'i | S | Birleşti ([#148](https://github.com/ozkulfurkan/taban/pull/148)), 1.0.5 derlemesinde (15.12) |
 | G-48 | 0 tutarlı alış | Mobil alış formunda "Alış toplamı 0 olamaz" kontrolü kaldırıldı | S | Birleşti ([#170](https://github.com/ozkulfurkan/taban/pull/170)), 1.0.5 derlemesinde (15.12) |
-| G-82 | G-80 ve G-81'in mobil karşılığı | Depolar, üretim, beden stoku, peşin tahsilat, koli birimi, tekrarlayan satış; düzenlemede numara ve koli bilgisinin kaybolması düzeltildi | L | [#231](https://github.com/ozkulfurkan/taban/pull/231), depo PR'ından sonra birleşecek; derlenmedi |
+| G-82 | G-80 ve G-81'in mobil karşılığı | Depolar, üretim, beden stoku, peşin tahsilat, koli birimi, tekrarlayan satış; düzenlemede numara ve koli bilgisinin kaybolması düzeltildi | L | dev'de [#231](https://github.com/ozkulfurkan/taban/pull/231), derlenmedi |
 
 ## Tamamlananlar
 
