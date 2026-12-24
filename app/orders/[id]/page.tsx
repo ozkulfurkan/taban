@@ -23,7 +23,8 @@ import SavedStrip from '@/app/components/saved-strip';
 import { Loader2, Save, Truck, ShoppingCart, Printer, X, Factory, CheckCircle, AlertTriangle, Package, Check, Trash2 } from '@/app/components/icons';
 import { variantLabel, variantText } from '@/lib/shore';
 import { useSession } from 'next-auth/react';
-import { KoliLabelModal, type KoliSource } from '@/app/components/koli-label-modal';
+import { KoliLabelModal } from '@/app/components/koli-label-modal';
+import { orderKoliSources } from '@/lib/koli';
 
 
 const fmt = (d: string | null | undefined) =>
@@ -275,22 +276,7 @@ export default function OrderDetailPage() {
   const printTitle = profile.recipe || profile.calculator ? 'Üretim Çıktısı' : 'Sipariş Çıktısı';
   const canFason = profile.productOptions ? profile.recipe : pair;
   // Koli etiketi kaynakları: tek ürünlü siparişte ürün, paket siparişte her kalem
-  const qtyOf = (sd: any) => Object.fromEntries(Object.entries(sd ?? {}).map(([k, v]) => [k, Number(v) || 0]).filter(([, v]) => (v as number) > 0)) as Record<string, number>;
-  const koliItems: KoliSource[] = isPackage
-    ? (order.orderItems as any[]).map((it: any, i: number) => {
-        const p = (order.itemProducts ?? []).find((x: any) => x.id === it.productId);
-        return {
-          key: String(i), label: [it.productCode, it.productName, it.color].filter(Boolean).join(' · ') || `Kalem ${i + 1}`,
-          productId: it.productId ?? null, productCode: it.productCode ?? p?.code ?? null, productName: it.productName || p?.name || it.productCode || 'Ürün',
-          unit: it.unit ?? order.unit ?? 'çift', color: it.color ?? null, sizes: p?.sizes ?? [], qty: qtyOf(it.sizeDistribution),
-        };
-      })
-    : [{
-        key: 'order', label: order.productCode || order.product?.name || 'Ürün',
-        productId: order.productId ?? null, productCode: order.productCode ?? order.product?.code ?? null,
-        productName: order.product?.name || order.productCode || 'Ürün', unit: order.unit ?? 'çift', color: order.color ?? null,
-        sizes: order.product?.sizes ?? [], qty: qtyOf(order.sizeDistribution),
-      }];
+  const koliItems = orderKoliSources(order);
   const steps = nextStatuses(order.status, order.unit, order.sellerType);
   const postedShipment = (Array.isArray(order.shipments) ? order.shipments : []).find((x: any) => x.invoiceId);
   const shipments: any[] = Array.isArray(order.shipments) ? order.shipments : order.shipment ? [order.shipment] : [];

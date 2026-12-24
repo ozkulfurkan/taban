@@ -2,31 +2,14 @@
 
 import DepotSelect, { useDepots } from '@/app/components/depot-select';
 import { isPairUnit } from '@/lib/order-units';
-import { defaultSizes } from '@/lib/sizes';
 import { useEffect, useMemo, useState } from 'react';
 import JsBarcode from 'jsbarcode';
 import { Loader2, Plus, Printer, X, Package, Trash2 } from '@/app/components/icons';
-import { koliLabelHtml, planBoxes, sortSizes, type KoliLabel, type KoliMode } from '@/lib/koli';
+import { koliLabelHtml, koliRows, planBoxes, sortSizes, type KoliInputRow, type KoliLabel, type KoliMode, type KoliSource } from '@/lib/koli';
 
-export type KoliSource = {
-  key: string; label: string;
-  productId?: string | null; productCode?: string | null; productName: string; unit?: string | null; color?: string | null;
-  /** ürüne tanımlı numaralar */
-  sizes: string[];
-  /** siparişten gelen adetler (numara → adet) */
-  qty?: Record<string, number>;
-};
-
-const DEFAULT_SIZES = ['36', '37', '38', '39', '40', '41', '42', '43', '44', '45'];
-const fallbackSizes = (unit?: string | null) => (isPairUnit(unit || 'çift') ? DEFAULT_SIZES : defaultSizes(unit));
+export type { KoliSource };
 const PRESETS: Array<[number, number]> = [[100, 50], [100, 75], [100, 100]];
-type Row = { size: string; qty: string; boxes: string };
-
-const rowsFor = (src: KoliSource): Row[] => {
-  const fromQty = Object.keys(src.qty ?? {}).filter(s => (src.qty?.[s] ?? 0) > 0);
-  const sizes = sortSizes(Array.from(new Set([...(src.sizes.length ? src.sizes : fromQty.length ? [] : fallbackSizes(src.unit)), ...fromQty])));
-  return sizes.map(s => ({ size: s, qty: src.qty?.[s] ? String(src.qty[s]) : '', boxes: '1' }));
-};
+type Row = KoliInputRow;
 
 // Barkod SVG'si uygulamanın içinde üretilir (dış kaynak yüklenmez; termal yazıcıda internetsiz de çalışır)
 function barcodeSvg(code: string) {
@@ -52,7 +35,7 @@ export function KoliLabelModal({ items, customer, order, defaultMode, defaultAdd
   const [itemKey, setItemKey] = useState(items[0]?.key ?? '');
   const src = items.find(i => i.key === itemKey) ?? items[0];
   const [mode, setMode] = useState<KoliMode>(defaultMode ?? (Object.keys(src?.qty ?? {}).length > 1 ? 'mixed' : 'single'));
-  const [rows, setRows] = useState<Row[]>(() => rowsFor(src));
+  const [rows, setRows] = useState<Row[]>(() => koliRows(src));
   const [newSize, setNewSize] = useState('');
   const [color, setColor] = useState(src?.color ?? '');
   const [boxCount, setBoxCount] = useState('1');
@@ -82,7 +65,7 @@ export function KoliLabelModal({ items, customer, order, defaultMode, defaultAdd
   const pickItem = (key: string) => {
     const next = items.find(i => i.key === key);
     if (!next) return;
-    setItemKey(key); setRows(rowsFor(next)); setColor(next.color ?? '');
+    setItemKey(key); setRows(koliRows(next)); setColor(next.color ?? '');
     setMode(Object.keys(next.qty ?? {}).length > 1 ? 'mixed' : mode);
   };
   const setRow = (i: number, k: keyof Row, v: string) => setRows(rs => rs.map((r, j) => (j === i ? { ...r, [k]: v.replace(/[^\d]/g, '') } : r)));

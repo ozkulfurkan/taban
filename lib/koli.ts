@@ -2,7 +2,7 @@
 // Saf modül (sunucu ve tarayıcı): barkod SVG'leri çağıran taraf üretip verir; dışarıdan kütüphane yüklenmez.
 
 import { isPairUnit } from './order-units';
-import { compareSizes } from './sizes';
+import { compareSizes, defaultSizes } from './sizes';
 
 export type KoliMode = 'single' | 'mixed';
 /** single (tabancı): her satır kendi kolisi; "37 No · 40 çift" × koli sayısı. mixed (ayakkabıcı): tüm numaralar tek kolide. */
@@ -55,6 +55,47 @@ export function planBoxes(mode: KoliMode, rows: unknown, boxCount: unknown = 1, 
 function sortSizesRows(rows: KoliRow[]) {
   const order = sortSizes(rows.map(r => r.size));
   return [...rows].sort((a, b) => order.indexOf(a.size) - order.indexOf(b.size));
+}
+
+// ── Etiketi hazırlanacak ürün (ürün ekranından ya da siparişin kaleminden)
+export type KoliSource = {
+  key: string; label: string;
+  productId?: string | null; productCode?: string | null; productName: string; unit?: string | null; color?: string | null;
+  /** ürüne tanımlı numaralar */
+  sizes: string[];
+  /** siparişten gelen adetler (numara → adet) */
+  qty?: Record<string, number>;
+};
+export type KoliInputRow = { size: string; qty: string; boxes: string };
+const PAIR_SIZES = ['36', '37', '38', '39', '40', '41', '42', '43', '44', '45'];
+
+/** Numara satırları: ürüne tanımlı numaralar + siparişte adedi olanlar; hiçbiri yoksa birimin varsayılanı */
+export function koliRows(src: KoliSource): KoliInputRow[] {
+  const fromQty = Object.keys(src.qty ?? {}).filter(s => (src.qty?.[s] ?? 0) > 0);
+  const fallback = isPairUnit(src.unit || 'çift') ? PAIR_SIZES : defaultSizes(src.unit);
+  const sizes = sortSizes(Array.from(new Set([...(src.sizes.length ? src.sizes : fromQty.length ? [] : fallback), ...fromQty])));
+  return sizes.map(s => ({ size: s, qty: src.qty?.[s] ? String(src.qty[s]) : '', boxes: '1' }));
+}
+
+/** Siparişin koli kaynakları: tek ürünlü siparişte ürün, paket siparişte her kalem */
+export function orderKoliSources(order: any): KoliSource[] {
+  const qtyOf = (sd: any) => Object.fromEntries(Object.entries(sd ?? {}).map(([k, v]) => [k, Number(v) || 0]).filter(([, v]) => (v as number) > 0)) as Record<string, number>;
+  if (Array.isArray(order.orderItems) && order.orderItems.length) {
+    return order.orderItems.map((it: any, i: number) => {
+      const p = (order.itemProducts ?? []).find((x: any) => x.id === it.productId);
+      return {
+        key: String(i), label: [it.productCode, it.productName, it.color].filter(Boolean).join(' · ') || `Kalem ${i + 1}`,
+        productId: it.productId ?? null, productCode: it.productCode ?? p?.code ?? null, productName: it.productName || p?.name || it.productCode || 'Ürün',
+        unit: it.unit ?? order.unit ?? 'çift', color: it.color ?? null, sizes: p?.sizes ?? [], qty: qtyOf(it.sizeDistribution),
+      };
+    });
+  }
+  return [{
+    key: 'order', label: order.productCode || order.product?.name || 'Ürün',
+    productId: order.productId ?? null, productCode: order.productCode ?? order.product?.code ?? null,
+    productName: order.product?.name || order.productCode || 'Ürün', unit: order.unit ?? 'çift', color: order.color ?? null,
+    sizes: order.product?.sizes ?? [], qty: qtyOf(order.sizeDistribution),
+  }];
 }
 
 /** Barkod numarası: K + yymmdd + "-" + 4 haneli sıra (örn. K261124-0007) */

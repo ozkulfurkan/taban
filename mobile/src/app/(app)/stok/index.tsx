@@ -4,6 +4,7 @@ import { FlatList, Platform, Pressable, RefreshControl, StyleSheet, View } from 
 
 import { Empty, ErrorState, Field, LinkCard, ListRow, Loading, Segmented, T } from '@/components/ui';
 import { formatQty, type StockItem, type StockKind } from '@/core/stock';
+import { useProfile } from '@/core/auth';
 import { useApi } from '@/core/query';
 import { useTheme } from '@/hooks/use-theme';
 import { matchesText } from '@shared/search';
@@ -14,6 +15,7 @@ type ApiMaterial = { id: string; name: string; unit?: string | null; category?: 
 // Ürün ve hammadde stokları: arama, eksiye düşenler filtresi
 export default function Stok() {
   const c = useTheme();
+  const profile = useProfile();
   const params = useLocalSearchParams<{ kind?: StockKind; negative?: string }>();
   const [kind, setKind] = useState<StockKind>(params.kind === 'material' ? 'material' : 'product');
   const [negativeOnly, setNegativeOnly] = useState(params.negative === '1');
@@ -62,6 +64,7 @@ export default function Stok() {
               options={[{ value: 'product', label: 'Ürünler' }, { value: 'material', label: 'Hammaddeler' }]}
             />
             <LinkCard icon="building" title="Depolar" subtitle="Hangi depoda ne var, depolar arası taşıma" onPress={() => router.push('/depolar')} testID="stock-depots-link" />
+            {profile.recipe ? <LinkCard icon="barcode" title="Koli barkodu okut" subtitle="Kolinin içinde ne olduğunu görün" onPress={() => router.push('/koli/okut')} testID="stock-koli-scan" /> : null}
             {Platform.OS === 'web' ? (
               <Field label="Ara" value={search} onChangeText={setSearch} placeholder="Ad, kod veya kategori" testID="stock-search" />
             ) : null}
