@@ -111,6 +111,7 @@ export async function purgeCompany(companyId: string) {
     await tx.portalCustomer.deleteMany({ where: { OR: [{ customer: c }, { id: { in: fasonPortalIds } }] } });
     await tx.soleCalculation.deleteMany({ where: c });
     await tx.customerProductPrice.deleteMany({ where: c });
+    await tx.priceChange.deleteMany({ where: c });
     await tx.productStockAdjustment.deleteMany({ where: c });
     await tx.warehouseTransfer.deleteMany({ where: c });
     await tx.warehouse.deleteMany({ where: c });

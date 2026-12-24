@@ -60,6 +60,8 @@ const API_PAGE_KEYS: Array<[string, string | string[]]> = [
   // Geciken alacaklar: tüm müşterilerin borcu
   ['/api/overdue', 'customers'],
   ['/api/product-costs', 'products'],
+  // Toplu fiyat değişikliği
+  ['/api/price-changes', 'products'],
   // Depo listesi (/api/warehouses GET) satış ve alış ekranlarında da kullanılır; ayrıntı ve taşıma ürün / hammadde izni ister
   ['/api/warehouses/', ['products', 'materials']],
   ['/api/depo-tasima', ['products', 'materials']],
