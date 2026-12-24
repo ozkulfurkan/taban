@@ -74,15 +74,43 @@ export async function sendCancelledMail(to: string, name: string | null) {
   }).catch(() => {});
 }
 
-/** Firmayı tüm verisiyle siler. Yabancı anahtar sırası: önce bağımlı kayıtlar, en son kullanıcılar ve firma. */
+/** Firma silinemez: neden kullanıcıya gösterilir */
+export class PurgeBlockedError extends Error {
+  constructor(message: string, public status = 409) { super(message); }
+}
+
+/**
+ * Firmayı tüm verisiyle siler; ya hepsi silinir ya hiçbiri (tek işlem). Yabancı anahtar sırası: önce bağımlı kayıtlar, en son
+ * kullanıcılar ve firma. Yeni tablo eklenince burası da güncellenir (tests/unit/purge-company.test.ts denetler).
+ * Başka firmaların kayıtlarına dokunulmaz: yalnız silinen kullanıcıya / bağlantıya işaret eden alanları boşalır.
+ */
 export async function purgeCompany(companyId: string) {
-  const users = await prisma.user.findMany({ where: { companyId }, select: { id: true } });
+  const users = await prisma.user.findMany({ where: { companyId }, select: { id: true, role: true } });
+  // Platform yöneticisi firmayla birlikte silinmez
+  if (users.some(u => u.role === 'ADMIN')) throw new PurgeBlockedError('Bu firmada platform yöneticisi hesabı var; firma silinemez.');
   const userIds = users.map(u => u.id);
   // Fason portal hesapları müşteriye değil fasoncuya bağlıdır
   const fason = await prisma.subcontractor.findMany({ where: { companyId, portalCustomerId: { not: null } }, select: { portalCustomerId: true } });
   const fasonPortalIds = fason.map(s => s.portalCustomerId!);
   const c = { companyId };
   await prisma.$transaction(async tx => {
+    // Firma satırı kilitlenir: silme sürerken firmaya yeni kayıt eklenemez, ikinci silme isteği bekler
+    const locked = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM "Company" WHERE id = ${companyId} FOR UPDATE`;
+    if (!locked.length) throw new PurgeBlockedError('Firma bulunamadı; silinmiş olabilir.', 404);
+
+    // Firma değiştirmiş kullanıcının eski firmasında kalan hesaplama ve destek kaydı o firmanındır: oradaki bir kullanıcıya devredilir
+    const away = { userId: { in: userIds }, NOT: c };
+    const [calcs, tickets] = await Promise.all([
+      tx.soleCalculation.findMany({ where: away, select: { companyId: true }, distinct: ['companyId'] }),
+      tx.supportTicket.findMany({ where: away, select: { companyId: true }, distinct: ['companyId'] }),
+    ]);
+    for (const id of Array.from(new Set([...calcs, ...tickets].map(x => x.companyId)))) {
+      const heir = await tx.user.findFirst({ where: { companyId: id, id: { notIn: userIds } }, orderBy: [{ role: 'asc' }, { createdAt: 'asc' }], select: { id: true } });
+      if (!heir) throw new PurgeBlockedError('Firmanın bir kullanıcısının başka firmada kaydı var ve o firmada devredilecek kullanıcı yok; firma silinemez.');
+      await tx.soleCalculation.updateMany({ where: { companyId: id, userId: { in: userIds } }, data: { userId: heir.id } });
+      await tx.supportTicket.updateMany({ where: { companyId: id, userId: { in: userIds } }, data: { userId: heir.id } });
+    }
+
     // Kullanıcıların başka firmalardaki izleri (destek yanıtı, işlem kaydı) anonimleşir
     await tx.ticketMessage.updateMany({ where: { userId: { in: userIds } }, data: { userId: null } });
     await tx.auditLog.updateMany({ where: { userId: { in: userIds }, NOT: c }, data: { userId: null } });
@@ -91,6 +119,7 @@ export async function purgeCompany(companyId: string) {
     await tx.eInvoiceSettings.deleteMany({ where: c });
     await tx.incomingDocument.deleteMany({ where: c });
     await tx.supplierItemMap.deleteMany({ where: c });
+    await tx.sample.deleteMany({ where: c });
     await tx.koli.deleteMany({ where: c });
     await tx.recurringSale.deleteMany({ where: c });
     await tx.reminder.deleteMany({ where: c });
@@ -103,12 +132,13 @@ export async function purgeCompany(companyId: string) {
     await tx.stockAdjustment.deleteMany({ where: c });
     await tx.subcontractorOrder.deleteMany({ where: c });
     await tx.orderShipment.deleteMany({ where: { order: c } });
+    await tx.dispatch.deleteMany({ where: c });
     await tx.soleOrder.deleteMany({ where: c });
     await tx.invoice.deleteMany({ where: c });
     await tx.purchase.deleteMany({ where: c });
     await tx.subcontractorStock.deleteMany({ where: { subcontractor: c } });
     await tx.subcontractor.deleteMany({ where: c });
-    await tx.portalCustomer.deleteMany({ where: { OR: [{ customer: c }, { id: { in: fasonPortalIds } }] } });
+    await tx.portalCustomer.deleteMany({ where: { OR: [{ customer: c }, { id: { in: fasonPortalIds } }, { ...c, customerId: null, subcontractor: null }] } });
     await tx.soleCalculation.deleteMany({ where: c });
     await tx.customerProductPrice.deleteMany({ where: c });
     await tx.priceChange.deleteMany({ where: c });
@@ -128,8 +158,11 @@ export async function purgeCompany(companyId: string) {
     await tx.supportTicket.deleteMany({ where: c });
     await tx.auditLog.deleteMany({ where: c });
     await tx.barcodeSettings.deleteMany({ where: c });
+    await tx.printSettings.deleteMany({ where: c });
     await tx.barcodeSequence.deleteMany({ where: c });
     await tx.documentCounter.deleteMany({ where: c });
+    await tx.requestFingerprint.deleteMany({ where: c });
+    await tx.notification.deleteMany({ where: c });
     await tx.materialCalculation.deleteMany({ where: c });
     await tx.user.deleteMany({ where: c });
     await tx.company.delete({ where: { id: companyId } });
