@@ -7,17 +7,17 @@ export async function POST(req: NextRequest) {
   // Sadece admin kullanıcılar test mail gönderebilsin
   const session = await getServerSession(authOptions);
   if (!session?.user) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   }
 
   const user = session.user as any;
   if (user.role !== 'ADMIN') {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    return NextResponse.json({ error: 'Bu işlem için yetkiniz yok.' }, { status: 403 });
   }
 
   const { email } = await req.json();
   if (!email) {
-    return NextResponse.json({ error: 'Email address required' }, { status: 400 });
+    return NextResponse.json({ error: 'E-posta adresi gerekli.' }, { status: 400 });
   }
 
   const timestamp = new Date().toLocaleString('tr-TR');

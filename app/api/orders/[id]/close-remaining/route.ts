@@ -15,7 +15,7 @@ import { remainingLines, remainingSizes, shipLines, shippedSizesSoFar, shippedSo
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const body = await req.json().catch(() => ({}));
   const reason = typeof body?.reason === 'string' ? body.reason.trim().slice(0, 300) : '';
 
@@ -23,7 +23,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     where: { id: params.id, companyId: user.companyId },
     include: { shipments: { select: { items: true } }, product: { select: { name: true, code: true } } },
   });
-  if (!order) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!order) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
   if (order.status === 'CANCELLED' || order.status === 'SHIPPED') return NextResponse.json({ error: 'Sipariş zaten kapalı' }, { status: 409 });
   if (!order.shipments.length) return NextResponse.json({ error: 'Henüz sevkiyat yok; siparişi kapatmak yerine iptal edin' }, { status: 409 });
 

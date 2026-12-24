@@ -9,7 +9,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
   if (user?.type !== 'portal' || user?.portalType !== 'SUBCONTRACTOR') {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   }
 
   const order = await prisma.subcontractorOrder.findFirst({
@@ -42,7 +42,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
     },
   });
 
-  if (!order) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!order) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
   const { companyId: _c, company, ...rest } = order;
   const chosen = await prisma.material.findMany({ where: { id: { in: partMaterialIds(order.partMaterials) }, companyId: user.companyId }, select: { id: true, name: true, unit: true } });
   const product = order.product && { ...order.product, parts: withPartMaterials(order.product.parts, order.partMaterials, chosen) };

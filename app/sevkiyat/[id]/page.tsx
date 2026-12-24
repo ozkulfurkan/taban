@@ -97,23 +97,23 @@ function Detail() {
 
       <section className="bg-white rounded-xl border border-ink-200/80 shadow-card overflow-x-auto">
         <table className="w-full text-sm">
-          <thead className="bg-ink-50 text-xs text-ink-500"><tr><th className="px-4 py-2 text-left">Ürün</th><th className="px-4 py-2 text-right">Miktar</th>
-            {d.canPrice && <><th className="px-4 py-2 text-right">Birim fiyat</th><th className="px-4 py-2 text-right">Tutar</th></>}</tr></thead>
+          <thead className="bg-ink-50 text-xs text-ink-500"><tr><th className="px-2 sm:px-4 py-2 text-left">Ürün</th><th className="px-2 sm:px-4 py-2 text-right">Miktar</th>
+            {d.canPrice && <><th className="px-2 sm:px-4 py-2 text-right">Birim fiyat</th><th className="px-2 sm:px-4 py-2 text-right">Tutar</th></>}</tr></thead>
           <tbody className="divide-y divide-ink-100">
             {d.lines.map((l: any, i: number) => (
               <tr key={i}>
-                <td className="px-4 py-2"><b className="text-brand-700 mr-1">{l.code}</b>{l.name}{l.color && <span className="text-ink-500" data-testid="sv-line-color"> · {l.color}</span>}{l.invoiced && <span className="block text-[11px] text-ink-400">Sipariş daha önce satışa çevrildi</span>}</td>
-                <td className="px-4 py-2 text-right whitespace-nowrap">{formatQty(l.qty, l.unit)}</td>
+                <td className="px-2 sm:px-4 py-2"><b className="text-brand-700 mr-1">{l.code}</b>{l.name}{l.color && <span className="text-ink-500" data-testid="sv-line-color"> · {l.color}</span>}{l.invoiced && <span className="block text-[11px] text-ink-400">Sipariş daha önce satışa çevrildi</span>}</td>
+                <td className="px-2 sm:px-4 py-2 text-right whitespace-nowrap">{formatQty(l.qty, l.unit)}</td>
                 {d.canPrice && <>
-                  <td className="px-4 py-2 text-right">{l.unitPrice != null ? money(l.unitPrice)
+                  <td className="px-2 sm:px-4 py-2 text-right">{l.unitPrice != null ? money(l.unitPrice)
                     : !d.invoice ? <input value={prices[i] ?? ''} onChange={e => setPrices(p => ({ ...p, [i]: e.target.value }))} inputMode="decimal" placeholder="Fiyat girin" data-testid="sv-missing-price"
-                      className="w-28 px-2 py-1 border border-red-400 bg-red-50 rounded text-right" /> : '—'}</td>
-                  <td className="px-4 py-2 text-right">{l.unitPrice != null ? money(l.unitPrice * l.qty) : '—'}</td>
+                      className="w-20 sm:w-28 px-2 py-1 border border-red-400 bg-red-50 rounded text-right" /> : '—'}</td>
+                  <td className="px-2 sm:px-4 py-2 text-right">{l.unitPrice != null ? money(l.unitPrice * l.qty) : '—'}</td>
                 </>}
               </tr>
             ))}
           </tbody>
-          {d.canPrice && d.total != null && <tfoot><tr className="font-semibold"><td className="px-4 py-2" colSpan={3}>Genel toplam (KDV %{d.vatRate} dahil)</td><td className="px-4 py-2 text-right">{money(d.total)} {d.currency}</td></tr></tfoot>}
+          {d.canPrice && d.total != null && <tfoot><tr className="font-semibold"><td className="px-2 sm:px-4 py-2" colSpan={2}>Genel toplam (KDV %{d.vatRate} dahil)</td><td className="px-2 sm:px-4 py-2 text-right whitespace-nowrap" colSpan={2}>{money(d.total)} {d.currency}</td></tr></tfoot>}
         </table>
       </section>
 

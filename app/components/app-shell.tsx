@@ -68,6 +68,7 @@ function DestekLink() {
   return (
     <Link
       href="/destek-merkezi"
+      aria-label={t('nav', 'supportCenter')}
       className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium text-ink-600 hover:bg-ink-100 transition-colors"
     >
       <LifeBuoy className="w-[18px] h-[18px]" />

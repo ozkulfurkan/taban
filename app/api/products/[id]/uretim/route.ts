@@ -15,7 +15,7 @@ const find = (id: string, companyId: string) => prisma.product.findFirst({ where
 // GET: son üretim girişleri ve hammaddenin ne zaman düştüğü
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
   const user = (await getServerSession(authOptions))?.user as any;
-  if (!user?.companyId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   if (!(await find(params.id, user.companyId))) return NextResponse.json({ error: 'Ürün bulunamadı' }, { status: 404 });
   const [company, entries] = await Promise.all([
     prisma.company.findUnique({ where: { id: user.companyId }, select: { companyType: true, materialDeduction: true } }),
@@ -30,7 +30,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
 // POST: üretildi. { quantity } ya da { sizes: { "38": 10 } }, date?, notes?, warehouseId? (ürünün girdiği depo), materialWarehouseId? (hammaddenin düştüğü depo)
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const user = (await getServerSession(authOptions))?.user as any;
-  if (!user?.companyId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const product = await find(params.id, user.companyId);
   if (!product) return NextResponse.json({ error: 'Ürün bulunamadı' }, { status: 404 });
   if (!product.trackStock) return NextResponse.json({ error: 'Bu kalemde stok takibi kapalı' }, { status: 400 });

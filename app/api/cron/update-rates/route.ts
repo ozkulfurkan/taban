@@ -13,7 +13,7 @@ export async function GET(req: NextRequest) {
   const cronSecret = process.env.CRON_SECRET;
   // Secret tanımlı değilse uç kapalıdır (aksi halde herkes tüm firmaların kurlarını ezebilirdi)
   if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   }
 
   // Günlük özet e-postası (TR 10:00): kur sonucundan bağımsız gönderilir

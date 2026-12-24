@@ -18,7 +18,7 @@ async function staff() {
 // Sevk fişleri listesi (tarih, müşteri, durum filtresi)
 export async function GET(req: NextRequest) {
   const user = await staff();
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const sp = req.nextUrl.searchParams;
   const status = sp.get('status');
   const rows = await prisma.dispatch.findMany({
@@ -48,7 +48,7 @@ export async function GET(req: NextRequest) {
 // Yeni sevk fişi (+ isteğe bağlı cari hesaba işle)
 async function create(req: NextRequest) {
   const user = await staff();
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const body = await req.json().catch(() => ({}));
   const r = await createDispatch(user, body);
   if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status });

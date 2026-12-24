@@ -15,7 +15,7 @@ import { publicStatementBody, statementCompany } from '@/lib/statement-public';
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
 
   const link = await linkFor(user.companyId, params.id);
   if (!link) return NextResponse.json({ error: 'Bağlantı bulunamadı' }, { status: 404 });

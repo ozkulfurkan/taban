@@ -9,9 +9,9 @@ import { prisma } from '@/lib/prisma';
 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
-  if (user.role === 'VIEWER') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  if (user.role === 'VIEWER') return NextResponse.json({ error: 'Bu işlem için yetkiniz yok.' }, { status: 403 });
 
   const order = await prisma.subcontractorOrder.findFirst({
     where: { id: params.id, companyId: user.companyId },

@@ -7,8 +7,8 @@ import { customerRiskOf } from '@/lib/party-balance';
 export async function GET(_req: Request, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const risk = await customerRiskOf(user.companyId, params.id);
-  if (!risk) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!risk) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
   return NextResponse.json(risk);
 }

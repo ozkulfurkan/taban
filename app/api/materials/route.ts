@@ -33,14 +33,14 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(materials);
   } catch (error: any) {
     console.error('GET materials error:', error);
-    return NextResponse.json({ error: 'Failed to fetch' }, { status: 500 });
+    return NextResponse.json({ error: 'İşlem yapılamadı. Yeniden deneyin.' }, { status: 500 });
   }
 }
 
 export async function POST(req: NextRequest) {
   const session = await getAuthSession() as any;
   if (!session?.user) return unauthorized();
-  if (session.user.role === 'VIEWER') return NextResponse.json({ error: 'No permission' }, { status: 403 });
+  if (session.user.role === 'VIEWER') return NextResponse.json({ error: 'Bu işlem için yetkiniz yok.' }, { status: 403 });
 
   const body = await req.json();
   const { name, category, supplier, pricePerKg, currency, description, unit } = body ?? {};
@@ -98,6 +98,6 @@ export async function POST(req: NextRequest) {
       meta: { input: { name } },
       ip: getIp(req),
     });
-    return NextResponse.json({ error: 'Failed to create' }, { status: 500 });
+    return NextResponse.json({ error: 'İşlem yapılamadı. Yeniden deneyin.' }, { status: 500 });
   }
 }

@@ -28,13 +28,13 @@ async function me() {
 
 export async function GET() {
   const user = await me();
-  if (!user) return err('Unauthorized', 401);
+  if (!user) return err('Oturumunuz sona ermiş. Yeniden giriş yapın.', 401);
   return NextResponse.json({ scope: deletionScope(user.role), companyName: user.company?.name ?? null, email: user.email });
 }
 
 export async function POST(req: NextRequest) {
   const user = await me();
-  if (!user) return err('Unauthorized', 401);
+  if (!user) return err('Oturumunuz sona ermiş. Yeniden giriş yapın.', 401);
   const scope = deletionScope(user.role);
   if (!scope) return err('Platform yöneticisi hesabı uygulamadan silinemez.', 403);
   const body = await req.json().catch(() => ({}));

@@ -15,7 +15,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
   if (user?.type !== 'portal' || user?.portalType !== 'SUBCONTRACTOR') {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   }
 
   const { status, completedPairs, notes } = await req.json();
@@ -25,7 +25,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
     where: { id: params.id, subcontractorId: user.subcontractorId, companyId: user.companyId },
     include: { product: { select: { unit: true } }, company: { select: { companyType: true } } },
   });
-  if (!order) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!order) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
 
   const pairsErr = completedPairsError(completedPairs, order.totalPairs, fasonUnit(order.product, order.company.companyType));
   if (pairsErr) return NextResponse.json({ error: pairsErr }, { status: 400 });

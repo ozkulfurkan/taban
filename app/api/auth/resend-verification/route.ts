@@ -18,7 +18,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const { email } = await req.json();
-    if (!email) return NextResponse.json({ error: 'Email required' }, { status: 400 });
+    if (!email) return NextResponse.json({ error: 'E-posta adresi gerekli.' }, { status: 400 });
 
     const user = await findUserByEmail(email);
     if (!user) return NextResponse.json({ ok: true }); // silent — don't reveal existence

@@ -167,6 +167,6 @@ export async function GET() {
     });
   } catch (error: any) {
     console.error('Dashboard error:', error);
-    return NextResponse.json({ error: 'Failed' }, { status: 500 });
+    return NextResponse.json({ error: 'İşlem yapılamadı. Yeniden deneyin.' }, { status: 500 });
   }
 }

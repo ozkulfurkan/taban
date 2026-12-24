@@ -10,7 +10,7 @@ import { deliveryNoteData } from '@/lib/delivery-note-data';
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (user?.type !== 'portal' || !user?.customerId || !user?.companyId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (user?.type !== 'portal' || !user?.customerId || !user?.companyId) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const data = await deliveryNoteData({ id: params.id, ...portalOrdersWhere(user) }, req.nextUrl.searchParams.get('shipment'));
   return data ? NextResponse.json(data) : NextResponse.json({ error: 'Sevkiyat bulunamadı' }, { status: 404 });
 }

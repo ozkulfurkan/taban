@@ -26,6 +26,11 @@ export default withAuth(
       return headers ? NextResponse.next({ request: { headers } }) : NextResponse.next();
     }
 
+    // Oturumsuz portal ziyaretçisi (ör. e-postadaki sipariş bağlantısı) firma girişine değil, kendi portalının girişine gider
+    if (!token && pathname.startsWith('/portal/') && pathname !== '/portal/fason/login') {
+      return NextResponse.redirect(new URL(pathname.startsWith('/portal/fason') ? '/portal/fason/login' : '/portal/login', req.url));
+    }
+
     // Portal users must not access main app routes
     if (token?.type === 'portal') {
       const portalType = (token as any).portalType ?? 'CUSTOMER';
@@ -84,7 +89,8 @@ export default withAuth(
     callbacks: {
       authorized: ({ token, req }) => {
         const { pathname } = req.nextUrl;
-        if (pathname === '/portal/fason/login') return true;
+        // Portal sayfalarında yönlendirmeyi yukarıdaki kod yapar
+        if (pathname.startsWith('/portal/')) return true;
         // API'lerde oturum kontrolünü route yapar (giriş, kayıt, cron gibi açık uç noktalar var)
         if (pathname.startsWith('/api/')) return true;
         return !!token;

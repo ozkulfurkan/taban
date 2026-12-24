@@ -7,7 +7,7 @@ import { reportUser } from '@/lib/reports/auth';
 // Kayıtlı rapor filtreleri (favori rapor): kullanıcıya özel
 export async function GET(req: NextRequest) {
   const user = await reportUser();
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const kind = req.nextUrl.searchParams.get('kind') ?? 'sales-purchases';
   const list = await prisma.savedReport.findMany({
     where: { companyId: user.companyId, userId: user.id, kind }, orderBy: { createdAt: 'desc' },
@@ -18,7 +18,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   const user = await reportUser();
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const body = await req.json().catch(() => ({}));
   const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 80) : '';
   const kind = typeof body?.kind === 'string' ? body.kind.slice(0, 40) : 'sales-purchases';

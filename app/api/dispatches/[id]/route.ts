@@ -11,9 +11,9 @@ import { logAction, getIp } from '@/lib/audit-logger';
 export async function GET(_: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const d = await dispatchPrintData(user, params.id);
-  if (!d) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!d) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
   const settings = await prisma.printSettings.findUnique({ where: { companyId: user.companyId } });
   return NextResponse.json({ ...d, printSettings: settings });
 }
@@ -22,9 +22,9 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
 export async function PATCH(_: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const r = await prisma.dispatch.updateMany({ where: { id: params.id, companyId: user.companyId }, data: { printedAt: new Date() } });
-  if (!r.count) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!r.count) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
   return NextResponse.json({ ok: true });
 }
 
@@ -32,7 +32,7 @@ export async function PATCH(_: NextRequest, { params }: { params: { id: string }
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const body = await req.json().catch(() => ({}));
   const r = await updateDispatch(user, params.id, body);
   if (!r.ok) return NextResponse.json({ error: r.error, code: r.code }, { status: r.status });
@@ -48,7 +48,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const gibDeleted = new URL(req.url).searchParams.get('gibDeleted') === '1';
   const r = await deleteDispatch(user, params.id, { gibDeleted });
   if (!r.ok) return NextResponse.json({ error: r.error, code: r.code }, { status: r.status });

@@ -8,7 +8,7 @@ import { prisma } from '@/lib/prisma';
 export async function GET() {
   const session = await getServerSession(authOptions);
   const u = session?.user as any;
-  if (!u) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!u) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   // Dil oturumda giriş anındaki değeriyle durur; ayarlardan değişince güncel hâli okunur
   const saved = u.type === 'portal' ? null : await prisma.user.findUnique({ where: { id: u.id }, select: { language: true } });
   const user = u.type === 'portal'

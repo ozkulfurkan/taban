@@ -13,9 +13,9 @@ import { logAction, getIp } from '@/lib/audit-logger';
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const link = await linkFor(user.companyId, params.id, 'seller');
-  if (!link) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!link) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
   if (!hasFullAccess(user)) return NextResponse.json({ error: 'İsteği yalnızca firma yöneticisi onaylayabilir' }, { status: 403 });
   if (link.status !== 'PENDING') return NextResponse.json({ error: 'Bu istek zaten yanıtlanmış' }, { status: 409 });
 

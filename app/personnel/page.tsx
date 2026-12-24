@@ -200,7 +200,7 @@ export default function PersonnelPage() {
             className="flex items-center gap-2 bg-brand-700 text-white px-4 py-2 rounded-xl text-sm font-medium hover:bg-brand-800 transition-colors shadow-sm"
           >
             <Plus className="w-4 h-4" />
-            <span className="hidden sm:inline">Yeni Personel</span>
+            <span className="whitespace-nowrap">Yeni Personel</span>
           </button>
         </div>
 
@@ -275,7 +275,7 @@ export default function PersonnelPage() {
         <div className={`bg-white border border-ink-200 rounded-xl overflow-hidden ${!loading && filtered.length > 0 ? 'hidden sm:block' : ''}`}>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead>
+              <thead className={!loading && filtered.length === 0 ? 'hidden' : ''}>
                 <tr className="bg-ink-50 border-b border-ink-200">
                   <th className="text-left px-4 py-3 font-semibold text-ink-600">Ad Soyad</th>
                   <th className="hidden sm:table-cell text-left px-4 py-3 font-semibold text-ink-600">Departman</th>
@@ -296,7 +296,8 @@ export default function PersonnelPage() {
                         <td colSpan={8} className="px-4 py-16 text-center">
                           <div className="flex flex-col items-center gap-3 text-ink-400">
                             <Users className="w-10 h-10" />
-                            <p className="text-sm">Personel bulunamadı</p>
+                            <p className="text-sm">{employees.length ? 'Bu aramaya uyan personel yok' : 'Henüz personel eklenmedi'}</p>
+                            {!employees.length && <button type="button" onClick={() => setShowAdd(true)} className="inline-flex items-center gap-1.5 px-4 py-2 bg-brand-700 hover:bg-brand-800 text-white rounded-lg text-sm font-medium"><Plus className="w-4 h-4" /> Personel ekle</button>}
                           </div>
                         </td>
                       </tr>
