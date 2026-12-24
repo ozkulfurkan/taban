@@ -3,7 +3,7 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import AppShell from '@/app/components/app-shell';
 import { useLanguage } from '@/lib/i18n/language-context';
-import { BoxIcon, Plus, Trash2, Loader2, Search, Globe, X, Check, Upload, Download, Tag, Pencil, AlertTriangle, BookOpen, Warehouse } from '@/app/components/icons';
+import { BoxIcon, Plus, Trash2, Loader2, Search, Globe, X, Check, Upload, Download, Tag, Pencil, AlertTriangle, BookOpen, TrendingUp, Warehouse } from '@/app/components/icons';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { foldTr } from '@/lib/search';
@@ -217,6 +217,7 @@ export default function ProductsPage() {
             <MoreMenu text="Diğer" testId="products-more" items={[
               { label: 'Kategoriler', icon: Tag, onClick: () => setCatModalOpen(true) },
               { label: 'Katalog PDF', icon: BookOpen, testId: 'open-catalog', onClick: () => router.push('/products/katalog') },
+              { label: 'Toplu fiyat değişikliği', icon: TrendingUp, testId: 'open-bulk-price', onClick: () => router.push('/products/fiyat-degistir') },
               { label: importing ? 'İçe aktarılıyor…' : "Excel'den içe aktar", icon: Upload, disabled: importing, onClick: () => fileInputRef.current?.click() },
               { label: 'Boş Excel şablonu indir', icon: Download, onClick: downloadTemplate },
             ]} />
