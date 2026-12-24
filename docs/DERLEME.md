@@ -9,16 +9,12 @@ mobil uygulamayı etkileyen **10 iş** (hata düzeltmesi ya da yeni geliştirme)
 - Her derlemeden sonra sayaç sıfırlanır ve aşağıya not edilir.
 - **Sürüm numarası:** App Store'da yayınlanan sürüme yeni derleme gönderilemez. Her mağaza derlemesinden önce `mobile/app.json` içindeki `version` artırılır (1.0.1, 1.0.2…). Derleme numarasını EAS kendisi artırır.
 
-## Derleme bekleyen mobil işler: 6 / 10
+## Derleme bekleyen mobil işler: 0 / 10
 
 | İş | Açıklama | PR |
 | --- | --- | --- |
-| G-78e | Mobil ekranlar firma tipine göre (birim, beden, reçete, aşamalar); yeni tiplerde alışta son alış fiyatı önerilir; `mobile/app.json` 1.0.10 hazır. G-78 production'a alındıktan sonra derlenir | [#221](https://github.com/ozkulfurkan/taban/pull/221) |
-| G-82 | Depolar, üretim, beden stoku, peşin tahsilat, koli birimi, tekrarlayan satış; belge düzenlemede numara ve koli bilgisi korunur. [#230](https://github.com/ozkulfurkan/taban/pull/230) production'a alındıktan sonra derlenir | [#231](https://github.com/ozkulfurkan/taban/pull/231) |
-| G-16 | Satış ve Alış raporu: dönem, ürün / müşteri / kategori dökümü, PDF | [#233](https://github.com/ozkulfurkan/taban/pull/233) |
-| G-8 | Portal ve siparişlerde mesajlaşma, iptal / değişiklik talebi, süzgeçler, irsaliye PDF'i | [#233](https://github.com/ozkulfurkan/taban/pull/233) |
-| G-7/2 | Koli etiketi basma, kamerayla barkod okutma. **Yeni yerel modül:** `expo-camera`; mağaza derlemesi şart | [#233](https://github.com/ozkulfurkan/taban/pull/233) |
-| G-1 | Türkçe / English, 1. aşama. **Yeni yerel modül:** `expo-localization` | [#233](https://github.com/ozkulfurkan/taban/pull/233) |
+
+iOS 1.0.10 ile gönderildi; **Android henüz derlenmedi** (son Android sürümü 1.0.9, versionCode 8).
 
 Not: İlk Android derlemesi (Google Play dahili test, [#42](https://github.com/ozkulfurkan/taban/pull/42)) sayaçtan bağımsız yapılır; o derleme yukarıdaki işleri de Android'e getirir.
 
@@ -42,3 +38,4 @@ Not: İlk Android derlemesi (Google Play dahili test, [#42](https://github.com/o
 | 23.12.2026 | iOS (TestFlight + otomatik gönderim), Android (AAB, Play'e elle) | Sürüm **1.0.7** ([#205](https://github.com/ozkulfurkan/taban/pull/205), sürüm [#206](https://github.com/ozkulfurkan/taban/pull/206)), iOS yapı 28, Android versionCode 6. G-53 ekstrede iade kalemleri (#186), G-54 çek iade etiketi (#187), G-56–G-60 son alınan ürünler / satış kopyalama / risk / hatırlatıcılar (#188), G-55 ve G-64 makbuzlar (#194), G-65 e-postayla PDF (#196), G-68 ve G-69 renkli ekstre ve kur takipli çek (#200), G-71 maliyet hesaplama (#203), G-72 ana sayfa (#204). EAS iOS cd29540e, Android 8859ded6 |
 | 23.12.2026 | iOS (TestFlight + otomatik gönderim), Android (AAB, Play'e elle) | Sürüm **1.0.8** ([#210](https://github.com/ozkulfurkan/taban/pull/210), sürüm [#211](https://github.com/ozkulfurkan/taban/pull/211)), iOS yapı 29, Android versionCode 7. G-73 sade cari ekranı (#207, #209), G-74 animasyonlu açılış (#208). EAS iOS 9001cc6c, Android c6a1d6f0 |
 | 23.12.2026 | iOS (TestFlight + otomatik gönderim), Android (AAB, Play'e elle) | Sürüm **1.0.9** ([#214](https://github.com/ozkulfurkan/taban/pull/214), sürüm [#215](https://github.com/ozkulfurkan/taban/pull/215)), iOS yapı 30, Android versionCode 8. G-75 siparişten çıkış hatası ([#212](https://github.com/ozkulfurkan/taban/pull/212)); G-76 proforma fatura ([#214](https://github.com/ozkulfurkan/taban/pull/214)) |
+| 24.12.2026 | iOS (TestFlight) | Sürüm **1.0.10**, sürüm PR'ı [#234](https://github.com/ozkulfurkan/taban/pull/234), iOS yapı 31. G-78e firma tipine göre ekranlar ([#221](https://github.com/ozkulfurkan/taban/pull/221)); G-82 depolar, üretim, beden stoku, tekrarlayan satış ([#231](https://github.com/ozkulfurkan/taban/pull/231)); G-16 satış/alış raporu, G-8 portal mesajları, G-7/2 koli etiketi ve barkod, G-1 İngilizce 1. aşama ([#233](https://github.com/ozkulfurkan/taban/pull/233)). Yeni yerel modüller: `expo-camera`, `expo-localization`. EAS iOS c5ce9d2b; derleme sonucu bu kayıt yazılırken bekleniyordu |
