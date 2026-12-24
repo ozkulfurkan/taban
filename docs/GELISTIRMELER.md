@@ -86,7 +86,7 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-81b | Ekran turu | Cari, ürün, hammadde ve yeni belge ekranlarında tek asıl düğme; seyrek alanlar kapalı başlar. Migration yok | M | dev'de [#229](https://github.com/ozkulfurkan/taban/pull/229) |
 | G-81c | Depo sistemi | Ana Depo varsayılan; ek depo açılınca alış, satış, iade ve üretimde depo seçimi; depolar arası taşıma, giren ve çıkanlar. **Migration:** `20270103000001_depolar` | L | [#230](https://github.com/ozkulfurkan/taban/pull/230), Neon dev SQL'i bekliyor |
 | G-81d | Neon'da geri gelen dallar | Vercel yalnız `main` ve `dev`'i yayınlar | S | dev'de [#229](https://github.com/ozkulfurkan/taban/pull/229) |
-| G-83 | Telefonda kesilen tablolar, boş ekranlar, Türkçe hata iletileri | Ödemeler ve Sevkiyat kart görünümü, portal bağlantısı portal girişine gider. Migration yok | M | [#232](https://github.com/ozkulfurkan/taban/pull/232), CI bekliyor |
+| G-83 | Telefonda kesilen tablolar, boş ekranlar, Türkçe hata iletileri | Ödemeler ve Sevkiyat kart görünümü, portal bağlantısı portal girişine gider. Migration yok | M | dev'de [#232](https://github.com/ozkulfurkan/taban/pull/232) |
 
 ## Mobilde bekleyenler
 
@@ -94,10 +94,10 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 
 | No | Başlık | Mobil kapsamı | Büyüklük | Durum |
 | --- | --- | --- | --- | --- |
-| G-1 | Dil seçimi (Türkçe / İngilizce) | Çeviri altyapısı, Ayarlar → Dil | L | Bekliyor |
-| G-7 | Koli etiketi, 2. aşama | Siparişten koli etiketi, barkod okutma | M | Bekliyor |
-| G-8 | Müşteri portalı geliştirmeleri | İptal/talep, mesajlaşma, fiyat, irsaliye PDF, kısmi sevk | L | Bekliyor (web tamam) |
-| G-16 | Raporlar: Satış ve Alış | Raporlar → Satış ve Alış ekranı, PDF paylaşma | M | Bekliyor (plan hazır) |
+| G-1 | Dil seçimi (Türkçe / İngilizce) | Çeviri altyapısı, Ayarlar → Uygulama dili. 1. aşama: giriş, ana sayfa, ayarlar, müşteri portalı. **Kalan:** diğer firma ekranları | L | 1. aşama [#233](https://github.com/ozkulfurkan/taban/pull/233), derlenmedi |
+| G-7 | Koli etiketi, 2. aşama | Ürün ve siparişten koli etiketi (yazdırma, PDF), kamerayla barkod okutma | M | [#233](https://github.com/ozkulfurkan/taban/pull/233), derlenmedi |
+| G-8 | Müşteri portalı geliştirmeleri | İptal/talep, mesajlaşma, fiyat, irsaliye PDF, kısmi sevk | L | [#233](https://github.com/ozkulfurkan/taban/pull/233), derlenmedi |
+| G-16 | Raporlar: Satış ve Alış | Raporlar → Satış ve Alış ekranı, PDF paylaşma | M | [#233](https://github.com/ozkulfurkan/taban/pull/233), derlenmedi |
 
 ### Birleşti, mobil derleme bekliyor
 

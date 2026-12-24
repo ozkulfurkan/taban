@@ -9,12 +9,16 @@ mobil uygulamayı etkileyen **10 iş** (hata düzeltmesi ya da yeni geliştirme)
 - Her derlemeden sonra sayaç sıfırlanır ve aşağıya not edilir.
 - **Sürüm numarası:** App Store'da yayınlanan sürüme yeni derleme gönderilemez. Her mağaza derlemesinden önce `mobile/app.json` içindeki `version` artırılır (1.0.1, 1.0.2…). Derleme numarasını EAS kendisi artırır.
 
-## Derleme bekleyen mobil işler: 2 / 10
+## Derleme bekleyen mobil işler: 6 / 10
 
 | İş | Açıklama | PR |
 | --- | --- | --- |
 | G-78e | Mobil ekranlar firma tipine göre (birim, beden, reçete, aşamalar); yeni tiplerde alışta son alış fiyatı önerilir; `mobile/app.json` 1.0.10 hazır. G-78 production'a alındıktan sonra derlenir | [#221](https://github.com/ozkulfurkan/taban/pull/221) |
 | G-82 | Depolar, üretim, beden stoku, peşin tahsilat, koli birimi, tekrarlayan satış; belge düzenlemede numara ve koli bilgisi korunur. [#230](https://github.com/ozkulfurkan/taban/pull/230) production'a alındıktan sonra derlenir | [#231](https://github.com/ozkulfurkan/taban/pull/231) |
+| G-16 | Satış ve Alış raporu: dönem, ürün / müşteri / kategori dökümü, PDF | [#233](https://github.com/ozkulfurkan/taban/pull/233) |
+| G-8 | Portal ve siparişlerde mesajlaşma, iptal / değişiklik talebi, süzgeçler, irsaliye PDF'i | [#233](https://github.com/ozkulfurkan/taban/pull/233) |
+| G-7/2 | Koli etiketi basma, kamerayla barkod okutma. **Yeni yerel modül:** `expo-camera`; mağaza derlemesi şart | [#233](https://github.com/ozkulfurkan/taban/pull/233) |
+| G-1 | Türkçe / English, 1. aşama. **Yeni yerel modül:** `expo-localization` | [#233](https://github.com/ozkulfurkan/taban/pull/233) |
 
 Not: İlk Android derlemesi (Google Play dahili test, [#42](https://github.com/ozkulfurkan/taban/pull/42)) sayaçtan bağımsız yapılır; o derleme yukarıdaki işleri de Android'e getirir.
 
