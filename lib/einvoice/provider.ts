@@ -1,10 +1,15 @@
-// e-Belge entegratör arayüzü. Gerçek bağdaştırıcılar: n11faturam (Digital Planet SOAP) ve Uyumsoft (SOAP + UBL-TR);
-// firma Ayarlar → E-Fatura Ayarları'nda seçer. Testte ve yerelde
+// e-Belge entegratör arayüzü. Bağdaştırıcılar: n11faturam (Digital Planet), Uyumsoft, İzibiz, QNB eSolutions, EDM (SOAP),
+// Nilvera ve NES (REST); firma Ayarlar → E-Fatura Ayarları'nda seçer. Testte ve yerelde
 // EINVOICE_MOCK=1 ile sahte sağlayıcı kullanılır (dış servise istek gitmez).
 import { credentials } from './settings';
 import { DigitalPlanetProvider } from './digitalplanet';
 import { MockProvider } from './mock';
 import { UyumsoftProvider } from './uyumsoft';
+import { NilveraProvider } from './nilvera';
+import { NesProvider } from './nes';
+import { IzibizProvider } from './izibiz';
+import { QnbProvider } from './qnb';
+import { EdmProvider } from './edm';
 import type { DocInput } from './invoice-doc';
 
 export type UserCheck = { isUser: boolean; alias?: string | null; title?: string | null };
@@ -22,7 +27,8 @@ export type IncomingInvoice = {
   senderName: string | null;
   currency: string;
   payable: number;
-  taxTotal: number;
+  /** Vergi toplamı; entegratörün listesi vermiyorsa null (yeni belgede faturanın XML'inden okunur) */
+  taxTotal: number | null;
   profile: string | null;
   typeCode: string | null;
 };
@@ -45,7 +51,7 @@ export interface EInvoiceProvider {
   ping(): Promise<void>;
   /** VKN/TCKN e-Fatura mükellefi mi */
   checkUser(taxId: string): Promise<UserCheck>;
-  /** Faturayı gönderir. Belge XML'ini bağdaştırıcı üretir (n11faturam: Digital Planet "Invoices", Uyumsoft: UBL-TR). */
+  /** Faturayı gönderir. Belge XML'ini bağdaştırıcı üretir (n11faturam: Digital Planet "Invoices", diğerleri: UBL-TR). */
   send(kind: DocKind, doc: DocInput, opts: { alias?: string | null }): Promise<SendResult>;
   status(kind: DocKind, uuid: string, documentNo: string): Promise<StatusResult>;
   pdf(kind: DocKind, uuid: string, documentNo: string): Promise<Buffer>;
@@ -85,5 +91,22 @@ export function getProvider(settings: any): EInvoiceProvider {
   if (process.env.EINVOICE_MOCK === '1') return new MockProvider();
   const cred = credentials(settings);
   if (!cred) throw new EInvoiceError('Entegratör bilgileri eksik: Ayarlar → E-Fatura Ayarları → Entegratör Bilgileri', 'NOT_CONFIGURED');
-  return cred.provider === 'uyumsoft' ? new UyumsoftProvider(cred) : new DigitalPlanetProvider(cred);
+  switch (cred.provider) {
+    case 'uyumsoft': return new UyumsoftProvider(cred);
+    case 'nilvera': return new NilveraProvider(cred);
+    case 'nes': return new NesProvider(cred);
+    case 'izibiz': return new IzibizProvider(cred);
+    case 'qnb': return new QnbProvider(cred, () => companyTaxId(settings?.companyId));
+    case 'edm': return new EdmProvider(cred);
+    default: return new DigitalPlanetProvider(cred);
+  }
+}
+
+/** QNB her istekte gönderen firmanın VKN'sini ister */
+async function companyTaxId(companyId: string | undefined): Promise<string> {
+  const { prisma } = await import('@/lib/prisma');
+  const c = companyId ? await prisma.company.findUnique({ where: { id: companyId }, select: { taxId: true } }) : null;
+  const taxId = (c?.taxId ?? '').replace(/\s/g, '');
+  if (!/^\d{10,11}$/.test(taxId)) throw new EInvoiceError('Firmanızın VKN / TCKN bilgisi eksik: Ayarlar → Firma Bilgileri', 'NO_TAX_ID');
+  return taxId;
 }
