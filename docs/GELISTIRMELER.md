@@ -89,9 +89,9 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-83 | Telefonda kesilen tablolar, boş ekranlar, Türkçe hata iletileri | Ödemeler ve Sevkiyat kart görünümü, portal bağlantısı portal girişine gider. Migration yok | M | Production'da [#232](https://github.com/ozkulfurkan/taban/pull/232) (sürüm [#234](https://github.com/ozkulfurkan/taban/pull/234)) |
 | G-84 | "+ Yeni" düğmesi, kayıtta WhatsApp ve Yazdır (Ö-43, Ö-23) | Üst çubukta ve telefonda tek düğme; Kaydedildi ekranında gönderme ve yazdırma. Migration yok | S | dev'de [#235](https://github.com/ozkulfurkan/taban/pull/235) |
 | G-85 | Geciken alacaklar (Ö-36) | Kim, kaç gün, ne kadar; vadesi girilmemişler ayrı; WhatsApp metni ve ekstre bağlantısı. Migration yok | S | dev'de [#236](https://github.com/ozkulfurkan/taban/pull/236) |
-| G-86 | Toplu fiyat değişikliği (Ö-38) | Yüzde ya da tutar, önizleme, geçmiş ve geri al; yalnız web. **Migration:** `20270104000001_toplu_fiyat` | M | SQL bekliyor [#237](https://github.com/ozkulfurkan/taban/pull/237) |
-| G-87 | Giderler ve aylık kâr (Ö-26) | Kasadan çıkan gider ve kategorisi; aylık kâr raporu (rapor yalnız web). **Migration:** `20270105000001_giderler` | M | SQL bekliyor [#238](https://github.com/ozkulfurkan/taban/pull/238) |
-| G-88 | Muhasebeciye ay sonu dosyası (Ö-30) | Tek ZIP: Excel ve e-Fatura / e-Arşiv dosyaları; "Muhasebeci (salt okunur)" kullanıcısı; yalnız web. Migration yok | M | G-87'den sonra birleşir [#239](https://github.com/ozkulfurkan/taban/pull/239) |
+| G-86 | Toplu fiyat değişikliği (Ö-38) | Yüzde ya da tutar, önizleme, geçmiş ve geri al; yalnız web. **Migration:** `20270104000001_toplu_fiyat` | M | dev'de [#237](https://github.com/ozkulfurkan/taban/pull/237) |
+| G-87 | Giderler ve aylık kâr (Ö-26) | Kasadan çıkan gider ve kategorisi; aylık kâr raporu (rapor yalnız web). **Migration:** `20270105000001_giderler` | M | dev'de [#238](https://github.com/ozkulfurkan/taban/pull/238) |
+| G-88 | Muhasebeciye ay sonu dosyası (Ö-30) | Tek ZIP: Excel ve e-Fatura / e-Arşiv dosyaları; "Muhasebeci (salt okunur)" kullanıcısı; yalnız web. Migration yok | M | dev'de [#239](https://github.com/ozkulfurkan/taban/pull/239) |
 
 ## Mobilde bekleyenler
 

@@ -15,7 +15,7 @@ mobil uygulamayı etkileyen **10 iş** (hata düzeltmesi ya da yeni geliştirme)
 | --- | --- | --- |
 | G-84 | "+ Yeni" düğmesi, kayıttan sonra WhatsApp ve Yazdır | [#235](https://github.com/ozkulfurkan/taban/pull/235) |
 | G-85 | Geciken alacaklar ekranı | [#236](https://github.com/ozkulfurkan/taban/pull/236) |
-| G-87 | Giderler ekranı (SQL bekliyor) | [#238](https://github.com/ozkulfurkan/taban/pull/238) |
+| G-87 | Giderler ekranı | [#238](https://github.com/ozkulfurkan/taban/pull/238) |
 
 iOS 1.0.10 ile gönderildi; **Android henüz derlenmedi** (son Android sürümü 1.0.9, versionCode 8).
 

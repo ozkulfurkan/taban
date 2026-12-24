@@ -23,11 +23,11 @@ Bir firmanın program değiştirmesine neden olabilecek işler.
 
 | No | Öneri | Ne yapar | Bugün | Kime | Büyüklük | Sıra |
 | --- | --- | --- | --- | --- | --- | --- |
-| Ö-26 | Gider takibi | Kira, elektrik, yakıt, yemek: kategori, tutar, ödendiği kasa. Ay sonunda gerçek kâr görünür. | Ayrı bir gider kaydı yok; alış ya da kasa çıkışı olarak giriliyor. | Hepsi | M | G-87: PR açık |
+| Ö-26 | Gider takibi | Kira, elektrik, yakıt, yemek: kategori, tutar, ödendiği kasa. Ay sonunda gerçek kâr görünür. | Ayrı bir gider kaydı yok; alış ya da kasa çıkışı olarak giriliyor. | Hepsi | M | G-87: dev'de |
 | Ö-27 | Üretim iş emri ve aşama takibi | Siparişten iş emri çıkar; üstünde QR olur. Usta telefonla okutup “kesim bitti, 120 çift” der. Sipariş hangi aşamada, kimde bekliyor görünür. | Sipariş durumu elle değişiyor; üretim adedi ürün bazında giriliyor. | Üç üretici tipi | L | Önce |
 | Ö-28 | Banka ekstresini içe aktarma | Bankadan inen Excel yüklenir; program gelen havaleyi müşteriyle eşleştirir, siz onaylarsınız. Bankaya doğrudan bağlantı ikinci adım. | Banka hareketi elle giriliyor. | Hepsi | M | Önce |
 | Ö-29 | Kartla ödeme bağlantısı | Fatura ve ekstre bağlantısında “Kartla öde”. Ödeme gelince tahsilat kendiliğinden işlenir. Ödeme kuruluşuyla sözleşme gerekir. | Ekstre bağlantısı var, ödeme yok. | Toptan satan | L | Sonra |
-| Ö-30 | Muhasebeciye ay sonu dosyası | Tek düğme: ayın satış, alış, iade ve tahsilat listesi (Excel) ile e-Fatura dosyaları. İsterse muhasebeciye salt okunur kullanıcı. | Listeler tek tek indiriliyor. | Hepsi | M | G-88: PR açık |
+| Ö-30 | Muhasebeciye ay sonu dosyası | Tek düğme: ayın satış, alış, iade ve tahsilat listesi (Excel) ile e-Fatura dosyaları. İsterse muhasebeciye salt okunur kullanıcı. | Listeler tek tek indiriliyor. | Hepsi | M | G-88: dev'de |
 | Ö-31 | Verimi taşı | Eski programdan ya da Excel’den cari, ürün, stok ve açılış bakiyesi tek ekrandan alınır; hatalı satır gösterilir. | Müşteri, ürün ve çek için ayrı ayrı Excel aktarımı var. | Program değiştiren | M | Önce |
 | Ö-32 | Örnek verili deneme firması | Kayıt olmadan, hazır verili bir firmada gezilir. | Deneyen boş firmayla başlıyor. | Yeni gelen | M | Sonra |
 | Ö-33 | Pazaryeri siparişleri | Trendyol, Hepsiburada, N11 siparişi satışa döner, stok eşitlenir. | Yok. | Al-sat, ayakkabı markası | L | İleride |
@@ -41,7 +41,7 @@ Aynı bilgiyi ikinci kez yazdırmayan küçük yardımcılar.
 | Ö-35 | Asgari stok ve sipariş önerisi | Ürüne “en az 200 çift” yazılır; altına inince uyarı ve tedarikçiye hazır sipariş listesi. | Yalnız eksiye düşen stok uyarılıyor. | Stok tutan herkes | M | Önce |
 | Ö-36 | Geciken alacaklar listesi | Kim, kaç gün gecikti, ne kadar. Yanında hazır WhatsApp metni ve ekstre bağlantısı. | Hatırlatıcı ve ekstre gönderme var, müşteri müşteri yapılıyor. | Hepsi | S | G-85: dev'de |
 | Ö-37 | Toplu işlem | Listeden seçilen satışlara tek seferde e-Fatura gönder, PDF indir, e-posta at. | Çeklerde toplu işlem var, satışlarda yok. | Çok fatura kesen | M | Sonra |
-| Ö-38 | Toplu fiyat değişikliği | “Tüm tabanlara %8 zam” önizlemeyle uygulanır; eski fiyat saklanır. | Fiyat ürün ürün değişiyor. | Hepsi | S | G-86: PR açık |
+| Ö-38 | Toplu fiyat değişikliği | “Tüm tabanlara %8 zam” önizlemeyle uygulanır; eski fiyat saklanır. | Fiyat ürün ürün değişiyor. | Hepsi | S | G-86: dev'de |
 | Ö-39 | Nakit akışı takvimi | Önümüzdeki 90 günün çek, vade ve maaşları; hangi hafta para eksik kalır. | Çek vadesi ve bakiye ayrı ekranlarda. | Firma sahibi | M | Sonra |
 | Ö-40 | Parça başı ücret | Usta kaç çift yaptı, tutarı ne; hafta sonu personel hesabına işler. İş emriyle birlikte tam oturur. | Personelde maaş, avans ve mesai var. | Üreticiler | M | Sonra |
 | Ö-41 | Depo: ikinci adım | Beden bazında depo stoğu, reçetenin hangi depodan düşeceği, transfer irsaliyesi. | Yeni depo sistemi toplam miktarla çalışıyor; reçete Ana Depo’dan düşüyor. | İkinci deposu olan | L | Sonra |
