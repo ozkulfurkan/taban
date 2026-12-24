@@ -1,6 +1,7 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 
 import { OrderDetailBody } from '@/components/order-detail';
+import { OrderMessages } from '@/components/order-messages';
 import { ErrorState, Loading, Screen } from '@/components/ui';
 import type { PortalOrder } from '@/core/portal';
 import { useApi } from '@/core/query';
@@ -16,6 +17,8 @@ export default function VerilenSiparis() {
       <Stack.Screen options={{ title: q.data.orderNo }} />
       <Screen refreshing={q.isRefetching} onRefresh={() => { void q.refetch(); }}>
         <OrderDetailBody order={q.data} subtitle={q.data.link?.sellerCompany.name} />
+        <OrderMessages endpoint={`/api/network/orders/${id}/messages`} viewer="customer" listKey="/api/network/orders"
+          subtitle={q.data.link ? `Tedarikçi · ${q.data.link.sellerCompany.name}` : undefined} />
       </Screen>
     </>
   );

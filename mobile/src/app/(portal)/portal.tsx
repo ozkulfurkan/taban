@@ -11,6 +11,7 @@ import { Spacing } from '@/constants/theme';
 import { useAuth } from '@/core/auth';
 import { WEB_URL } from '@/core/config';
 import type { PortalOrder } from '@/core/portal';
+import { portalFocus } from '@/core/portal-orders';
 import { useApi } from '@/core/query';
 import { useUnreadCount } from '@/core/notifications-inbox';
 import { useTheme } from '@/hooks/use-theme';
@@ -27,6 +28,7 @@ export default function PortalHome() {
   const active = list.filter(o => o.status !== 'SHIPPED' && o.status !== 'CANCELLED').length;
   const ready = list.filter(o => o.status === 'READY_FOR_SHIPMENT').length;
   const shipped = list.filter(o => o.status === 'SHIPPED').length;
+  const focus = portalFocus(list);
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: c.background }}>
@@ -69,6 +71,16 @@ export default function PortalHome() {
                   onPress={() => { void WebBrowser.openBrowserAsync(link.data!.url!); }} />
               ) : null}
             </View>
+
+            {/* Dikkat isteyenler: yanıt bekleyen mesaj, yaklaşan termin, sevke hazır */}
+            {focus.map(f => (
+              <View key={f.key} style={{ gap: Spacing.two }} testID={`portal-focus-${f.key}`}>
+                <T variant="label" style={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>{f.title} · {f.list.length}</T>
+                <Card style={{ padding: 0, gap: 0 }}>
+                  {f.list.slice(0, 3).map((o, i) => <OrderRow key={o.id} order={o} first={i === 0} showTermin={f.key === 'due'} />)}
+                </Card>
+              </View>
+            ))}
 
             <View style={{ gap: Spacing.two }}>
               <View style={styles.sectionHead}>

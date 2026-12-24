@@ -10,6 +10,7 @@ import { confirm, notify } from '@/core/dialog';
 import { formatDate } from '@/core/format';
 import { printOrders, printProducts, shareOrdersPdf, shareProductsPdf } from '@/core/order-pdf';
 import { DUE_LABEL, dueState, formatQty, sizeSummary, stageLabel, statusTone, type PortalOrder } from '@/core/portal';
+import { REQUEST_LABEL } from '@/core/portal-orders';
 import { summarizeByProduct, type ProductSummary } from '@shared/order-summary';
 import { isShortClosed } from '@shared/order-timeline';
 import { useApi } from '@/core/query';
@@ -103,6 +104,8 @@ function OrderRowView({ o, title, sub, onPress, testID, showDue }: { o: PortalOr
         {remaining ? <T variant="small" color={remaining.partial ? c.warning : undefined} testID={`${testID}-remaining`}>{remaining.text}</T> : null}
         <Badge label={stageLabel(o)} tone={statusTone(o.status, o.confirmedAt)} />
         {/* B-7: kalanı kapatılmış (eksik gönderilmiş) sipariş */}
+        {o.openRequest ? <Badge label={REQUEST_LABEL[o.openRequest]} tone="warning" testID={`${testID}-request`} /> : null}
+        {o.unreadMessages ? <Badge label={`${o.unreadMessages} yeni mesaj`} tone="primary" testID={`${testID}-unread`} /> : null}
         {isShortClosed(o.status, o.remainingQty) ? <Badge label="Eksik kapandı" tone="warning" testID={`${testID}-short`} /> : null}
       </View>
     </Pressable>

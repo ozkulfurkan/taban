@@ -19,6 +19,7 @@ import { DEFAULT_SHORE_LEVEL, DEFAULT_SHORE_VALUE, SHORE_LEVELS, SHORE_NOTE, car
 import { formatAmountInput } from '@/core/amount';
 import { clearDraft, loadDraft, saveDraft } from '@/core/order-draft';
 import { bump, cartFromOrder, cartKey, fillRange, lastOrderText, type CartRow } from '@/core/order-quick';
+import { priceText } from '@/core/portal-orders';
 import { useApi } from '@/core/query';
 import { useTheme } from '@/hooks/use-theme';
 import { matchesText } from '@shared/search';
@@ -214,9 +215,9 @@ export function OrderCatalog({ catalogUrl, orderUrl, ownCatalog, title = 'Katalo
                     : recentMap.has(item.id)
                     ? `Son aldı · ${formatDate(recentMap.get(item.id)!.lastDate)}${recentMap.get(item.id)!.count > 1 ? ` · ${recentMap.get(item.id)!.count} kez` : ''}`
                     : item.description || (isSized(item) ? `Beden ${sizesOf(item)[0]}–${sizesOf(item).at(-1)}` : `Birim: ${orderUnit(item.unit)}`)}
-                  right={inCart ? formatQty(inCart, item.unit) : undefined}
-                  rightSub={inCart ? 'sepette' : undefined}
-                  rightColor={c.primary}
+                  right={inCart ? formatQty(inCart, item.unit) : item.price ? priceText(item.price) : undefined}
+                  rightSub={inCart ? 'sepette' : item.price ? orderUnit(item.unit) : undefined}
+                  rightColor={inCart ? c.primary : undefined}
                   onPress={() => setActive(item)}
                 />
                 </View>
@@ -330,7 +331,7 @@ function AddToCart({ product, cartUnit, onAdd, onClose }: { product: CatalogProd
   };
 
   return (
-    <BottomSheet title={product.code ? `${product.code} · ${product.name}` : product.name} subtitle={product.description || undefined} onClose={onClose} testID="add-to-cart">
+    <BottomSheet title={product.code ? `${product.code} · ${product.name}` : product.name} subtitle={[product.price ? `${priceText(product.price)} / ${unit} (KDV hariç)` : '', product.description].filter(Boolean).join(' · ') || undefined} onClose={onClose} testID="add-to-cart">
       {!shore ? product.trackStock === false ? null : (
         <PartColorPicker optional={!pair} colors={product.colors ?? []} slots={colorSlots(product)} onChange={v => { setColor(v); setError(''); }} testID="cart-color" />
       ) : (
