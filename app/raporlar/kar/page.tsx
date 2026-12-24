@@ -25,7 +25,7 @@ function Line({ label, value, minus, strong, sub, testId }: { label: ReactNode; 
   return (
     <div className={`flex items-baseline justify-between gap-4 ${strong ? 'py-3 font-semibold text-ink-900' : sub ? 'py-1 pl-4 text-sm text-ink-500' : 'py-2 text-sm text-ink-700'}`}>
       <span className="min-w-0">{label}</span>
-      <span className="tabular-nums whitespace-nowrap" data-testid={testId}>{minus && value > 0 ? '− ' : ''}{tl(value)}</span>
+      <span className="tabular-nums whitespace-nowrap" data-testid={testId}>{minus && value !== 0 ? (value > 0 ? '− ' : '+ ') : ''}{tl(minus ? Math.abs(value) : value)}</span>
     </div>
   );
 }

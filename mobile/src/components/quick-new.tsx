@@ -18,7 +18,7 @@ const LOOK: Record<QuickNewKey, { icon: IconName; href?: Href }> = {
   product: { icon: 'tag', href: '/urunler/yeni' },
 };
 
-/** Ana sayfadaki "Yeni": satış, tahsilat, müşteri, ürün (web'deki üst çubuk düğmesiyle aynı yetkiler) */
+/** Ana sayfadaki "Yeni": satış, tahsilat, gider, müşteri, ürün (web'deki üst çubuk düğmesiyle aynı yetkiler) */
 export function QuickNew() {
   const t = useT();
   const { user } = useAuth();
