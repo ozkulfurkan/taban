@@ -108,7 +108,7 @@ test.describe('UI / UX Kontrolleri', () => {
   test('modal açılıp kapanabiliyor — hesaplar', async ({ page }) => {
     await page.goto('/accounts');
     await page.waitForLoadState('networkidle');
-    const addBtn = page.getByRole('button', { name: /ekle|yeni|add/i }).first();
+    const addBtn = page.locator('main').getByRole('button', { name: /hesap/i }).first();
     if (await addBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
       await addBtn.click();
       await page.waitForTimeout(500);

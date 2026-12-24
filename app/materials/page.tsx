@@ -77,7 +77,7 @@ export default function MaterialsPage() {
           <div className="flex flex-wrap items-center gap-2">
           <Link href="/products/depolar" className="flex items-center gap-2 px-4 min-h-[40px] bg-white border border-ink-200 hover:bg-ink-50 text-ink-700 rounded-lg font-medium text-sm"><Warehouse className="w-4 h-4" /> Depolar</Link>
           {canEdit && (
-            <button onClick={openNew} className="flex items-center gap-2 px-4 py-2.5 bg-brand-700 hover:bg-brand-800 text-white rounded-lg font-medium transition-colors shadow-sm">
+            <button onClick={openNew} data-testid="material-add" className="flex items-center gap-2 px-4 py-2.5 bg-brand-700 hover:bg-brand-800 text-white rounded-lg font-medium transition-colors shadow-sm">
               <Plus className="w-4 h-4" />
               {t('materials', 'addMaterial')}
             </button>
