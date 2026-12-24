@@ -45,7 +45,7 @@ type Invoice = {
 const balanceNote = (b: number) => (b > 0.005 ? 'borçlu' : b < -0.005 ? 'alacaklı' : 'kapalı');
 
 export default function InvoiceDetail() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, yeni } = useLocalSearchParams<{ id: string; yeni?: string }>();
   const q = useApi<Invoice>(`/api/invoices/${id}`);
   // Cariler sekmesinden açıldıysa yeni belge de orada açılır (geri tuşu cariye döner)
   const inCariler = (useSegments() as string[]).includes('cariler');
@@ -78,6 +78,8 @@ export default function InvoiceDetail() {
         refreshing={q.isRefetching}
         onRefresh={() => { void q.refetch(); }}
         doc={{
+          pdfPath: `/api/invoices/${inv.id}/pdf`,
+          justSaved: yeni ? (inv.isReturn ? 'İade kaydedildi' : 'Satış kaydedildi') : null,
           title: inv.isReturn ? 'İade Faturası' : 'Satış Faturası',
           number: inv.invoiceNo,
           date: inv.date,

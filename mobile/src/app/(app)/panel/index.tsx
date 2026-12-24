@@ -6,6 +6,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { BrandMark } from '@/components/brand-mark';
 import { Icon } from '@/components/icon';
 import { BellButton } from '@/components/notification-inbox';
+import { QuickNew } from '@/components/quick-new';
 import { RemindersCard } from '@/components/reminders';
 import { T } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -91,6 +92,7 @@ export default function Home() {
         </View>
 
         <View style={styles.page}>
+        <QuickNew />
         {groups.map(g => (
           <View key={g.title} style={{ gap: 10 }}>
             {groups.length > 1 ? <View accessible accessibilityRole="header"><T variant="label" style={styles.groupTitle}>{t(g.title)}</T></View> : null}

@@ -63,7 +63,7 @@ export default function CopyDocumentScreen() {
       proforma={proforma === '1' ? 'new' : undefined}
       initialPartyId={targetId}
       prefill={prefill}
-      onSaved={d => router.replace(d.proforma ? `/belgeler/proforma/${d.id}` : `/belgeler/satis/${d.id}`)}
+      onSaved={d => router.replace(d.proforma ? `/belgeler/proforma/${d.id}?yeni=1` : `/belgeler/satis/${d.id}?yeni=1`)}
     />
   );
 }

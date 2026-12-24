@@ -19,5 +19,5 @@ export default function ConvertProforma() {
   } : null), [p]);
   if (q.isLoading || (!p && q.data)) return <><Stack.Screen options={{ title: 'Satışa Çevir' }} /><Loading /></>;
   if (!p || !prefill || p.invoiceId) return <><Stack.Screen options={{ title: 'Satışa Çevir' }} />{p?.invoiceId ? <ErrorState message="Bu proforma zaten satışa çevrildi." /> : <ErrorState message={(q.error as Error)?.message || 'Proforma bulunamadı'} />}</>;
-  return <NewDocument key={id} kind="sale" initialPartyId={p.customerId} prefill={prefill} onSaved={d => router.replace(`/belgeler/satis/${d.id}`)} />;
+  return <NewDocument key={id} kind="sale" initialPartyId={p.customerId} prefill={prefill} onSaved={d => router.replace(`/belgeler/satis/${d.id}?yeni=1`)} />;
 }

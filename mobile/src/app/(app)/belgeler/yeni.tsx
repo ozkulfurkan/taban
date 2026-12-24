@@ -10,7 +10,7 @@ export default function NewDocumentScreen() {
       kind={parseDocKind(params.kind)}
       proforma={params.proforma === '1' ? 'new' : undefined}
       initialPartyId={params.partyId}
-      onSaved={d => router.replace(d.proforma ? `/belgeler/proforma/${d.id}` : `/belgeler/${d.purchase ? 'alis' : 'satis'}/${d.id}`)}
+      onSaved={d => router.replace(d.proforma ? `/belgeler/proforma/${d.id}?yeni=1` : `/belgeler/${d.purchase ? 'alis' : 'satis'}/${d.id}?yeni=1`)}
     />
   );
 }

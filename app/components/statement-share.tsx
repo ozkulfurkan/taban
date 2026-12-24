@@ -4,19 +4,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link2, Copy, Check, MessageCircle, Mail, Share2, RefreshCw, Ban, Loader2, Eye } from '@/app/components/icons';
 import Modal from '@/app/components/modal';
 import { formatDate, formatDateTime } from '@/lib/time';
+import { waPhone } from '@/lib/wa';
 
 type Party = { kind: 'customer' | 'supplier'; id: string; name: string; phone?: string | null; email?: string | null };
 type LinkInfo = { url: string; createdAt: string; viewCount: number; lastViewedAt: string | null };
-
-// wa.me uluslararası biçim ister: 0532… → 90532…, 532… → 90532…
-export function waPhone(phone?: string | null) {
-  let d = (phone || '').replace(/\D/g, '');
-  if (!d) return '';
-  if (d.startsWith('00')) d = d.slice(2);
-  else if (d.startsWith('0')) d = '90' + d.slice(1);
-  else if (d.length === 10 && d.startsWith('5')) d = '90' + d;
-  return d;
-}
 
 export default function StatementShareButton({ party, accent = 'blue' }: { party: Party; accent?: 'blue' | 'teal' }) {
   const [open, setOpen] = useState(false);

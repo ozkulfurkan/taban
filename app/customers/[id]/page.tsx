@@ -11,7 +11,7 @@ import { amountInput, rateInput, round2, round4 } from '@/lib/money';
 const fmtMoney = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 import { useEffect, useState } from 'react';
 import { postJson, showSaveError } from '@/app/components/post-json';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import AppShell from '@/app/components/app-shell';
 import { Loader2, Pencil, FileText, ShoppingCart, RotateCcw, Phone, Mail, MapPin, Hash, Save, X, User, ChevronRight, Building2, CheckCircle2, Banknote, ChevronDown, PlusCircle, Trash2, CreditCard, AlertTriangle , Printer } from '@/app/components/icons';
 import Link from 'next/link';
@@ -824,6 +824,14 @@ export default function CustomerDetailPage() {
   const [showBorcFis, setShowBorcFis] = useState(false);
   const [showBakiyeDuzelt, setShowBakiyeDuzelt] = useState(false);
   const [tahsilatDropdown, setTahsilatDropdown] = useState(false);
+  // "+ Yeni → Tahsilat": müşteri yüklenince pencere açılır, işaret adresten kalkar (yenileyince yeniden açılmaz)
+  const collect = useSearchParams()?.get('tahsilat');
+  const loadedId = customer?.id;
+  useEffect(() => {
+    if (!collect || !loadedId || loadedId !== params?.id) return;
+    if (collect === 'cek') setShowCek(true); else setShowTahsilat(true);
+    router.replace(`/customers/${loadedId}`, { scroll: false });
+  }, [collect, loadedId, params?.id, router]);
   const [successAmount, setSuccessAmount] = useState<number | null>(null);
   const [invoicesShown, setInvoicesShown] = useState(10);
   const [expandedInvoiceId, setExpandedInvoiceId] = useState<string | null>(null);
