@@ -49,7 +49,7 @@ export default function GelenFaturalar() {
           <T variant="small" color={c.textSecondary} style={{ flex: 1 }}>{INCOMING_WEB_NOTE}</T>
         </View>
       ) : null}
-      {q.data.syncError ? <T variant="small" color={c.danger}>n11faturam: {q.data.syncError}</T> : null}
+      {q.data.syncError ? <T variant="small" color={c.danger}>Entegratör: {q.data.syncError}</T> : null}
       {q.data.syncedAt ? <T variant="small">Son güncelleme {formatDate(q.data.syncedAt)} {new Date(q.data.syncedAt).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}</T> : null}
     </View>
   );

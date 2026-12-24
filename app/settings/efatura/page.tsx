@@ -10,7 +10,7 @@ import { CheckCircle, Eye, EyeOff, FileCheck, Loader2, Plus, Save, Trash2, X } f
 import { isPlate, isTckn, normalizePlate } from '@/lib/einvoice/validators';
 import { ALL_TAX_CODES } from '@/lib/einvoice/codes';
 import { suggestPostalCode } from '@/lib/einvoice/postal';
-import { DEFAULT_WS_USER, INTEGRATORS, defaultUrls, type Integrator } from '@/lib/einvoice/integrators';
+import { INTEGRATORS, defaultUrls, integratorDef, type Integrator } from '@/lib/einvoice/integrators';
 
 type Driver = { name: string; tckn: string };
 type S = {
@@ -104,22 +104,22 @@ function EInvoiceSettingsInner() {
 
   useEffect(() => {
     fetch('/api/settings/einvoice', { cache: 'no-store' })
-      .then(async r => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Ayarlar yüklenemedi'); setS(d); setEditUser(d.integrator?.provider === 'uyumsoft'); })
+      .then(async r => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Ayarlar yüklenemedi'); setS(d); setEditUser(!integratorDef(d.integrator?.provider).defaultUser); })
       .catch(e => setLoadErr(e.message));
   }, []);
 
   const set = (patch: Partial<S>) => setS(x => (x ? { ...x, ...patch } : x));
   const setCompany = (patch: Partial<S['company']>) => setS(x => (x ? { ...x, company: { ...x.company, ...patch } } : x));
   const setInt = (patch: Partial<S['integrator']>) => setS(x => (x ? { ...x, integrator: { ...x.integrator, ...patch } } : x));
-  const uyumsoft = s?.integrator.provider === 'uyumsoft';
+  const def = integratorDef(s?.integrator.provider ?? 'n11faturam');
   // Entegratör değişince varsayılan adresler yenisininkiyle değişir (elle yazılmış adres korunur), kullanıcı adı ve
   // şifre o entegratöre ait olduğundan temizlenir
   const changeProvider = (provider: Integrator) => {
     if (!s || s.integrator.provider === provider) return;
-    const cur = s.integrator, oldDef = defaultUrls(cur.provider), newDef = defaultUrls(provider);
+    const cur = s.integrator, oldDef = defaultUrls(cur.provider), next = integratorDef(provider), newDef = next.urls;
     const urls = Object.fromEntries((Object.keys(newDef) as (keyof typeof newDef)[]).map(k => [k, !cur[k] || cur[k] === oldDef[k] ? newDef[k] : cur[k]]));
-    setEditUser(provider === 'uyumsoft');
-    setInt({ ...urls, provider, username: provider === 'uyumsoft' ? '' : DEFAULT_WS_USER, password: '', corporateCode: '' });
+    setEditUser(!next.defaultUser);
+    setInt({ ...urls, provider, username: next.defaultUser ?? '', password: '', corporateCode: '' });
   };
   const goTab = (k: Tab) => router.replace(`/settings/efatura?tab=${k}`, { scroll: false });
 
@@ -155,7 +155,7 @@ function EInvoiceSettingsInner() {
       <div className="space-y-1">
         <BackLink href="/settings" label="Ayarlar" />
         <h1 className="page-title flex items-center gap-2"><FileCheck className="w-6 h-6 text-brand-700" /> E-Fatura Ayarları</h1>
-        <p className="text-sm text-ink-500">e-Fatura, e-Arşiv ve e-İrsaliye gönderimi ({INTEGRATORS.find(x => x.id === s?.integrator.provider)?.name.split(' ')[0] ?? 'n11faturam'}).</p>
+        <p className="text-sm text-ink-500">e-Fatura, e-Arşiv ve e-İrsaliye gönderimi ({def.short}).</p>
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
@@ -290,23 +290,25 @@ function EInvoiceSettingsInner() {
                 {INTEGRATORS.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
               </select>
             </Row>
-            <Row label="Kullanıcı Adı" htmlFor="en-user" help={!editUser ? <button type="button" onClick={() => setEditUser(true)} className="text-brand-700 hover:underline" data-testid="en-user-edit">Değiştir</button> : 'Entegratörünüzün size verdiği web servis kullanıcı adı.'}>
-              <input id="en-user" value={s.integrator.username} readOnly={!editUser} onChange={e => setInt({ username: e.target.value })}
-                className={`${input} ${!editUser ? '!bg-ink-100 text-ink-500 cursor-not-allowed' : ''}`} data-testid="en-user" />
-            </Row>
-            <Row label="Şifre" htmlFor="en-pass" help="Entegratörünüzün size verdiği web servis şifresi.">
+            {def.auth === 'user' && (
+              <Row label="Kullanıcı Adı" htmlFor="en-user" help={!editUser ? <button type="button" onClick={() => setEditUser(true)} className="text-brand-700 hover:underline" data-testid="en-user-edit">Değiştir</button> : 'Entegratörünüzün size verdiği web servis kullanıcı adı.'}>
+                <input id="en-user" value={s.integrator.username} readOnly={!editUser} onChange={e => setInt({ username: e.target.value })}
+                  className={`${input} ${!editUser ? '!bg-ink-100 text-ink-500 cursor-not-allowed' : ''}`} data-testid="en-user" />
+              </Row>
+            )}
+            <Row label={def.auth === 'apiKey' ? 'API Anahtarı' : 'Şifre'} htmlFor="en-pass" help={def.auth === 'apiKey' ? `${def.short} portalında oluşturduğunuz API anahtarı. Test Modu için test portalından ayrı anahtar alınır.` : 'Entegratörünüzün size verdiği web servis şifresi.'}>
               <div className="relative">
                 <input id="en-pass" type={showPass ? 'text' : 'password'} autoComplete="new-password" value={s.integrator.password} onChange={e => setInt({ password: e.target.value })} className={`${input} pr-10`} data-testid="en-pass" />
-                <button type="button" onClick={() => setShowPass(v => !v)} aria-label={showPass ? 'Şifreyi gizle' : 'Şifreyi göster'} data-testid="en-pass-toggle"
+                <button type="button" onClick={() => setShowPass(v => !v)} aria-label={`${def.auth === 'apiKey' ? 'Anahtarı' : 'Şifreyi'} ${showPass ? 'gizle' : 'göster'}`} data-testid="en-pass-toggle"
                   className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1.5 text-ink-500 hover:text-ink-800">{showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button>
               </div>
             </Row>
-            {!uyumsoft && (
-              <Row label="Firma Kodu" htmlFor="en-code" help="Entegratörünüzün size verdiği firma kodu; verildiği gibi yazın.">
+            {def.code && (
+              <Row label={def.code.label} htmlFor="en-code" help={def.code.help}>
                 <input id="en-code" autoComplete="off" spellCheck={false} value={s.integrator.corporateCode} onChange={e => setInt({ corporateCode: e.target.value })} className={`${input} font-mono`} data-testid="en-code" />
               </Row>
             )}
-            <Row label="" help={`Bilgiler veritabanında şifreli saklanır; yalnız firma yöneticileri bu ekranda görür. Kontör ${uyumsoft ? 'Uyumsoft' : 'n11faturam'} üzerinden satın alınır.`}>
+            <Row label="" help={`Bilgiler veritabanında şifreli saklanır; yalnız firma yöneticileri bu ekranda görür. Kontör ${def.short} üzerinden satın alınır.`}>
               <div className="flex flex-wrap items-center gap-2">
                 <button type="button" onClick={() => void test()} disabled={testing || busy} data-testid="en-test"
                   className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-ink-200 text-sm font-medium text-ink-700 hover:bg-ink-50 disabled:opacity-60">
@@ -315,6 +317,7 @@ function EInvoiceSettingsInner() {
                 {s.integrator.configured && <span className="text-xs text-emerald-700" data-testid="en-configured">Entegratör bilgileri girildi</span>}
               </div>
             </Row>
+            {def.note && <p className="py-3 text-xs text-ink-500" data-testid="en-note">{def.note}</p>}
             <Row label="Satış kaydedilince e-Fatura penceresi açılsın" help="Açıkken yeni satış ya da iade kaydedilince satış detayında e-Fatura penceresi açılır; fatura tipi ve senaryo orada seçilir. Kapalıyken pencere satış detayındaki e-Belge düğmesinden açılır.">
               <Toggle label="Satış kaydedilince e-Fatura penceresi açılsın" value={s.integrator.autoSend} onChange={v => setInt({ autoSend: v })} testId="en-auto-send" />
             </Row>
@@ -331,7 +334,7 @@ function EInvoiceSettingsInner() {
                 ['despatchUrl', 'e-İrsaliye servis adresi', 'e-İrsaliye canlı ortam adresi.', 'en-url-despatch'],
                 ['despatchTestUrl', 'e-İrsaliye test adresi', 'Test Modu açıkken e-İrsaliye bu adrese gönderilir.', 'en-url-despatch-test'],
               ] as const).map(([k, label, help, id]) => (
-                <Row key={k} label={label} htmlFor={id} help={`${help} Boş bırakılırsa ${uyumsoft ? 'Uyumsoft' : 'n11faturam'} varsayılanı kullanılır.`}>
+                <Row key={k} label={label} htmlFor={id} help={`${help} Boş bırakılırsa ${def.short} varsayılanı kullanılır.`}>
                   <input id={id} value={s.integrator[k]} onChange={e => setInt({ [k]: e.target.value })} spellCheck={false} className={`${input} font-mono text-xs`} data-testid={id} />
                 </Row>
               ))}
