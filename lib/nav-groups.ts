@@ -62,6 +62,7 @@ export function buildNav(user: NavUser | null | undefined): { main: NavItem[]; f
       ['/geciken-alacaklar', 'overdue'],
       ['/cek-portfolyo', 'checkPortfolio'],
       ['/makbuzlar', 'receipts'],
+      ['/muhasebe', 'accountant'],
     ]),
     link('/personnel', 'personnel'),
     link('/raporlar', 'reports'),

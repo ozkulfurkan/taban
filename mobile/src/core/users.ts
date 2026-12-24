@@ -29,6 +29,7 @@ export const PAGES: { key: string; label: string }[] = [
   { key: 'personnel', label: 'Personel' },
   { key: 'fason', label: 'Fason' },
   { key: 'calculations', label: 'Maliyet hesaplama' },
+  { key: 'accountant', label: 'Muhasebeci dosyası (yalnız web)' },
   { key: 'settings', label: 'Ayarlar' },
 ];
 

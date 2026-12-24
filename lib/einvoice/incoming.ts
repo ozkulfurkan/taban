@@ -60,6 +60,12 @@ async function upsertIncoming(companyId: string, kind: 'EFATURA' | 'EIRSALIYE', 
   return created;
 }
 
+/** Yalnız verilen aralığın gelen faturaları (muhasebeci dosyası: eski bir ay da istenebilir) */
+export async function syncIncomingInvoices(companyId: string, settings: any, start: Date, end: Date) {
+  const list = await getProvider(settings).incoming(start, end);
+  return { fetched: list.length, created: await upsertIncoming(companyId, 'EFATURA', list) };
+}
+
 /**
  * Entegratörden son `days` günün gelen faturalarını ve irsaliyelerini çeker; var olanın durumu ve bağı korunur.
  * İrsaliye servisi ayrıdır: hata verirse (ör. firma e-İrsaliye kullanıcısı değil) faturalar yine kaydedilir,

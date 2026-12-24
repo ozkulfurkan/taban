@@ -8,7 +8,7 @@ import { Icon } from '@/components/icon';
 import { BellButton } from '@/components/notification-inbox';
 import { QuickNew } from '@/components/quick-new';
 import { RemindersCard } from '@/components/reminders';
-import { T } from '@/components/ui';
+import { Empty, T } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useAuth, useModuleOff, useProfile, useOrderAccess } from '@/core/auth';
 import { useIsManager, useLinks } from '@/core/network';
@@ -93,6 +93,8 @@ export default function Home() {
 
         <View style={styles.page}>
         <QuickNew />
+        {/* Ör. yalnız "Muhasebeci dosyası" izni olan kullanıcı */}
+        {groups.length === 0 ? <Empty message={t('Telefonda size açık bir ekran yok. SoleCost’u bilgisayarınızın tarayıcısından açın.')} /> : null}
         {groups.map(g => (
           <View key={g.title} style={{ gap: 10 }}>
             {groups.length > 1 ? <View accessible accessibilityRole="header"><T variant="label" style={styles.groupTitle}>{t(g.title)}</T></View> : null}

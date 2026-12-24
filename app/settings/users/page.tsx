@@ -10,6 +10,7 @@ import {
 // Hazır kullanıcı tipleri: tek tıkla rol ve izinler
 const PRESETS: Array<{ key: string; label: string; desc: string; role: string; pages: string[] }> = [
   { key: 'usta', label: 'Usta (üretim)', desc: 'Gelen siparişleri görür (fiyatsız, değiştiremez), hammadde siparişi verir', role: 'EDITOR', pages: ['orders-view', 'material-orders'] },
+  { key: 'muhasebeci', label: 'Muhasebeci (salt okunur)', desc: 'Yalnız ay sonu dosyasını indirir; kayıt ekleyemez, değiştiremez, silemez', role: 'VIEWER', pages: ['accountant'] },
   { key: 'nakliyeci', label: 'Nakliyeci', desc: 'Yalnız sevk fişi keser (fiyat görmez)', role: 'EDITOR', pages: ['sevkiyat'] },
 ];
 // Sayfa değil seçenek: salt okunur sipariş kullanıcısında (usta) müşteri adını gizler
@@ -54,6 +55,7 @@ const ALL_PAGES = [
   { key: 'fason', label: 'Fason' },
   { key: 'personnel', label: 'Personel Takip' },
   { key: 'reports', label: 'Raporlar' },
+  { key: 'accountant', label: 'Muhasebeci Dosyası' },
   { key: 'settings', label: 'Ayarlar' },
 ];
 
