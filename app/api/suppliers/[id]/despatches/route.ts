@@ -10,10 +10,10 @@ import { prisma } from '@/lib/prisma';
 export async function GET(_req: Request, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
 
   const supplier = await prisma.supplier.findFirst({ where: { id: params.id, companyId: user.companyId }, select: { taxId: true } });
-  if (!supplier) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!supplier) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
   if (!supplier.taxId) return NextResponse.json([]);
 
   const docs = await prisma.incomingDocument.findMany({

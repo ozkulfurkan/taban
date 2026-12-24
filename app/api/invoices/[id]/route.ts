@@ -44,12 +44,12 @@ async function getInvoice(id: string, companyId: string) {
 
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
-  if (!user.companyId) return NextResponse.json({ error: 'No company' }, { status: 400 });
+  if (!user.companyId) return NextResponse.json({ error: 'Firma bulunamadı.' }, { status: 400 });
 
   const invoice = await getInvoice(params.id, user.companyId);
-  if (!invoice) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!invoice) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
   // Tahsilatlar faturaya değil cariye işlenir: ekranda müşterinin güncel bakiyesi gösterilir
   const customerBalance = invoice.customerId ? await customerBalanceOf(user.companyId, invoice.customerId) : null;
   // Asortisi kayıtlı olmayan eski kalemler: faturanın işlendiği sevk fişinden
@@ -64,9 +64,9 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
 
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
-  if (!user.companyId) return NextResponse.json({ error: 'No company' }, { status: 400 });
+  if (!user.companyId) return NextResponse.json({ error: 'Firma bulunamadı.' }, { status: 400 });
 
   const existing = await prisma.invoice.findFirst({
     where: { id: params.id, companyId: user.companyId },
@@ -74,7 +74,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
       items: { include: { product: { include: { parts: true } } } },
     },
   });
-  if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!existing) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
   if (await invoiceLocked(existing.id)) return NextResponse.json({ error: LOCKED_MESSAGE, code: 'EINVOICE_LOCKED' }, { status: 409 });
   const despatchLock = await saleDespatchLock(prisma, existing.id);
   if (despatchLock) return NextResponse.json({ error: despatchLock.message, code: 'EDESPATCH_LOCKED', dispatchId: despatchLock.dispatchId }, { status: 409 });
@@ -202,9 +202,9 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 
 export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
-  if (!user.companyId) return NextResponse.json({ error: 'No company' }, { status: 400 });
+  if (!user.companyId) return NextResponse.json({ error: 'Firma bulunamadı.' }, { status: 400 });
 
   const existing = await prisma.invoice.findFirst({
     where: { id: params.id, companyId: user.companyId },
@@ -216,7 +216,7 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
       },
     },
   });
-  if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!existing) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
   // e-Belgesi gönderilmiş satış: kullanıcı GİB portalında sildiğini onaylarsa (?gibDeleted=1) silinir
   const despatchLock = await saleDespatchLock(prisma, existing.id);
   if (despatchLock) return NextResponse.json({ error: despatchLock.message, code: 'EDESPATCH_LOCKED', dispatchId: despatchLock.dispatchId }, { status: 409 });

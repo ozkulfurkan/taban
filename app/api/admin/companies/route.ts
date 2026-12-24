@@ -19,6 +19,6 @@ export async function GET() {
     return NextResponse.json(companies);
   } catch (error: any) {
     console.error('GET companies error:', error);
-    return NextResponse.json({ error: 'Failed to fetch' }, { status: 500 });
+    return NextResponse.json({ error: 'İşlem yapılamadı. Yeniden deneyin.' }, { status: 500 });
   }
 }

@@ -10,7 +10,7 @@ import { purgeCancelledOrders } from '@/lib/order-purge';
 export async function POST() {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   if (!hasFullAccess(user)) return NextResponse.json({ error: 'İptal edilenleri yalnız firma yöneticisi temizleyebilir' }, { status: 403 });
   return NextResponse.json(await purgeCancelledOrders(user.companyId));
 }

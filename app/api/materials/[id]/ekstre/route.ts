@@ -7,13 +7,13 @@ import { prisma } from '@/lib/prisma';
 // GET: hammadde stok ekstresi
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
 
   const material = await prisma.material.findFirst({
     where: { id: params.id, companyId: user.companyId },
   });
-  if (!material) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!material) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
 
   // ── 1. ALIŞLAR ──────────────────────────────────────────────────────────
   const purchases = await prisma.purchaseMaterial.findMany({

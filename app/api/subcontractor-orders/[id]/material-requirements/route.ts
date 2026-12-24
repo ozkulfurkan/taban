@@ -7,7 +7,7 @@ import { prisma } from '@/lib/prisma';
 
 export async function GET(_: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
 
   const order = await prisma.subcontractorOrder.findFirst({
@@ -26,7 +26,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
     },
   });
 
-  if (!order) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!order) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
   if (!order.product) return NextResponse.json([]);
 
   // Fasoncu stok durumunu getir

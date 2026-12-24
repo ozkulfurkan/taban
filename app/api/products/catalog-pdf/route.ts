@@ -13,7 +13,7 @@ const MAX_PRODUCTS = 200;
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const body = await req.json().catch(() => ({}));
   const ids: string[] = Array.isArray(body?.productIds)
     ? body.productIds.filter((x: unknown) => typeof x === 'string').slice(0, MAX_PRODUCTS)

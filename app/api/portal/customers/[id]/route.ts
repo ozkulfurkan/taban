@@ -11,7 +11,7 @@ import { passwordError } from '@/lib/password';
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   if (user.role === 'VIEWER') return NextResponse.json({ error: 'Portal hesabını değiştirme yetkiniz yok' }, { status: 403 });
 
   const body = await req.json().catch(() => ({}));
@@ -24,7 +24,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
   const pc = await prisma.portalCustomer.findFirst({
     where: { id: params.id, customer: { companyId: user.companyId } },
   });
-  if (!pc) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!pc) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
 
   const data: any = {};
   if (typeof isActive === 'boolean') data.isActive = isActive;
@@ -40,7 +40,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
 
   await prisma.portalCustomer.deleteMany({
     where: { id: params.id, customer: { companyId: user.companyId } },

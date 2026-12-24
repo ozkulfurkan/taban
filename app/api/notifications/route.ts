@@ -7,7 +7,7 @@ import { notificationOwner } from '@/lib/notification-owner';
 // Bildirim kutusu: yeniden eskiye, sayfalı (?before=<son görülen id>&limit=20) + okunmamış sayısı
 export async function GET(req: NextRequest) {
   const owner = await notificationOwner();
-  if (!owner) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!owner) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const sp = req.nextUrl.searchParams;
   const limit = Math.min(Math.max(Number(sp.get('limit')) || 20, 1), 50);
   const before = sp.get('before');

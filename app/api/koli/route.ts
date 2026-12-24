@@ -21,7 +21,7 @@ async function staff() {
 // Koli kayıtları: ?barcode=… ile tek koli (okutma), ?orderId=… ile siparişin kolileri, yoksa son 100 koli
 export async function GET(req: NextRequest) {
   const user = await staff();
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   // Usta için "müşteri adını gizle": koli etiketindeki müşteri adı da gösterilmez
   const hide = <T extends { customerName?: string | null; customerId?: string | null }>(k: T): T =>
     (hidesOrderCustomer(user) ? { ...k, customerName: null, customerId: null } : k);
@@ -42,7 +42,7 @@ export async function GET(req: NextRequest) {
 // Koli etiketi bas: koliler kaydedilir, her birine tekrar etmeyen barkod verilir; istenirse toplam stoğa eklenir
 export async function POST(req: NextRequest) {
   const user = await staff();
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   // Hammaddeci ve al-sat firmaları ürün sayfasındaki barkod etiketini kullanır
   if (!companyProfile(user.companyType).recipe) {
     return NextResponse.json({ error: 'Koli etiketi üretici firmalar içindir' }, { status: 403 });

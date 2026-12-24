@@ -15,7 +15,7 @@ async function load(id: string, companyId: string) {
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const r = await load(params.id, user.companyId);
   if (!r) return NextResponse.json({ error: 'Bulunamadı' }, { status: 404 });
   const body = await req.json().catch(() => ({}));
@@ -57,7 +57,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 export async function DELETE(_req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const r = await load(params.id, user.companyId);
   if (!r) return NextResponse.json({ error: 'Bulunamadı' }, { status: 404 });
   if (r.createdById !== user.id && !hasFullAccess(user)) return NextResponse.json({ error: 'Yalnız giren kişi ya da yönetici silebilir' }, { status: 403 });

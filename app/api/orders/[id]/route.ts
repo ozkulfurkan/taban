@@ -19,7 +19,7 @@ import { redactOrderCustomer } from '@/lib/order-redact';
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
 
   // Satışı cari hesaptan silinmiş sevkiyatların eski bağları "hesaba işlendi" göstermesin
   if (await prisma.soleOrder.count({ where: { id: params.id, companyId: user.companyId } })) await clearStaleShipmentInvoices(prisma, params.id);
@@ -45,7 +45,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     },
   });
 
-  if (!order) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!order) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
 
   // Paket siparişte her kalemin ürün reçetesi (hammadde ihtiyacı hesabı için)
   const itemIds = Array.isArray(order.orderItems)
@@ -92,10 +92,10 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
 
   const existing = await prisma.soleOrder.findFirst({ where: { id: params.id, companyId: user.companyId } });
-  if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!existing) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
 
   const body = await req.json();
   const { status, confirmedDeliveryDate, notes, partVariantsData, shipment } = body;
@@ -183,7 +183,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
 
   // ?permanent=1: iptal edilmiş siparişi kalıcı siler (yalnız firma sahibi / yönetici; bağlı kaydı olan silinmez)
   if (req.nextUrl.searchParams.get('permanent') === '1') {
@@ -193,7 +193,7 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
   }
 
   const existing = await prisma.soleOrder.findFirst({ where: { id: params.id, companyId: user.companyId } });
-  if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!existing) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
   if (existing.status === 'SHIPPED') return NextResponse.json({ error: 'Sevk edilmiş sipariş iptal edilemez' }, { status: 400 });
 
   // Soft delete: mark as CANCELLED

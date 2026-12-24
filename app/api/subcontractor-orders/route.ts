@@ -12,7 +12,7 @@ import { nextDocumentNumber, documentYear } from '@/lib/doc-number';
 
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
 
   const { searchParams } = new URL(req.url);
@@ -44,9 +44,9 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
-  if (user.role === 'VIEWER') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  if (user.role === 'VIEWER') return NextResponse.json({ error: 'Bu işlem için yetkiniz yok.' }, { status: 403 });
 
   const { subcontractorId, productId, soleOrderId, sizeDistribution, quantity, dueDate, notes, shippingAddress, partMaterials } = await req.json();
   const foreign = await rejectForeignRefs(user.companyId, { subcontractor: subcontractorId, product: productId, soleOrder: soleOrderId, material: partMaterialIds(partMaterials) });

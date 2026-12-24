@@ -9,7 +9,7 @@ import { rejectForeignRefs } from '@/lib/tenant';
 // GET: faturadaki ürünlere göre hammadde kullanımını hesapla
 export async function GET(_: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
 
   const invoice = await prisma.invoice.findFirst({
@@ -30,7 +30,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
     },
   });
 
-  if (!invoice) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!invoice) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
 
   // Her hammadde için toplam kg kullanımını hesapla
   const materialMap = new Map<string, { materialId: string; name: string; unit: string; currentStock: number; kgAmount: number }>();
@@ -69,14 +69,14 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
 // POST: stok düşümünü onayla
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
 
   const invoice = await prisma.invoice.findFirst({
     where: { id: params.id, companyId: user.companyId },
   });
 
-  if (!invoice) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!invoice) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
   // İade edilen ürün stoğa ürün olarak döner; hammadde yeniden düşülmez
   if (invoice.isReturn) return NextResponse.json({ error: 'İade faturasında hammadde düşümü yapılmaz' }, { status: 400 });
   const company = await prisma.company.findUnique({ where: { id: user.companyId }, select: { companyType: true, materialDeduction: true } });

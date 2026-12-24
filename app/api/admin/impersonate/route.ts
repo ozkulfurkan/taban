@@ -9,7 +9,7 @@ import crypto from 'crypto';
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
   if ((session?.user as any)?.role !== 'ADMIN') {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
+    return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 403 });
   }
 
   const { companyId } = await req.json();
@@ -20,7 +20,7 @@ export async function POST(req: NextRequest) {
   });
 
   if (!owner) {
-    return NextResponse.json({ error: 'Company owner not found' }, { status: 404 });
+    return NextResponse.json({ error: 'Firma sahibi bulunamadı.' }, { status: 404 });
   }
 
   const token = crypto.randomBytes(32).toString('hex');

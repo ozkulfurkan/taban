@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 // Proforma PDF'i: ?lang=tr|en (verilmezse kayıtlı belge dili)
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   const user = (await getServerSession(authOptions))?.user as any;
-  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const d = await loadProformaDoc(user.companyId, params.id);
   if (!d) return NextResponse.json({ error: 'Proforma bulunamadı' }, { status: 404 });
   const lang = proformaLang(new URL(req.url).searchParams.get('lang') ?? d.proforma.language);

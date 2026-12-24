@@ -19,7 +19,7 @@ const LIMIT = 5; // 15 dakikada 5 hatalı mevcut şifre denemesi
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.id) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.id) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
 
   const body = await req.json().catch(() => ({}));
   const current = typeof body.currentPassword === 'string' ? body.currentPassword : '';
@@ -38,7 +38,7 @@ export async function POST(req: NextRequest) {
   const row = portal
     ? await prisma.portalCustomer.findUnique({ where: { id: user.id }, select: { email: true, password: true } })
     : await prisma.user.findUnique({ where: { id: user.id }, select: { email: true, password: true } });
-  if (!row) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!row) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   if (!(await bcrypt.compare(current, row.password))) {
     await recordAttempt(key);
     return NextResponse.json({ error: 'Mevcut şifre hatalı' }, { status: 400 });

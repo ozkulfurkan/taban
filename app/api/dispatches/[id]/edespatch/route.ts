@@ -17,7 +17,7 @@ async function staff() {
 // Gönderim öncesi özet: eksikler, mevcut e-İrsaliye
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
   const user = await staff();
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const p = await previewDespatch(user, params.id);
   if (!p) return NextResponse.json({ error: 'Sevk fişi bulunamadı' }, { status: 404 });
   return NextResponse.json({ ...p, canSend: hasFullAccess(user) });
@@ -27,7 +27,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
 // pencereden gelen taşıma bilgileri fişe, eksik müşteri / firma bilgileri kayıtlara yazılır, ardından gönderilir.
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const user = await staff();
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   if (!hasFullAccess(user)) return NextResponse.json({ error: 'e-İrsaliyeyi yalnız firma yöneticisi gönderebilir' }, { status: 403 });
   const body = await req.json().catch(() => null);
   if (body && typeof body === 'object') {

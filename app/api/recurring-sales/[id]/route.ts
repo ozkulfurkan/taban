@@ -21,13 +21,13 @@ const log = (req: NextRequest, user: any, action: 'UPDATE' | 'DELETE', id: strin
 
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
   const { user, row } = await load(params.id);
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   return row ? NextResponse.json(recurringOut(row)) : notFound();
 }
 
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
   const { user, row } = await load(params.id);
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   if (!row) return notFound();
   const body = await req.json().catch(() => ({}));
   const foreign = await rejectForeignRefs(user.companyId, { product: Array.isArray(body.items) ? body.items.map((i: any) => i?.productId) : [] });
@@ -44,7 +44,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 // PATCH: { active: true|false } duraklat / sürdür, { skip: "YYYY-MM-DD" } o günün satışını atla
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
   const { user, row } = await load(params.id);
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   if (!row) return notFound();
   const body = await req.json().catch(() => ({}));
   const cur = toDateInputValue(row.nextDate);
@@ -67,7 +67,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 // DELETE: yalnız tekrar kaydı silinir, kesilmiş satışlar durur
 export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
   const { user, row } = await load(params.id);
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   if (!row) return notFound();
   await prisma.recurringSale.deleteMany({ where: { id: row.id, companyId: user.companyId } });
   await log(req, user, 'DELETE', row.id, `Tekrarlayan satış silindi — ${row.name}`);

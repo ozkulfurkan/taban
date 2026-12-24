@@ -10,14 +10,14 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
   if (user?.type !== 'portal' || user?.portalType !== 'SUBCONTRACTOR') {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   }
 
   const order = await prisma.subcontractorOrder.findFirst({
     where: { id: params.id, subcontractorId: user.subcontractorId, companyId: user.companyId },
     include: { product: { select: { parts: { select: { materialId: true } } } }, materialTransfers: { select: { materialId: true } } },
   });
-  if (!order) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!order) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
   if (isClosed(order.status)) return NextResponse.json({ error: 'Kapanmış siparişe fire bildirilemez' }, { status: 400 });
 
   const { materialId, quantity, reason } = await req.json();

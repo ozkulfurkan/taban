@@ -12,7 +12,7 @@ import { calcProductCost, costInputOf, marginFromPrice, parseProductCost } from 
 // Maliyet Hesaplama listesi: ürünler, çift maliyeti ve kâr marjı (firma kurlarıyla)
 export async function GET() {
   const user = (await getServerSession(authOptions))?.user as any;
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   if (!user.companyId) return NextResponse.json({ error: 'Firma bulunamadı' }, { status: 400 });
   const [products, company] = await Promise.all([
     prisma.product.findMany({
@@ -44,7 +44,7 @@ export async function GET() {
 // Hesaptan yeni ürün: reçete, işçilik, koli ve ek maliyetler ürün kartına tek seferde yazılır
 export async function POST(req: NextRequest) {
   const user = (await getServerSession(authOptions))?.user as any;
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   if (!user.companyId) return NextResponse.json({ error: 'Firma bulunamadı' }, { status: 400 });
   const body = await req.json().catch(() => null);
   const r = parseProductCost(body);

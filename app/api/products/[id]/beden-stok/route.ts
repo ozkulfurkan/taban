@@ -15,7 +15,7 @@ const find = (id: string, companyId: string) => prisma.product.findFirst({ where
 // GET: beden bazında stok (lib/size-stock.ts)
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
   const user = (await getServerSession(authOptions))?.user as any;
-  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const p = await find(params.id, user.companyId);
   if (!p) return NextResponse.json({ error: 'Ürün bulunamadı' }, { status: 404 });
   return NextResponse.json(await sizeStock(prisma, user.companyId, p.id, p.stock));
@@ -24,7 +24,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
 // POST: sayım. { sizes: { S: 12, M: 8 } }; yazılmayan beden 0 sayılır, ürün stoğu toplamına eşitlenir
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const user = (await getServerSession(authOptions))?.user as any;
-  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const p = await find(params.id, user.companyId);
   if (!p) return NextResponse.json({ error: 'Ürün bulunamadı' }, { status: 404 });
   if (!p.trackStock) return NextResponse.json({ error: 'Bu kalemde stok takibi kapalı' }, { status: 400 });

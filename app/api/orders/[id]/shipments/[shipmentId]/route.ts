@@ -10,7 +10,7 @@ import { logAction, getIp } from '@/lib/audit-logger';
 export async function DELETE(req: NextRequest, { params }: { params: { id: string; shipmentId: string } }) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const r = await deleteShipment(user, params.id, params.shipmentId);
   if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status });
   await logAction({

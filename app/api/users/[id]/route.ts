@@ -13,9 +13,9 @@ function canManage(role: string) {
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const actor = session.user as any;
-  if (!canManage(actor.role)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  if (!canManage(actor.role)) return NextResponse.json({ error: 'Bu işlem için yetkiniz yok.' }, { status: 403 });
 
   const target = await prisma.user.findFirst({
     where: { id: params.id, companyId: actor.companyId },
@@ -63,9 +63,9 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
 export async function DELETE(_req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const actor = session.user as any;
-  if (!canManage(actor.role)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  if (!canManage(actor.role)) return NextResponse.json({ error: 'Bu işlem için yetkiniz yok.' }, { status: 403 });
 
   // Cannot delete yourself
   if (params.id === actor.id) {

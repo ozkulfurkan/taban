@@ -8,13 +8,13 @@ const LIMIT = 50;
 
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
   if (!user.companyId) return NextResponse.json({ logs: [], total: 0, page: 1, pages: 0 });
 
   // Sadece ADMIN görebilir
   if (user.role !== 'ADMIN') {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    return NextResponse.json({ error: 'Bu işlem için yetkiniz yok.' }, { status: 403 });
   }
 
   const { searchParams } = new URL(req.url);

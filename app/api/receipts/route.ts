@@ -16,9 +16,9 @@ const ids = (v: unknown) => (Array.isArray(v) ? Array.from(new Set(v.filter((x):
 // Makbuz listesi: tür, cari, tarih aralığı, iptal durumu; ya da bir ödeme / çeke bağlı makbuzlar
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
-  if (!user.companyId) return NextResponse.json({ error: 'No company' }, { status: 400 });
+  if (!user.companyId) return NextResponse.json({ error: 'Firma bulunamadı.' }, { status: 400 });
   const sp = req.nextUrl.searchParams;
   // Silinen (eski adıyla iptal edilen) makbuzlar listelenmez
   const where: Prisma.ReceiptWhereInput = { companyId: user.companyId, cancelledAt: null };
@@ -52,9 +52,9 @@ export async function GET(req: NextRequest) {
 // Çek iade makbuzu çek iadesi işlemiyle birlikte kesilir (/api/cek/bulk, action: return).
 async function create(req: NextRequest) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
-  if (!user.companyId) return NextResponse.json({ error: 'No company' }, { status: 400 });
+  if (!user.companyId) return NextResponse.json({ error: 'Firma bulunamadı.' }, { status: 400 });
   const body = await req.json().catch(() => ({}));
   const type = body.type as T;
   if (type !== 'TAHSILAT' && type !== 'TEDIYE') return NextResponse.json({ error: 'Geçersiz makbuz türü' }, { status: 400 });

@@ -8,7 +8,7 @@ import { getAuthSession } from '@/lib/helpers';
 export async function GET() {
   const session = await getAuthSession() as any;
   const user = session?.user;
-  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const s = await prisma.eInvoiceSettings.findUnique({ where: { companyId: user.companyId }, select: { vehiclePlates: true, drivers: true } });
   return NextResponse.json({ plates: s?.vehiclePlates ?? [], drivers: Array.isArray(s?.drivers) ? s!.drivers : [] });
 }

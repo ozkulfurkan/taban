@@ -7,7 +7,7 @@ import { ReceiptError, cancelReceipt } from '@/lib/receipts';
 
 export async function GET(_: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
   const r = await prisma.receipt.findFirst({ where: { id: params.id, companyId: user.companyId } });
   if (!r) return NextResponse.json({ error: 'Makbuz bulunamadı' }, { status: 404 });
@@ -20,7 +20,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
 // { action: 'printed' } yazdırmayı işlem kaydına yazar.
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
   const body = await req.json().catch(() => ({}));
   const r = await prisma.receipt.findFirst({ where: { id: params.id, companyId: user.companyId } });
