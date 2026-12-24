@@ -32,7 +32,8 @@ export const partUnit = (part: Pick<RecipeAmount, 'quantity'>, material?: { unit
 export const fitsPart = (part: Pick<RecipeAmount, 'quantity'>, partMaterial: { unit?: string | null } | null | undefined, m: { unit?: string | null }) =>
   (isQuantityPart(part) ? materialUnit(m) === partUnit(part, partMaterial) : isWeightMaterial(m));
 
-const selectedMaterial = (part: { id: string; materialId?: string | null }, selections: unknown) =>
+/** Parçada kullanılan hammadde: satışta seçilen, yoksa reçetedeki */
+export const selectedMaterial = (part: { id: string; materialId?: string | null }, selections: unknown) =>
   (Array.isArray(selections) ? (selections as Selection[]) : []).find(s => s?.partId === part.id)?.materialId ?? part.materialId;
 
 /** Satış satırlarının tükettiği hammadde: hammadde → miktar (satış kaydetme, düzenleme ve silme aynı hesabı kullanır) */

@@ -1,6 +1,6 @@
 'use client';
 
-// Üst çubuktaki "+ Yeni": satış, tahsilat, müşteri, ürün. Tahsilat önce müşteriyi sorar, sonra müşteri sayfasındaki
+// Üst çubuktaki "+ Yeni": satış, tahsilat, gider, müşteri, ürün. Tahsilat önce müşteriyi sorar, sonra müşteri sayfasındaki
 // tahsilat penceresini açar (?tahsilat=nakit | cek); ayrı bir tahsilat formu yoktur.
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -9,12 +9,13 @@ import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import Modal from '@/app/components/modal';
 import SearchPicker from '@/app/components/search-picker';
-import { Banknote, BoxIcon, CreditCard, Loader2, Plus, Receipt, Users } from '@/app/components/icons';
+import { Banknote, BoxIcon, CreditCard, Loader2, Plus, Receipt, Users, Wallet } from '@/app/components/icons';
 import { quickNewItems, type QuickNewKey } from '@/lib/quick-new';
 
 const LOOK: Record<QuickNewKey, { icon: any; href?: string }> = {
   sale: { icon: Receipt, href: '/invoices/new' },
   collection: { icon: Banknote },
+  expense: { icon: Wallet, href: '/giderler?yeni=1' },
   customer: { icon: Users, href: '/customers/new' },
   product: { icon: BoxIcon, href: '/products/new' },
 };

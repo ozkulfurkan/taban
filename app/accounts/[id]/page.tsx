@@ -2,12 +2,13 @@
 
 import { amountInput, rateInput } from '@/lib/money';
 import PaymentEditModal, { type EditablePayment } from '@/app/components/payment-edit-modal';
+import ExpenseModal, { type EditableExpense } from '@/app/components/expense-modal';
 import { useEffect, useState, useCallback } from 'react';
 import { postJson, showSaveError } from '@/app/components/post-json';
 import { useParams } from 'next/navigation';
 import AppShell from '@/app/components/app-shell';
 import { formatDate, toDateInputValue } from '@/lib/time';
-import { Loader2, Pencil, Edit2, TrendingDown, TrendingUp, ArrowLeftRight, ChevronDown, Trash2, X, Save, AlertTriangle } from '@/app/components/icons';
+import { Loader2, Pencil, Edit2, TrendingDown, TrendingUp, ArrowLeftRight, ChevronDown, Trash2, X, Save, AlertTriangle, Tag } from '@/app/components/icons';
 import { matchesText } from '@/lib/search';
 import DecimalInput from '@/app/components/decimal-input';
 import BackLink from '@/app/components/back-link';
@@ -27,7 +28,11 @@ const ISLEM_LABEL: Record<string, string> = {
   'POS': 'POS',
 };
 
+/** Carisiz kasa çıkışı: gider kategorisi verilebilir */
+const canBeExpense = (p: any) => p.type === 'PAID' && !p.customer && !p.supplier && p.method === 'Para Çıkışı';
+
 function getIslemLabel(p: any) {
+  if (p.expenseCategory) return `Gider · ${p.expenseCategory}`;
   if (p.method === 'Para Girişi' || p.method === 'Para Çıkışı' || p.method === 'Transfer') return p.method;
   if (p.customer) return 'Tahsilat';
   if (p.supplier) return 'Ödeme';
@@ -323,6 +328,7 @@ export default function AccountEkstrePage() {
   const [search, setSearch] = useState('');
   const [openRowMenu, setOpenRowMenu] = useState<string | null>(null);
   const [editPayment, setEditPayment] = useState<EditablePayment | null>(null);
+  const [expense, setExpense] = useState<EditableExpense | null>(null);
   const [menuPos, setMenuPos] = useState<{ top: number; right: number } | null>(null);
   const [transferDropdown, setTransferDropdown] = useState(false);
   const [modal, setModal] = useState<'giris' | 'cikis' | 'transfer' | 'edit' | null>(null);
@@ -350,6 +356,7 @@ export default function AccountEkstrePage() {
   };
 
   const account = data?.account;
+  const expenseOf = (p: any): EditableExpense => ({ id: p.id, amount: p.originalAmount ?? p.amount, category: p.expenseCategory ?? null, date: p.date, notes: p.notes ?? null, accountId: p.accountId });
   const allAccounts = data?.allAccounts || [];
   const payments: any[] = data?.payments || [];
 
@@ -382,6 +389,7 @@ export default function AccountEkstrePage() {
     ? displayRows.filter(r =>
         matchesText(r.method, search.toLowerCase()) ||
         matchesText(r.notes, search.toLowerCase()) ||
+        matchesText(r.expenseCategory, search.toLowerCase()) ||
         matchesText(r.customer?.name, search.toLowerCase()) ||
         matchesText(r.supplier?.name, search.toLowerCase())
       )
@@ -489,7 +497,7 @@ export default function AccountEkstrePage() {
                         <td className="px-3 py-2.5 whitespace-nowrap">
                           <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
                             islemLabel === 'Para Girişi' || islemLabel === 'Tahsilat' ? 'bg-emerald-100 text-emerald-700' :
-                            islemLabel === 'Para Çıkışı' || islemLabel === 'Ödeme' ? 'bg-red-100 text-red-700' :
+                            row.expenseCategory || islemLabel === 'Para Çıkışı' || islemLabel === 'Ödeme' ? 'bg-red-100 text-red-700' :
                             islemLabel === 'Transfer' ? 'bg-amber-100 text-amber-700' :
                             'bg-ink-100 text-ink-600'
                           }`}>{islemLabel}</span>
@@ -537,11 +545,17 @@ export default function AccountEkstrePage() {
           <div className="fixed inset-0 z-30" onClick={() => { setOpenRowMenu(null); setMenuPos(null); }} />
           <div style={{ position: 'fixed', top: menuPos.top, right: menuPos.right }} className="bg-white rounded-xl shadow-lg border border-ink-100 z-40 min-w-[140px] overflow-hidden">
             <button
-              onClick={() => { const p = payments.find((x: any) => x.id === openRowMenu); setOpenRowMenu(null); setMenuPos(null); if (p) setEditPayment(p); }}
+              onClick={() => { const p = payments.find((x: any) => x.id === openRowMenu); setOpenRowMenu(null); setMenuPos(null); if (p?.expenseCategory) setExpense(expenseOf(p)); else if (p) setEditPayment(p); }}
               data-testid="payment-edit"
               className="w-full text-left px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50 flex items-center gap-2">
               <Edit2 className="w-3.5 h-3.5" /> Düzenle
             </button>
+            {(() => { const p = payments.find((x: any) => x.id === openRowMenu); return p && !p.expenseCategory && canBeExpense(p) && (
+              <button onClick={() => { setOpenRowMenu(null); setMenuPos(null); setExpense(expenseOf(p)); }} data-testid="payment-expense"
+                className="w-full text-left px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50 flex items-center gap-2 whitespace-nowrap">
+                <Tag className="w-3.5 h-3.5" /> Gider kategorisi ver
+              </button>
+            ); })()}
             <button
               onClick={() => handleDeletePayment(openRowMenu)}
               className="w-full text-left px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2">
@@ -552,6 +566,7 @@ export default function AccountEkstrePage() {
       )}
 
       {/* Modals */}
+      {expense && <ExpenseModal expense={expense} onClose={() => setExpense(null)} onSaved={load} />}
       {editPayment && <PaymentEditModal payment={editPayment} onClose={() => setEditPayment(null)} onSaved={load} />}
       {modal === 'edit' && account && (
         <EditAccountModal account={account} onClose={() => setModal(null)} onSaved={load} />

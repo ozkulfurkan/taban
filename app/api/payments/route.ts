@@ -80,11 +80,12 @@ async function create(req: NextRequest) {
 
   // "amount" her zaman bağlı kaydın para birimindedir; yabancı para originalAmount'ta tutulur.
   // Ekranlar çeviriyi yapıyor, sunucu da kontrol eder (USD faturaya "100 TRY" yazılmasın).
-  const [invoice, purchase, customer, supplier] = await Promise.all([
+  const [invoice, purchase, customer, supplier, account] = await Promise.all([
     invoiceId ? prisma.invoice.findFirst({ where: { id: invoiceId, companyId: user.companyId } }) : null,
     purchaseId ? prisma.purchase.findFirst({ where: { id: purchaseId, companyId: user.companyId } }) : null,
     customerId ? prisma.customer.findFirst({ where: { id: customerId, companyId: user.companyId }, select: { currency: true } }) : null,
     supplierId ? prisma.supplier.findFirst({ where: { id: supplierId, companyId: user.companyId }, select: { currency: true } }) : null,
+    accountId ? prisma.account.findFirst({ where: { id: accountId, companyId: user.companyId }, select: { currency: true } }) : null,
   ]);
   if (invoiceId && !invoice) return NextResponse.json({ error: 'Fatura bulunamadı' }, { status: 404 });
   if (purchaseId && !purchase) return NextResponse.json({ error: 'Alış bulunamadı' }, { status: 404 });
@@ -95,7 +96,7 @@ async function create(req: NextRequest) {
     return NextResponse.json({ error: 'Belge bu cariye ait değil' }, { status: 400 });
   }
   const expectedCurrency = invoice?.currency ?? purchase?.currency ?? customer?.currency ?? supplier?.currency;
-  const paymentCurrency = currency || expectedCurrency || 'TRY';
+  const paymentCurrency = currency || expectedCurrency || account?.currency || 'TRY';
   if (expectedCurrency && paymentCurrency !== expectedCurrency) {
     return NextResponse.json({
       error: `Tutar ${expectedCurrency} cinsinden girilmeli. Farklı para birimiyle ödeme için döviz tutarı ve kur girin.`,
