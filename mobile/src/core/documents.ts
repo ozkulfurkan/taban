@@ -1,5 +1,6 @@
 import { invoiceTotals } from '@shared/money';
-import { parseAmountInput } from './amount';
+import { toBase, type Entered, type Pack } from '@shared/pack';
+import { amountToInput, parseAmountInput } from './amount';
 
 // Mobil belge formu: satış, satış iadesi, alış, tedarikçiye iade.
 // Tutarlar sunucudaki hesapla aynı fonksiyondan (lib/money invoiceTotals) gelir.
@@ -39,7 +40,23 @@ export type FormLine = {
   sizes?: Record<string, number> | null;
   partVariantsData?: unknown;
   lineNotes?: string | null;
+  /** Miktar ve fiyat ürünün diğer birimiyle yazıldı (2 koli × 1.200); kayıtta ürünün kendi birimine çevrilir */
+  pack?: Pack;
 };
+
+/** Kalemin kayda giden miktarı ve fiyatı (ürünün kendi biriminde) ve yazıldığı hali */
+function amounts(l: FormLine) {
+  const qty = parseAmountInput(l.quantity), price = parseAmountInput(l.unitPrice);
+  return l.pack ? { ...toBase(qty, price, l.pack), entered: { unit: l.pack.unit, qty, price } } : { quantity: qty, unitPrice: price };
+}
+
+/** Kayıtlı kalem → formdaki miktar, fiyat ve birim */
+export function shownAmounts(quantity: number, unitPrice: number, entered: unknown): Pick<FormLine, 'quantity' | 'unitPrice' | 'pack'> {
+  const e = entered as Entered | null | undefined;
+  return e && Number(e.qty) > 0
+    ? { quantity: amountToInput(e.qty, 3), unitPrice: amountToInput(e.price, 4), pack: { unit: e.unit, size: Math.round((quantity / e.qty) * 1e6) / 1e6 } }
+    : { quantity: amountToInput(quantity, 3), unitPrice: amountToInput(unitPrice, 4) };
+}
 
 let seq = 0;
 export const lineKey = () => `k${Date.now().toString(36)}${(seq++).toString(36)}`;
@@ -66,8 +83,7 @@ export function invoiceBody(p: {
     items: p.lines.map(l => ({
       description: l.description.trim(),
       productId: l.type === 'product' ? l.productId : null,
-      quantity: parseAmountInput(l.quantity),
-      unitPrice: parseAmountInput(l.unitPrice),
+      ...amounts(l),
       discount: parseAmountInput(l.discount),
       ...(l.sizes ? { sizes: l.sizes } : {}),
       ...(l.partVariantsData ? { partVariantsData: l.partVariantsData } : {}),
@@ -84,13 +100,13 @@ export function purchaseBody(p: { kind: DocKind; supplierId: string; currency: s
     isReturn: p.kind === 'purchaseReturn',
     date: p.date,
     notes: p.notes.trim() || null,
-    items: p.lines.map(l => ({
+    items: p.lines.map(l => { const { quantity, ...rest } = amounts(l); return {
       productId: l.type === 'product' ? l.productId : undefined,
       materialId: l.type === 'material' ? l.materialId : undefined,
       ...(l.subcontractorId ? { subcontractorId: l.subcontractorId } : {}),
-      qty: parseAmountInput(l.quantity),
-      unitPrice: parseAmountInput(l.unitPrice),
-    })),
+      ...(l.sizes ? { sizes: l.sizes } : {}),
+      qty: quantity, ...rest,
+    }; }),
   };
 }
 

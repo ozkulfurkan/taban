@@ -4,13 +4,13 @@ import { useMemo } from 'react';
 import { NewDocument, type DocPrefill } from '@/components/new-document';
 import { ErrorState, Loading } from '@/components/ui';
 import { amountToInput } from '@/core/amount';
-import { lineKey } from '@/core/documents';
+import { lineKey, shownAmounts } from '@/core/documents';
 import { useApi } from '@/core/query';
 import { copyInvoiceItems, copyNotice } from '@shared/invoice-copy';
 
 type Invoice = {
   id: string; invoiceNo: string; customerId: string; currency: string; isReturn: boolean; vatRate: number; notes: string | null;
-  items: { productId: string | null; description: string; quantity: number; unitPrice: number; discount: number | null; product?: { code?: string | null } | null }[];
+  items: { productId: string | null; description: string; quantity: number; unitPrice: number; discount: number | null; notes?: string | null; sizes?: unknown; entered?: unknown; partVariantsData?: unknown; product?: { code?: string | null } | null }[];
 };
 
 // Satış kopyalama: ?id=<satış> (aynı cari) ya da &customerId=<başka müşteri>. Tarih bugün, numara yeni;
@@ -42,8 +42,11 @@ export default function CopyDocumentScreen() {
         productId: it.productId ?? undefined,
         code: src.items[i]?.product?.code ?? undefined,
         description: it.description,
-        quantity: amountToInput(it.quantity, 3),
-        unitPrice: it.unitPrice == null ? '' : amountToInput(it.unitPrice, 4),
+        ...shownAmounts(it.quantity, it.unitPrice ?? 0, it.entered),
+        ...(it.unitPrice == null ? { unitPrice: '' } : {}),
+        sizes: it.sizes,
+        partVariantsData: it.partVariantsData,
+        lineNotes: it.notes || null,
         discount: amountToInput(it.discount),
       })),
     };

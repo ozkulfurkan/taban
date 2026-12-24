@@ -1,14 +1,17 @@
 import { Stack, router, useLocalSearchParams, useSegments } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
 
 import { DocumentView } from '@/components/document-view';
 import { EDocCard } from '@/components/edoc-card';
 import { Picker } from '@/components/picker';
+import { RecurringSheet } from '@/components/recurring-sheet';
+import type { SheetAction } from '@/components/sheet';
 import { Button, ErrorState, Loading } from '@/components/ui';
+import { useProfile } from '@/core/auth';
 import { sendDocMail } from '@/core/doc-mail';
 import { isLocked, type EDoc } from '@/core/einvoice';
 import { useApi } from '@/core/query';
+import { shownLine } from '@shared/pack';
 
 type Invoice = {
   id: string; invoiceNo: string; date: string; dueDate: string | null; currency: string; isReturn: boolean; status: string;
@@ -24,12 +27,17 @@ type Invoice = {
   edocument?: EDoc | null;
   /** Satışın sevk fişi ve gönderilmiş e-irsaliyesi (G-34: e-İrsaliye PDF) */
   dispatch?: { id: string; no: string; edocument: EDoc | null } | null;
+  /** Boş: Ana Depo */
+  warehouse?: { id: string; name: string } | null;
   /** Satış bir proformadan çevrildiyse */
   proforma?: { id: string; no: string } | null;
   items: {
     description: string; quantity: number; unitPrice: number; discount: number; total: number;
     /** Numara dağılımı (asorti, G-26) */
     sizes?: Record<string, number> | null;
+    /** Diğer birimle yazıldıysa (2 koli × 1.200) */
+    entered?: unknown;
+    productId?: string | null;
     product?: { code?: string | null; unit?: string | null } | null;
   }[];
 };
@@ -41,11 +49,28 @@ export default function InvoiceDetail() {
   const q = useApi<Invoice>(`/api/invoices/${id}`);
   // Cariler sekmesinden açıldıysa yeni belge de orada açılır (geri tuşu cariye döner)
   const inCariler = (useSegments() as string[]).includes('cariler');
+  const canRepeat = useProfile().productOptions;
+  const [picking, setPicking] = useState(false);
+  const [repeating, setRepeating] = useState(false);
+  const customers = useApi<{ id: string; name: string; currency?: string }[]>(picking ? '/api/customers' : null, { minimal: 'true' });
   if (q.isLoading) return <><Stack.Screen options={{ title: 'Satış' }} /><Loading /></>;
   if (q.error || !q.data) return <><Stack.Screen options={{ title: 'Satış' }} /><ErrorState message={(q.error as Error)?.message || 'Belge bulunamadı'} onRetry={() => { void q.refetch(); }} /></>;
   const inv = q.data;
   const edoc = inv.edocument ?? null;
   const despatch = inv.dispatch?.edocument?.kind === 'EIRSALIYE' ? inv.dispatch.edocument : null;
+  const copy = `/belgeler/kopyala?id=${encodeURIComponent(inv.id)}`;
+  const menu: SheetAction[] = [
+    { label: inv.isReturn ? 'İadeyi e-postala' : 'Faturayı e-postala', icon: 'mail', testID: 'invoice-email',
+      onPress: () => { void sendDocMail({ path: `/api/invoices/${inv.id}/mail`, what: `${inv.invoiceNo} numaralı ${inv.isReturn ? 'iade faturası' : 'fatura'}`, email: inv.customer.email }); } },
+    ...(despatch && inv.dispatch ? [{ label: 'İrsaliyeyi e-postala', icon: 'mail' as const, testID: 'despatch-email',
+      onPress: () => { void sendDocMail({ path: `/api/dispatches/${inv.dispatch!.id}/mail`, what: 'e-İrsaliye', email: inv.customer.email }); } }] : []),
+    ...(inv.isReturn ? [] : [
+      { label: 'Aynı cariye kopyala', icon: 'copy' as const, testID: 'doc-copy-same', onPress: () => router.push(copy as any) },
+      { label: 'Farklı cariye kopyala', icon: 'people' as const, testID: 'doc-copy-other', onPress: () => setPicking(true) },
+      { label: 'Proforma oluştur', icon: 'doc' as const, testID: 'doc-to-proforma', onPress: () => router.push(`${copy}&proforma=1` as any) },
+      ...(canRepeat ? [{ label: 'Bu satışı tekrarla', icon: 'calendar' as const, testID: 'doc-repeat', onPress: () => setRepeating(true) }] : []),
+    ]),
+  ];
   return (
     <>
       <Stack.Screen options={{ title: inv.invoiceNo }} />
@@ -61,8 +86,8 @@ export default function InvoiceDetail() {
           partyName: inv.customer.name,
           partyHref: `/cariler/customer/${inv.customer.id}`,
           currency: inv.currency,
-          lines: inv.items.map(i => ({
-            code: i.product?.code, description: i.description, quantity: i.quantity, unit: i.product?.unit ?? undefined,
+          lines: inv.items.map(i => shownLine({ ...i, unit: i.product?.unit })).map(i => ({
+            code: i.product?.code, description: i.description, quantity: i.quantity, unit: i.unit ?? undefined,
             unitPrice: i.unitPrice, discount: i.discount || undefined, total: i.total, sizes: i.sizes,
           })),
           subtotal: inv.subtotal,
@@ -71,6 +96,7 @@ export default function InvoiceDetail() {
           total: Math.abs(inv.total),
           withholding: inv.withholdingAmount ? { amount: inv.withholdingAmount, rate: inv.withholdingRate ?? 0 } : null,
           typeLabel: typeLabel(inv),
+          depot: inv.warehouse?.name,
           vatNotCollected: !inv.isReturn && inv.einvoiceType === 'IHRACKAYITLI',
           notes: inv.notes,
           balance: typeof inv.customerBalance === 'number' ? {
@@ -80,63 +106,18 @@ export default function InvoiceDetail() {
           manage: { editHref: `/belgeler/duzenle?type=satis&id=${inv.id}`, deletePath: `/api/invoices/${inv.id}`, locked: isLocked(edoc) },
           extra: edoc || despatch || inv.proforma ? <>{inv.proforma ? <Button title={`${inv.proforma.no} proformasından`} icon="doc" variant="secondary" testID="from-proforma"
             onPress={() => router.push(`/belgeler/proforma/${inv.proforma!.id}`)} /> : null}{edoc ? <EDocCard doc={edoc} /> : null}{despatch ? <EDocCard doc={despatch} showLock={false} /> : null}</> : undefined,
-          actions: <>
-            <MailActions inv={inv} despatchId={despatch && inv.dispatch ? inv.dispatch.id : null} />
-            {inv.isReturn ? null : <CopyActions invoiceId={inv.id} customerId={inv.customer.id} />}
-          </>,
+          primary: inv.isReturn ? undefined : <Button title="Tahsilat al" icon="arrowDown" testID="sale-collect" onPress={() => router.push(`/cariler/customer/${inv.customer.id}/hareket`)} />,
+          menu,
           followUp: inv.isReturn ? undefined : {
             label: 'İade al',
             href: inCariler ? `/cariler/customer/${inv.customer.id}/yeni?doc=return` : `/belgeler/yeni?kind=return&partyId=${inv.customer.id}`,
           },
         }}
       />
-    </>
-  );
-}
-
-/** E-postayla gönder: fatura (e-Belge varsa resmi PDF) ve kesilmiş e-İrsaliye, carinin kayıtlı adresine */
-function MailActions({ inv, despatchId }: { inv: Invoice; despatchId: string | null }) {
-  const [busy, setBusy] = useState<'inv' | 'desp' | null>(null);
-  const run = async (which: 'inv' | 'desp') => {
-    setBusy(which);
-    try {
-      await sendDocMail(which === 'inv'
-        ? { path: `/api/invoices/${inv.id}/mail`, what: `${inv.invoiceNo} numaralı ${inv.isReturn ? 'iade faturası' : 'fatura'}`, email: inv.customer.email }
-        : { path: `/api/dispatches/${despatchId}/mail`, what: 'e-İrsaliye', email: inv.customer.email });
-    } finally { setBusy(null); }
-  };
-  return (
-    <View style={{ flexDirection: 'row', gap: 8 }}>
-      <Button title={inv.isReturn ? 'İadeyi e-postala' : 'Faturayı e-postala'} icon="mail" variant="secondary" style={{ flex: 1 }}
-        testID="invoice-email" loading={busy === 'inv'} onPress={() => { void run('inv'); }} />
-      {despatchId ? <Button title="İrsaliyeyi e-postala" icon="mail" variant="secondary" style={{ flex: 1 }}
-        testID="despatch-email" loading={busy === 'desp'} onPress={() => { void run('desp'); }} /> : null}
-    </View>
-  );
-}
-
-/** Kopyala: aynı cariye ya da seçilen başka müşteriye yeni satış olarak açar (fiyat çevirisi web ile aynı kural) */
-function CopyActions({ invoiceId, customerId }: { invoiceId: string; customerId: string }) {
-  const [picking, setPicking] = useState(false);
-  const customers = useApi<{ id: string; name: string; currency?: string }[]>(picking ? '/api/customers' : null, { minimal: 'true' });
-  const base = `/belgeler/kopyala?id=${encodeURIComponent(invoiceId)}`;
-  return (
-    <>
-      <Button title="Proforma oluştur" icon="doc" variant="secondary" testID="doc-to-proforma" onPress={() => router.push(`${base}&proforma=1` as any)} />
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Button title="Aynı cariye kopyala" icon="copy" variant="secondary" style={{ flex: 1 }} testID="doc-copy-same"
-          onPress={() => router.push(base as any)} />
-        <Button title="Farklı cariye kopyala" icon="people" variant="secondary" style={{ flex: 1 }} testID="doc-copy-other"
-          onPress={() => setPicking(true)} />
-      </View>
-      <Picker
-        visible={picking}
-        title="Hangi müşteriye?"
-        items={(customers.data ?? []).filter(x => x.id !== customerId).map(x => ({ id: x.id, title: x.name, right: x.currency }))}
-        loading={customers.isLoading}
-        onPick={id => { setPicking(false); router.push(`${base}&customerId=${encodeURIComponent(id)}` as any); }}
-        onClose={() => setPicking(false)}
-      />
+      <Picker visible={picking} title="Hangi müşteriye?" loading={customers.isLoading} onClose={() => setPicking(false)}
+        items={(customers.data ?? []).filter(x => x.id !== inv.customer.id).map(x => ({ id: x.id, title: x.name, right: x.currency }))}
+        onPick={cid => { setPicking(false); router.push(`${copy}&customerId=${encodeURIComponent(cid)}` as any); }} />
+      {repeating ? <RecurringSheet sale={{ customerId: inv.customer.id, vatRate: inv.vatRate, notes: inv.notes, items: inv.items }} onClose={() => setRepeating(false)} /> : null}
     </>
   );
 }

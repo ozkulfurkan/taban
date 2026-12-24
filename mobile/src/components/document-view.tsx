@@ -12,6 +12,7 @@ import { formatDate, money } from '@/core/format';
 import { sizeSummary } from '@/core/portal';
 import { sizeWord } from '@shared/sizes';
 import { useTheme } from '@/hooks/use-theme';
+import { Sheet, type SheetAction } from './sheet';
 import { Badge, Button, Card, Screen, Section, T } from './ui';
 
 export type DocView = Omit<PdfDoc, 'lines'> & {
@@ -19,6 +20,8 @@ export type DocView = Omit<PdfDoc, 'lines'> & {
   withholding?: { amount: number; rate: number } | null;
   /** e-Fatura türü etiketi (ör. "Ticari fatura · İhraç kayıtlı · 701") */
   typeLabel?: string | null;
+  /** Ek depo seçildiyse adı */
+  depot?: string | null;
   /** İhraç kayıtlı: KDV gösterilir, tahsil edilmez (toplam = KDV hariç) */
   vatNotCollected?: boolean;
   /** sizes: numara dağılımı (asorti), satış detayında kalem altında gösterilir */
@@ -39,7 +42,11 @@ export type DocView = Omit<PdfDoc, 'lines'> & {
   sharePdf?: () => Promise<void>;
   /** Cari kartının altına eklenen kart (örn. e-Belge) */
   extra?: ReactNode;
-  /** Eylem düğmelerinin altına eklenenler (örn. satış kopyalama) */
+  /** "Diğer işlemler" menüsüne eklenen satırlar (e-posta, kopyala…) */
+  menu?: SheetAction[];
+  /** En üstteki asıl işler (örn. Tahsilat al) */
+  primary?: ReactNode;
+  /** Eylem düğmelerinin altına eklenenler (örn. proforma PDF dili) */
   actions?: ReactNode;
 };
 
@@ -53,6 +60,7 @@ export function DocumentView({ doc, refreshing, onRefresh }: { doc: DocView; ref
   const companyName = user?.type === 'staff' ? user.companyName : null;
 
   const [deleting, setDeleting] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const qc = useQueryClient();
 
   const remove = async () => {
@@ -82,6 +90,14 @@ export function DocumentView({ doc, refreshing, onRefresh }: { doc: DocView; ref
     finally { setBusy(false); }
   };
 
+  // iOS kapanan menünün üstünde ikinci pencere açamaz: işlem menü kapandıktan sonra başlar
+  const later = (a: SheetAction): SheetAction => ({ ...a, onPress: () => { setTimeout(a.onPress, 350); } });
+  const menu: SheetAction[] = [
+    ...(doc.menu ?? []),
+    ...(doc.followUp ? [{ label: doc.followUp.label, icon: 'undo' as const, testID: 'doc-follow', onPress: () => router.push(doc.followUp!.href) }] : []),
+    ...(doc.manage && !doc.manage.locked ? [{ label: 'Sil', icon: 'trash' as const, destructive: true, testID: 'doc-delete', onPress: () => { void remove(); } }] : []),
+  ].map(later);
+
   return (
     <Screen refreshing={refreshing} onRefresh={onRefresh}>
       <Card style={{ backgroundColor: c.strong, borderColor: c.strong }}>
@@ -107,9 +123,10 @@ export function DocumentView({ doc, refreshing, onRefresh }: { doc: DocView; ref
         ) : null}
       </Card>
 
+      {canWrite ? doc.primary : null}
       {doc.extra}
 
-      <Section title={`Kalemler (${doc.lines.length})`}>
+      {doc.lines.length ? <Section title={`Kalemler (${doc.lines.length})`}>
         <Card style={{ gap: 0, paddingVertical: 4 }}>
           {doc.lines.map((l, i) => (
             <View key={i} style={[styles.line, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }]}>
@@ -126,7 +143,7 @@ export function DocumentView({ doc, refreshing, onRefresh }: { doc: DocView; ref
             </View>
           ))}
         </Card>
-      </Section>
+      </Section> : null}
 
       <Card>
         {doc.vatRate ? (
@@ -142,24 +159,25 @@ export function DocumentView({ doc, refreshing, onRefresh }: { doc: DocView; ref
         <Row label={(doc.withholding && doc.withholding.amount > 0) || doc.vatNotCollected ? 'Ödenecek' : 'Toplam'} value={money(doc.total, doc.currency)} strong />
       </Card>
       {doc.typeLabel ? <T variant="small">Fatura türü: {doc.typeLabel}</T> : null}
+      {doc.depot ? <T variant="small" testID="doc-depot">Depo: {doc.depot}</T> : null}
       {doc.notes ? <T variant="small">Not: {doc.notes}</T> : null}
 
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <Button title="PDF paylaş" icon="pdf" variant="secondary" onPress={pdf} loading={busy} style={{ flex: 1 }} />
-        {canWrite && doc.followUp ? (
-          <Button title={doc.followUp.label} icon="plus" variant="secondary" onPress={() => router.push(doc.followUp!.href)} style={{ flex: 1 }} />
+        {canWrite && doc.manage && !doc.manage.locked ? (
+          <Button title="Düzenle" icon="edit" variant="secondary" onPress={() => router.push(doc.manage!.editHref)} style={{ flex: 1 }} testID="doc-edit" />
         ) : null}
       </View>
-      {canWrite && doc.manage && !doc.manage.locked ? (
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Button title="Düzenle" icon="edit" variant="secondary" onPress={() => router.push(doc.manage!.editHref)} style={{ flex: 1 }} testID="doc-edit" />
-          <Button title="Sil" icon="trash" variant="danger" onPress={remove} loading={deleting} style={{ flex: 1 }} testID="doc-delete" />
-        </View>
-      ) : null}
       {canDelete && doc.manage?.locked ? (
         <Button title="Sil (GİB portalında silindiyse)" icon="trash" variant="danger" onPress={remove} loading={deleting} testID="doc-delete-gib" />
       ) : null}
       {canWrite ? doc.actions : null}
+      {canWrite && menu.length ? (
+        <>
+          <Button title="Diğer işlemler" icon="menu" variant="secondary" loading={deleting} onPress={() => setMenuOpen(true)} testID="doc-more" />
+          <Sheet visible={menuOpen} onClose={() => setMenuOpen(false)} title={doc.number} actions={menu} />
+        </>
+      ) : null}
     </Screen>
   );
 }
