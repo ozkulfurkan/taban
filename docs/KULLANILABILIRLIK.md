@@ -10,7 +10,7 @@ Program beş firma tipiyle, boş bir firmadan başlanarak denendi. Önerilerin *
 | Ö-2, Ö-9 | [#227](https://github.com/ozkulfurkan/taban/pull/227) (migration var) |
 | Ö-6, Ö-7, Ö-8 | [#228](https://github.com/ozkulfurkan/taban/pull/228) |
 
-Bu özelliklerin mobil uygulama ekranları yapılmadı.
+Mobil karşılıkları [#231](https://github.com/ozkulfurkan/taban/pull/231) içinde (mağazaya gönderilmedi). Yeni öneriler: [ONERILER.md](ONERILER.md).
 
 ## Nasıl denendi
 - **Tipler:** taban üreticisi, hammaddeci, ayakkabı üreticisi, genel üretim (gömlek), alım-satım / hizmet (zeytinyağı).

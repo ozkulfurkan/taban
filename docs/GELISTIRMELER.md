@@ -82,6 +82,11 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-80c | Peşin tahsilat, "Kaydet ve yeni", Teklif → proforma (Ö-5, Ö-17) | Tahsilat satışla aynı işlemde yazılır. Migration yok | M | dev'de [#226](https://github.com/ozkulfurkan/taban/pull/226) |
 | G-80d | Üretimden stok girişi, fasonda ondalık ve hammadde seçimi (Ö-2, Ö-9) | Hammadde satışta (varsayılan) ya da üretimde düşer. **Migration:** `20270102000001_uretim_cevrim_beden_tekrar` | L | dev'de [#227](https://github.com/ozkulfurkan/taban/pull/227) |
 | G-80e | Birim çevrimi, beden bazında stok, tekrarlayan satış (Ö-6, 7, 8) | Taban ve hammaddecide görünmez. SQL G-80d ile gelir | L | dev'de [#228](https://github.com/ozkulfurkan/taban/pull/228) |
+| G-81a | Satış ve alış detayı sadeleşti | Üstte asıl düğmeler, kalanı "Diğer" menüsünde; e-Faturadan gelen kalemler ana tabloda; alış PDF'i kalemleri listeler. Migration yok | M | dev'de [#229](https://github.com/ozkulfurkan/taban/pull/229) |
+| G-81b | Ekran turu | Cari, ürün, hammadde ve yeni belge ekranlarında tek asıl düğme; seyrek alanlar kapalı başlar. Migration yok | M | dev'de [#229](https://github.com/ozkulfurkan/taban/pull/229) |
+| G-81c | Depo sistemi | Ana Depo varsayılan; ek depo açılınca alış, satış, iade ve üretimde depo seçimi; depolar arası taşıma, giren ve çıkanlar. **Migration:** `20270103000001_depolar` | L | [#230](https://github.com/ozkulfurkan/taban/pull/230), Neon dev SQL'i bekliyor |
+| G-81d | Neon'da geri gelen dallar | Vercel yalnız `main` ve `dev`'i yayınlar | S | dev'de [#229](https://github.com/ozkulfurkan/taban/pull/229) |
+| G-83 | Telefonda kesilen tablolar, boş ekranlar, Türkçe hata iletileri | Ödemeler ve Sevkiyat kart görünümü, portal bağlantısı portal girişine gider. Migration yok | M | [#232](https://github.com/ozkulfurkan/taban/pull/232), CI bekliyor |
 
 ## Mobilde bekleyenler
 
@@ -135,6 +140,7 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-33 | e-Fatura türleri | Satış detayında fatura türü (ticari, istisna, ihraç kayıtlı, tevkifat) ve tevkifat satırı | S | Birleşti ([#147](https://github.com/ozkulfurkan/taban/pull/147)), 1.0.5 derlemesinde (15.12) |
 | G-34 | e-İrsaliye PDF | Satış detayında sevk fişinin e-irsaliye kartı; alış detayında gelen e-fatura ve bağlı e-irsaliye PDF'i | S | Birleşti ([#148](https://github.com/ozkulfurkan/taban/pull/148)), 1.0.5 derlemesinde (15.12) |
 | G-48 | 0 tutarlı alış | Mobil alış formunda "Alış toplamı 0 olamaz" kontrolü kaldırıldı | S | Birleşti ([#170](https://github.com/ozkulfurkan/taban/pull/170)), 1.0.5 derlemesinde (15.12) |
+| G-82 | G-80 ve G-81'in mobil karşılığı | Depolar, üretim, beden stoku, peşin tahsilat, koli birimi, tekrarlayan satış; düzenlemede numara ve koli bilgisinin kaybolması düzeltildi | L | [#231](https://github.com/ozkulfurkan/taban/pull/231), depo PR'ından sonra birleşecek; derlenmedi |
 
 ## Tamamlananlar
 
