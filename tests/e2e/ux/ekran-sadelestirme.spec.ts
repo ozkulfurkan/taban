@@ -79,7 +79,7 @@ test('yeni üründe beden yazılır; raporda hazır olmayanlar altta; hammaddede
   await post(page, '/api/materials', { name: 'Kumaş', unit: 'metre', pricePerKg: 5, currency: 'TRY' });
   await page.goto('/materials');
   await expect(page.getByText('Kumaş')).toBeVisible();
-  await page.locator('main button', { hasText: /Ekle|Yeni/ }).first().click();
+  await page.getByTestId('material-add').click();
   await expect(page.locator('#mat-unit')).toHaveValue('metre');
 });
 
