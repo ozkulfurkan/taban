@@ -18,7 +18,7 @@ const KINDS: { kind: DocKind; label: string }[] = [
 async function auth() {
   const session = await getAuthSession() as any;
   const user = session?.user;
-  if (!user?.companyId || user.type === 'portal') return { error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) };
+  if (!user?.companyId || user.type === 'portal') return { error: NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 }) };
   if (!hasFullAccess(user)) return { error: NextResponse.json({ error: 'Yalnız firma yöneticisi' }, { status: 403 }) };
   return { user };
 }

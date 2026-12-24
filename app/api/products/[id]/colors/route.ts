@@ -14,7 +14,7 @@ import { normColors } from '@/lib/product-colors';
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const body = await req.json().catch(() => ({}));
   if (!Array.isArray(body?.colors)) return NextResponse.json({ error: 'Renk listesi gerekli' }, { status: 400 });
   const colors = normColors(body.colors);

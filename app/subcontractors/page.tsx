@@ -55,15 +55,19 @@ export default function SubcontractorsPage() {
         {loading ? (
           <div className="flex justify-center py-16"><Loader2 className="w-8 h-8 animate-spin text-amber-500" /></div>
         ) : list.length === 0 ? (
-          <div className="text-center py-16 text-ink-400">Henüz fasoncu tanımlanmadı</div>
+          <div className="text-center py-16 bg-white rounded-xl shadow-card border border-ink-200/80">
+            <Factory className="w-12 h-12 text-ink-300 mx-auto mb-3" />
+            <p className="text-ink-400 text-sm mb-3">Henüz fasoncu eklenmedi</p>
+            <button type="button" onClick={() => setShowModal(true)} className="inline-flex items-center gap-1.5 px-4 py-2 bg-brand-700 hover:bg-brand-800 text-white rounded-lg text-sm font-medium"><Plus className="w-4 h-4" /> Fasoncu ekle</button>
+          </div>
         ) : (
           <div className="bg-white rounded-xl shadow-card overflow-hidden border border-ink-200/80">
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-ink-50 border-b text-xs font-semibold text-ink-500 uppercase tracking-wide">
                   <th className="px-4 py-3 text-left">Fasoncu</th>
-                  <th className="px-4 py-3 text-left">İletişim</th>
-                  <th className="px-4 py-3 text-left">E-posta</th>
+                  <th className="hidden sm:table-cell px-4 py-3 text-left">İletişim</th>
+                  <th className="hidden sm:table-cell px-4 py-3 text-left">E-posta</th>
                   <th className="px-4 py-3 text-center">Durum</th>
                 </tr>
               </thead>
@@ -74,10 +78,11 @@ export default function SubcontractorsPage() {
                       <Link href={`/subcontractors/${s.id}`} className="block">
                         <p className="font-semibold text-ink-700">{s.name}</p>
                         {s.contactPerson && <p className="text-xs text-ink-400">{s.contactPerson}</p>}
+                        {s.phone && <p className="sm:hidden text-xs text-ink-500">{s.phone}</p>}
                       </Link>
                     </td>
-                    <td className="px-4 py-3 text-ink-600">{s.phone || <span className="text-ink-300">—</span>}</td>
-                    <td className="px-4 py-3 text-ink-600">{s.email || <span className="text-ink-300">—</span>}</td>
+                    <td className="hidden sm:table-cell px-4 py-3 text-ink-600">{s.phone || <span className="text-ink-300">—</span>}</td>
+                    <td className="hidden sm:table-cell px-4 py-3 text-ink-600">{s.email || <span className="text-ink-300">—</span>}</td>
                     <td className="px-4 py-3 text-center">
                       {s.isActive ? (
                         <span className="inline-flex items-center gap-1 text-xs text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">

@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic';
 // Tekrarlayan satışlar. ?due=1: yalnız günü gelenlerin sayısı (ana sayfa ve satış listesi uyarısı)
 export async function GET(req: NextRequest) {
   const user = (await getServerSession(authOptions))?.user as any;
-  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const due = new URL(req.url).searchParams.get('due') === '1';
   const rows = await prisma.recurringSale.findMany({
     where: { companyId: user.companyId, ...(due ? { active: true, nextDate: { lt: trDayStart(new Date(), 1) } } : {}) },
@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
 
 async function create(req: NextRequest) {
   const user = (await getServerSession(authOptions))?.user as any;
-  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const body = await req.json().catch(() => ({}));
   if (!body?.customerId) return NextResponse.json({ error: 'Müşteri seçilmedi' }, { status: 400 });
   const foreign = await rejectForeignRefs(user.companyId, { customer: body.customerId, product: Array.isArray(body.items) ? body.items.map((i: any) => i?.productId) : [] });

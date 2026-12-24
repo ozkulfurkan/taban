@@ -21,8 +21,8 @@ async function buyerOrder(id: string) {
 // Alıcı: siparişin mesajları (satıcının mesajları okundu sayılır)
 export async function GET(_: NextRequest, { params }: { params: { id: string } }) {
   const { user, order } = await buyerOrder(params.id);
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  if (!order) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
+  if (!order) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
   const messages = await prisma.orderMessage.findMany({ where: { orderId: order.id }, select: MESSAGE_SELECT, orderBy: { createdAt: 'asc' } });
   await prisma.orderMessage.updateMany({ where: { orderId: order.id, authorType: 'staff', readByCustomerAt: null }, data: { readByCustomerAt: new Date() } });
   return NextResponse.json(messages);
@@ -31,8 +31,8 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
 // Alıcı: satıcıya mesaj (talepler portal içindir; firma ağında mesajla iletilir)
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const { user, order } = await buyerOrder(params.id);
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  if (!order) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
+  if (!order) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
   if (order.link?.status !== 'ACTIVE') return NextResponse.json({ error: 'Firma bağlantısı aktif değil' }, { status: 400 });
   const body = await req.json().catch(() => ({}));
   const text = cleanMessageBody(body?.body);

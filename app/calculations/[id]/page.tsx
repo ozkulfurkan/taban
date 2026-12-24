@@ -56,7 +56,7 @@ export default function CalculationDetailPage() {
       doc.setFontSize(18);
       doc.text(tr('SoleCost - ' + (c.name ?? '')), 14, 22);
       doc.setFontSize(10);
-      doc.text(tr(`Tarih: ${c.createdAt ? new Date(c.createdAt).toLocaleDateString() : ''}`), 14, 30);
+      doc.text(tr(`Tarih: ${c.createdAt ? new Date(c.createdAt).toLocaleDateString('tr-TR') : ''}`), 14, 30);
 
       let y = 42;
       doc.setFontSize(13);
@@ -106,7 +106,7 @@ export default function CalculationDetailPage() {
             <BackLink variant="icon" href="/calculations" label="Maliyet Hesaplamaları" />
             <div>
               <h1 className="page-title">{calc.name ?? ''}</h1>
-              <p className="text-ink-500 text-sm">{calc.createdAt ? new Date(calc.createdAt).toLocaleDateString() : ''} • {calc.user?.name ?? ''}</p>
+              <p className="text-ink-500 text-sm">{calc.createdAt ? new Date(calc.createdAt).toLocaleDateString('tr-TR') : ''} • {calc.user?.name ?? ''}</p>
             </div>
           </div>
           <div className="flex items-center gap-2 flex-wrap">

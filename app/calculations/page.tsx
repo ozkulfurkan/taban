@@ -78,7 +78,7 @@ export default function CalculationsPage() {
                   <div className="min-w-0">
                     <p className="font-medium text-ink-800 truncate">{calc.name ?? '-'}</p>
                     <p className="text-xs text-ink-400 mt-0.5">
-                      {calc.user?.name ?? ''} • {calc.createdAt ? new Date(calc.createdAt).toLocaleDateString() : ''}
+                      {calc.user?.name ?? ''} • {calc.createdAt ? new Date(calc.createdAt).toLocaleDateString('tr-TR') : ''}
                     </p>
                     <div className="flex flex-wrap gap-4 mt-2 text-xs">
                       <span className="text-ink-500">{t('calculation', 'totalCost')}: <strong className="text-ink-700">{formatCurrency(calc.totalCost ?? 0)}</strong></span>

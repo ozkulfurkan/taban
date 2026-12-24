@@ -234,7 +234,7 @@ export default function CustomersPage() {
                           {c.name.trim().charAt(0).toLocaleUpperCase('tr-TR')}
                         </span>
                         <span className="min-w-0">
-                          <span className="block text-sm font-medium text-ink-900 group-hover:text-brand-700 truncate">{c.name}</span>
+                          <span className="block text-sm font-medium text-ink-900 group-hover:text-brand-700 break-words sm:truncate">{c.name}</span>
                           {c.phone ? <span className="block text-xs text-ink-500 tabular-nums">{c.phone}</span> : null}
                           {c.overLimit ? <span className="inline-block mt-0.5 text-[10px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-red-100 text-red-700" data-testid="cust-over-limit">Limit aşıldı</span> : null}
                         </span>

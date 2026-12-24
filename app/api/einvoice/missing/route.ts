@@ -11,7 +11,7 @@ import { saveMissingFields } from '@/lib/einvoice/missing-save';
 export async function PATCH(req: NextRequest) {
   const session = await getAuthSession() as any;
   const user = session?.user;
-  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   if (!hasFullAccess(user)) return NextResponse.json({ error: 'Bu bilgileri yalnız firma yöneticisi kaydedebilir' }, { status: 403 });
   const body = await req.json().catch(() => null);
   if (!body || typeof body !== 'object') return NextResponse.json({ error: 'Geçersiz istek' }, { status: 400 });

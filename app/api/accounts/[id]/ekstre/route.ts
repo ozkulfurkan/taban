@@ -6,7 +6,7 @@ import { parseDateInput, parseDateEndOfDay } from '@/lib/time';
 
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
 
   const { searchParams } = new URL(req.url);
@@ -16,7 +16,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   const account = await prisma.account.findFirst({
     where: { id: params.id, companyId: user.companyId },
   });
-  if (!account) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!account) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
 
   const dateFilter: any = {};
   if (fromStr) dateFilter.gte = parseDateInput(fromStr);

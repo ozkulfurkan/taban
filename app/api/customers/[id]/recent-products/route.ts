@@ -8,7 +8,7 @@ import { orderItemProductIds, rankRecent, type RecentRow } from '@/lib/recent-pr
 export async function GET(_req: Request, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const since = new Date(Date.now() - 365 * 86_400_000);
   const [items, orders] = await Promise.all([
     prisma.invoiceItem.findMany({

@@ -17,7 +17,7 @@ const DURUM_LABEL: Record<string, string> = {
   PORTFOY: 'Portföyde', BANKAYA_VERILDI: 'Bankada', TEDARIKCI_VERILDI: 'Tedarikçiye verildi', ODENDI: 'Tahsil edildi',
   KARSILIKS: 'Karşılıksız', IPTAL: 'İptal', IADE: 'İade edildi',
 };
-const iconBtn = 'p-1 rounded transition-all sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100';
+const iconBtn = 'p-2 sm:p-1 rounded transition-all sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100';
 
 type Side = 'customer' | 'supplier';
 
@@ -40,6 +40,11 @@ function badge(row: any, side: Side) {
   return side === 'customer'
     ? <span className={`${cls} bg-emerald-100 text-emerald-700`}>Tahsilat</span>
     : <span className={`${cls} bg-amber-100 text-amber-800`}>{m || 'Ödeme'}</span>;
+}
+
+/** Telefonda tarih sütunu yerine: Düzenle ve Sil ekrana sığsın */
+function PhoneDate({ d }: { d: Date }) {
+  return <span className="sm:hidden block text-xs text-ink-500 mb-0.5">{formatDate(d)}</span>;
 }
 
 function CekBadge({ vadesi, durum }: { vadesi?: string | Date | null; durum?: string }) {
@@ -133,8 +138,8 @@ export default function PartyMovements({ side, party, payments, cekler, limit, f
           <table className="w-full text-sm">
             <thead>
               <tr className="text-xs text-ink-500 font-medium border-b bg-ink-50">
-                <th className="px-2 sm:px-4 py-2 text-left">Tarih</th>
-                <th className="px-2 sm:px-4 py-2 text-left">Tip</th>
+                <th className="hidden sm:table-cell px-4 py-2 text-left">Tarih</th>
+                <th className="px-3 sm:px-4 py-2 text-left">Tip</th>
                 <th className="px-2 sm:px-4 py-2 text-right">Tutar</th>
                 <th className="px-2 py-2 w-8"></th>
               </tr>
@@ -144,8 +149,8 @@ export default function PartyMovements({ side, party, payments, cekler, limit, f
                 if (row._type === 'cek') {
                   return (
                     <tr key={row.id} className="bg-brand-50/40 group" data-testid="cek-row">
-                      <td className="px-2 sm:px-4 py-2.5 text-ink-500 whitespace-nowrap">{formatDate(row._date)}</td>
-                      <td className="px-2 sm:px-4 py-2.5"><CekBadge vadesi={row.vadesi} durum={row.durum} /></td>
+                      <td className="hidden sm:table-cell px-4 py-2.5 text-ink-500 whitespace-nowrap">{formatDate(row._date)}</td>
+                      <td className="px-3 sm:px-4 py-2.5"><PhoneDate d={row._date} /><CekBadge vadesi={row.vadesi} durum={row.durum} /></td>
                       <td className="px-2 sm:px-4 py-2.5 text-right font-semibold text-brand-800">
                         {row.customerAmount != null ? (
                           <>
@@ -165,8 +170,9 @@ export default function PartyMovements({ side, party, payments, cekler, limit, f
                 const note = side === 'supplier' && !isCek ? row.notes : isCek ? parsePaymentNotes(row.notes).rest.join(' · ') : '';
                 return (
                   <tr key={row.id} className={`group ${bg}`} data-testid={isCek ? 'cek-row' : 'payment-row'}>
-                    <td className="px-2 sm:px-4 py-2.5 text-ink-500 whitespace-nowrap">{formatDate(row._date)}</td>
-                    <td className="px-2 sm:px-4 py-2.5">
+                    <td className="hidden sm:table-cell px-4 py-2.5 text-ink-500 whitespace-nowrap">{formatDate(row._date)}</td>
+                    <td className="px-3 sm:px-4 py-2.5">
+                      <PhoneDate d={row._date} />
                       {isCek ? <CekBadge vadesi={vade} durum={row._cek?.durum} /> : badge(row, side)}
                       {note && <span className="block text-xs text-ink-400 mt-0.5 break-words">{note}</span>}
                     </td>

@@ -7,7 +7,7 @@ import { reportUser } from '@/lib/reports/auth';
 // Rapor filtreleri için seçenekler (yalnız ad ve kimlik; bakiye ve fiyat yok)
 export async function GET() {
   const user = await reportUser();
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const companyId = user.companyId;
   const [customers, customerCategories, suppliers, supplierCategories, products, productCategories, materials, units, currencies] = await Promise.all([
     prisma.customer.findMany({ where: { companyId }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),

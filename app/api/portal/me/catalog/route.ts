@@ -12,7 +12,7 @@ import { sortByHistory } from '@/lib/catalog-history';
 export async function GET() {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId || user?.type !== 'portal') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId || user?.type !== 'portal') return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
 
   const products = await prisma.product.findMany({
     where: {

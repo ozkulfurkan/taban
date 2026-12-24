@@ -9,7 +9,7 @@ import { EInvoiceError, getProvider } from '@/lib/einvoice/provider';
 export async function POST(req: NextRequest) {
   const session = await getAuthSession() as any;
   const user = session?.user;
-  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const body = await req.json().catch(() => ({}));
   const customer = typeof body?.customerId === 'string'
     ? await prisma.customer.findFirst({ where: { id: body.customerId, companyId: user.companyId }, select: { id: true, taxId: true } })

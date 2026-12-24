@@ -6,7 +6,7 @@ import { prisma } from '@/lib/prisma';
 // Varsayılan: aktif fasoncular (seçim listeleri). ?all=1: pasifler dahil (Fasoncular sayfası)
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
   const all = req.nextUrl.searchParams.get('all') === '1';
 
@@ -21,9 +21,9 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
-  if (user.role === 'VIEWER') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  if (user.role === 'VIEWER') return NextResponse.json({ error: 'Bu işlem için yetkiniz yok.' }, { status: 403 });
 
   const { name, contactPerson, phone, address, email } = await req.json();
   if (!name?.trim()) return NextResponse.json({ error: 'İsim zorunlu' }, { status: 400 });

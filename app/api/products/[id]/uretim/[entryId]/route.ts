@@ -8,7 +8,7 @@ import { undoProduction } from '@/lib/production';
 // DELETE: üretim girişini geri al (ürün ve düşülen hammadde stoğu eski haline döner)
 export async function DELETE(req: NextRequest, { params }: { params: { id: string; entryId: string } }) {
   const user = (await getServerSession(authOptions))?.user as any;
-  if (!user?.companyId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const r = await prisma.$transaction(tx => undoProduction(tx, user.companyId, params.id, params.entryId));
   if (!r) return NextResponse.json({ error: 'Üretim girişi bulunamadı' }, { status: 404 });
   await logAction({

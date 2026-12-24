@@ -16,14 +16,14 @@ async function staff() {
 // Yazdırma ayarları: okuma tüm firma kullanıcılarına (yazdırırken gerekir), değiştirme yönetici ya da Ayarlar izni olana
 export async function GET() {
   const user = await staff();
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const s = await prisma.printSettings.findUnique({ where: { companyId: user.companyId } });
   return NextResponse.json({ ...normalizePrintConfig(s as any), postByDefault: s?.postByDefault ?? true, fieldPositions: { ...DEFAULT_FIELDS, ...((s?.fieldPositions as any) ?? {}) } });
 }
 
 export async function PUT(req: NextRequest) {
   const user = await staff();
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   if (!hasFullAccess(user) && !(user.allowedPages ?? []).includes('settings')) return NextResponse.json({ error: 'Bu ayarı değiştirme yetkiniz yok' }, { status: 403 });
   const body = await req.json().catch(() => ({}));
   const c = normalizePrintConfig(body);

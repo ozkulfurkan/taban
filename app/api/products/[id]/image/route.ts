@@ -15,7 +15,7 @@ import { productImageResponse } from '@/lib/product-image-serve';
 async function own(productId: string) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId || user.type === 'portal') return { error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) };
+  if (!user?.companyId || user.type === 'portal') return { error: NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 }) };
   const product = await prisma.product.findFirst({ where: { id: productId, companyId: user.companyId }, select: { id: true, companyId: true } });
   if (!product) return { error: NextResponse.json({ error: 'Ürün bulunamadı' }, { status: 404 }) };
   return { product };
