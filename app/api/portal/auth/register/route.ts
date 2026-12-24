@@ -13,7 +13,7 @@ import { esc } from '@/lib/order-email';
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   if (user.role === 'VIEWER') return NextResponse.json({ error: 'Portal hesabı açma yetkiniz yok' }, { status: 403 });
 
   const body = await req.json().catch(() => ({}));
@@ -30,7 +30,7 @@ export async function POST(req: NextRequest) {
   const customer = await prisma.customer.findFirst({
     where: { id: customerId, companyId: user.companyId },
   });
-  if (!customer) return NextResponse.json({ error: 'Customer not found' }, { status: 404 });
+  if (!customer) return NextResponse.json({ error: 'Müşteri bulunamadı.' }, { status: 404 });
 
   // Aynı e-posta başka firmaların portalında da kullanılabilir; yalnızca bu firmada tekil
   const existing = await prisma.portalCustomer.findFirst({ where: { companyId: user.companyId, email: { equals: email, mode: 'insensitive' } } });

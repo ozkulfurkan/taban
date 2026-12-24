@@ -13,7 +13,7 @@ async function getFasonSession(req?: NextRequest) {
 
 export async function GET(_: NextRequest) {
   const user = await getFasonSession();
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
 
   const orders = await prisma.subcontractorOrder.findMany({
     where: { subcontractorId: user.subcontractorId, companyId: user.companyId },

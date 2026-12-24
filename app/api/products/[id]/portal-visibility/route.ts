@@ -14,7 +14,7 @@ async function getSession(req: NextRequest) {
 
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   const user = await getSession(req);
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
 
   const product = await prisma.product.findFirst({
     where: { id: params.id, companyId: user.companyId },
@@ -24,7 +24,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     },
   });
 
-  if (!product) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!product) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
 
   return NextResponse.json({
     portalVisible: product.portalVisible,
@@ -34,7 +34,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
 
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
   const user = await getSession(req);
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
 
   const body = await req.json();
   const { portalVisible, assignedCustomerIds } = body as {
@@ -46,7 +46,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
   const product = await prisma.product.findFirst({
     where: { id: params.id, companyId: user.companyId },
   });
-  if (!product) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!product) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
 
   // Yalnızca bu firmanın portal müşterileri atanabilir
   const ids = Array.isArray(assignedCustomerIds) ? Array.from(new Set(assignedCustomerIds.filter(x => typeof x === 'string'))) : [];

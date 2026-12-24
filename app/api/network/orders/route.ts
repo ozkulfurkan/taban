@@ -11,7 +11,7 @@ import { BUYER_ORDER_SELECT, toBuyerOrder } from '@/lib/network';
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const linkId = req.nextUrl.searchParams.get('linkId');
   const orders = await prisma.soleOrder.findMany({
     where: { link: { buyerCompanyId: user.companyId }, ...(linkId ? { linkId } : {}) },

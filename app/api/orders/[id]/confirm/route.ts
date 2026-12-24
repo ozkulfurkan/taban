@@ -11,7 +11,7 @@ import { notifyOrderConfirmed } from '@/lib/order-notify';
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   if (user.role === 'VIEWER') return NextResponse.json({ error: 'Siparişi onaylama yetkiniz yok' }, { status: 403 });
 
   const order = await prisma.soleOrder.findFirst({ where: { id: params.id, companyId: user.companyId }, select: { id: true, status: true, confirmedAt: true } });

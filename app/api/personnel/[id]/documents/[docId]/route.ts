@@ -8,13 +8,13 @@ type Params = { params: { id: string; docId: string } };
 
 export async function GET(req: NextRequest, { params }: Params) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
 
   const doc = await (prisma.personnelDocument as any).findFirst({
     where: { id: params.docId, employeeId: params.id, companyId: user.companyId },
   });
-  if (!doc) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!doc) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
 
   return new NextResponse(doc.data, {
     headers: {
@@ -28,13 +28,13 @@ export async function GET(req: NextRequest, { params }: Params) {
 
 export async function DELETE(req: NextRequest, { params }: Params) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
 
   const doc = await (prisma.personnelDocument as any).findFirst({
     where: { id: params.docId, employeeId: params.id, companyId: user.companyId },
   });
-  if (!doc) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!doc) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
 
   await (prisma.personnelDocument as any).delete({ where: { id: params.docId } });
   return NextResponse.json({ ok: true });

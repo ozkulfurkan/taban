@@ -6,7 +6,7 @@ import { prisma } from '@/lib/prisma';
 export async function DELETE(_req: Request, { params }: { params: { id: string; productId: string } }) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
 
   await prisma.customerProductPrice.deleteMany({
     where: { customerId: params.id, productId: params.productId, companyId: user.companyId },

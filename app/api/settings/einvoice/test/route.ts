@@ -10,7 +10,7 @@ import { EInvoiceError, getProvider } from '@/lib/einvoice/provider';
 export async function POST() {
   const session = await getAuthSession() as any;
   const user = session?.user;
-  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   if (!hasFullAccess(user)) return NextResponse.json({ error: 'Yalnız firma yöneticisi' }, { status: 403 });
   const s = await prisma.eInvoiceSettings.findUnique({ where: { companyId: user.companyId } });
   try {

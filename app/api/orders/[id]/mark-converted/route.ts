@@ -9,13 +9,13 @@ import { clearStaleShipmentInvoices } from '@/lib/invoice-delete';
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
 
   const { invoiceId } = await req.json();
   if (!invoiceId) return NextResponse.json({ error: 'invoiceId gerekli' }, { status: 400 });
 
   const existing = await prisma.soleOrder.findFirst({ where: { id: params.id, companyId: user.companyId } });
-  if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!existing) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
   if (existing.status === 'CANCELLED') return NextResponse.json({ error: 'İptal edilmiş sipariş satışa çevrilemez' }, { status: 400 });
   if (existing.invoiceId) return NextResponse.json({ error: 'Sipariş zaten satışa çevrildi' }, { status: 409 });
   // Sevk fişiyle cari hesaba işlenmiş sevkiyatı olan sipariş ikinci kez faturalanmaz (satışı silinmiş eski bağlar sayılmaz)

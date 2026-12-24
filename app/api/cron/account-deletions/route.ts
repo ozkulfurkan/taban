@@ -8,7 +8,7 @@ import { runDueDeletions } from '@/lib/account-deletion';
 export async function GET(req: NextRequest) {
   const cronSecret = process.env.CRON_SECRET;
   if (cronSecret && req.headers.get('authorization') !== `Bearer ${cronSecret}`) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   }
   const result = await runDueDeletions();
   if (result.errors.length) console.error('account-deletions:', result.errors);

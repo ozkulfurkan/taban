@@ -346,7 +346,7 @@ export default function DashboardPage() {
         {/* Hint */}
         <p className="text-xs text-ink-400 flex items-center gap-1.5">
           <span className="inline-block w-3.5 h-3.5 text-center leading-none">⠿</span>
-          Widget başlıklarındaki tutamaçtan sürükleyerek sıralayabilir, ok ikonuyla küçültebilirsiniz.
+          Kutuların yerini başlığındaki noktalardan sürükleyerek değiştirebilir, okla küçültebilirsiniz.
         </p>
 
         {/* Draggable widgets */}

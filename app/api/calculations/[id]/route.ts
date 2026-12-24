@@ -15,15 +15,15 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       include: { parts: { include: { material: true } }, user: { select: { name: true, email: true } } },
     });
 
-    if (!calc) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    if (!calc) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
     if (calc.companyId !== session.user.companyId) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      return NextResponse.json({ error: 'Bu işlem için yetkiniz yok.' }, { status: 403 });
     }
 
     return NextResponse.json(calc);
   } catch (error: any) {
     console.error('GET calculation error:', error);
-    return NextResponse.json({ error: 'Failed to fetch' }, { status: 500 });
+    return NextResponse.json({ error: 'İşlem yapılamadı. Yeniden deneyin.' }, { status: 500 });
   }
 }
 
@@ -31,12 +31,12 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
   try {
     const session = await getAuthSession() as any;
     if (!session?.user) return unauthorized();
-    if (session.user.role === 'VIEWER') return NextResponse.json({ error: 'No permission' }, { status: 403 });
+    if (session.user.role === 'VIEWER') return NextResponse.json({ error: 'Bu işlem için yetkiniz yok.' }, { status: 403 });
 
     const existing = await prisma.soleCalculation.findUnique({ where: { id: params.id } });
-    if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    if (!existing) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
     if (existing.companyId !== session.user.companyId) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      return NextResponse.json({ error: 'Bu işlem için yetkiniz yok.' }, { status: 403 });
     }
 
     const body = await req.json();
@@ -113,7 +113,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
     return NextResponse.json(updated);
   } catch (error: any) {
     console.error('PUT calculation error:', error);
-    return NextResponse.json({ error: 'Failed to update' }, { status: 500 });
+    return NextResponse.json({ error: 'İşlem yapılamadı. Yeniden deneyin.' }, { status: 500 });
   }
 }
 
@@ -121,19 +121,19 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
   try {
     const session = await getAuthSession() as any;
     if (!session?.user) return unauthorized();
-    if (session.user.role === 'VIEWER') return NextResponse.json({ error: 'No permission' }, { status: 403 });
+    if (session.user.role === 'VIEWER') return NextResponse.json({ error: 'Bu işlem için yetkiniz yok.' }, { status: 403 });
 
     const calc = await prisma.soleCalculation.findUnique({ where: { id: params.id } });
-    if (!calc) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    if (!calc) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
     if (calc.companyId !== session.user.companyId) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      return NextResponse.json({ error: 'Bu işlem için yetkiniz yok.' }, { status: 403 });
     }
 
     await prisma.soleCalculation.delete({ where: { id: params.id } });
     return NextResponse.json({ success: true });
   } catch (error: any) {
     console.error('DELETE calculation error:', error);
-    return NextResponse.json({ error: 'Failed to delete' }, { status: 500 });
+    return NextResponse.json({ error: 'İşlem yapılamadı. Yeniden deneyin.' }, { status: 500 });
   }
 }
 

@@ -13,9 +13,9 @@ function canManage(role: string) {
 
 export async function GET() {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
-  if (!canManage(user.role)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  if (!canManage(user.role)) return NextResponse.json({ error: 'Bu işlem için yetkiniz yok.' }, { status: 403 });
 
   const users = await prisma.user.findMany({
     where: { companyId: user.companyId },
@@ -31,9 +31,9 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
-  if (!canManage(user.role)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  if (!canManage(user.role)) return NextResponse.json({ error: 'Bu işlem için yetkiniz yok.' }, { status: 403 });
 
   const { name, email, password, role, allowedPages } = await req.json();
 

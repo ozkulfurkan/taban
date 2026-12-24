@@ -17,7 +17,7 @@ type Party = { customerId: string } | { supplierId: string };
 
 async function context(req: NextRequest, src: Record<string, unknown>) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return { error: err('Unauthorized', 401) };
+  if (!session?.user) return { error: err('Oturumunuz sona ermiş. Yeniden giriş yapın.', 401) };
   const user = session.user as any;
   if (!user.companyId) return { error: err('No company') };
   const customerId = typeof src.customerId === 'string' && src.customerId ? src.customerId : null;

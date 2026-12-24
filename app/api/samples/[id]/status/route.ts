@@ -13,7 +13,7 @@ const LABEL: Record<string, string> = {
 // Durum işlemi: { action: prepare|send|approve|reject|return|cancel|order|reopen, ... }
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const user = await staffUser();
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const body = await req.json().catch(() => ({}));
   if (!LABEL[body?.action]) return NextResponse.json({ error: 'Geçersiz işlem' }, { status: 400 });
   const r = await applySampleAction(user, params.id, body);

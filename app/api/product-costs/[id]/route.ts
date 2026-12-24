@@ -10,7 +10,7 @@ import { OLD_CLIENT_RECIPE, dropsQuantities, parseProductCost } from '@/lib/prod
 // Ürünün yalnız maliyet alanlarını yazar: stok, renk, numara, kategori ve açıklamaya dokunmaz.
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
   const user = (await getServerSession(authOptions))?.user as any;
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   if (!user.companyId) return NextResponse.json({ error: 'Firma bulunamadı' }, { status: 400 });
   const owned = await prisma.product.findFirst({ where: { id: params.id, companyId: user.companyId }, select: { id: true, parts: { select: { quantity: true } } } });
   if (!owned) return NextResponse.json({ error: 'Ürün bulunamadı' }, { status: 404 });

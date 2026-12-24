@@ -16,7 +16,7 @@ import { cleanUnit } from '@/lib/units';
 
 export async function GET(_: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
 
   const product = await prisma.product.findFirst({
@@ -32,13 +32,13 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
       category: { select: { id: true, name: true } },
     },
   });
-  if (!product) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!product) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
   return NextResponse.json({ ...product, depots: await itemDepots(prisma, user.companyId, { productId: product.id }, product.stock) });
 }
 
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
 
   const body = await req.json();
@@ -149,7 +149,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 
 export async function DELETE(_: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
 
   await prisma.product.deleteMany({ where: { id: params.id, companyId: user.companyId } });

@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 // GET: her ürünün en son alış fiyatı (yeni alışta satış fiyatı yerine önerilir)
 export async function GET() {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
   if (!user.companyId) return NextResponse.json([]);
 

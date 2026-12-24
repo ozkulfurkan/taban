@@ -7,11 +7,11 @@ export async function getAuthSession() {
 }
 
 export function unauthorized() {
-  return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
 }
 
 export function forbidden() {
-  return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  return NextResponse.json({ error: 'Bu işlem için yetkiniz yok.' }, { status: 403 });
 }
 
 export function badRequest(msg: string) {

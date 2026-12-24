@@ -21,7 +21,7 @@ async function staff() {
 // Firmanın bağlantıları: alıcı olarak (tedarikçilerim) ve satıcı olarak (müşteri firmalar, bekleyen istekler)
 export async function GET(req: NextRequest) {
   const user = await staff();
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const supplierId = req.nextUrl.searchParams.get('supplierId');
   const customerId = req.nextUrl.searchParams.get('customerId');
 
@@ -50,7 +50,7 @@ export async function GET(req: NextRequest) {
 // Firma koduyla bağlantı isteği: satıcı onaylayınca sipariş verilebilir
 export async function POST(req: NextRequest) {
   const user = await staff();
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   // Firma ağına tedarikçi bağlamak (istek göndermek) yalnız firma sahibi / yöneticide
   if (!hasFullAccess(user)) return NextResponse.json({ error: 'Firma ağı bağlantısını yalnızca firma yöneticisi kurabilir' }, { status: 403 });
   const body = await req.json().catch(() => ({}));

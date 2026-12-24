@@ -10,7 +10,7 @@ type Params = { params: { id: string } };
 
 export async function GET(req: NextRequest, { params }: Params) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
   if (!user.companyId) return NextResponse.json([], { status: 200 });
 
@@ -25,14 +25,14 @@ export async function GET(req: NextRequest, { params }: Params) {
 
 export async function POST(req: NextRequest, { params }: Params) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
-  if (!user.companyId) return NextResponse.json({ error: 'No company' }, { status: 400 });
+  if (!user.companyId) return NextResponse.json({ error: 'Firma bulunamadı.' }, { status: 400 });
 
   const employee = await (prisma.employee as any).findFirst({
     where: { id: params.id, companyId: user.companyId },
   });
-  if (!employee) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!employee) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
 
   const formData = await req.formData();
   const file = formData.get('file') as File | null;

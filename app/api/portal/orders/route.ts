@@ -10,7 +10,7 @@ import { STAFF_MESSAGE_INCLUDE, withMessageInfo } from '@/lib/order-messages';
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
 
   const { searchParams } = new URL(req.url);
   const status = searchParams.get('status');

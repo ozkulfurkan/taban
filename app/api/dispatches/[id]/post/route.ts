@@ -10,7 +10,7 @@ import { logAction, getIp } from '@/lib/audit-logger';
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const body = await req.json().catch(() => ({}));
   const r = await postDispatch(user, params.id, body?.prices);
   if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status });

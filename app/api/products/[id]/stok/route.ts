@@ -10,13 +10,13 @@ import { logAction, getIp } from '@/lib/audit-logger';
 // Her düzeltme ürün ekstresinde görünmesi için ProductStockAdjustment olarak kaydedilir.
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
 
   const product = await prisma.product.findFirst({
     where: { id: params.id, companyId: user.companyId },
   });
-  if (!product) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!product) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
   if (!product.trackStock) return NextResponse.json({ error: 'Bu kalemde stok takibi kapalı' }, { status: 400 });
 
   const body = await req.json().catch(() => ({}));

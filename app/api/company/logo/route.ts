@@ -12,7 +12,7 @@ import { MAX_LOGO_BYTES, decodeImage, toDataUrl } from '@/lib/product-image';
 async function owner() {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId || user.type === 'portal') return { error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) };
+  if (!user?.companyId || user.type === 'portal') return { error: NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 }) };
   if (!['ADMIN', 'COMPANY_OWNER'].includes(user.role)) return { error: NextResponse.json({ error: 'Logoyu yalnızca firma sahibi değiştirebilir' }, { status: 403 }) };
   return { companyId: user.companyId as string };
 }

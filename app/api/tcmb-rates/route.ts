@@ -4,7 +4,7 @@ import { authOptions } from '@/lib/auth-options';
 
 export async function GET() {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
 
   try {
     const res = await fetch('https://www.tcmb.gov.tr/kurlar/today.xml', {
