@@ -1,3 +1,4 @@
+import { bodyWarehouse } from '@/lib/warehouse-route';
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
@@ -20,13 +21,13 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
     prisma.company.findUnique({ where: { id: user.companyId }, select: { companyType: true, materialDeduction: true } }),
     prisma.productStockAdjustment.findMany({
       where: { productId: params.id, companyId: user.companyId, type: 'uretim' }, orderBy: { createdAt: 'desc' }, take: 5,
-      select: { id: true, delta: true, notes: true, sizes: true, createdAt: true },
+      select: { id: true, delta: true, notes: true, sizes: true, createdAt: true, warehouse: { select: { name: true } } },
     }),
   ]);
   return NextResponse.json({ deductsMaterials: deductsAtProduction(company), entries });
 }
 
-// POST: üretildi. { quantity } ya da { sizes: { "38": 10 } }, date?, notes?
+// POST: üretildi. { quantity } ya da { sizes: { "38": 10 } }, date?, notes?, warehouseId? (ürünün girdiği depo), materialWarehouseId? (hammaddenin düştüğü depo)
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const user = (await getServerSession(authOptions))?.user as any;
   if (!user?.companyId) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
@@ -43,7 +44,12 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   if (!date) return NextResponse.json({ error: 'Tarih geçersiz' }, { status: 400 });
   const notes = typeof body?.notes === 'string' && body.notes.trim() ? body.notes.trim().slice(0, 500) : null;
 
-  const r = await prisma.$transaction(tx => addProducedStock(tx, user.companyId, product.id, quantity, { type: 'uretim', notes, sizes, date }));
+  const depot = await bodyWarehouse(user.companyId, body?.warehouseId);
+  if ('res' in depot) return depot.res;
+  const from = await bodyWarehouse(user.companyId, body?.materialWarehouseId);
+  if ('res' in from) return from.res;
+
+  const r = await prisma.$transaction(tx => addProducedStock(tx, user.companyId, product.id, quantity, { type: 'uretim', notes, sizes, date, warehouseId: depot.id, materialWarehouseId: from.id }));
   await logAction({
     companyId: user.companyId, userId: user.id, userName: user.name, action: 'CREATE', entity: 'Production', entityId: r.entry.id,
     detail: `Üretim girişi: ${product.name} · ${formatQty(quantity, product.unit)}`, meta: { productId: product.id, quantity, materials: r.materials }, ip: getIp(req),

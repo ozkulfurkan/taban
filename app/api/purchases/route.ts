@@ -1,3 +1,4 @@
+import { bodyWarehouse } from '@/lib/warehouse-route';
 import { NextRequest, NextResponse } from 'next/server';
 import { duplicateGuarded } from '@/lib/request-dedup';
 import { getServerSession } from 'next-auth';
@@ -52,6 +53,8 @@ async function create(req: NextRequest) {
     subcontractor: (items as any[]).map(i => i?.subcontractorId),
   });
   if (foreign) return foreign;
+  const depot = await bodyWarehouse(user.companyId, body.warehouseId);
+  if ('res' in depot) return depot.res;
   let { currency } = body;
 
   if (!supplierId) return NextResponse.json({ error: 'supplierId required' }, { status: 400 });
@@ -109,6 +112,7 @@ async function create(req: NextRequest) {
         vatRate,
         notes: notes || null,
         isReturn,
+        warehouseId: depot.id ?? null,
       },
     });
     // Kalemler ve stok değişimi aynı işlemde: biri başarısız olursa alış da oluşmaz

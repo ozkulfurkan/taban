@@ -45,6 +45,7 @@ export default function EditInvoicePage() {
     currency: invoice.currency,
     vatRate: String(invoice.vatRate ?? 0),
     notes: invoice.notes ?? '',
+    warehouseId: invoice.warehouse?.id ?? '',
   };
 
   return <AppShell><EditForm id={id} invoice={invoice} isReturn={isReturn} header={header} /></AppShell>;
@@ -61,7 +62,7 @@ function EditForm({ id, invoice, isReturn, header }: { id: string; invoice: any;
 
   return (
     <DocumentEditor
-      kind={isReturn ? 'return' : 'sale'} mode="edit"
+      kind={isReturn ? 'return' : 'sale'} mode="edit" depot={invoice.warehouse}
       title={`${isReturn ? 'İadeyi Düzenle' : 'Satışı Düzenle'} — ${invoice.invoiceNo}`}
       saveLabel="Değişiklikleri Kaydet"
       initialHeader={header}

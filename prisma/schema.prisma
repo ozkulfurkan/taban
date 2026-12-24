@@ -119,6 +119,8 @@ model Company {
   invoices                Invoice[]
   purchases               Purchase[]
   payments                Payment[]
+  warehouses Warehouse[]
+  warehouseTransfers WarehouseTransfer[]
   products                Product[]
   accounts                Account[]
   cekler                  Cek[]
@@ -209,6 +211,8 @@ model Material {
   materialTransfers   MaterialTransfer[]
   subcontractorScraps SubcontractorScrap[]
   stockAdjustments    StockAdjustment[]
+  warehouseStocks WarehouseStock[]
+  warehouseTransferItems WarehouseTransferItem[]
   supplierProducts    MaterialSupplierProduct[]
   supplierItemMaps    SupplierItemMap[]
   createdAt           DateTime                  @default(now())
@@ -325,6 +329,8 @@ model Product {
   purchaseMaterials     PurchaseMaterial[]
   supplierItemMaps      SupplierItemMap[]
   stockAdjustments      ProductStockAdjustment[]
+  warehouseStocks WarehouseStock[]
+  warehouseTransferItems WarehouseTransferItem[]
   buyerMaterialMaps     MaterialSupplierProduct[]
   // Ürün fotoğrafı ayrı tabloda (listeler şişmesin); dolu ise fotoğraf var, değeri önbellek sürümü
   imageUpdatedAt        DateTime?
@@ -512,6 +518,9 @@ model Invoice {
   paidAmount        Float         @default(0)
   status            InvoiceStatus @default(PENDING)
   isReturn          Boolean       @default(false)
+  /// Depo; boş: Ana Depo (lib/warehouses.ts)
+  warehouseId String?
+  warehouse   Warehouse? @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   stockDeducted     Boolean       @default(false)
   notes             String?
   /// e-Fatura türü (G-33): senaryo TEMEL | TICARI | IHRACAT; tip SATIS | ISTISNA | IHRACKAYITLI | TEVKIFAT (iade isReturn ile)
@@ -627,6 +636,9 @@ model Purchase {
   isReturn          Boolean            @default(false)
   /// Kalemlerin stoğu bağlı gelen e-irsaliyelerin mal kabulüyle girdi: alış kalemleri stoğu değiştirmez
   stockViaDespatch  Boolean            @default(false)
+  /// Depo; boş: Ana Depo (lib/warehouses.ts)
+  warehouseId String?
+  warehouse   Warehouse? @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   notes             String?
   payments          Payment[]
   purchaseMaterials PurchaseMaterial[]
@@ -1018,6 +1030,9 @@ model StockAdjustment {
   delta           Float
   type            String // 'artirma' | 'azaltma' | 'stok_guncelleme'
   notes           String?
+  /// Depo; boş: Ana Depo (lib/warehouses.ts)
+  warehouseId String?
+  warehouse   Warehouse? @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   createdAt       DateTime       @default(now())
 
   @@index([materialId])
@@ -1039,6 +1054,9 @@ model MaterialTransfer {
   direction       TransferDirection
   transferDate    DateTime            @default(now())
   notes           String?
+  /// Depo; boş: Ana Depo (lib/warehouses.ts)
+  warehouseId String?
+  warehouse   Warehouse? @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   createdAt       DateTime            @default(now())
 
   @@index([companyId])
@@ -1436,6 +1454,12 @@ model ProductStockAdjustment {
   sizes     Json?
   /// Üretim girişinde düşülen hammadde: [{ materialId, amount }]; geri alınca aynısı eklenir
   materials Json?
+  /// Depo; boş: Ana Depo (lib/warehouses.ts)
+  warehouseId String?
+  warehouse   Warehouse? @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  /// Üretimde hammaddenin düştüğü depo; boş: Ana Depo
+  materialWarehouseId String?
+  materialWarehouse   Warehouse? @relation("MaterialWarehouse", fields: [materialWarehouseId], references: [id], onDelete: Restrict)
   createdAt DateTime @default(now())
 
   @@index([productId])
@@ -1939,6 +1963,9 @@ model IncomingDocument {
   despatches     IncomingDocument[] @relation("DespatchInvoice")
   /// İrsaliye: mal kabul yapılıp kalemlerin stoğa girdiği an (boş: stoğa girmedi)
   stockAppliedAt DateTime?
+  /// Mal kabulün girdiği depo; boş: Ana Depo (lib/warehouses.ts)
+  warehouseId String?
+  warehouse   Warehouse? @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   fetchedAt      DateTime           @default(now())
   createdAt      DateTime           @default(now())
   updatedAt      DateTime           @updatedAt
@@ -1981,4 +2008,83 @@ model PlatformSetting {
   value         Json
   updatedAt     DateTime @updatedAt
   updatedByName String?
+}
+
+/// Ek depo. Ana Depo kayıt değildir: Product.stock / Material.stock bütün depoların toplamıdır,
+/// Ana Depo = toplam - ek depolardaki miktar (lib/warehouses.ts).
+model Warehouse {
+  id                     String                   @id @default(cuid())
+  companyId              String
+  company                Company                  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name                   String
+  /// Kapatılan depo seçilemez; geçmiş hareketlerde adı görünür
+  archivedAt             DateTime?
+  createdAt              DateTime                 @default(now())
+  stocks                 WarehouseStock[]
+  transfersFrom          WarehouseTransfer[]      @relation("TransferFrom")
+  transfersTo            WarehouseTransfer[]      @relation("TransferTo")
+  invoices               Invoice[]
+  purchases              Purchase[]
+  stockAdjustments       StockAdjustment[]
+  productAdjustments     ProductStockAdjustment[]
+  materialAdjustments    ProductStockAdjustment[] @relation("MaterialWarehouse")
+  materialTransfers      MaterialTransfer[]
+  incomingDocuments      IncomingDocument[]
+
+  @@unique([companyId, name])
+}
+
+/// Ek depodaki miktar (ürün ya da hammadde)
+model WarehouseStock {
+  id          String    @id @default(cuid())
+  companyId   String
+  warehouseId String
+  warehouse   Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  productId   String?
+  product     Product?  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  materialId  String?
+  material    Material? @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  quantity    Float     @default(0)
+
+  @@unique([warehouseId, productId])
+  @@unique([warehouseId, materialId])
+  @@index([companyId])
+  @@index([productId])
+  @@index([materialId])
+}
+
+/// Depolar arası taşıma; toplam stok değişmez. Boş depo: Ana Depo
+model WarehouseTransfer {
+  id          String                  @id @default(cuid())
+  companyId   String
+  company     Company                 @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  fromId      String?
+  from        Warehouse?              @relation("TransferFrom", fields: [fromId], references: [id], onDelete: Restrict)
+  toId        String?
+  to          Warehouse?              @relation("TransferTo", fields: [toId], references: [id], onDelete: Restrict)
+  date        DateTime
+  notes       String?
+  createdById String?
+  items       WarehouseTransferItem[]
+  createdAt   DateTime                @default(now())
+
+  @@index([companyId, date])
+}
+
+model WarehouseTransferItem {
+  id         String            @id @default(cuid())
+  transferId String
+  transfer   WarehouseTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  productId  String?
+  product    Product?          @relation(fields: [productId], references: [id], onDelete: SetNull)
+  materialId String?
+  material   Material?         @relation(fields: [materialId], references: [id], onDelete: SetNull)
+  /// Ürün silinse de geçmişte görünsün
+  name       String
+  unit       String
+  quantity   Float
+
+  @@index([transferId])
+  @@index([productId])
+  @@index([materialId])
 }

@@ -1,3 +1,5 @@
+import { changeStock } from '@/lib/warehouses';
+import { bodyWarehouse } from '@/lib/warehouse-route';
 import { cleanSizeList } from '@/lib/sizes';
 import { productOptions } from '@/lib/product-options';
 import { companyProfile } from '@/lib/company-profile';
@@ -69,7 +71,13 @@ export async function POST(req: NextRequest) {
   const pack = packFields(profile.productOptions ? body : {}, unit);
   if (!pack.ok) return NextResponse.json({ error: pack.error }, { status: 400 });
   const options = productOptions(profile, body);
-  const product = await prisma.product.create({
+  const depot = await bodyWarehouse(user.companyId, body.warehouseId);
+  if ('res' in depot) return depot.res;
+  // Açılış stoğu ek depoya girecekse hareket olarak yazılır
+  const opening = options.trackStock === false ? 0 : parseFloat(body.stock) || 0;
+  const inDepot = depot.id && opening ? depot.id : null;
+  const product = await prisma.$transaction(async tx => {
+   const created = await tx.product.create({
     data: {
       companyId: user.companyId,
       name: body.name,
@@ -81,7 +89,7 @@ export async function POST(req: NextRequest) {
       currency: body.currency || profile.costCurrency,
       laborCurrency: profile.costCurrency,
       koliCurrency: profile.costCurrency,
-      stock: options.trackStock === false ? 0 : parseFloat(body.stock) || 0,
+      stock: inDepot ? 0 : opening,
       ...options,
       ...pack.data,
       notes: body.notes || null,
@@ -89,6 +97,11 @@ export async function POST(req: NextRequest) {
       sizes: cleanSizeList(body.sizes),
       colors: normColors(body.colors),
     },
+   });
+   if (!inDepot) return created;
+   await changeStock(tx, user.companyId, { productId: created.id }, opening, inDepot);
+   await tx.productStockAdjustment.create({ data: { companyId: user.companyId, productId: created.id, delta: opening, type: 'manuel_ekle', notes: 'Açılış stoğu', warehouseId: inDepot } });
+   return { ...created, stock: opening };
   });
   return NextResponse.json(product);
 }

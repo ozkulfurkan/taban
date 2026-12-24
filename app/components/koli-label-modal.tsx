@@ -1,5 +1,6 @@
 'use client';
 
+import DepotSelect, { useDepots } from '@/app/components/depot-select';
 import { isPairUnit } from '@/lib/order-units';
 import { defaultSizes } from '@/lib/sizes';
 import { useEffect, useMemo, useState } from 'react';
@@ -58,6 +59,8 @@ export function KoliLabelModal({ items, customer, order, defaultMode, defaultAdd
   const [customers, setCustomers] = useState<{ id: string; name: string }[]>([]);
   const [customerId, setCustomerId] = useState(customer?.id ?? '');
   const [customerName, setCustomerName] = useState(customer?.name ?? '');
+  const depots = useDepots();
+  const [depotId, setDepotId] = useState('');
   const [addToStock, setAddToStock] = useState(defaultAddToStock);
   const [size, setSize] = useState<[number, number]>([100, 75]);
   const [company, setCompany] = useState<{ name: string; logoUrl: string | null }>({ name: '', logoUrl: null });
@@ -105,7 +108,7 @@ export function KoliLabelModal({ items, customer, order, defaultMode, defaultAdd
           mode, rows: rows.map(r => ({ size: r.size, qty: Number(r.qty) || 0, boxes: Number(r.boxes) || 1 })), boxCount: Number(boxCount) || 1,
           productId: src.productId ?? null, productCode: src.productCode ?? null, productName: src.productName, unit,
           color: color.trim() || null, customerId: customerId || null, customerName: customerName.trim() || null,
-          orderId: order?.id ?? null, addToStock,
+          orderId: order?.id ?? null, addToStock, warehouseId: depotId || null,
         }),
       });
       const data = await res.json();
@@ -240,6 +243,8 @@ export function KoliLabelModal({ items, customer, order, defaultMode, defaultAdd
               </label>
             ) : null}
           </div>
+
+          {addToStock && src?.productId && canStock && <DepotSelect depots={depots} value={depotId} onChange={setDepotId} label="Hangi depoya girsin?" testId="koli-depot" className="max-w-xs" />}
 
           <div className={`rounded-lg px-4 py-3 text-sm ${summary ? 'bg-brand-50 text-brand-900' : 'bg-ink-50 text-ink-500'}`} data-testid="koli-summary">
             {summary ? <><b>{summary.koli} koli etiketi</b> · toplam {summary.total.toLocaleString('tr-TR')} {unit}</> : 'error' in plan ? plan.error : ''}

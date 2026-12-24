@@ -1,3 +1,5 @@
+import { bodyWarehouse } from '@/lib/warehouse-route';
+import { changeStock } from '@/lib/warehouses';
 import { deductsAtProduction } from '@/lib/production';
 import { materialUsage } from '@/lib/material-needs';
 import { NextRequest, NextResponse } from 'next/server';
@@ -34,6 +36,7 @@ async function getInvoice(id: string, companyId: string) {
         },
       },
       payments: { orderBy: { date: 'desc' } },
+      warehouse: { select: { id: true, name: true } },
       edocument: true,
       proforma: { select: { id: true, no: true } },
       // Faturanın sevk fişi ve gönderilmiş e-irsaliyesi (Yazdır → e-İrsaliye yazdır)
@@ -88,6 +91,11 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
   });
   if (foreign) return foreign;
 
+  const depot = await bodyWarehouse(user.companyId, rest.warehouseId, existing.warehouseId);
+  if ('res' in depot) return depot.res;
+  // Gönderilmezse (eski mobil sürüm) satışın deposu değişmez; kalem gelmeden depo değişmez
+  const warehouseId = depot.id === undefined || !items ? existing.warehouseId : depot.id;
+
   let input: Extract<ReturnType<typeof validateInvoiceInput>, { ok: true }> | null = null;
   if (items) {
     const v = validateInvoiceInput({ ...rest, items }, { defaultVatRate: existing.vatRate, taxFallback: existing as any, isReturn: existing.isReturn });
@@ -124,6 +132,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
     currency: rest.currency ?? existing.currency,
     notes: rest.notes !== undefined ? rest.notes : existing.notes,
     status: rest.status ?? existing.status,
+    warehouseId,
   };
 
   if (input) {
@@ -150,20 +159,18 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
       // Ürün stoğu: eski kalemlerin etkisini geri al, yenilerini uygula
       // (satış stoğu düşürür, iade artırır)
       const dir = existing.isReturn ? 1 : -1;
-      const stockDelta = new Map<string, number>();
+      // Depo değiştiyse eski kalemler eski depoya döner, yeniler yeni depodan çıkar
+      const same = warehouseId === existing.warehouseId;
+      const back = new Map<string, number>();
+      const next = same ? back : new Map<string, number>();
       for (const old of existing.items) {
-        if (old.productId) stockDelta.set(old.productId, (stockDelta.get(old.productId) ?? 0) - dir * old.quantity);
+        if (old.productId) back.set(old.productId, (back.get(old.productId) ?? 0) - dir * old.quantity);
       }
       for (const line of input!.lines) {
-        if (line.productId) stockDelta.set(line.productId, (stockDelta.get(line.productId) ?? 0) + dir * line.quantity);
+        if (line.productId) next.set(line.productId, (next.get(line.productId) ?? 0) + dir * line.quantity);
       }
-      for (const [productId, delta] of Array.from(stockDelta.entries())) {
-        if (Math.abs(delta) < 1e-9) continue;
-        await tx.product.updateMany({
-          where: { id: productId, companyId: user.companyId, trackStock: true },
-          data: { stock: { increment: delta } },
-        });
-      }
+      for (const [productId, delta] of Array.from(back.entries())) await changeStock(tx, user.companyId, { productId }, delta, existing.warehouseId);
+      if (!same) for (const [productId, delta] of Array.from(next.entries())) await changeStock(tx, user.companyId, { productId }, delta, warehouseId);
 
       await tx.invoiceItem.deleteMany({ where: { invoiceId: params.id } });
       await tx.invoiceItem.createMany({

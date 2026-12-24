@@ -18,6 +18,7 @@ export const PAGE_KEYS: Array<[string, string | string[]]> = [
   ['/verilen-siparisler', ['suppliers', 'material-orders']],
   ['/invoices', 'invoices'],
   ['/payments', 'payments'],
+  ['/products/depolar', ['products', 'materials']],
   ['/products', 'products'],
   ['/materials', 'materials'],
   ['/accounts', 'accounts'],
@@ -56,6 +57,9 @@ const API_PAGE_KEYS: Array<[string, string | string[]]> = [
   ['/api/dispatches', ['sevkiyat', 'orders']],
   ['/api/reports', 'reports'],
   ['/api/product-costs', 'products'],
+  // Depo listesi (/api/warehouses GET) satış ve alış ekranlarında da kullanılır; ayrıntı ve taşıma ürün / hammadde izni ister
+  ['/api/warehouses/', ['products', 'materials']],
+  ['/api/depo-tasima', ['products', 'materials']],
   ['/api/recurring-sales', 'invoices'],
   // Ödeme hatırlatıcıları: ana sayfa ya da cari izni
   ['/api/reminders', ['dashboard', 'customers', 'suppliers']],

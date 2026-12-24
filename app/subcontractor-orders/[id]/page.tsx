@@ -1,5 +1,6 @@
 'use client';
 
+import DepotSelect, { useDepots } from '@/app/components/depot-select';
 import { materialUnit } from '@/lib/material-units';
 import { allKg } from '@/lib/material-needs';
 import { unitDecimals } from '@/lib/order-units';
@@ -62,6 +63,9 @@ export default function SubcontractorOrderDetailPage() {
 
   useEffect(() => { load(); }, [load]);
 
+  const depots = useDepots();
+  const [sendDepot, setSendDepot] = useState('');
+  const [receiveDepot, setReceiveDepot] = useState('');
   const handleTransfer = async () => {
     setTransferSaving(true);
     try {
@@ -71,7 +75,7 @@ export default function SubcontractorOrderDetailPage() {
         body: JSON.stringify({
           materialId: transferForm.materialId,
           quantity: parseFloat(String(transferForm.quantity).replace(',', '.')),
-          notes: transferForm.notes || null,
+          notes: transferForm.notes || null, warehouseId: sendDepot || null,
         }),
       });
       const d = await res.json().catch(() => ({}));
@@ -88,7 +92,7 @@ export default function SubcontractorOrderDetailPage() {
       const res = await fetch(`/api/subcontractor-orders/${params.id}/receive-products`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ receivedPairs: Number(receiveForm.receivedPairs), notes: receiveForm.notes }),
+        body: JSON.stringify({ receivedPairs: Number(receiveForm.receivedPairs), notes: receiveForm.notes, warehouseId: receiveDepot || null }),
       });
       if (!res.ok) { const d = await res.json().catch(() => ({})); setErrorMsg(d.error || 'Teslim alınamadı'); return; }
       setReceiveForm({ receivedPairs: '', notes: '' });
@@ -306,7 +310,8 @@ export default function SubcontractorOrderDetailPage() {
                     <input value={transferForm.notes} onChange={e => setTransferForm(p => ({ ...p, notes: e.target.value }))}
                       placeholder="Not" className="flex-1 min-w-0 px-2 py-1.5 border border-ink-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-brand-500" />
                   </div>
-                  {overStock && (
+                  <DepotSelect depots={depots} value={sendDepot} onChange={setSendDepot} label="Hangi depodan çıksın?" testId="fason-send-depot" />
+                  {overStock && !sendDepot && (
                     <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5" data-testid="transfer-stock-warning">
                       Depoda {kg(selMat.stock ?? 0)} {materialUnit(selMat)} var; gönderirseniz depo stoğu eksiye düşer.
                     </p>
@@ -332,6 +337,7 @@ export default function SubcontractorOrderDetailPage() {
                     placeholder={unit === 'çift' ? 'Teslim alınan çift adedi' : `Teslim alınan miktar (${unit})`} className="w-full px-2 py-1.5 border border-ink-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-emerald-400" />
                   <input value={receiveForm.notes} onChange={e => setReceiveForm(p => ({ ...p, notes: e.target.value }))}
                     placeholder="Not" className="w-full px-2 py-1.5 border border-ink-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-emerald-400" />
+                  <DepotSelect depots={depots} value={receiveDepot} onChange={setReceiveDepot} label="Ürünler hangi depoya girsin?" testId="fason-receive-depot" />
                   <button onClick={handleReceive} disabled={receiveSaving || !receiveForm.receivedPairs}
                     className="w-full flex items-center justify-center gap-2 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold disabled:opacity-60">
                     {receiveSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}

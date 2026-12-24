@@ -3,6 +3,7 @@
 // Gelen e-irsaliye detayı: irsaliye bilgileri ve kalemler. "Kaydet" mal kabul yapar: kalemler hammaddeye /
 // ürüne eşlenir, stok artar. "İptal" hiçbir şey kaydetmeden İrsaliyeler sekmesine döner.
 // Kaydedilmiş irsaliyede giren stok ve bağlı fatura görünür; faturaya bağlı değilse kayıt geri alınabilir.
+import DepotSelect, { useDepots } from '@/app/components/depot-select';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -48,8 +49,10 @@ export default function IncomingDespatchPage() {
     } finally { setBusy(null); }
   };
 
+  const depots = useDepots();
+  const [depotId, setDepotId] = useState('');
   const save = async () => {
-    const out = await call('save', 'POST', 'receive', { lines: matchPayload(view, choices), createSupplier: !view.supplier });
+    const out = await call('save', 'POST', 'receive', { lines: matchPayload(view, choices), createSupplier: !view.supplier, warehouseId: depotId || null });
     if (out) router.push(LIST);
   };
   const undo = async () => {
@@ -128,6 +131,7 @@ export default function IncomingDespatchPage() {
         {canEdit ? (
           <div className="space-y-3" data-testid="despatch-lines-edit">
             <h2 className="section-title">Kalemler — stoğa giriş</h2>
+            <DepotSelect depots={depots} value={depotId} onChange={setDepotId} label="Ürünler hangi depoya girsin?" testId="despatch-depot" className="max-w-xs" />
             <LineMatchList view={view} choices={choices} setChoices={setChoices} priceless />
             <StickySaveBar summaryLabel="Stoğa girecek" summaryValue={`${stockCount} / ${view.lines.length} kalem`}
               onSave={save} saving={busy === 'save'} disabled={!!busy || !view.lines.length}

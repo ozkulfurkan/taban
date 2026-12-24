@@ -3,7 +3,7 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import AppShell from '@/app/components/app-shell';
 import { useLanguage } from '@/lib/i18n/language-context';
-import { BoxIcon, Plus, Trash2, Loader2, Search, Globe, X, Check, Upload, Download, Tag, Pencil, AlertTriangle, BookOpen } from '@/app/components/icons';
+import { BoxIcon, Plus, Trash2, Loader2, Search, Globe, X, Check, Upload, Download, Tag, Pencil, AlertTriangle, BookOpen, Warehouse } from '@/app/components/icons';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { foldTr } from '@/lib/search';
@@ -210,6 +210,9 @@ export default function ProductsPage() {
             <input ref={fileInputRef} type="file" accept=".xlsx,.xls" className="hidden" onChange={handleImport} />
             <Link href="/products/new" className="flex items-center gap-2 px-4 py-2 bg-brand-700 hover:bg-brand-800 text-white rounded-lg font-medium transition-colors shadow-sm text-sm">
               <Plus className="w-4 h-4" /> {t('products', 'newProduct')}
+            </Link>
+            <Link href="/products/depolar" data-testid="open-depots" className="flex items-center gap-2 px-4 min-h-[40px] bg-white border border-ink-200 hover:bg-ink-50 text-ink-700 rounded-lg font-medium text-sm">
+              <Warehouse className="w-4 h-4" /> Depolar
             </Link>
             <MoreMenu text="Diğer" testId="products-more" items={[
               { label: 'Kategoriler', icon: Tag, onClick: () => setCatModalOpen(true) },

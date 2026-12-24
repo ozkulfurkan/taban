@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { itemDepots } from '@/lib/warehouses';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getAuthSession, unauthorized } from '@/lib/helpers';
@@ -26,7 +27,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
       },
     });
     if (!material) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
-    return NextResponse.json(material);
+    return NextResponse.json({ ...material, depots: await itemDepots(prisma, session.user.companyId, { materialId: material.id }, material.stock) });
   } catch (error: any) {
     return NextResponse.json({ error: 'İşlem yapılamadı. Yeniden deneyin.' }, { status: 500 });
   }

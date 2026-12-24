@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic';
 
+import { bodyWarehouse } from '@/lib/warehouse-route';
 import { companyProfile } from '@/lib/company-profile';
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
@@ -69,6 +70,9 @@ export async function POST(req: NextRequest) {
   const unit = str(body?.unit, 20) ?? product?.unit ?? (companyProfile(user.companyType).productOptions ? companyProfile(user.companyType).defaultUnit : 'çift');
   const addToStock = body?.addToStock === true && !!product?.trackStock;
 
+  const depot = await bodyWarehouse(user.companyId, body?.warehouseId);
+  if ('res' in depot) return depot.res;
+
   const now = new Date();
   const key = koliSequenceKey(now);
   const n = plan.boxes.length;
@@ -91,7 +95,7 @@ export async function POST(req: NextRequest) {
       const total = rows.reduce((a, r) => a + r.totalQuantity, 0);
       const sizes: Record<string, number> = {};
       for (const r of rows) for (const [k, n] of Object.entries((r.sizes ?? {}) as Record<string, number>)) sizes[k] = (sizes[k] ?? 0) + Number(n);
-      await addProducedStock(tx, user.companyId, product!.id, total, { type: 'koli_etiketi', sizes, notes: `${rows.length} koli · ${rows[0].barcode}${rows.length > 1 ? ` – ${rows[rows.length - 1].barcode}` : ''}` });
+      await addProducedStock(tx, user.companyId, product!.id, total, { type: 'koli_etiketi', warehouseId: depot.id, sizes, notes: `${rows.length} koli · ${rows[0].barcode}${rows.length > 1 ? ` – ${rows[rows.length - 1].barcode}` : ''}` });
     }
     return rows;
   });

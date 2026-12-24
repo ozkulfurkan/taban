@@ -213,7 +213,7 @@ export default function InvoiceDetailPage() {
         <BackLink href={`/customers/${invoice.customerId}`} prefix="Müşteri" label={invoice.customer?.name ?? ''} />
 
         <DetailHeader title={`${invoice.isReturn ? 'Müşteri iadesi' : 'Satış'} ${invoice.invoiceNo ?? ''}`} party={party}
-          detail={fmtDate(invoice.date)} amount={`${fmt(invoice.total)} ${invoice.currency}`}>
+          detail={fmtDate(invoice.date) + (invoice.warehouse ? ` · ${invoice.warehouse.name}` : '')} amount={`${fmt(invoice.total)} ${invoice.currency}`}>
           {!invoice.isReturn && (
             <button onClick={() => setShowPayForm(v => !v)} aria-expanded={showPayForm} data-testid="invoice-collect" className={PRIMARY_BTN}>
               <CreditCard className="w-4 h-4" /> Tahsilat gir

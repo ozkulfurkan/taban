@@ -1,3 +1,5 @@
+import { bodyWarehouse } from '@/lib/warehouse-route';
+import { changeStock, itemDepots, MAIN_ID } from '@/lib/warehouses';
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
@@ -26,6 +28,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     type: string;
     notes?: string;
     subcontractorId?: string;
+    /** Depo; boş: Ana Depo */
+    warehouseId?: string | null;
   };
   const { type, notes, subcontractorId } = body;
   const foreign = await rejectForeignRefs(user.companyId, { subcontractor: subcontractorId });
@@ -89,30 +93,34 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     return NextResponse.json({ quantity: currentQty + delta });
   } else {
     // ── Ana depo stok güncellemesi ─────────────────────────────────────────
+    const depot = await bodyWarehouse(user.companyId, body.warehouseId);
+    if ('res' in depot) return depot.res;
+    const warehouseId = depot.id ?? null;
     let delta: number;
     if (type === 'stok_guncelleme' && typeof body.absoluteValue === 'number') {
-      delta = body.absoluteValue - material.stock;
+      // Sayım seçilen deponundur; ek depo yoksa toplam stok
+      const here = (await itemDepots(prisma, user.companyId, { materialId: material.id }, material.stock)).find(d => d.id === (warehouseId ?? MAIN_ID));
+      delta = body.absoluteValue - (here?.quantity ?? material.stock);
     } else if (typeof body.delta === 'number') {
       delta = body.delta;
     } else {
       return NextResponse.json({ error: 'delta veya absoluteValue gerekli' }, { status: 400 });
     }
 
-    const [updated] = await prisma.$transaction([
-      prisma.material.update({
-        where: { id: params.id },
-        data: { stock: { increment: delta } },
-      }),
-      prisma.stockAdjustment.create({
+    const updated = await prisma.$transaction(async tx => {
+      await changeStock(tx, user.companyId, { materialId: params.id }, delta, warehouseId);
+      await tx.stockAdjustment.create({
         data: {
+          warehouseId,
           companyId: user.companyId,
           materialId: params.id,
           delta,
           type,
           notes: notes || null,
         },
-      }),
-    ]);
+      });
+      return tx.material.findUniqueOrThrow({ where: { id: params.id }, select: { stock: true } });
+    });
 
     await logAction({
       companyId: user.companyId,
@@ -121,7 +129,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       action: 'UPDATE',
       entity: 'Stock',
       entityId: params.id,
-      detail: `Ana depo stoku güncellendi — ${material.name} (${type}) delta: ${delta}`,
+      detail: `Depo stoku güncellendi — ${material.name} (${type}) delta: ${delta}`,
       meta: { type, delta, notes },
       ip: getIp(req),
     });

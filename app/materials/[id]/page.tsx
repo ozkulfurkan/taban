@@ -1,5 +1,7 @@
 'use client';
 
+import DepotSelect, { useDepots } from '@/app/components/depot-select';
+import DepotBreakdown from '@/app/components/depot-breakdown';
 import { companyProfile } from '@/lib/company-profile';
 import { useSession } from 'next-auth/react';
 import { useEffect, useState, useCallback } from 'react';
@@ -19,6 +21,7 @@ const CURRENCY_SYMBOLS: Record<string, string> = { USD: '$', EUR: '€', TRY: '�
 
 function typeBadge(type: string, kgAmount: number, party?: string) {
   if (party === 'Üretim') return <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-brand-100 text-brand-800 rounded-full text-xs font-semibold"><Factory className="w-3 h-3" /> Üretim</span>;
+  if (type === 'tasima') return <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-sky-100 text-sky-800 rounded-full text-xs font-semibold">Taşındı</span>;
   if (type === 'alis') return <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded-full text-xs font-semibold"><TrendingUp className="w-3 h-3" /> Alış</span>;
   if (type === 'alis_iade') return <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-amber-100 text-amber-700 rounded-full text-xs font-semibold"><RotateCcw className="w-3 h-3" /> Alış İadesi</span>;
   if (type === 'satis') return <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-red-100 text-red-700 rounded-full text-xs font-semibold"><TrendingDown className="w-3 h-3" /> Satış</span>;
@@ -82,7 +85,7 @@ export default function MaterialDetailPage() {
 
   const loadEkstre = useCallback(async () => {
     setEkstreLoading(true);
-    const res = await fetch(`/api/materials/${id}/ekstre`);
+    const res = await fetch(`/api/materials/${id}/ekstre?depo=1`);
     const data = await res.json();
     setEkstre(data);
     setEkstreLoading(false);
@@ -115,11 +118,18 @@ export default function MaterialDetailPage() {
     }
   }, [editModal, material]);
 
+  const depots = useDepots();
+  const [stokDepot, setStokDepot] = useState('');
+  const [sendDepot, setSendDepot] = useState('');
+  const [receiveDepot, setReceiveDepot] = useState('');
+  const depotQty = (id: string) => (material?.depots ?? []).find((d: any) => d.id === (id || 'ana'))?.quantity ?? material?.stock ?? 0;
+
   const openStokModal = (sub?: { id: string; name: string; qty: number }) => {
     setStokModal(sub
       ? { stock: sub.qty, subcontractorId: sub.id, subcontractorName: sub.name }
-      : { stock: material?.stock ?? 0 }
+      : { stock: depotQty('') }
     );
+    setStokDepot('');
     setStokMode('artirma');
     setStokValue('');
     setStokNotes('');
@@ -133,13 +143,15 @@ export default function MaterialDetailPage() {
     try {
       const body: any = { type: stokMode, notes: stokNotes || undefined };
       if (stokModal.subcontractorId) body.subcontractorId = stokModal.subcontractorId;
+      else body.warehouseId = stokDepot || null;
       if (stokMode === 'stok_guncelleme') body.absoluteValue = num;
       else body.delta = stokMode === 'artirma' ? num : -num;
-      await fetch(`/api/materials/${id}/stok`, {
+      const res = await fetch(`/api/materials/${id}/stok`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
+      if (!res.ok) { const e = await res.json().catch(() => ({})); setErrorMsg(e.error || 'Stok kaydedilemedi'); return; }
       setStokModal(null);
       reload();
     } finally { setStokSaving(false); }
@@ -152,7 +164,7 @@ export default function MaterialDetailPage() {
       const res = await fetch(`/api/materials/${id}/send-to-subcontractor`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ subcontractorId: sendSubId, quantity: parseFloat(sendQty), notes: sendNotes || undefined }),
+        body: JSON.stringify({ subcontractorId: sendSubId, quantity: parseFloat(sendQty), notes: sendNotes || undefined, warehouseId: sendDepot || null }),
       });
       if (!res.ok) { const e = await res.json().catch(() => ({})); setErrorMsg(e.error || 'Hata'); return; }
       setSendModal(false);
@@ -168,7 +180,7 @@ export default function MaterialDetailPage() {
       const res = await fetch(`/api/materials/${id}/receive-from-subcontractor`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ subcontractorId: receiveModal.subcontractorId, quantity: parseFloat(receiveQty), notes: receiveNotes || undefined }),
+        body: JSON.stringify({ subcontractorId: receiveModal.subcontractorId, quantity: parseFloat(receiveQty), notes: receiveNotes || undefined, warehouseId: receiveDepot || null }),
       });
       if (!res.ok) { const e = await res.json().catch(() => ({})); setErrorMsg(e.error || 'Hata'); return; }
       setReceiveModal(null);
@@ -180,11 +192,12 @@ export default function MaterialDetailPage() {
   const handleEdit = async () => {
     setEditSaving(true);
     try {
-      await fetch(`/api/materials/${id}`, {
+      const res = await fetch(`/api/materials/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...editForm, pricePerKg: fromPriceInput(editForm.pricePerKg) }),
       });
+      if (!res.ok) { const e = await res.json().catch(() => ({})); setErrorMsg(e.error || 'Kaydedilemedi'); return; }
       setEditModal(false);
       reload();
     } finally { setEditSaving(false); }
@@ -255,7 +268,7 @@ export default function MaterialDetailPage() {
         {/* Stat Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <StatCard title="Alış Fiyatı" value={material.pricePerKg} suffix={` ${material.currency}/${U}`} icon={Tag} color="blue" decimals={2} />
-          <StatCard title="Ana Depo Stoku" value={material.stock} suffix={` ${U}`} icon={Package} color="green" decimals={2} />
+          <StatCard title={material.depots?.length ? 'Toplam Stok' : 'Ana Depo Stoku'} value={material.stock} suffix={` ${U}`} icon={Package} color="green" decimals={2} />
           <StatCard title="Fasoncudaki Stok" value={totalSubStock} suffix={` ${U}`} icon={Factory} color="orange" decimals={2} />
           <StatCard title="Stok Değeri" value={stockValue} prefix={currencySymbol} icon={TrendingUp} color="purple" decimals={2} />
         </div>
@@ -273,6 +286,10 @@ export default function MaterialDetailPage() {
             </button>
           )}
         </div>
+
+        {!!material.depots?.length && (
+          <div className="bg-white rounded-xl shadow-card border border-ink-200/80 p-4 max-w-md"><DepotBreakdown depots={material.depots} unit={U} kind="material" /></div>
+        )}
 
         {/* Two-column */}
         <div className="grid lg:grid-cols-2 gap-6">
@@ -295,10 +312,10 @@ export default function MaterialDetailPage() {
                     <div className="min-w-0 space-y-1">
                       <p className="flex items-center gap-2 text-xs text-ink-500">{typeBadge(e.type, e.kgAmount, e.party)} {new Date(e.date).toLocaleDateString('tr-TR')}</p>
                       <p className="text-sm text-ink-800 break-words">{e.party}</p>
-                      {(e.invoiceNo || e.product) && <p className="text-xs text-ink-400 break-words">{[e.invoiceNo, e.product].filter(Boolean).join(' · ')}</p>}
+                      {(e.invoiceNo || e.product || e.depot) && <p className="text-xs text-ink-400 break-words">{[e.invoiceNo, e.product, e.depot].filter(Boolean).join(' · ')}</p>}
                     </div>
-                    <p className={`flex-shrink-0 font-semibold tabular-nums ${e.kgAmount > 0 ? 'text-emerald-600' : 'text-red-500'}`}>
-                      {e.kgAmount > 0 ? '+' : ''}{e.kgAmount.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <span className="text-xs font-normal">{U}</span>
+                    <p className={`flex-shrink-0 font-semibold tabular-nums ${e.type === 'tasima' ? 'text-ink-500' : e.kgAmount > 0 ? 'text-emerald-600' : 'text-red-500'}`}>
+                      {e.type !== 'tasima' && e.kgAmount > 0 ? '+' : ''}{e.kgAmount.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <span className="text-xs font-normal">{U}</span>
                     </p>
                   </li>
                 ))}
@@ -324,9 +341,10 @@ export default function MaterialDetailPage() {
                           {e.party}
                           {e.invoiceNo && <div className="text-ink-400">{e.invoiceNo}</div>}
                           {e.product && <div className="text-ink-400">{e.product}</div>}
+                          {e.depot && <div className="text-ink-400">{e.depot}</div>}
                         </td>
-                        <td className={`px-3 py-2.5 text-right font-semibold ${e.kgAmount > 0 ? 'text-emerald-600' : 'text-red-500'}`}>
-                          {e.kgAmount > 0 ? '+' : ''}{e.kgAmount.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        <td className={`px-3 py-2.5 text-right font-semibold ${e.type === 'tasima' ? 'text-ink-500' : e.kgAmount > 0 ? 'text-emerald-600' : 'text-red-500'}`}>
+                          {e.type !== 'tasima' && e.kgAmount > 0 ? '+' : ''}{e.kgAmount.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </td>
                       </tr>
                     ))}
@@ -429,7 +447,7 @@ export default function MaterialDetailPage() {
             <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-sm border border-ink-200/80">
               <div className="bg-brand-700 rounded-t-2xl px-5 py-4 flex items-center justify-between">
                 <h3 className="text-white font-semibold text-base">
-                  {stokModal.subcontractorId ? `Fasoncu Stok Güncelle — ${stokModal.subcontractorName}` : 'Stok Güncelle (Ana Depo)'}
+                  {stokModal.subcontractorId ? `Fasoncu Stok Güncelle — ${stokModal.subcontractorName}` : `Stok düzelt${depots.length ? '' : ' (Ana Depo)'}`}
                 </h3>
                 <button onClick={() => setStokModal(null)} className="text-white/80 hover:text-white"><X className="w-5 h-5" /></button>
               </div>
@@ -474,6 +492,7 @@ export default function MaterialDetailPage() {
                   <input type="text" value={stokNotes} onChange={e => setStokNotes(e.target.value)} placeholder="Açıklama..."
                     className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-emerald-400" />
                 </div>
+                {!stokModal.subcontractorId && <DepotSelect depots={depots} value={stokDepot} onChange={v => { setStokDepot(v); setStokModal(m => (m ? { ...m, stock: depotQty(v) } : m)); }} label="Hangi depo?" testId="stock-depot" />}
                 {stokValue && val > 0 && (
                   <div className="flex items-center justify-between bg-ink-50 border border-ink-200 rounded-xl px-4 py-2.5">
                     <span className="text-xs text-ink-500">Yeni Stok</span>
@@ -515,6 +534,7 @@ export default function MaterialDetailPage() {
                   {subcontractors.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
               </div>
+              <DepotSelect depots={depots} value={sendDepot} onChange={setSendDepot} label="Hangi depodan çıksın?" testId="send-depot" />
               <div>
                 <label className="block text-xs font-medium text-ink-600 mb-1">Miktar ({U}) *</label>
                 <DecimalInput step="0.001" min="0.001" value={sendQty} onChange={e => setSendQty(e.target.value)} placeholder="0.000"
@@ -551,6 +571,7 @@ export default function MaterialDetailPage() {
                 <span className="text-xs text-ink-500">Fasoncudaki Stok</span>
                 <span className="font-bold text-amber-600">{receiveModal.availableQty.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {U}</span>
               </div>
+              <DepotSelect depots={depots} value={receiveDepot} onChange={setReceiveDepot} label="Hangi depoya girsin?" testId="receive-depot" />
               <div>
                 <label className="block text-xs font-medium text-ink-600 mb-1">Alınacak Miktar ({U}) *</label>
                 <DecimalInput step="0.001" min="0.001" max={receiveModal.availableQty} value={receiveQty}
