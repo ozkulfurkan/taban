@@ -33,8 +33,8 @@ test('ürün seçilince pencere açılmadan satıra eklenir, satırda düzenleni
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.keyboard.press('Escape');
 
-  await page.getByRole('button', { name: 'Faturayı Kaydet' }).click();
-  await expect(page).toHaveURL(new RegExp(`/customers/${customer.id}`));
+  await page.getByRole('button', { name: 'Satışı Kaydet' }).click();
+  await expect(page).toHaveURL(/\/invoices\/(?!new)[^/]+$/);
   const list = await (await page.request.get(`/api/invoices?customerId=${customer.id}`)).json();
   expect(list[0].total).toBe(120);
 });

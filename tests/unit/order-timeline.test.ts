@@ -39,3 +39,13 @@ test('eksik kapandı: sevk edildi ama kalan var', () => {
   assert.equal(timelineStages(tl).find(s => s.key === 'ship')!.label, 'Eksik kapandı');
   assert.equal(nextStep(tl), null);
 });
+
+test('Ö-15: kısmi sevkte çizgi "Alındı"da kalmaz, sıradaki adım kalanı sevk etmektir', () => {
+  const tl = timelineInput(order({ status: 'ORDER_RECEIVED', shipments: [{ items: [{ index: 0, shipped: 30 }] }] }));
+  const st = Object.fromEntries(timelineStages(tl).map(s => [s.key, s]));
+  assert.deepEqual([st.received.state, st.prod.state, st.ready.state, st.ship.state, st.ship.label], ['done', 'done', 'done', 'partial', 'Kısmen sevk edildi']);
+  assert.deepEqual(nextStep(tl), { kind: 'ship', label: 'Kalanı sevk et' });
+  // Üretimdeki siparişte üretim adımı görünmeye devam eder
+  const prod = timelineStages(timelineInput(order({ status: 'IN_PRODUCTION', shipments: [{ items: [{ index: 0, shipped: 30 }] }] })));
+  assert.equal(prod.find(s => s.key === 'prod')!.state, 'current');
+});

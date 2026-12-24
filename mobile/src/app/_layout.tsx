@@ -9,6 +9,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AuthProvider, useAuth } from '@/core/auth';
 import { BiometricGate } from '@/core/biometric';
+import { loadLang, setAccountLang } from '@/core/i18n';
 import { useIntroActive } from '@/core/intro';
 import { NotificationBridge } from '@/core/notification-bridge';
 import { ThemePreferenceProvider } from '@/core/theme-pref';
@@ -17,11 +18,14 @@ import { Welcome } from '@/components/welcome';
 import { useScheme, useTheme } from '@/hooks/use-theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
+void loadLang();
 
 function RootNavigator() {
   const { ready, user } = useAuth();
   const scheme = useScheme();
   const intro = useIntroActive();
+  // Dil: firma kullanıcısında hesabın dili, girişte ve portalda cihazınki
+  useEffect(() => { setAccountLang(user?.type === 'staff' ? user.language : null); }, [user]);
   useEffect(() => { if (ready) SplashScreen.hideAsync().catch(() => {}); }, [ready]);
 
   if (!ready) return null;

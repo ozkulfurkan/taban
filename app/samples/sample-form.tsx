@@ -1,18 +1,18 @@
 'use client';
 
 // Numune formu (yeni kayıt ve düzenleme): alıcı (müşteri ya da aday), kalemler, stok / ücret seçenekleri.
-// Taban üreticisinde renk ve numara dağılımı (çift), hammaddecide kg (ondalık) girilir.
-import { useEffect, useMemo, useState } from 'react';
+// Taban üreticisinde renk ve numara dağılımı (çift), hammaddecide kg (ondalık), diğer firmalarda ürünün birimi girilir.
+import { useEffect, useState } from 'react';
 import SearchPicker from '@/app/components/search-picker';
 import DecimalInput from '@/app/components/decimal-input';
 import { Loader2, Plus, Trash2 } from '@/app/components/icons';
 import { toDateInputValue } from '@/lib/time';
 import PartColorPicker from '@/app/components/part-color-picker';
 import { colorSlots } from '@/lib/part-colors';
-import { productColors } from '@/lib/order-entry';
+import { productColors, productSizes } from '@/lib/order-entry';
+import { formatQty, isPairUnit, orderUnit, unitDecimals } from '@/lib/order-units';
+import { isSized, sizeWord } from '@/lib/sizes';
 import { usePickLists, type ProductLite } from './shared';
-
-const DEFAULT_SIZES = ['36', '37', '38', '39', '40', '41', '42', '43', '44', '45', '46'];
 
 type Line = { productId: string; description: string; color: string; sizes: Record<string, string>; quantity: string; unitPrice: string; unitCost: string };
 const emptyLine = (): Line => ({ productId: '', description: '', color: '', sizes: {}, quantity: '', unitPrice: '', unitCost: '' });
@@ -49,8 +49,8 @@ const lineQty = (l: Line, material: boolean) => {
   return Number(l.quantity.replace(',', '.')) || 0;
 };
 
-export default function SampleForm({ initial, material, busy, error, submitLabel, onSubmit, allowSendNow }: {
-  initial?: SampleFormValue; material: boolean; busy: boolean; error: string; submitLabel: string;
+export default function SampleForm({ initial, material, defaultUnit = 'çift', busy, error, submitLabel, onSubmit, allowSendNow }: {
+  initial?: SampleFormValue; material: boolean; defaultUnit?: string; busy: boolean; error: string; submitLabel: string;
   onSubmit: (body: any, sendNow: boolean) => void; allowSendNow?: boolean;
 }) {
   const { customers, products, productOpts } = usePickLists();
@@ -70,8 +70,10 @@ export default function SampleForm({ initial, material, busy, error, submitLabel
   }, [initial]);
 
   const product = (id: string): ProductLite | undefined => products.find(p => p.id === id);
-  const unit = material ? 'kg' : 'çift';
-  const total = useMemo(() => v.lines.reduce((a, l) => a + lineQty(l, material), 0), [v.lines, material]);
+  // Taban üreticisinde her kalem çift sayılır; ürün birimi yalnız varsayılanı çift olmayan ya da başka birimli üründe kullanılır
+  const unitOf = (l: Line) => (material ? 'kg' : orderUnit(product(l.productId)?.unit ?? defaultUnit));
+  const totals = new Map<string, number>();
+  for (const l of v.lines) totals.set(unitOf(l), (totals.get(unitOf(l)) ?? 0) + lineQty(l, material));
 
   const build = () => ({
     customerId: v.recipientMode === 'customer' ? v.customerId || null : null,
@@ -122,21 +124,23 @@ export default function SampleForm({ initial, material, busy, error, submitLabel
       <section className="card p-4 space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="section-title">Numune kalemleri</h2>
-          <span className="text-sm text-ink-600" data-testid="sample-total">Toplam: <b>{total.toLocaleString('tr-TR', { maximumFractionDigits: 3 })} {unit}</b></span>
+          <span className="text-sm text-ink-600" data-testid="sample-total">Toplam: <b>{Array.from(totals.entries()).map(([u, q]) => formatQty(q, u)).join(' + ')}</b></span>
         </div>
         {v.lines.map((l, i) => {
           const p = product(l.productId);
-          const sizes = p?.sizes?.length ? p.sizes : DEFAULT_SIZES;
+          const unit = unitOf(l);
+          const sizes = productSizes(p ?? { id: '', name: '', unit });
+          const sized = !material && (p ? isSized(p) : isPairUnit(unit));
           const hasSizes = Object.values(l.sizes).some(q => Number(q) > 0);
           return (
             <div key={i} className="rounded-xl border border-ink-200 p-3 space-y-3" data-testid="sample-line">
               <div className="grid gap-3 md:grid-cols-2 items-start">
                 <SearchPicker items={productOpts} value={l.productId} tid={`sample-line-${i}-product`} placeholder={material ? 'Hammadde / ürün ara' : 'Ürün ara'} empty="Ürün bulunamadı"
-                  onChange={id => setLine(i, { productId: id, description: '', color: '' })} />
+                  onChange={id => setLine(i, { productId: id, description: '', color: '', ...(product(id) && !isSized(product(id)!) ? { sizes: {} } : {}) })} />
                 <input className="input" placeholder={l.productId ? 'Açıklama (isteğe bağlı)' : 'Açıklama (ürün seçmediyseniz)'} value={l.description}
                   onChange={e => setLine(i, { description: e.target.value })} data-testid={`sample-line-${i}-desc`} />
               </div>
-              {p?.stock != null && <p className="text-xs text-ink-500">Stokta: {p.stock.toLocaleString('tr-TR', { maximumFractionDigits: 3 })} {p.unit}</p>}
+              {p?.stock != null && p.trackStock !== false && <p className="text-xs text-ink-500">Stokta: {p.stock.toLocaleString('tr-TR', { maximumFractionDigits: 3 })} {p.unit}</p>}
               {!material && (
                 <>
                   <div className="flex gap-2 items-center flex-wrap">
@@ -146,8 +150,8 @@ export default function SampleForm({ initial, material, busy, error, submitLabel
                         tid={`sample-line-${i}-color`} maxLength={200} />
                     </div>
                   </div>
-                  <div>
-                    <p className="text-xs text-ink-500 mb-1">Numara dağılımı (çift)</p>
+                  {sized && <div>
+                    <p className="text-xs text-ink-500 mb-1">{sizeWord(unit) === 'numara' ? 'Numara' : 'Beden'} dağılımı ({unit})</p>
                     <div className="flex flex-wrap gap-1.5">
                       {sizes.map(sz => (
                         <label key={sz} className="flex flex-col items-center w-14">
@@ -157,13 +161,13 @@ export default function SampleForm({ initial, material, busy, error, submitLabel
                         </label>
                       ))}
                     </div>
-                  </div>
+                  </div>}
                 </>
               )}
               <div className="flex gap-3 flex-wrap items-end">
                 {(material || !hasSizes) && (
-                  <label className="text-xs text-ink-500 w-36">{material ? 'Miktar (kg)' : 'Miktar (çift, numarasız)'}
-                    <DecimalInput integer={!material} min={0} className="input mt-1" value={l.quantity} placeholder={material ? '0,5' : ''}
+                  <label className="text-xs text-ink-500 w-36">{sized ? `Miktar (${unit}, ${sizeWord(unit)}${sizeWord(unit) === 'numara' ? 'sız' : 'siz'})` : `Miktar (${unit})`}
+                    <DecimalInput integer={!unitDecimals(unit)} min={0} className="input mt-1" value={l.quantity} placeholder={material ? '0,5' : ''}
                       onChange={e => setLine(i, { quantity: e.target.value })} data-testid={`sample-line-${i}-qty`} />
                   </label>
                 )}

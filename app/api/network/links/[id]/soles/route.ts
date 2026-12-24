@@ -12,9 +12,9 @@ import { suggestMatch } from '@/lib/catalog-history';
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const link = await linkFor(user.companyId, params.id, 'buyer');
-  if (!link) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!link) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
   if (link.status !== 'ACTIVE') return NextResponse.json({ error: 'Bağlantı onaylanmadı' }, { status: 403 });
 
   const [products, maps, catalog] = await Promise.all([
@@ -24,7 +24,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
         id: true, code: true, name: true, unit: true,
         parts: {
           where: { materialId: { not: null } },
-          select: { id: true, name: true, gramsPerPiece: true, wasteRate: true, material: { select: { id: true, name: true } } },
+          select: { id: true, name: true, gramsPerPiece: true, wasteRate: true, quantity: true, material: { select: { id: true, name: true, unit: true } } },
           orderBy: { sortOrder: 'asc' },
         },
       },
@@ -44,7 +44,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
     parts: s.parts.map(part => {
       const match = brief(part.material ? byId.get(mapped.get(part.material.id) ?? '') : null);
       return {
-        id: part.id, name: part.name, gramsPerPiece: part.gramsPerPiece, wasteRate: part.wasteRate,
+        id: part.id, name: part.name, gramsPerPiece: part.gramsPerPiece, quantity: part.quantity, wasteRate: part.wasteRate,
         material: part.material,
         match,
         suggestion: !match && part.material ? brief(suggestMatch(part.material.name, catalog)) : null,

@@ -1,6 +1,6 @@
 'use client';
 
-import { ORDER_STATUS_COLOR, ORDER_STATUS_LABEL, PRODUCTION_STATUSES, stageLabel } from '@/lib/order-status';
+import { ORDER_STATUS_COLOR, PRODUCTION_STATUSES, badgeLabel } from '@/lib/order-status';
 import { formatQty } from '@/lib/order-units';
 import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
@@ -10,7 +10,6 @@ import PortalShell from '../components/portal-shell';
 import { Plus, Loader2, RefreshCw } from '@/app/components/icons';
 import { usePortalText } from '@/lib/i18n/portal';
 
-const STATUS_LABELS = ORDER_STATUS_LABEL;
 const STATUS_COLOR = ORDER_STATUS_COLOR;
 // Filtre 4 ana gruba iner
 const GROUPS: Array<[string, string, (s: string) => boolean]> = [
@@ -39,7 +38,7 @@ export default function PortalOrdersPage() {
 
   const group = GROUPS.find(g => g[0] === filterStatus) ?? GROUPS[0];
   const filtered = orders.filter(o => group[2](o.status));
-  const statusText = (order: any) => tp(order.status === 'ORDER_RECEIVED' ? stageLabel(order) : STATUS_LABELS[order.status] ?? order.status);
+  const statusText = (order: any) => tp(badgeLabel(order));
   const sourceText = (order: any) => (order.source === 'portal' ? tp('Portaldan') : order.source === 'network' ? tp('Firma ağından') : tp('Firma tarafından'));
 
   const handleRepeat = (order: any) => {

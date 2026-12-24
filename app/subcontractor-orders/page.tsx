@@ -130,7 +130,7 @@ export default function SubcontractorOrdersPage() {
                     <td className="px-4 py-3 text-ink-600">{o.subcontractor?.name}</td>
                     <td className="px-4 py-3 text-ink-600">{o.product?.name || <span className="text-ink-300">—</span>}</td>
                     <td className="px-4 py-3 text-right">
-                      <ProgressCell done={o.status === 'RECEIVED' ? o.totalPairs : o.completedPairs} total={o.totalPairs} />
+                      <ProgressCell done={o.status === 'RECEIVED' ? o.totalPairs : o.completedPairs} total={o.totalPairs} unit={o.unit ?? 'çift'} />
                     </td>
                     <td className="px-4 py-3 text-center">
                       <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${STATUS_COLORS[o.status]}`}>{STATUS_LABELS[o.status]}</span>
@@ -153,12 +153,12 @@ export default function SubcontractorOrdersPage() {
 }
 
 // Fasoncunun bildirdiği üretilen çift / sipariş adedi
-function ProgressCell({ done, total }: { done: number | null | undefined; total: number }) {
+function ProgressCell({ done, total, unit }: { done: number | null | undefined; total: number; unit: string }) {
   const pct = total > 0 && done != null ? Math.min(100, Math.round((done / total) * 100)) : 0;
   return (
     <div className="inline-flex flex-col items-end gap-1 min-w-[96px]">
       <span className="text-xs tabular-nums text-ink-700">
-        {done != null ? <><b className="text-ink-900">{done.toLocaleString('tr-TR')}</b> / </> : null}{total.toLocaleString('tr-TR')} çift
+        {done != null ? <><b className="text-ink-900">{done.toLocaleString('tr-TR')}</b> / </> : null}{total.toLocaleString('tr-TR')} {unit}
       </span>
       {done != null && (
         <span className="h-1.5 w-24 rounded-full bg-ink-100 overflow-hidden"><span className="block h-full bg-brand-600" style={{ width: `${pct}%` }} /></span>

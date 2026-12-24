@@ -18,7 +18,7 @@ async function staff() {
 
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
   const user = await staff();
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const p = await prisma.proforma.findFirst({
     where: { id: params.id, companyId: user.companyId },
     include: { customer: { select: { id: true, name: true, email: true, currency: true, isForeign: true } }, invoice: { select: { id: true, invoiceNo: true } } },
@@ -33,7 +33,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
 
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
   const user = await staff();
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const existing = await prisma.proforma.findFirst({ where: { id: params.id, companyId: user.companyId }, select: { customerId: true, no: true, invoiceId: true } });
   if (!existing) return NextResponse.json({ error: 'Proforma bulunamadı' }, { status: 404 });
   if (existing.invoiceId) return NextResponse.json({ error: CONVERTED }, { status: 409 });
@@ -54,7 +54,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 
 export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
   const user = await staff();
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const existing = await prisma.proforma.findFirst({ where: { id: params.id, companyId: user.companyId }, select: { no: true } });
   if (!existing) return NextResponse.json({ error: 'Proforma bulunamadı' }, { status: 404 });
   const r = await prisma.proforma.deleteMany({ where: { id: params.id, companyId: user.companyId, invoiceId: null } });

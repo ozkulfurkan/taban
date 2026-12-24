@@ -62,6 +62,9 @@ enum SubscriptionStatus {
 enum CompanyType {
   SOLE_MANUFACTURER
   MATERIAL_SUPPLIER
+  SHOE_MANUFACTURER
+  GENERAL_MANUFACTURER
+  TRADE_SERVICE
 }
 
 model Company {
@@ -90,6 +93,8 @@ model Company {
   /// Menüde gizlenen modüller (B-4): fason, personel, portal, cek, sevkiyat, verilen, raporlar
   disabledModules         String[]                 @default([])
   companyType             CompanyType              @default(SOLE_MANUFACTURER)
+  /// Reçetedeki hammadde ne zaman düşer: SALE (satışta) | PRODUCTION (üretim girişinde)
+  materialDeduction       String                   @default("SALE")
   // Firmalar arası bağlantı kodu (örn. SC-7K4P9Q); başka firma bununla tedarikçi olarak ekler
   code                    String?                  @unique
   // Firma sahibi hesabını silince: firma pasif, bu tarihte tüm verisiyle silinir (talep eden giriş yaparsa iptal)
@@ -114,6 +119,8 @@ model Company {
   invoices                Invoice[]
   purchases               Purchase[]
   payments                Payment[]
+  warehouses Warehouse[]
+  warehouseTransfers WarehouseTransfer[]
   products                Product[]
   accounts                Account[]
   cekler                  Cek[]
@@ -143,6 +150,7 @@ model Company {
   savedReports            SavedReport[]
   receipts                Receipt[]
   reminders               Reminder[]
+  recurringSales          RecurringSale[]
   proformas               Proforma[]
 }
 
@@ -203,6 +211,8 @@ model Material {
   materialTransfers   MaterialTransfer[]
   subcontractorScraps SubcontractorScrap[]
   stockAdjustments    StockAdjustment[]
+  warehouseStocks WarehouseStock[]
+  warehouseTransferItems WarehouseTransferItem[]
   supplierProducts    MaterialSupplierProduct[]
   supplierItemMaps    SupplierItemMap[]
   createdAt           DateTime                  @default(now())
@@ -290,6 +300,13 @@ model Product {
   stock                 Float                     @default(0)
   notes                 String?
   sizes                 String[]                  @default([])
+  /// Bedenli ürün; boş: birim çift ise bedenli, değilse bedensiz
+  sized                 Boolean?
+  /// Stok takibi; hizmet kaleminde kapalı
+  trackStock            Boolean                   @default(true)
+  /// Birim çevrimi: 1 packUnit = packSize × unit (1 koli = 12 adet)
+  packUnit              String?
+  packSize              Float?
   laborCostPerPair      Float                     @default(0)
   laborCurrency         String                    @default("USD")
   ciftPerKoli           Float                     @default(0)
@@ -312,6 +329,8 @@ model Product {
   purchaseMaterials     PurchaseMaterial[]
   supplierItemMaps      SupplierItemMap[]
   stockAdjustments      ProductStockAdjustment[]
+  warehouseStocks WarehouseStock[]
+  warehouseTransferItems WarehouseTransferItem[]
   buyerMaterialMaps     MaterialSupplierProduct[]
   // Ürün fotoğrafı ayrı tabloda (listeler şişmesin); dolu ise fotoğraf var, değeri önbellek sürümü
   imageUpdatedAt        DateTime?
@@ -345,6 +364,8 @@ model ProductPart {
   material      Material? @relation(fields: [materialId], references: [id])
   name          String
   gramsPerPiece Float     @default(0)
+  /// Hammaddenin kendi biriminde miktar (2 metre, 5 adet); boşsa gramsPerPiece kullanılır
+  quantity      Float?
   wasteRate     Float     @default(0)
   sortOrder     Int       @default(0)
   createdAt     DateTime  @default(now())
@@ -423,6 +444,7 @@ model Customer {
   samples               Sample[]
   receipts              Receipt[]
   reminders             Reminder[]
+  recurringSales          RecurringSale[]
   proformas             Proforma[]
 
   @@index([companyId])
@@ -496,6 +518,9 @@ model Invoice {
   paidAmount        Float         @default(0)
   status            InvoiceStatus @default(PENDING)
   isReturn          Boolean       @default(false)
+  /// Depo; boş: Ana Depo (lib/warehouses.ts)
+  warehouseId String?
+  warehouse   Warehouse? @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   stockDeducted     Boolean       @default(false)
   notes             String?
   /// e-Fatura türü (G-33): senaryo TEMEL | TICARI | IHRACAT; tip SATIS | ISTISNA | IHRACKAYITLI | TEVKIFAT (iade isReturn ile)
@@ -587,6 +612,8 @@ model InvoiceItem {
   sizes            Json?
   /// GTİP (gümrük tarife pozisyonu); ihraç kayıtlı / ihracat faturasında zorunlu. Ürün kartından kopya.
   gtip             String?
+  /// Kalem ürünün diğer birimiyle girildiyse { unit, qty, price } (2 koli); quantity ve unitPrice hep ürünün kendi biriminde
+  entered          Json?
 
   @@index([invoiceId])
   @@index([productId])
@@ -609,6 +636,9 @@ model Purchase {
   isReturn          Boolean            @default(false)
   /// Kalemlerin stoğu bağlı gelen e-irsaliyelerin mal kabulüyle girdi: alış kalemleri stoğu değiştirmez
   stockViaDespatch  Boolean            @default(false)
+  /// Depo; boş: Ana Depo (lib/warehouses.ts)
+  warehouseId String?
+  warehouse   Warehouse? @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   notes             String?
   payments          Payment[]
   purchaseMaterials PurchaseMaterial[]
@@ -639,6 +669,9 @@ model PurchaseMaterial {
   // Alış anındaki birim: hammadde kg, ürün kendi birimi
   unit            String?
   pricePerKg      Float?
+  /// Beden dağılımı (toplamı kgAmount) ve diğer birimle giriş { unit, qty, price }
+  sizes           Json?
+  entered         Json?
   subcontractorId String?
   subcontractor   Subcontractor? @relation(fields: [subcontractorId], references: [id])
   createdAt       DateTime       @default(now())
@@ -967,7 +1000,9 @@ model SubcontractorOrder {
   soleOrderId       String?
   soleOrder         SoleOrder?               @relation(fields: [soleOrderId], references: [id])
   sizeDistribution  Json
-  totalPairs        Int                      @default(0)
+  totalPairs        Float                    @default(0)
+  /// Kullanılacak hammaddeler: [{ partId, materialId }]
+  partMaterials     Json?
   dueDate           DateTime?
   status            SubcontractorOrderStatus @default(PENDING)
   notes             String?
@@ -995,6 +1030,9 @@ model StockAdjustment {
   delta           Float
   type            String // 'artirma' | 'azaltma' | 'stok_guncelleme'
   notes           String?
+  /// Depo; boş: Ana Depo (lib/warehouses.ts)
+  warehouseId String?
+  warehouse   Warehouse? @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   createdAt       DateTime       @default(now())
 
   @@index([materialId])
@@ -1016,6 +1054,9 @@ model MaterialTransfer {
   direction       TransferDirection
   transferDate    DateTime            @default(now())
   notes           String?
+  /// Depo; boş: Ana Depo (lib/warehouses.ts)
+  warehouseId String?
+  warehouse   Warehouse? @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   createdAt       DateTime            @default(now())
 
   @@index([companyId])
@@ -1028,7 +1069,7 @@ model ProductionUpdate {
   orderId        String
   order          SubcontractorOrder       @relation(fields: [orderId], references: [id], onDelete: Cascade)
   status         SubcontractorOrderStatus
-  completedPairs Int?
+  completedPairs Float?
   notes          String?
   updatedBy      String?
   createdAt      DateTime                 @default(now())
@@ -1407,8 +1448,18 @@ model ProductStockAdjustment {
   productId String
   product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
   delta     Float
-  type      String // 'manuel_ekle' | 'manuel_cikar' | 'barkod_yazdir' | 'koli_etiketi'
+  type      String // 'manuel_ekle' | 'manuel_cikar' | 'barkod_yazdir' | 'koli_etiketi' | 'uretim' | 'sayim' | 'fason'
   notes     String?
+  /// Beden dağılımı; sayımda bedenlerin farkı (eksi olabilir)
+  sizes     Json?
+  /// Üretim girişinde düşülen hammadde: [{ materialId, amount }]; geri alınca aynısı eklenir
+  materials Json?
+  /// Depo; boş: Ana Depo (lib/warehouses.ts)
+  warehouseId String?
+  warehouse   Warehouse? @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  /// Üretimde hammaddenin düştüğü depo; boş: Ana Depo
+  materialWarehouseId String?
+  materialWarehouse   Warehouse? @relation("MaterialWarehouse", fields: [materialWarehouseId], references: [id], onDelete: Restrict)
   createdAt DateTime @default(now())
 
   @@index([productId])
@@ -1471,6 +1522,41 @@ model Receipt {
 }
 
 /// Ödeme hatırlatıcısı ("şu gün ödeyeceğim"): o gün TR 10:00'da atanan kullanıcıya bildirim gider (notifiedAt bir kez)
+/// Tekrarlayan satış (aylık bakım, kira): günü gelince satış olarak kesilir
+model RecurringSale {
+  id            String    @id @default(cuid())
+  companyId     String
+  company       Company   @relation(fields: [companyId], references: [id])
+  customerId    String
+  customer      Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  name          String
+  /// Satış kalemleri (/api/invoices items gövdesi)
+  items         Json
+  /// Fiyatların para birimi; müşterininki sonradan değişirse satış kesilmez, hata gösterilir
+  currency      String
+  vatRate       Float     @default(0)
+  notes         String?
+  /// Kaç ayda bir
+  everyMonths   Int       @default(1)
+  /// Ayın günü (1-31); kısa ayda ayın son günü
+  dayOfMonth    Int
+  /// Sıradaki satışın günü (TR öğlen 12:00)
+  nextDate      DateTime
+  endDate       DateTime?
+  /// Günü gelince kendiliğinden kesilir; kapalıysa kullanıcı onaylar
+  autoCreate    Boolean   @default(false)
+  active        Boolean   @default(true)
+  lastInvoiceId String?
+  lastRunAt     DateTime?
+  lastError     String?
+  createdById   String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([companyId, nextDate])
+  @@index([customerId])
+}
+
 model Reminder {
   id            String    @id @default(cuid())
   companyId     String
@@ -1877,6 +1963,9 @@ model IncomingDocument {
   despatches     IncomingDocument[] @relation("DespatchInvoice")
   /// İrsaliye: mal kabul yapılıp kalemlerin stoğa girdiği an (boş: stoğa girmedi)
   stockAppliedAt DateTime?
+  /// Mal kabulün girdiği depo; boş: Ana Depo (lib/warehouses.ts)
+  warehouseId String?
+  warehouse   Warehouse? @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   fetchedAt      DateTime           @default(now())
   createdAt      DateTime           @default(now())
   updatedAt      DateTime           @updatedAt
@@ -1919,4 +2008,83 @@ model PlatformSetting {
   value         Json
   updatedAt     DateTime @updatedAt
   updatedByName String?
+}
+
+/// Ek depo. Ana Depo kayıt değildir: Product.stock / Material.stock bütün depoların toplamıdır,
+/// Ana Depo = toplam - ek depolardaki miktar (lib/warehouses.ts).
+model Warehouse {
+  id                     String                   @id @default(cuid())
+  companyId              String
+  company                Company                  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name                   String
+  /// Kapatılan depo seçilemez; geçmiş hareketlerde adı görünür
+  archivedAt             DateTime?
+  createdAt              DateTime                 @default(now())
+  stocks                 WarehouseStock[]
+  transfersFrom          WarehouseTransfer[]      @relation("TransferFrom")
+  transfersTo            WarehouseTransfer[]      @relation("TransferTo")
+  invoices               Invoice[]
+  purchases              Purchase[]
+  stockAdjustments       StockAdjustment[]
+  productAdjustments     ProductStockAdjustment[]
+  materialAdjustments    ProductStockAdjustment[] @relation("MaterialWarehouse")
+  materialTransfers      MaterialTransfer[]
+  incomingDocuments      IncomingDocument[]
+
+  @@unique([companyId, name])
+}
+
+/// Ek depodaki miktar (ürün ya da hammadde)
+model WarehouseStock {
+  id          String    @id @default(cuid())
+  companyId   String
+  warehouseId String
+  warehouse   Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  productId   String?
+  product     Product?  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  materialId  String?
+  material    Material? @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  quantity    Float     @default(0)
+
+  @@unique([warehouseId, productId])
+  @@unique([warehouseId, materialId])
+  @@index([companyId])
+  @@index([productId])
+  @@index([materialId])
+}
+
+/// Depolar arası taşıma; toplam stok değişmez. Boş depo: Ana Depo
+model WarehouseTransfer {
+  id          String                  @id @default(cuid())
+  companyId   String
+  company     Company                 @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  fromId      String?
+  from        Warehouse?              @relation("TransferFrom", fields: [fromId], references: [id], onDelete: Restrict)
+  toId        String?
+  to          Warehouse?              @relation("TransferTo", fields: [toId], references: [id], onDelete: Restrict)
+  date        DateTime
+  notes       String?
+  createdById String?
+  items       WarehouseTransferItem[]
+  createdAt   DateTime                @default(now())
+
+  @@index([companyId, date])
+}
+
+model WarehouseTransferItem {
+  id         String            @id @default(cuid())
+  transferId String
+  transfer   WarehouseTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  productId  String?
+  product    Product?          @relation(fields: [productId], references: [id], onDelete: SetNull)
+  materialId String?
+  material   Material?         @relation(fields: [materialId], references: [id], onDelete: SetNull)
+  /// Ürün silinse de geçmişte görünsün
+  name       String
+  unit       String
+  quantity   Float
+
+  @@index([transferId])
+  @@index([productId])
+  @@index([materialId])
 }

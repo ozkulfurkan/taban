@@ -1,4 +1,5 @@
 'use client';
+import { compareSizes, sizeWord, sizeWordTo } from '@/lib/sizes';
 import { sizeAll, sizeBig, sizeCount, sizeTotal } from '@/lib/size-entry';
 
 // Sevk edilen miktar tablosu: sipariş edilen / sevk edilen / fark (satıcı ve alıcı ekranları)
@@ -32,7 +33,7 @@ export function ShippedTable({ items, testId, partial = false, t = s => s }: { i
             <tr key={i.index}>
               <td className="py-2 text-ink-700">
                 {[i.productCode, i.productName].filter(Boolean).join(' · ') || '—'}
-                {sizesText(i.sentSizes) && <span className="block text-xs text-ink-400" data-testid="shipped-sizes">{t('Numaralar')}: {sizesText(i.sentSizes)}</span>}
+                {sizesText(i.sentSizes) && <span className="block text-xs text-ink-400" data-testid="shipped-sizes">{t(sizeWord(i.unit) === 'numara' ? 'Numaralar' : 'Bedenler')}: {sizesText(i.sentSizes)}</span>}
               </td>
               {partial ? <>
                 <td className="text-right font-semibold text-ink-800 whitespace-nowrap">{formatQty(i.shipped, i.unit)}</td>
@@ -89,7 +90,7 @@ export function ShipQtyInputs({ lines, value, onChange, remaining = false, sizes
                 <span className="text-ink-700 truncate">{[l.productCode, l.productName].filter(Boolean).join(' · ') || 'Ürün'}</span>
                 <span className="text-xs text-ink-500 whitespace-nowrap">Bu sevkiyat: <strong data-testid={`ship-sizes-total-${l.index}`}>{formatQty(sum, l.unit)}</strong> / kalan {formatQty(l.ordered, l.unit)}</span>
               </div>
-              <div className="mt-2"><SizeGrid sizes={rs} value={sv} onChange={v => onSizeChange({ ...sizeValue, [l.index]: v })} testPrefix={`ship-size-${l.index}`} /></div>
+              <div className="mt-2"><SizeGrid unit={l.unit} sizes={rs} value={sv} onChange={v => onSizeChange({ ...sizeValue, [l.index]: v })} testPrefix={`ship-size-${l.index}`} /></div>
             </div>
           );
         }
@@ -112,7 +113,7 @@ export function ShipQtyInputs({ lines, value, onChange, remaining = false, sizes
         );
       })}
       <p className="text-xs text-ink-400">{remaining
-        ? `${sizes && Object.values(sizes).some(Boolean) ? 'Gönderdiğiniz numaraya adet yazın; boş kutu gönderilmez. ' : ''}Numarasız kalemde boş kutu kalanın tamamıdır. Fatura sevk edilen miktarla oluşur.`
+        ? `${sizes && Object.values(sizes).some(Boolean) ? `Gönderdiğiniz ${sizeWordTo(lines[0]?.unit)} adet yazın; boş kutu gönderilmez. ` : ''}${sizeWord(lines[0]?.unit) === 'numara' ? 'Numarasız' : 'Bedensiz'} kalemde boş kutu kalanın tamamıdır. Fatura sevk edilen miktarla oluşur.`
         : 'Boş bırakılan kalem sipariş miktarı kadar sevk edilmiş sayılır. Fatura sevk edilen miktarla oluşur.'}</p>
     </div>
   );
@@ -145,7 +146,7 @@ export function SizeProgress({ lines, shipments, closed = false, t = s => s }: {
           </p>
         );
         if (!rs || !l.sizes) return <div key={l.index}>{head}</div>;
-        const keys = Object.keys(l.sizes).sort((a, b) => a.localeCompare(b, 'tr', { numeric: true }));
+        const keys = Object.keys(l.sizes).sort((a, b) => compareSizes(a, b));
         const extraOf = (k: string) => Math.max(0, (priorSizes[l.index]?.sizes[k] ?? 0) - l.sizes![k]);
         const anyExtra = keys.some(k => extraOf(k) > 0);
         const row = (label: string, get: (k: string) => number, cls = '', id?: string) => (
@@ -159,7 +160,7 @@ export function SizeProgress({ lines, shipments, closed = false, t = s => s }: {
             {head}
             <div className="overflow-x-auto mt-1">
               <table className="text-sm">
-                <thead><tr><th className="text-left text-xs text-ink-400 font-normal pr-3">{t('Numara')}</th>{keys.map(k => <th key={k} className="text-center px-2 text-xs font-semibold text-ink-600 min-w-[36px]">{k}</th>)}</tr></thead>
+                <thead><tr><th className="text-left text-xs text-ink-400 font-normal pr-3">{t(sizeWord(l.unit) === 'numara' ? 'Numara' : 'Beden')}</th>{keys.map(k => <th key={k} className="text-center px-2 text-xs font-semibold text-ink-600 min-w-[36px]">{k}</th>)}</tr></thead>
                 <tbody className="divide-y divide-ink-100">
                   {row(t('Sipariş'), k => l.sizes![k], 'text-ink-500')}
                   {row(t('Sevk edilen'), k => priorSizes[l.index]?.sizes[k] ?? 0, 'text-ink-800')}
@@ -180,10 +181,10 @@ export { sizeTotal, sizeSend, sizeAll, sizeTooMuch } from '@/lib/size-entry';
 
 /** Numara numara miktar kutuları (sevkiyat formu ve sevk fişi). rs: numara başına kalan; boş kutu = gönderilmez.
  *  "Kalanın hepsi" her numaraya kalanı yazar, "Temizle" kutuları boşaltır. */
-export function SizeGrid({ sizes: rs, value: sv, onChange, testPrefix }: {
-  sizes: Record<string, number>; value: Record<string, string>; onChange: (v: Record<string, string>) => void; testPrefix: string;
+export function SizeGrid({ unit, sizes: rs, value: sv, onChange, testPrefix }: {
+  unit?: string | null; sizes: Record<string, number>; value: Record<string, string>; onChange: (v: Record<string, string>) => void; testPrefix: string;
 }) {
-  const keys = Object.keys(rs).sort((a, b) => a.localeCompare(b, 'tr', { numeric: true }));
+  const keys = Object.keys(rs).sort((a, b) => compareSizes(a, b));
   const sum = sizeTotal(rs, sv);
   return (
     <div className="space-y-1.5">
@@ -192,7 +193,7 @@ export function SizeGrid({ sizes: rs, value: sv, onChange, testPrefix }: {
         className="px-3 py-1.5 rounded-lg bg-brand-700 hover:bg-brand-800 text-white text-xs font-semibold">Kalanın hepsi</button>
       <button type="button" onClick={() => onChange({})} disabled={sum === 0} data-testid={`${testPrefix}-clear`}
         className="px-3 py-1.5 rounded-lg border border-ink-200 text-ink-600 hover:bg-ink-50 disabled:opacity-40 text-xs font-medium">Temizle</button>
-      {sum === 0 && <span className="text-xs text-ink-500">Gönderdiğiniz numaraya adet yazın; boş kutu gönderilmez.</span>}
+      {sum === 0 && <span className="text-xs text-ink-500">Gönderdiğiniz {sizeWordTo(unit)} adet yazın; boş kutu gönderilmez.</span>}
     </div>
     <div className="flex flex-wrap gap-1.5">
       {keys.map(k => {
@@ -208,7 +209,7 @@ export function SizeGrid({ sizes: rs, value: sv, onChange, testPrefix }: {
             placeholder="0"
             onChange={e => onChange({ ...sv, [k]: e.target.value.replace(/[^0-9]/g, '') })}
             data-testid={`${testPrefix}-${k}`}
-            aria-label={`${k} numara`}
+            aria-label={`${k} ${sizeWord(unit)}`}
             className="w-full px-1 py-1 border border-ink-200 rounded text-sm text-center bg-white focus:ring-2 focus:ring-emerald-500 outline-none"
           />
           {big

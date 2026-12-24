@@ -73,6 +73,11 @@ test('usta ve nakliyeci: sayfa izinleri ve açılış sayfası', async () => {
   expect(await go(nakliye, '/dashboard')).toBe('/sevkiyat');
   expect(await go(nakliye, '/sevkiyat')).toBe('200');
   for (const p of ['/orders', '/verilen-siparisler', '/purchases', '/customers']) expect(await go(nakliye, p), p).toBe('/yetkisiz');
+  // Ana sayfa izni olmayan muhasebe "yetkiniz yok" yerine izinli ilk sayfasında başlar
+  const muhasebe = await loggedIn(await createUser(A.companyId, 'usta-muhasebe', 'EDITOR', ['invoices', 'accounts']));
+  expect(await go(muhasebe, '/dashboard')).toBe('/invoices');
+  expect(await go(muhasebe, '/customers')).toBe('/yetkisiz');
+  await muhasebe.dispose();
 });
 
 test('nakliyeci: sevk formu için müşteri adı ve ürün listesi (fiyatsız); cari ve satış uçları kapalı', async () => {

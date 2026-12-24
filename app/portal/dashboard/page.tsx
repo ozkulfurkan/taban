@@ -1,6 +1,6 @@
 'use client';
 
-import { ORDER_STATUS_COLOR, ORDER_STATUS_LABEL, stageLabel } from '@/lib/order-status';
+import { ORDER_STATUS_COLOR, badgeLabel } from '@/lib/order-status';
 import { formatQty } from '@/lib/order-units';
 import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
@@ -10,7 +10,6 @@ import PortalShell from '../components/portal-shell';
 import { Plus, List, Package, Truck, Loader2 } from '@/app/components/icons';
 import { usePortalText } from '@/lib/i18n/portal';
 
-const STATUS_LABELS = ORDER_STATUS_LABEL;
 const STATUS_COLOR = ORDER_STATUS_COLOR;
 
 export default function PortalDashboardPage() {
@@ -141,7 +140,7 @@ export default function PortalDashboardPage() {
                     <p className="text-xs text-ink-400">{order.productCode || order.product?.name || '—'} · {formatQty(order.totalQuantity, order.unit)}</p>
                   </div>
                   <span className={`text-xs px-2 py-1 rounded-full font-medium ${STATUS_COLOR[order.status] ?? 'bg-ink-100 text-ink-600'}`}>
-                    {tp(order.status === 'ORDER_RECEIVED' ? stageLabel(order) : STATUS_LABELS[order.status] ?? order.status)}
+                    {tp(badgeLabel(order))}
                   </span>
                 </Link>
               ))}

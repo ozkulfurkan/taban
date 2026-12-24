@@ -56,7 +56,7 @@ export default function CalculationDetailPage() {
       doc.setFontSize(18);
       doc.text(tr('SoleCost - ' + (c.name ?? '')), 14, 22);
       doc.setFontSize(10);
-      doc.text(tr(`Tarih: ${c.createdAt ? new Date(c.createdAt).toLocaleDateString() : ''}`), 14, 30);
+      doc.text(tr(`Tarih: ${c.createdAt ? new Date(c.createdAt).toLocaleDateString('tr-TR') : ''}`), 14, 30);
 
       let y = 42;
       doc.setFontSize(13);
@@ -106,7 +106,7 @@ export default function CalculationDetailPage() {
             <BackLink variant="icon" href="/calculations" label="Maliyet Hesaplamaları" />
             <div>
               <h1 className="page-title">{calc.name ?? ''}</h1>
-              <p className="text-ink-500 text-sm">{calc.createdAt ? new Date(calc.createdAt).toLocaleDateString() : ''} • {calc.user?.name ?? ''}</p>
+              <p className="text-ink-500 text-sm">{calc.createdAt ? new Date(calc.createdAt).toLocaleDateString('tr-TR') : ''} • {calc.user?.name ?? ''}</p>
             </div>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
@@ -182,14 +182,14 @@ export default function CalculationDetailPage() {
             )}
           </div>
 
-          {/* Teklif Oluştur butonu */}
+          {/* Proforma */}
           <div className="mt-5 pt-4 border-t border-white/20">
             <Link
-              href={`/quotes/new?calcId=${calc.id}`}
+              href={`/invoices/new?proforma=1&calcId=${calc.id}`}
               className="w-full flex items-center justify-center gap-2 py-3 bg-white/15 hover:bg-white/25 text-white rounded-xl font-semibold transition-colors border border-white/30"
             >
               <FileText className="w-5 h-5" />
-              Teklif Oluştur
+              Proforma Oluştur
             </Link>
           </div>
         </motion.div>

@@ -1,3 +1,4 @@
+import { bodyWarehouse } from '@/lib/warehouse-route';
 import { NextRequest, NextResponse } from 'next/server';
 import { duplicateGuarded } from '@/lib/request-dedup';
 import { getServerSession } from 'next-auth';
@@ -12,7 +13,7 @@ import { validatePurchaseLines, applyPurchaseLines, cleanVatRate, withVat, type 
 
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
   if (!user.companyId) return NextResponse.json([]);
 
@@ -36,9 +37,9 @@ export async function GET(req: NextRequest) {
 
 async function create(req: NextRequest) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
-  if (!user.companyId) return NextResponse.json({ error: 'No company' }, { status: 400 });
+  if (!user.companyId) return NextResponse.json({ error: 'Firma bulunamadı.' }, { status: 400 });
 
   const body = await req.json();
   const { supplierId, invoiceNo, date, total, notes, items = [] } = body;
@@ -52,6 +53,8 @@ async function create(req: NextRequest) {
     subcontractor: (items as any[]).map(i => i?.subcontractorId),
   });
   if (foreign) return foreign;
+  const depot = await bodyWarehouse(user.companyId, body.warehouseId);
+  if ('res' in depot) return depot.res;
   let { currency } = body;
 
   if (!supplierId) return NextResponse.json({ error: 'supplierId required' }, { status: 400 });
@@ -109,6 +112,7 @@ async function create(req: NextRequest) {
         vatRate,
         notes: notes || null,
         isReturn,
+        warehouseId: depot.id ?? null,
       },
     });
     // Kalemler ve stok değişimi aynı işlemde: biri başarısız olursa alış da oluşmaz
@@ -133,7 +137,7 @@ async function create(req: NextRequest) {
     const pIds = lines.map(l => l.productId).filter(Boolean) as string[];
     const mIds = lines.filter(l => l.materialId && !l.subcontractorId).map(l => l.materialId) as string[];
     const [ps, ms] = await Promise.all([
-      pIds.length ? prisma.product.findMany({ where: { id: { in: pIds }, companyId: user.companyId, stock: { lt: 0 } }, select: { id: true, name: true, stock: true, unit: true } }) : [],
+      pIds.length ? prisma.product.findMany({ where: { id: { in: pIds }, companyId: user.companyId, trackStock: true, stock: { lt: 0 } }, select: { id: true, name: true, stock: true, unit: true } }) : [],
       mIds.length ? prisma.material.findMany({ where: { id: { in: mIds }, companyId: user.companyId, stock: { lt: 0 } }, select: { id: true, name: true, stock: true, unit: true } }) : [],
     ]);
     stockWarnings = [...ps, ...ms];

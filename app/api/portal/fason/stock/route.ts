@@ -7,13 +7,13 @@ export async function GET(_: NextRequest) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
   if (user?.type !== 'portal' || user?.portalType !== 'SUBCONTRACTOR') {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   }
 
   const stocks = await prisma.subcontractorStock.findMany({
     where: { subcontractorId: user.subcontractorId },
     include: {
-      material: { select: { id: true, name: true } },
+      material: { select: { id: true, name: true, unit: true } },
     },
     orderBy: { updatedAt: 'desc' },
   });

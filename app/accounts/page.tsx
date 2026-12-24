@@ -7,6 +7,7 @@ import { Plus, ChevronDown, Loader2, Pencil, Trash2, X, Save, Landmark, CreditCa
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import DecimalInput from '@/app/components/decimal-input';
+import { saveRecord } from '@/lib/post-record';
 
 const ACCOUNT_TYPES = ['Kasa', 'Banka', 'POS'];
 const CURRENCIES = ['TRY', 'USD', 'EUR'];
@@ -53,6 +54,7 @@ function AccountModal({
   });
   const [saving, setSaving] = useState(false);
   const [nameError, setNameError] = useState('');
+  const [saveError, setSaveError] = useState('');
 
   const set = (f: string, v: string) => setForm(p => ({ ...p, [f]: v }));
 
@@ -60,15 +62,12 @@ function AccountModal({
     if (!form.name.trim()) { setNameError('Hesap adı zorunludur.'); return; }
     setNameError('');
     setSaving(true);
-    try {
-      await fetch(isEdit ? `/api/accounts/${initial!.id}` : '/api/accounts', {
-        method: isEdit ? 'PUT' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
-      });
-      onSaved();
-      onClose();
-    } finally { setSaving(false); }
+    setSaveError('');
+    const r = await saveRecord(isEdit ? `/api/accounts/${initial!.id}` : '/api/accounts', form, isEdit ? 'PUT' : 'POST');
+    setSaving(false);
+    if (!r.ok) { setSaveError(r.error); return; }
+    onSaved();
+    onClose();
   };
 
   return (
@@ -131,6 +130,7 @@ function AccountModal({
               ))}
             </div>
           </div>
+          {saveError && <p role="alert" className="text-sm text-red-600">{saveError}</p>}
           <div className="flex gap-3 pt-1">
             <button onClick={onClose} className="flex-1 py-2 border border-ink-200 rounded-lg text-sm text-ink-600 hover:bg-ink-50">{t('common', 'cancel')}</button>
             <button onClick={handleSave} disabled={saving || !form.name.trim()}
@@ -168,7 +168,8 @@ function AccountCard({ account, onEdit, onDelete, t }: { account: Account; onEdi
       <div className="absolute right-2 top-2">
         <button
           onClick={(e) => { e.stopPropagation(); setShowMenu(s => !s); }}
-          className="p-1 rounded hover:bg-ink-100 text-ink-400 hover:text-ink-600">
+          aria-label={`Hesap işlemleri: ${account.name}`} title="İşlemler"
+          className="p-2 -m-1 rounded hover:bg-ink-100 text-ink-400 hover:text-ink-600">
           <ChevronDown className="w-4 h-4" />
         </button>
         {showMenu && (

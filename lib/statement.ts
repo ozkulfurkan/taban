@@ -1,4 +1,6 @@
+import { shownLine } from '@/lib/pack';
 import { prisma } from '@/lib/prisma';
+import { PDF_COMPANY } from '@/lib/pdf-company';
 import { parseDateInput, parseDateEndOfDay } from '@/lib/time';
 
 // Hesap ekstresi sorguları. İç ekstre uç noktaları ve link ile paylaşılan ekstre aynı sorguyu kullanır.
@@ -17,7 +19,8 @@ export async function loadCustomerStatement(companyId: string, customerId: strin
   });
   if (!customer) return null;
 
-  const [invoices, payments, cekler] = await Promise.all([
+  const [company, invoices, payments, cekler] = await Promise.all([
+    prisma.company.findUnique({ where: { id: companyId }, select: PDF_COMPANY }),
     prisma.invoice.findMany({
       where: { customerId, companyId, date: { gte: from, lte: to } },
       include: { items: { include: { product: { select: { code: true } } }, orderBy: { id: 'asc' } } },
@@ -33,12 +36,15 @@ export async function loadCustomerStatement(companyId: string, customerId: strin
     }),
   ]);
 
+  // Koli gibi diğer birimle girilen kalem ekstrede yazıldığı gibi görünür
+  for (const i of invoices) i.items = i.items.map(shownLine);
+
   const totalDebit = invoices.filter(i => !i.isReturn).reduce((s, i) => s + i.total, 0);
   const totalCredit = payments.reduce((s, p) => s + p.amount, 0)
     + invoices.filter(i => i.isReturn).reduce((s, i) => s + Math.abs(i.total), 0)
     + cekler.reduce((s, c) => s + ((c as any).customerAmount ?? c.tutar), 0);
 
-  return { customer, invoices, payments, cekler, totalDebit, totalCredit, balance: totalDebit - totalCredit };
+  return { company, customer, invoices, payments, cekler, totalDebit, totalCredit, balance: totalDebit - totalCredit };
 }
 
 export async function loadSupplierStatement(
@@ -50,7 +56,8 @@ export async function loadSupplierStatement(
   });
   if (!supplier) return null;
 
-  const [rawPurchases, payments] = await Promise.all([
+  const [company, rawPurchases, payments] = await Promise.all([
+    prisma.company.findUnique({ where: { id: companyId }, select: PDF_COMPANY }),
     prisma.purchase.findMany({
       where: { supplierId, companyId, date: { gte: from, lte: to } },
       include: opts.items
@@ -70,10 +77,11 @@ export async function loadSupplierStatement(
     const { purchaseMaterials, ...rest } = p;
     return {
       ...rest,
-      items: (purchaseMaterials || []).map((m: any) => ({
+      items: (purchaseMaterials || []).map((m: any) => shownLine({
         description: m.material?.name || m.product?.name || '',
         quantity: m.kgAmount,
         unitPrice: m.pricePerKg ?? null,
+        entered: m.entered,
         total: m.pricePerKg != null ? Math.round(m.kgAmount * m.pricePerKg * 100) / 100 : null,
         product: m.product?.code ? { code: m.product.code } : null,
       })),
@@ -85,5 +93,5 @@ export async function loadSupplierStatement(
   const totalCredit = payments.reduce((s, p) => s + p.amount, 0)
     + purchases.filter((p: any) => p.isReturn).reduce((s: number, p: any) => s + Math.abs(p.total), 0);
 
-  return { supplier, purchases, payments, totalDebit, totalCredit, balance: totalDebit - totalCredit };
+  return { company, supplier, purchases, payments, totalDebit, totalCredit, balance: totalDebit - totalCredit };
 }

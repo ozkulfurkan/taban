@@ -1,9 +1,12 @@
 export const dynamic = 'force-dynamic';
 
+import { bodyWarehouse } from '@/lib/warehouse-route';
+import { companyProfile } from '@/lib/company-profile';
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
+import { addProducedStock } from '@/lib/production';
 import { rejectForeignRefs } from '@/lib/tenant';
 import { koliBarcode, koliSequenceKey, planBoxes, type KoliMode } from '@/lib/koli';
 import { hidesOrderCustomer } from '@/lib/access';
@@ -19,7 +22,7 @@ async function staff() {
 // Koli kayıtları: ?barcode=… ile tek koli (okutma), ?orderId=… ile siparişin kolileri, yoksa son 100 koli
 export async function GET(req: NextRequest) {
   const user = await staff();
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   // Usta için "müşteri adını gizle": koli etiketindeki müşteri adı da gösterilmez
   const hide = <T extends { customerName?: string | null; customerId?: string | null }>(k: T): T =>
     (hidesOrderCustomer(user) ? { ...k, customerName: null, customerId: null } : k);
@@ -40,10 +43,10 @@ export async function GET(req: NextRequest) {
 // Koli etiketi bas: koliler kaydedilir, her birine tekrar etmeyen barkod verilir; istenirse toplam stoğa eklenir
 export async function POST(req: NextRequest) {
   const user = await staff();
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  // Hammaddeci firmalar ürün sayfasındaki barkod etiketini kullanır
-  if (user.companyType === 'MATERIAL_SUPPLIER') {
-    return NextResponse.json({ error: 'Koli etiketi tabancı ve ayakkabıcı firmalar içindir' }, { status: 403 });
+  if (!user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
+  // Hammaddeci ve al-sat firmaları ürün sayfasındaki barkod etiketini kullanır
+  if (!companyProfile(user.companyType).recipe) {
+    return NextResponse.json({ error: 'Koli etiketi üretici firmalar içindir' }, { status: 403 });
   }
   const body = await req.json().catch(() => ({}));
 
@@ -58,14 +61,17 @@ export async function POST(req: NextRequest) {
   if ('error' in plan) return NextResponse.json({ error: plan.error }, { status: 400 });
 
   const product = productId
-    ? await prisma.product.findFirst({ where: { id: productId, companyId: user.companyId }, select: { id: true, code: true, name: true, unit: true } })
+    ? await prisma.product.findFirst({ where: { id: productId, companyId: user.companyId }, select: { id: true, code: true, name: true, unit: true, trackStock: true } })
     : null;
   const productName = product?.name ?? str(body?.productName, 200);
   if (!productName) return NextResponse.json({ error: 'Ürün seçin ya da ürün adı yazın' }, { status: 400 });
   const customer = customerId ? await prisma.customer.findFirst({ where: { id: customerId, companyId: user.companyId }, select: { name: true } }) : null;
   const order = orderId ? await prisma.soleOrder.findFirst({ where: { id: orderId, companyId: user.companyId }, select: { orderNo: true } }) : null;
-  const unit = str(body?.unit, 20) ?? product?.unit ?? 'çift';
-  const addToStock = body?.addToStock === true && !!product;
+  const unit = str(body?.unit, 20) ?? product?.unit ?? (companyProfile(user.companyType).productOptions ? companyProfile(user.companyType).defaultUnit : 'çift');
+  const addToStock = body?.addToStock === true && !!product?.trackStock;
+
+  const depot = await bodyWarehouse(user.companyId, body?.warehouseId);
+  if ('res' in depot) return depot.res;
 
   const now = new Date();
   const key = koliSequenceKey(now);
@@ -87,10 +93,9 @@ export async function POST(req: NextRequest) {
     await tx.koli.createMany({ data: rows });
     if (addToStock) {
       const total = rows.reduce((a, r) => a + r.totalQuantity, 0);
-      await tx.product.update({ where: { id: product!.id }, data: { stock: { increment: total } } });
-      await tx.productStockAdjustment.create({
-        data: { companyId: user.companyId, productId: product!.id, delta: total, type: 'koli_etiketi', notes: `${rows.length} koli · ${rows[0].barcode}${rows.length > 1 ? ` – ${rows[rows.length - 1].barcode}` : ''}` },
-      });
+      const sizes: Record<string, number> = {};
+      for (const r of rows) for (const [k, n] of Object.entries((r.sizes ?? {}) as Record<string, number>)) sizes[k] = (sizes[k] ?? 0) + Number(n);
+      await addProducedStock(tx, user.companyId, product!.id, total, { type: 'koli_etiketi', warehouseId: depot.id, sizes, notes: `${rows.length} koli · ${rows[0].barcode}${rows.length > 1 ? ` – ${rows[rows.length - 1].barcode}` : ''}` });
     }
     return rows;
   });

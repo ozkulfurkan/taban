@@ -10,7 +10,7 @@ import { prisma } from '@/lib/prisma';
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   if (user.role === 'VIEWER') return NextResponse.json({ error: 'Ürün değiştirme yetkiniz yok' }, { status: 403 });
 
   const body = await req.json().catch(() => ({}));

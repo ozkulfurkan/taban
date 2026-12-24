@@ -5,11 +5,12 @@ import { useRouter } from 'next/navigation';
 import AppShell from '@/app/components/app-shell';
 import {
   UserCheck, Plus, Search, X, ChevronRight, Loader2,
-  AlertCircle, CheckCircle2, Users
+  Users
 } from '@/app/components/icons';
 import type { Employee } from '@/app/personnel/data';
 import { matchesText } from '@/lib/search';
 import DecimalInput from '@/app/components/decimal-input';
+import { saveRecord } from '@/lib/post-record';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -51,19 +52,10 @@ function AddEmployeeModal({ onClose, onSave }: { onClose: () => void; onSave: (e
     if (Object.keys(errs).length > 0) { setFieldErrors(errs); return; }
     setSaving(true);
     setErr('');
-    try {
-      const res = await fetch('/api/personnel', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
-      });
-      if (!res.ok) throw new Error('Kayıt başarısız');
-      const emp = await res.json();
-      onSave(emp);
-    } catch {
-      setErr('Kayıt sırasında hata oluştu.');
-      setSaving(false);
-    }
+    const r = await saveRecord('/api/personnel', form);
+    if (r.ok) { onSave(r.data); return; }
+    setErr(r.error);
+    setSaving(false);
   };
 
   const inputCls = 'w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none';
@@ -121,7 +113,7 @@ function AddEmployeeModal({ onClose, onSave }: { onClose: () => void; onSave: (e
               <input type="email" className={inputCls} value={form.email} onChange={e => set('email', e.target.value)} placeholder="ad@firma.com" />
             </div>
           </div>
-          {err && <p className="text-xs text-red-600">{err}</p>}
+          {err && <p role="alert" className="text-xs text-red-600">{err}</p>}
           <div className="flex gap-3 pt-2">
             <button type="button" onClick={onClose} className="flex-1 px-4 py-2 border border-ink-200 rounded-lg text-sm text-ink-600 hover:bg-ink-50 transition-colors">İptal</button>
             <button type="submit" disabled={saving} className="flex-1 px-4 py-2 bg-brand-700 text-white rounded-lg text-sm font-medium hover:bg-brand-800 transition-colors disabled:opacity-60 flex items-center justify-center gap-2">
@@ -160,12 +152,6 @@ export default function PersonnelPage() {
   const [deptFilter, setDeptFilter] = useState('');
   const [paydaySoon, setPaydaySoon] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
-  const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
-
-  const showToast = (msg: string, type: 'success' | 'error' = 'success') => {
-    setToast({ msg, type });
-    setTimeout(() => setToast(null), 5000);
-  };
 
   const fetchEmployees = useCallback(async () => {
     setLoading(true);
@@ -214,7 +200,7 @@ export default function PersonnelPage() {
             className="flex items-center gap-2 bg-brand-700 text-white px-4 py-2 rounded-xl text-sm font-medium hover:bg-brand-800 transition-colors shadow-sm"
           >
             <Plus className="w-4 h-4" />
-            <span className="hidden sm:inline">Yeni Personel</span>
+            <span className="whitespace-nowrap">Yeni Personel</span>
           </button>
         </div>
 
@@ -267,10 +253,29 @@ export default function PersonnelPage() {
         </div>
 
         {/* Table */}
-        <div className="bg-white border border-ink-200 rounded-xl overflow-hidden">
+        {!loading && filtered.length > 0 && (
+          <ul className="sm:hidden space-y-2" data-testid="personnel-cards">
+            {filtered.map(emp => (
+              <li key={emp.id}>
+                <button type="button" onClick={() => router.push('/personnel/' + emp.id)} className="w-full text-left bg-white rounded-xl border border-ink-200 shadow-card px-4 py-3 flex items-start justify-between gap-3">
+                  <span className="min-w-0">
+                    <span className="block font-medium text-ink-900 break-words">{emp.name}</span>
+                    <span className="block text-xs text-ink-500 mt-0.5">{[emp.role || emp.department, emp.status === 'active' ? null : 'Ayrıldı'].filter(Boolean).join(' · ')}</span>
+                    <span className="block text-xs text-ink-500 mt-0.5">Maaş {formatMoney(emp.salary, emp.currency)}</span>
+                  </span>
+                  <span className="text-right flex-shrink-0">
+                    <span className="block text-xs text-ink-400">Bakiye</span>
+                    <span className={`block font-semibold tabular-nums ${emp.balance < 0 ? 'text-red-600' : emp.balance > 0 ? 'text-emerald-600' : 'text-ink-500'}`}>{emp.balance === 0 ? '—' : (emp.balance > 0 ? '+' : '') + formatMoney(emp.balance, emp.currency)}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className={`bg-white border border-ink-200 rounded-xl overflow-hidden ${!loading && filtered.length > 0 ? 'hidden sm:block' : ''}`}>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead>
+              <thead className={!loading && filtered.length === 0 ? 'hidden' : ''}>
                 <tr className="bg-ink-50 border-b border-ink-200">
                   <th className="text-left px-4 py-3 font-semibold text-ink-600">Ad Soyad</th>
                   <th className="hidden sm:table-cell text-left px-4 py-3 font-semibold text-ink-600">Departman</th>
@@ -291,7 +296,8 @@ export default function PersonnelPage() {
                         <td colSpan={8} className="px-4 py-16 text-center">
                           <div className="flex flex-col items-center gap-3 text-ink-400">
                             <Users className="w-10 h-10" />
-                            <p className="text-sm">Personel bulunamadı</p>
+                            <p className="text-sm">{employees.length ? 'Bu aramaya uyan personel yok' : 'Henüz personel eklenmedi'}</p>
+                            {!employees.length && <button type="button" onClick={() => setShowAdd(true)} className="inline-flex items-center gap-1.5 px-4 py-2 bg-brand-700 hover:bg-brand-800 text-white rounded-lg text-sm font-medium"><Plus className="w-4 h-4" /> Personel ekle</button>}
                           </div>
                         </td>
                       </tr>
@@ -355,23 +361,8 @@ export default function PersonnelPage() {
       {showAdd && (
         <AddEmployeeModal
           onClose={() => setShowAdd(false)}
-          onSave={emp => {
-            setEmployees(p => [...p, emp]);
-            setShowAdd(false);
-            showToast(emp.name + ' eklendi.');
-          }}
+          onSave={emp => router.push(`/personnel/${emp.id}`)}
         />
-      )}
-
-      {/* Toast */}
-      {toast && (
-        <div className={`fixed bottom-6 right-6 z-50 flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg text-sm font-medium transition-all ${toast.type === 'success' ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white'}`}>
-          {toast.type === 'success' ? <CheckCircle2 className="w-4 h-4 flex-shrink-0" /> : <AlertCircle className="w-4 h-4 flex-shrink-0" />}
-          <span>{toast.msg}</span>
-          <button onClick={() => setToast(null)} className="ml-1 opacity-70 hover:opacity-100 transition-opacity">
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
       )}
     </AppShell>
   );

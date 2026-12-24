@@ -28,11 +28,12 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     const out = await receiveDespatch(r.user.companyId, r.doc.id, {
       lines: Array.isArray(body?.lines) ? body.lines : [],
       createSupplier: body?.createSupplier === true,
+      warehouseId: body?.warehouseId,
     }, r.settings);
     await logAction({
       companyId: r.user.companyId, userId: r.user.id, userName: r.user.name,
       action: 'UPDATE', entity: 'IncomingDocument', entityId: r.doc.id,
-      detail: `Gelen e-İrsaliye ${r.doc.documentNo} stoğa alındı: ${out.stockLines} kalem${out.skipped ? `, ${out.skipped} kalem stok dışı` : ''}${out.createdMaterials.length ? `; yeni hammadde: ${out.createdMaterials.join(', ')}` : ''}${out.supplierCreated ? ' (tedarikçi oluşturuldu)' : ''}`,
+      detail: `Gelen e-İrsaliye ${r.doc.documentNo} stoğa alındı: ${out.stockLines} kalem${out.skipped ? `, ${out.skipped} kalem stok dışı` : ''}${out.createdMaterials.length ? `; yeni hammadde: ${out.createdMaterials.join(', ')}` : ''}${out.createdProducts.length ? `; yeni ürün: ${out.createdProducts.join(', ')}` : ''}${out.supplierCreated ? ' (tedarikçi oluşturuldu)' : ''}`,
       meta: out, ip: getIp(req),
     });
     return NextResponse.json(out);

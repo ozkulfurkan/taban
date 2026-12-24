@@ -11,7 +11,7 @@ export async function GET(
   { params }: { params: { id: string; attachmentId: string } }
 ) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return new NextResponse('Unauthorized', { status: 401 });
+  if (!session?.user) return new NextResponse('Oturumunuz sona ermiş. Yeniden giriş yapın.', { status: 401 });
   const user = session.user as any;
   const isAdmin = user.role === 'ADMIN';
 
@@ -25,7 +25,7 @@ export async function GET(
     },
   });
 
-  if (!attachment) return new NextResponse('Not found', { status: 404 });
+  if (!attachment) return new NextResponse('Kayıt bulunamadı.', { status: 404 });
 
   return new NextResponse(attachment.data, { headers: attachmentHeaders(attachment.name, attachment.mimeType) });
 }

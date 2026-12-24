@@ -12,7 +12,7 @@ import { nextDocumentNumber, documentYear } from '@/lib/doc-number';
 import { PRODUCTION_STATUSES } from '@/lib/order-status';
 import { normalizeOrderItems } from '@/lib/orders';
 import { orderRecipients, pushToUsers } from '@/lib/push';
-import { formatQty } from '@/lib/order-units';
+import { formatQty, isPairUnit } from '@/lib/order-units';
 import { hidesOrderCustomer } from '@/lib/access';
 import { orderRemaining } from '@/lib/order-remaining';
 import { redactOrderCustomer } from '@/lib/order-redact';
@@ -22,7 +22,7 @@ const MAX_ORDERS = 1000;
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
 
   const { searchParams } = new URL(req.url);
   const status = searchParams.get('status');
@@ -62,7 +62,7 @@ export async function GET(req: NextRequest) {
       portalCustomer: { select: { id: true, name: true, email: true } },
       // Bağlı SoleCost firmasından gelen sipariş (firma ağı)
       link: { select: { id: true, buyerCompany: { select: { name: true } } } },
-      product: { select: { id: true, name: true, code: true, parts: { select: { gramsPerPiece: true, wasteRate: true } } } },
+      product: { select: { id: true, name: true, code: true, parts: { select: { gramsPerPiece: true, wasteRate: true, quantity: true } } } },
       shipments: { orderBy: SHIPMENT_ORDER },
       ...STAFF_MESSAGE_INCLUDE,
     },
@@ -76,11 +76,11 @@ export async function GET(req: NextRequest) {
   // Kalan miktar ve kalan için hammadde kg (paket siparişte kalem ürünlerinin reçetesi)
   const itemIds = Array.from(new Set(orders.flatMap(o => (Array.isArray(o.orderItems) ? (o.orderItems as any[]) : []).map(i => i?.productId)).filter((x): x is string => typeof x === 'string')));
   const itemProducts = itemIds.length
-    ? await prisma.product.findMany({ where: { id: { in: itemIds }, companyId: user.companyId }, select: { id: true, parts: { select: { gramsPerPiece: true, wasteRate: true } } } })
+    ? await prisma.product.findMany({ where: { id: { in: itemIds }, companyId: user.companyId }, select: { id: true, parts: { select: { gramsPerPiece: true, wasteRate: true, quantity: true } } } })
     : [];
   const rows = orders.map(o => {
     const { product, ...rest } = o;
-    return withMessageInfo(withLastShipment({ ...rest, product: product ? { id: product.id, name: product.name, code: product.code } : null, ...orderRemaining(o, itemProducts) }));
+    return withMessageInfo(withLastShipment({ ...rest, sellerType: user.companyType, product: product ? { id: product.id, name: product.name, code: product.code } : null, ...orderRemaining(o, itemProducts) }));
   });
   return NextResponse.json(hide ? rows.map(redactOrderCustomer) : rows, { headers: { 'X-Total-Count': String(total) } });
 }
@@ -88,7 +88,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
 
   const body = await req.json();
   const {
@@ -142,6 +142,9 @@ export async function POST(req: NextRequest) {
     finalTotalQty = dist.total;
     finalProductId = productId || null;
     finalProductCode = productCode || null;
+    // Bedenli ama çift dışı birimli ürün (ör. adet gömlek) tek ürün olarak geldiyse birimi kaybolmasın
+    const p = finalProductId ? await prisma.product.findFirst({ where: { id: finalProductId, companyId: user.companyId }, select: { unit: true, sized: true } }) : null;
+    if (p?.sized && !isPairUnit(p.unit)) finalUnit = p.unit;
   }
 
   if (finalTotalQty === 0) return NextResponse.json({ error: 'En az 1 adet girmelisiniz' }, { status: 400 });

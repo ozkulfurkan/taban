@@ -10,8 +10,8 @@ import { getSupportNotifySetting, parseEmails, setSupportNotifyEmails, SUPPORT_N
 async function admin() {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  if (user.role !== 'ADMIN') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  if (!user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
+  if (user.role !== 'ADMIN') return NextResponse.json({ error: 'Bu işlem için yetkiniz yok.' }, { status: 403 });
   return user;
 }
 

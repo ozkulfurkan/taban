@@ -1,5 +1,7 @@
 'use client';
 
+import { useDepots, withCurrent, type Depot } from '@/app/components/depot-select';
+import { needsRecipe } from '@/lib/product-options';
 import { isPairUnit } from '@/lib/order-units';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -9,7 +11,7 @@ import { fmtQty } from '@/lib/stock-display';
 import { fromPriceInput, toPriceInput, normalizePriceInput, blockDot } from '@/lib/price-input';
 import { CURRENCIES } from '@/lib/money';
 import { useLeaveGuard } from '@/lib/use-leave-guard';
-import { type DocKind, type DocLine, docTotals, emptyLine, lineNet, lineProblem, isPurchaseKind } from '@/lib/document-lines';
+import { type DocKind, type DocLine, docTotals, emptyLine, lineBaseQty, lineNet, lineProblem, isPurchaseKind } from '@/lib/document-lines';
 import StickySaveBar from '@/app/components/sticky-save-bar';
 import BackLink from '@/app/components/back-link';
 import LineModal from './line-modal';
@@ -17,9 +19,14 @@ import QuickAddModal from './quick-add-modal';
 import StockConfirm, { stockImpact, type Deduction, type Shortage } from './stock-confirm';
 import { ACCENTS, type Accent, useDocText, fmtMoney } from './shared';
 import { materialUnit } from '@/lib/material-units';
+import { sumSizes } from '@/lib/sizes';
+import { baseNote } from '@/lib/pack';
+import { proformaSizes } from '@/lib/proforma';
 import { recentFirst } from '@/lib/recent-products';
 import { riskStatus } from '@/lib/money';
 import { RiskBanner, lastBoughtNote, useCustomerRisk, useRecentProducts } from '@/app/components/customer-insights';
+import { useSession } from 'next-auth/react';
+import { buysProducts, companyProfile } from '@/lib/company-profile';
 
 export interface DocHeader {
   partyId: string;
@@ -33,10 +40,13 @@ export interface DocHeader {
   vatRate: string;
   notes: string;
   subcontractorId: string;
+  /** Depo; boş: Ana Depo */
+  warehouseId: string;
 }
 
 export type DocTotals = ReturnType<typeof docTotals>;
-export type SubmitResult = { ok: true; redirect: string } | { ok: false; error: string };
+/** redirect yoksa ekranı açan sayfa kendisi yeniler ("Kaydet ve yeni") */
+export type SubmitResult = { ok: true; redirect: string | null } | { ok: false; error: string };
 
 const VAT_RATES = ['0', '1', '8', '10', '18', '20'];
 const ACCENT_BY_KIND: Record<DocKind, Accent> = { sale: 'blue', return: 'red', purchase: 'indigo', purchaseReturn: 'amber' };
@@ -55,8 +65,10 @@ const asList = (d: any): any[] => (Array.isArray(d) ? d : d?.customers ?? d?.sup
 // Satış, iade ve alış belgelerinin (yeni ve düzenleme) ortak ekranı.
 export default function DocumentEditor({
   kind, mode, title, saveLabel, lockedPartyId, initialHeader, initialLines, prefillLines,
-  infoRows = [], notice, minLines = 1, confirmStock = false, onSubmit, extra, taxAdjust, proforma = false, top, onHeadChange,
+  infoRows = [], notice, minLines = 1, confirmStock = false, onSubmit, extra, taxAdjust, proforma = false, top, onHeadChange, saveAndNew = false, belowTotals, dateLabel, depot,
 }: {
+  /** Düzenlenen belgenin deposu (kapatılmış olsa da seçenekte kalır) */
+  depot?: Depot | null;
   kind: DocKind;
   mode: 'new' | 'edit';
   title: string;
@@ -76,11 +88,17 @@ export default function DocumentEditor({
   taxAdjust?: { zeroVat: boolean; withholdingRate: number | null; vatNotCollected?: boolean };
   /** Proforma: numara otomatik; vade, irsaliye ve risk uyarısı gösterilmez (bakiyeye ve stoğa yansımaz) */
   proforma?: boolean;
+  /** Tarih alanının adı (ör. "İlk satış") */
+  dateLabel?: string;
   /** Başlığın altında (ör. Satış / Proforma seçimi) */
   top?: React.ReactNode;
   /** Seçili cari ve belge günü değişince (ekteki alanların varsayılanları için) */
   onHeadChange?: (party: any | null, date: string) => void;
-  onSubmit: (header: DocHeader, lines: DocLine[], totals: DocTotals) => Promise<SubmitResult>;
+  /** Toplamın hemen altında (ör. peşin tahsilat) */
+  belowTotals?: React.ReactNode;
+  /** "Kaydet ve yeni" düğmesi: onSubmit'e andNew=true gelir */
+  saveAndNew?: boolean;
+  onSubmit: (header: DocHeader, lines: DocLine[], totals: DocTotals, andNew: boolean) => Promise<SubmitResult>;
 }) {
   const router = useRouter();
   const tx = useDocText();
@@ -92,7 +110,7 @@ export default function DocumentEditor({
     const t = today();
     return {
       partyId: lockedPartyId ?? '', invoiceNo: '', date: t.date, time: t.time, dueDate: '', irsaliyeNo: '',
-      sevkTarihi: isPurchaseKind(kind) ? '' : t.date, currency: 'TRY', vatRate: '0', notes: '', subcontractorId: '',
+      sevkTarihi: isPurchaseKind(kind) ? '' : t.date, currency: 'TRY', vatRate: '0', notes: '', subcontractorId: '', warehouseId: '',
       ...initialHeader,
     };
   });
@@ -101,8 +119,28 @@ export default function DocumentEditor({
   const [parties, setParties] = useState<any[]>([]);
   const [products, setProducts] = useState<any[]>([]);
   const [materials, setMaterials] = useState<any[]>([]);
+  const { data: session } = useSession() || {};
+  // Miktarın yanında yazılan birim; çift yazılmaz (bugünkü görünüm)
+  const unitOf = (l: DocLine) => {
+    if (l.pack) return l.pack.unit;
+    if (l.itemType === 'material') return materialUnit(materials.find(m => m.id === l.materialId));
+    const u = l.productId ? products.find(p => p.id === l.productId)?.unit : null;
+    return isPairUnit(u) ? '' : u;
+  };
+  // Al-sat firması alışta ürün girer; hammadde seçeneği yalnız eskiden kalan hammaddesi varsa görünür
+  const materialLines = isPurchase && (!buysProducts((session?.user as any)?.companyType) || materials.length > 0);
+  const depots = withCurrent(useDepots(!proforma), depot);
   const [subcontractors, setSubcontractors] = useState<any[]>([]);
   const [customerPrices, setCustomerPrices] = useState<Record<string, { unitPrice: number; currency: string }>>({});
+  // Yeni firma tiplerinde alışta son alış fiyatı önerilir (satış fiyatı alış maliyeti sayılmaz)
+  const buyPrices = isPurchase && companyProfile((session?.user as any)?.companyType).productOptions;
+  const [lastPrices, setLastPrices] = useState<Record<string, { unitPrice: number; currency: string }>>({});
+  useEffect(() => {
+    if (!buyPrices) return;
+    fetch('/api/purchases/last-prices').then(r => r.json()).then((d: any) => {
+      if (Array.isArray(d)) setLastPrices(Object.fromEntries(d.map(p => [p.productId, p])));
+    }).catch(() => {});
+  }, [buyPrices]);
   const [lineModal, setLineModal] = useState<{ line: DocLine; index: number | null } | null>(null);
   const [quickAdd, setQuickAdd] = useState(false);
   const [stock, setStock] = useState<{ deductions: Deduction[]; shortages: Shortage[] } | null>(null);
@@ -113,16 +151,20 @@ export default function DocumentEditor({
   const [saveError, setSaveError] = useState('');
   const [saving, setSaving] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(() => {
-    try { return localStorage.getItem('doc_editor_advanced') !== 'false'; } catch { return true; }
+    // Kapalı başlar; açan kullanıcıda ve düzenlemede açık kalır
+    if (mode === 'edit') return true;
+    try { return localStorage.getItem('doc_editor_advanced') === 'true'; } catch { return false; }
   });
   const prefilled = useRef(false);
   // Firma ayarları: yeni belgede varsayılan KDV oranı; kur girilmemişse (1) dövizli belgede uyarı
   const [rates, setRates] = useState<{ usdToTry: number; eurToTry: number } | null>(null);
+  const [deductAtSale, setDeductAtSale] = useState(true);
   const [rateAck, setRateAck] = useState(false);
   const vatTouched = useRef(false); // kullanıcı KDV seçtiyse geç gelen firma oranı onu ezmesin
   useEffect(() => {
     fetch('/api/company').then(r => r.json()).then(c => {
       if (!c || c.error) return;
+      setDeductAtSale(c.materialDeduction !== 'PRODUCTION');
       setRates({ usdToTry: Number(c.usdToTry) || 1, eurToTry: Number(c.eurToTry) || 1 });
       if (mode === 'new' && initialHeader?.vatRate === undefined && c.vatRate != null && !vatTouched.current) setHeader(h => ({ ...h, vatRate: String(c.vatRate) }));
     }).catch(() => {});
@@ -224,12 +266,16 @@ export default function DocumentEditor({
 
   const priceOf = (type: 'product' | 'material', ref: any) => {
     if (type === 'material') return ref.currency && ref.currency !== header.currency ? '' : toPriceInput(ref.pricePerKg ?? '');
+    if (buyPrices) {
+      const last = lastPrices[ref.id];
+      return last && last.currency === header.currency ? toPriceInput(last.unitPrice) : '';
+    }
     const special = !isPurchase ? customerPrices[ref.id] : undefined;
     if (special) return toPriceInput(special.unitPrice);
     return ref.currency && ref.currency !== header.currency ? '' : toPriceInput(ref.unitPrice ?? '');
   };
 
-  const openFromCatalog = (type: 'product' | 'material', ref: any) => {
+  const openFromCatalog = (type: 'product' | 'material', ref: any, price = priceOf(type, ref)) => {
     setSearch('');
     setShowResults(false);
     const line = emptyLine({
@@ -237,7 +283,7 @@ export default function DocumentEditor({
       productId: type === 'product' ? ref.id : undefined,
       materialId: type === 'material' ? ref.id : undefined,
       description: ref.name,
-      unitPrice: priceOf(type, ref),
+      unitPrice: price,
     });
     // B-7: fiyatı bilinen kalem doğrudan satıra eklenir (miktar ve fiyat satırda düzenlenir);
     // fiyatı yoksa (farklı para birimi / fiyatsız) ayrıntı penceresi açılır
@@ -254,7 +300,7 @@ export default function DocumentEditor({
     setTouched(true);
   };
 
-  const openManual = () => setLineModal({ index: null, line: emptyLine({ itemType: isPurchase ? 'material' : 'free' }) });
+  const openManual = () => setLineModal({ index: null, line: emptyLine({ itemType: isPurchase ? (materialLines ? 'material' : 'product') : 'free' }) });
 
   const confirmLine = (line: DocLine) => {
     setLines(prev => (lineModal?.index == null ? [...prev, line] : prev.map((l, i) => (i === lineModal.index ? line : l))));
@@ -265,21 +311,28 @@ export default function DocumentEditor({
 
   const removeLine = (i: number) => { setLines(prev => prev.filter((_, idx) => idx !== i)); setTouched(true); };
 
+  // Kayıt sürerken ve detay sayfası açılana kadar ikinci tıklama yeni kayıt açmaz
+  const busy = useRef(false);
+  const andNew = useRef(false);
   const submit = async () => {
+    if (busy.current) return;
+    busy.current = true;
+    let saved = false;
     setSaving(true);
     setSaveError('');
     try {
-      const r = await onSubmit(header, lines, totals);
-      if (r.ok) { router.replace(r.redirect); return; } // düzenleme ekranı geçmişte kalmasın
+      const r = await onSubmit(header, lines, totals, andNew.current);
+      if (r.ok) { saved = true; if (r.redirect) router.replace(r.redirect); return; } // düzenleme ekranı geçmişte kalmasın
       setStock(null);
       setSaveError(r.error);
       window.scrollTo?.({ top: 0, behavior: 'smooth' });
     } catch {
       setSaveError('Kaydedilemedi. Bağlantınızı kontrol edip tekrar deneyin.');
-    } finally { setSaving(false); }
+    } finally { if (!saved) { busy.current = false; setSaving(false); } }
   };
 
-  const handleSave = () => {
+  const handleSave = (next = false) => {
+    andNew.current = next;
     const errs: typeof errors = {};
     if (!header.partyId) errs.party = tx('requiredParty');
     if (lines.length < minLines) errs.lines = tx('requiredLines');
@@ -300,7 +353,7 @@ export default function DocumentEditor({
       return;
     }
     if (confirmStock) {
-      const impact = stockImpact(lines, products, materials);
+      const impact = stockImpact(lines, products, materials, deductAtSale);
       if (impact.deductions.length || impact.shortages.length) { setStock(impact); return; }
     }
     submit();
@@ -376,7 +429,7 @@ export default function DocumentEditor({
             ))}
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className={label} htmlFor="doc-date">{tx('date')}</label>
+                <label className={label} htmlFor="doc-date">{dateLabel ?? tx('date')}</label>
                 <input id="doc-date" type="date" value={header.date} onChange={e => setField('date', e.target.value)} className={input} />
               </div>
               <div>
@@ -402,19 +455,23 @@ export default function DocumentEditor({
                 </select>
               </div>
             </div>
-            {isPurchase && subcontractors.length > 0 && (
+            {!proforma && (depots.length > 0 || (isPurchase && subcontractors.length > 0)) && (
               <div>
-                <label className={label} htmlFor="doc-depot">{kind === 'purchaseReturn' ? tx('depotReturn') : tx('depot')}</label>
-                <select id="doc-depot" value={header.subcontractorId} onChange={e => setField('subcontractorId', e.target.value)} className={`${input} bg-white`}>
+                <label className={label} htmlFor="doc-depot">{tx(kind === 'sale' || kind === 'purchaseReturn' ? 'depotReturn' : 'depot')}</label>
+                <select id="doc-depot" value={header.subcontractorId ? `f:${header.subcontractorId}` : header.warehouseId}
+                  onChange={e => { const v = e.target.value; const f = v.startsWith('f:'); setHeader(h => ({ ...h, subcontractorId: f ? v.slice(2) : '', warehouseId: f ? '' : v })); setTouched(true); }} className={`${input} bg-white`}>
                   <option value="">{tx('mainDepot')}</option>
-                  {subcontractors.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  {depots.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+                  {isPurchase && subcontractors.length > 0 && (
+                    <optgroup label={tx('subcontractors')}>{subcontractors.map(s => <option key={s.id} value={`f:${s.id}`}>{s.name}</option>)}</optgroup>
+                  )}
                 </select>
               </div>
             )}
             <button type="button"
               onClick={() => { const n = !showAdvanced; setShowAdvanced(n); try { localStorage.setItem('doc_editor_advanced', String(n)); } catch {} }}
               className={`flex items-center gap-1 text-xs font-medium py-0.5 ${a.text}`} aria-expanded={showAdvanced}>
-              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showAdvanced ? 'rotate-180' : ''}`} /> {tx('advanced')}
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showAdvanced ? 'rotate-180' : ''}`} /> {tx(isPurchase || proforma ? 'advanced' : 'advancedSale')}
             </button>
             {showAdvanced && (
               <div className="space-y-3">
@@ -475,8 +532,8 @@ export default function DocumentEditor({
                     if (r) openFromCatalog(r.type, r.ref);
                   }
                 }}
-                placeholder={isPurchase ? tx('searchProductsMaterials') : tx('searchProducts')}
-                aria-label={isPurchase ? tx('searchProductsMaterials') : tx('searchProducts')}
+                placeholder={materialLines ? tx('searchProductsMaterials') : tx('searchProducts')}
+                aria-label={materialLines ? tx('searchProductsMaterials') : tx('searchProducts')}
                 className={`w-full px-3 py-2.5 border-2 border-ink-200 ${a.border} rounded-lg text-sm outline-none`}
               />
               {showResults && (search.trim().length > 0 || showRecentHead) && (
@@ -503,7 +560,7 @@ export default function DocumentEditor({
                         )}
                       </span>
                       <span className="text-xs text-ink-400 flex-shrink-0 tabular-nums">
-                        {fmtQty(r.ref.stock ?? 0)} {r.type === 'material' ? materialUnit(r.ref) : r.ref.unit ?? ''}
+                        {r.type === 'product' && r.ref.trackStock === false ? r.ref.unit ?? '' : <>{fmtQty(r.ref.stock ?? 0)} {r.type === 'material' ? materialUnit(r.ref) : r.ref.unit ?? ''}</>}
                       </span>
                     </button>
                   ))}
@@ -523,7 +580,7 @@ export default function DocumentEditor({
             {lines.length === 0 ? (
               <div className={`text-center py-10 border-2 border-dashed rounded-xl text-sm ${errors.lines ? 'border-red-300 bg-red-50 text-red-500' : 'border-ink-200 text-ink-400'}`}>
                 {errors.lines ? <span className="inline-flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" />{errors.lines}</span>
-                  : isPurchase ? tx('emptyLinesPurchase') : tx('emptyLines')}
+                  : materialLines ? tx('emptyLinesPurchase') : tx('emptyLines')}
               </div>
             ) : (
               <>
@@ -548,7 +605,7 @@ export default function DocumentEditor({
                             <input type="text" inputMode="decimal" value={l.quantity} onChange={e => updateLine(i, 'quantity', e.target.value)} onKeyDown={blockDot}
                               aria-label={`${tx('qty')} ${i + 1}`} data-testid={`line-qty-${i}`}
                               className="w-20 px-2 py-1 border border-ink-200 rounded text-right tabular-nums outline-none focus:ring-2 focus:ring-brand-600" />
-                            {l.itemType === 'material' ? <span className="ml-1 text-xs text-ink-400">{materialUnit(materials.find(m => m.id === l.materialId))}</span> : null}
+                            {unitOf(l) ? <span className="ml-1 text-xs text-ink-400">{unitOf(l)}</span> : null}
                           </td>
                           <td className="py-1.5 px-2 text-right">
                             <input type="text" inputMode="decimal" value={l.unitPrice} onChange={e => updateLine(i, 'unitPrice', e.target.value)} onKeyDown={blockDot}
@@ -576,7 +633,7 @@ export default function DocumentEditor({
                         <button type="button" className="min-w-0 text-left flex-1" onClick={() => setLineModal({ index: i, line: l })}>
                           <LineName l={l} kind={kind} products={products} tx={tx} />
                           <p className="text-xs text-ink-500 mt-1 tabular-nums">
-                            {fmtQty(fromPriceInput(l.quantity))}{l.itemType === 'material' ? ` ${materialUnit(materials.find(m => m.id === l.materialId))}` : ''} × {fmtMoney(fromPriceInput(l.unitPrice))}
+                            {fmtQty(fromPriceInput(l.quantity))}{unitOf(l) ? ` ${unitOf(l)}` : ''} × {fmtMoney(fromPriceInput(l.unitPrice))}
                             {fromPriceInput(l.discount) > 0 ? ` · %${l.discount}` : ''}
                           </p>
                         </button>
@@ -611,6 +668,12 @@ export default function DocumentEditor({
                 </div>
               </div>
             )}
+            {belowTotals && <div className="border-t border-ink-100 pt-4 mt-4 sm:max-w-sm sm:ml-auto">{belowTotals}</div>}
+            {/* Telefonda alt çubukta yer yok: toplam kesilmesin */}
+            {saveAndNew && (
+              <button type="button" onClick={() => handleSave(true)} disabled={saving} data-testid="save-and-new-phone"
+                className="sm:hidden mt-3 w-full px-4 py-2.5 border border-brand-700 text-brand-700 rounded-lg text-sm font-semibold disabled:opacity-50">Kaydet ve yeni</button>
+            )}
           </div>
         </section>
       </div>
@@ -618,29 +681,35 @@ export default function DocumentEditor({
       <StickySaveBar
         summaryLabel={showPayable ? 'Ödenecek Tutar' : tx('grandTotal')}
         summaryValue={`${fmtMoney(totals.payable)} ${header.currency}`}
-        onSave={handleSave}
+        onSave={() => handleSave()}
         saving={saving}
         tone={kind === 'return' ? 'danger' : kind === 'purchase' ? 'indigo' : kind === 'purchaseReturn' ? 'amber' : 'primary'}
         saveLabel={saveLabel}
         savingLabel={tx('saving')}
-      />
+      >
+        {saveAndNew && (
+          <button type="button" onClick={() => handleSave(true)} disabled={saving} data-testid="save-and-new"
+            className="hidden sm:block px-4 py-2.5 border border-brand-700 text-brand-700 hover:bg-brand-50 rounded-lg text-sm font-semibold disabled:opacity-50 whitespace-nowrap">Kaydet ve yeni</button>
+        )}
+      </StickySaveBar>
       {guard}
 
       {lineModal && (
         <LineModal
           kind={kind} accent={accent} initial={lineModal.line} isNew={lineModal.index == null}
-          currency={header.currency} products={products} materials={materials} customerPrices={customerPrices}
+          currency={header.currency} products={products} materials={materials} customerPrices={customerPrices} allowMaterial={materialLines}
           onConfirm={confirmLine} onClose={() => setLineModal(null)}
         />
       )}
       {quickAdd && (
         <QuickAddModal
-          accent={accent} allowMaterial={isPurchase} defaultType={isPurchase ? 'material' : 'product'} currency={header.currency}
+          accent={accent} allowMaterial={materialLines} defaultType={materialLines ? 'material' : 'product'} currency={header.currency}
           onClose={() => setQuickAdd(false)}
           onCreated={(type, rec) => {
             if (type === 'material') setMaterials(p => [...p, rec]); else setProducts(p => [...p, rec]);
             setQuickAdd(false);
-            openFromCatalog(type, rec);
+            // Az önce yazılan fiyat kullanılır
+            openFromCatalog(type, rec, buyPrices && type === 'product' && rec.currency === header.currency ? toPriceInput(rec.unitPrice ?? '') : undefined);
           }}
         />
       )}
@@ -653,6 +722,7 @@ export default function DocumentEditor({
 }
 
 function LineName({ l, kind, products, tx }: { l: DocLine; kind: DocKind; products: any[]; tx: ReturnType<typeof useDocText> }) {
+  const companyType = (useSession()?.data?.user as any)?.companyType;
   const product = l.productId ? products.find(p => p.id === l.productId) : null;
   return (
     <div className="min-w-0">
@@ -667,8 +737,10 @@ function LineName({ l, kind, products, tx }: { l: DocLine; kind: DocKind; produc
       {kind === 'sale' && product && (
         (product.parts ?? []).length
           ? <p className="text-xs text-brand-700 truncate">{product.parts.map((p: any) => p.name).join(', ')}</p>
-          : isPairUnit(product.unit) ? <p className="text-xs text-amber-600">⚠ {tx('noPartsShort')}</p> : null
+          : needsRecipe(product, companyType) ? <p className="text-xs text-amber-600">⚠ {tx(companyProfile(companyType).recipeQuantity ? 'noRecipeShort' : 'noPartsShort')}</p> : null
       )}
+      {l.pack && product && <p className="text-xs text-ink-500" data-testid="line-pack-text">{baseNote({ quantity: lineBaseQty(l), entered: { qty: 1 } }, product?.unit)}</p>}
+      {l.sizes && Math.abs(sumSizes(l.sizes) - lineBaseQty(l)) < 1e-9 && <p className="text-xs text-ink-500 truncate" data-testid="line-sizes-text">{proformaSizes(l.sizes)}</p>}
       {l.notes && <p className="text-xs text-ink-400 truncate">{l.notes}</p>}
     </div>
   );

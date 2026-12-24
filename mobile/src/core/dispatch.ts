@@ -1,4 +1,5 @@
 // Sevk fişi (mobil): web app/sevkiyat/dispatch-form.tsx ile aynı kurallar. Saf yardımcılar; ekranlar ve testler kullanır.
+import { compareSizes } from '@shared/sizes';
 import { dispatchTotals } from '@shared/dispatch-print-html';
 import { formatQty } from '@shared/order-units';
 import { sizeAll, sizeSend, sizeTooMuch, sizeTotal } from '@shared/size-entry';
@@ -106,7 +107,7 @@ export function dispatchBody(input: {
 
 /** Numara numara yazım: "38: 20, 39: 20" (0 olanlar yazılmaz) */
 export const sizesLine = (s: Record<string, number> | null | undefined) =>
-  Object.entries(s ?? {}).filter(([, v]) => v > 0).sort(([a], [b]) => a.localeCompare(b, 'tr', { numeric: true })).map(([k, v]) => `${k}: ${v}`).join(', ');
+  Object.entries(s ?? {}).filter(([, v]) => v > 0).sort(([a], [b]) => compareSizes(a, b)).map(([k, v]) => `${k}: ${v}`).join(', ');
 
 /** Birim başına toplam: "40 çift + 12,5 kg" */
 export function qtySummary(rows: Row[]) {

@@ -36,10 +36,12 @@ const SHAPES = {
   sole: { path: 'M62 6 C94 6 110 40 107 84 C105 120 93 142 93 178 C93 208 99 228 95 258 C91 285 77 294 61 294 C43 294 31 283 29 257 C27 227 31 205 27 175 C23 141 11 118 13 80 C15 36 34 6 62 6 Z', top: 6, bottom: 294 },
   // Karıştırma kazanı
   tank: { path: 'M12 44 H108 V252 Q108 286 76 286 H44 Q12 286 12 252 Z', top: 58, bottom: 286 },
+  // Koli: taban dışındaki ürünler
+  box: { path: 'M14 70 Q14 58 26 58 H94 Q106 58 106 70 V244 Q106 256 94 256 H26 Q14 256 14 244 Z', top: 58, bottom: 256 },
 } as const;
 
 /**
- * Animasyonlu maliyet görseli: taban ya da kazan, kalemlerin payı kadar katmanlarla dolar.
+ * Animasyonlu maliyet görseli: taban, kazan ya da koli; kalemlerin payı kadar katmanlarla dolar.
  * Renk tek başına anlam taşımaz; altındaki listede ad, tutar ve yüzde yazılıdır.
  */
 export function CostVisual({ shape, layers, format, emptyText }: {

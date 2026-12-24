@@ -1,13 +1,15 @@
+import { partNeed, partUnit } from '@/lib/material-needs';
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
+import { deductsAtProduction } from '@/lib/production';
 import { rejectForeignRefs } from '@/lib/tenant';
 
 // GET: faturadaki ürünlere göre hammadde kullanımını hesapla
 export async function GET(_: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
 
   const invoice = await prisma.invoice.findFirst({
@@ -28,10 +30,10 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
     },
   });
 
-  if (!invoice) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!invoice) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
 
   // Her hammadde için toplam kg kullanımını hesapla
-  const materialMap = new Map<string, { materialId: string; name: string; currentStock: number; kgAmount: number }>();
+  const materialMap = new Map<string, { materialId: string; name: string; unit: string; currentStock: number; kgAmount: number }>();
 
   for (const item of invoice.items) {
     if (!item.product) continue;
@@ -39,8 +41,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
 
     for (const part of item.product.parts) {
       if (!part.materialId || !part.material) continue;
-      const grossGrams = part.gramsPerPiece * (1 + part.wasteRate / 100);
-      const kgUsed = (grossGrams * qty) / 1000;
+      const kgUsed = partNeed(part, qty);
 
       if (materialMap.has(part.materialId)) {
         materialMap.get(part.materialId)!.kgAmount += kgUsed;
@@ -48,6 +49,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
         materialMap.set(part.materialId, {
           materialId: part.materialId,
           name: part.material.name,
+          unit: partUnit(part, part.material),
           currentStock: part.material.stock,
           kgAmount: kgUsed,
         });
@@ -67,14 +69,18 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
 // POST: stok düşümünü onayla
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
 
   const invoice = await prisma.invoice.findFirst({
     where: { id: params.id, companyId: user.companyId },
   });
 
-  if (!invoice) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!invoice) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
+  // İade edilen ürün stoğa ürün olarak döner; hammadde yeniden düşülmez
+  if (invoice.isReturn) return NextResponse.json({ error: 'İade faturasında hammadde düşümü yapılmaz' }, { status: 400 });
+  const company = await prisma.company.findUnique({ where: { id: user.companyId }, select: { companyType: true, materialDeduction: true } });
+  if (deductsAtProduction(company)) return NextResponse.json({ error: 'Hammadde üretim girişinde düşüyor; satışta yeniden düşülmez' }, { status: 400 });
   if (invoice.stockDeducted) return NextResponse.json({ error: 'Stok düşümü zaten yapıldı' }, { status: 400 });
 
   const { adjustments } = await req.json() as { adjustments: { materialId: string; kgAmount: number }[] };

@@ -11,7 +11,7 @@ import { isOrderStatus, notifyOrderStatus } from '@/lib/order-notify';
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId || user.type === 'portal') return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
 
   const { status, note, confirmedDeliveryDate } = await req.json();
   if (!isOrderStatus(status)) return NextResponse.json({ error: 'Geçersiz durum' }, { status: 400 });
@@ -20,8 +20,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     where: { id: params.id, companyId: user.companyId },
     include: { portalCustomer: true },
   });
-  if (!order) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  const trErr = statusTransitionError(order.status, status, order.unit);
+  if (!order) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
+  const trErr = statusTransitionError(order.status, status, order.unit, user.companyType);
   if (trErr) return NextResponse.json({ error: trErr }, { status: 400 });
 
   await prisma.$transaction([
@@ -39,7 +39,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   ]);
 
   // Siparişi verene bildirim (portal müşterisi ya da bağlı firma)
-  if (isForwardStatus(order.status, status, order.unit)) await notifyOrderStatus(params.id, status, note);
+  if (isForwardStatus(order.status, status, order.unit, user.companyType)) await notifyOrderStatus(params.id, status, note);
 
   return NextResponse.json({ ok: true });
 }

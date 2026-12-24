@@ -1,11 +1,15 @@
+import { unitDecimals } from '@shared/order-units';
+
 export type StockKind = 'product' | 'material';
 export type AdjustMode = 'in' | 'out' | 'count';
 
-export type StockItem = { id: string; name: string; code?: string | null; category?: string | null; stock: number; unit: string };
+export type StockItem = { id: string; name: string; code?: string | null; category?: string | null; stock: number; unit: string;
+  /** Hizmet kalemi: stok tutulmaz */
+  noStock?: boolean };
 
 export const KIND_PATH: Record<StockKind, string> = { product: 'products', material: 'materials' };
-/** Ürün adet (tam sayı), hammadde kg (3 ondalık) */
-export const DECIMALS: Record<StockKind, number> = { product: 0, material: 3 };
+/** Ürün stoğu birimine göre (çift, adet: tam sayı; kg, metre: 3 ondalık), hammadde 3 ondalık */
+export const stockDecimals = (kind: StockKind, unit?: string | null) => (kind === 'material' ? 3 : unitDecimals(unit));
 
 // Kg hesaplarında kayan nokta artıklarını temizler (150.5 - 100.2 = 50.300000000000004)
 const round3 = (n: number) => Math.round(n * 1000) / 1000;
@@ -17,9 +21,9 @@ export function nextStock(mode: AdjustMode, qty: number, current: number) {
 }
 
 /** Girilen miktarın geçerliliği; hata mesajı ya da null */
-export function validateAdjust(kind: StockKind, mode: AdjustMode, qty: number, current: number): string | null {
+export function validateAdjust(kind: StockKind, mode: AdjustMode, qty: number, current: number, unit?: string | null): string | null {
   if (!Number.isFinite(qty) || qty < 0 || (mode !== 'count' && qty === 0)) return 'Miktar girin.';
-  if (kind === 'product' && !Number.isInteger(qty)) return 'Ürün miktarı tam sayı olmalı.';
+  if (stockDecimals(kind, unit) === 0 && !Number.isInteger(qty)) return 'Ürün miktarı tam sayı olmalı.';
   if (mode === 'count' && kind === 'product') return 'Sayım yalnızca hammaddede yapılır.';
   if (mode === 'count' && round3(qty) === round3(current)) return 'Sayılan miktar mevcut stokla aynı.';
   return null;
@@ -41,6 +45,7 @@ export const MOVE_LABEL: Record<string, string> = {
   alis_iade: 'Tedarikçiye iade',
   fason_transfer: 'Fasoncu transferi',
   stok_ayar: 'Stok düzeltme',
+  tasima: 'Taşındı',
   artirma: 'Stok girişi',
   azaltma: 'Stok çıkışı',
   stok_guncelleme: 'Sayım',

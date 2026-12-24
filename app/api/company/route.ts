@@ -2,9 +2,11 @@ export const dynamic = "force-dynamic";
 
 import { cleanModules } from '@/lib/modules';
 import { NextRequest, NextResponse } from 'next/server';
+import { isDeductionMode } from '@/lib/production';
 import { prisma } from '@/lib/prisma';
 import { MAX_LOGO_BYTES, decodeImage, toDataUrl } from '@/lib/product-image';
 import { getAuthSession, unauthorized } from '@/lib/helpers';
+import { isCompanyType } from '@/lib/company-profile';
 
 export async function GET(req: NextRequest) {
   try {
@@ -12,15 +14,15 @@ export async function GET(req: NextRequest) {
     if (!session?.user) return unauthorized();
 
     const companyId = session.user.companyId;
-    if (!companyId) return NextResponse.json({ error: 'No company' }, { status: 400 });
+    if (!companyId) return NextResponse.json({ error: 'Firma bulunamadı.' }, { status: 400 });
 
     const company = await prisma.company.findUnique({ where: { id: companyId } });
-    if (!company) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    if (!company) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
 
     return NextResponse.json(company);
   } catch (error: any) {
     console.error('GET company error:', error);
-    return NextResponse.json({ error: 'Failed' }, { status: 500 });
+    return NextResponse.json({ error: 'İşlem yapılamadı. Yeniden deneyin.' }, { status: 500 });
   }
 }
 
@@ -29,14 +31,14 @@ export async function PUT(req: NextRequest) {
     const session = await getAuthSession() as any;
     if (!session?.user) return unauthorized();
     if (!['ADMIN', 'COMPANY_OWNER'].includes(session.user.role)) {
-      return NextResponse.json({ error: 'No permission' }, { status: 403 });
+      return NextResponse.json({ error: 'Bu işlem için yetkiniz yok.' }, { status: 403 });
     }
 
     const companyId = session.user.companyId;
-    if (!companyId) return NextResponse.json({ error: 'No company' }, { status: 400 });
+    if (!companyId) return NextResponse.json({ error: 'Firma bulunamadı.' }, { status: 400 });
 
     const body = await req.json();
-    const { name, address, taxId, phone, bankInfo, logoUrl, usdToTry, eurToTry, vatRate, companyType, dailySummaryEmail, portalShowPrices, disabledModules } = body ?? {};
+    const { name, address, taxId, phone, bankInfo, logoUrl, usdToTry, eurToTry, vatRate, companyType, materialDeduction, dailySummaryEmail, portalShowPrices, disabledModules } = body ?? {};
 
     // Logo: yalnızca gerçek JPEG/PNG/WebP (tür içerikten okunur); SVG ve dış adres kabul edilmez
     let logo: string | null | undefined = undefined;
@@ -51,7 +53,8 @@ export async function PUT(req: NextRequest) {
       }
     }
 
-    const VALID_COMPANY_TYPES = ['SOLE_MANUFACTURER', 'MATERIAL_SUPPLIER'];
+    if (companyType !== undefined && !isCompanyType(companyType)) return NextResponse.json({ error: 'Geçersiz firma tipi' }, { status: 400 });
+    if (materialDeduction !== undefined && !isDeductionMode(materialDeduction)) return NextResponse.json({ error: 'Geçersiz hammadde düşüm seçimi' }, { status: 400 });
     const updated = await prisma.company.update({
       where: { id: companyId },
       data: {
@@ -67,13 +70,14 @@ export async function PUT(req: NextRequest) {
         ...(typeof dailySummaryEmail === 'boolean' ? { dailySummaryEmail } : {}),
         ...(typeof portalShowPrices === 'boolean' ? { portalShowPrices } : {}),
         ...(disabledModules !== undefined ? { disabledModules: cleanModules(disabledModules) } : {}),
-        ...(companyType !== undefined && VALID_COMPANY_TYPES.includes(companyType) ? { companyType } : {}),
+        ...(isCompanyType(companyType) ? { companyType } : {}),
+        ...(isDeductionMode(materialDeduction) ? { materialDeduction } : {}),
       },
     });
 
     return NextResponse.json(updated);
   } catch (error: any) {
     console.error('PUT company error:', error);
-    return NextResponse.json({ error: 'Failed' }, { status: 500 });
+    return NextResponse.json({ error: 'İşlem yapılamadı. Yeniden deneyin.' }, { status: 500 });
   }
 }

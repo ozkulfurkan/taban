@@ -8,7 +8,7 @@ import { NON_RECEIPT_METHODS } from '@/lib/receipt-doc';
 // ?type=TAHSILAT&customerId=… | ?type=TEDIYE&supplierId=…
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
   const sp = req.nextUrl.searchParams;
   const type = sp.get('type');

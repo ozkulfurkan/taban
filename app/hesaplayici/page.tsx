@@ -1,5 +1,6 @@
 'use client';
 
+import { companyProfile } from '@/lib/company-profile';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
@@ -19,7 +20,7 @@ export default function HesaplayiciPage() {
   const [confirmModal, setConfirmModal] = useState<{ message: string; onConfirm: () => void } | null>(null);
 
   useEffect(() => {
-    if (user && user.companyType !== 'MATERIAL_SUPPLIER') router.replace('/dashboard');
+    if (user && !companyProfile(user.companyType).calculator) router.replace('/dashboard');
   }, [user, router]);
 
   useEffect(() => {

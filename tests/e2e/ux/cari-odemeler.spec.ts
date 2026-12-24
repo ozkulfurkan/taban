@@ -31,6 +31,7 @@ test('müşteri: çek iadesi, Makbuzlar sayfası, sil, bekleyenden makbuz kes, t
   await expect(page.getByTestId('party-movements')).not.toContainText('Borç Fişi');
 
   // Makbuzlar butonu → makbuz sayfası
+  await page.getByTestId('party-more').click();
   await page.getByTestId('receipt-open').click();
   await expect(page).toHaveURL(new RegExp(`/customers/${a}/odemeler$`));
   await expect(page.getByRole('heading', { name: 'Makbuzlar', level: 1 })).toBeVisible();
@@ -84,6 +85,7 @@ test('tedarikçi: alımlar ve ödemeler için tümünü gör, geri dönüş', as
   await page.getByRole('link', { name: /Tedarikçi sayfasına dön/ }).click();
   await expect(page).toHaveURL(new RegExp(`/suppliers/${s.id}$`));
   await expect(page.getByTestId('party-receipts')).toHaveCount(0);
+  await page.getByTestId('party-more').click();
   await page.getByTestId('receipt-open').click();
   await expect(page).toHaveURL(new RegExp(`/suppliers/${s.id}/odemeler$`));
 });

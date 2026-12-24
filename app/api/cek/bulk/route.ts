@@ -34,7 +34,7 @@ const err = (error: string, status = 400) => NextResponse.json({ error }, { stat
 
 async function create(req: NextRequest) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return err('Unauthorized', 401);
+  if (!session?.user) return err('Oturumunuz sona ermiş. Yeniden giriş yapın.', 401);
   const user = session.user as any;
   if (!user.companyId) return err('No company');
 

@@ -1,5 +1,6 @@
 // Müşteri portalı: sipariş durumları, beden dağılımı ve sepetten sipariş gövdesi (web portalıyla aynı)
 import { cleanQuantity, isPairUnit, orderUnit } from '@shared/order-units';
+import { compareSizes, defaultSizes, isSized } from '@shared/sizes';
 import { stepIndexOf } from '@shared/order-status';
 import { cleanShore } from '@shared/shore';
 import type { ShippedLine } from '@shared/shipment';
@@ -14,12 +15,18 @@ export { DUE_LABEL, dueState, type DueState } from '@shared/order-due';
 export type CatalogProduct = {
   id: string; code: string | null; name: string; description: string | null; sizes: string[]; unit?: string | null;
   parts?: { id?: string; name: string; sortOrder?: number }[];
+  /** Bedenle mi miktarla mı sipariş edilir (boşsa: çift bedenli) ve shore sorulur mu (boşsa: çift dışında) */
+  sized?: boolean | null; shore?: boolean;
+  /** Hizmet kalemi: renk sorulmaz */
+  trackStock?: boolean | null;
   /** Ürün kartındaki hazır renkler */
   colors?: string[];
   /** Alıcının bu ürünü daha önce alması (sunucu en son alınanı üste sıralar) */
   purchased?: { count: number; lastAt: string } | null;
   /** Fotoğraf sürümü (yoksa fotoğraf yok); katalog adresinin altında /{id}/image */
   imageUpdatedAt?: string | null;
+  /** Firma portalda fiyat gösteriyorsa müşterinin fiyatı */
+  price?: { unitPrice: number; currency: string } | null;
 };
 
 export type OrderItem = {
@@ -33,12 +40,20 @@ export type OrderItem = {
 
 export type PortalOrder = {
   id: string; orderNo: string; status: string; createdAt: string; totalQuantity: number; unit?: string | null;
+  /** Satıcı firmanın tipi: aşama adları buna göre */
+  sellerType?: string | null;
   productCode?: string | null; color?: string | null; material?: string | null; notes?: string | null;
   sizeDistribution: Record<string, number>; orderItems?: OrderItem[] | null;
   colorPartials?: { name: string; color: string }[] | null;
   requestedDeliveryDate?: string | null; confirmedDeliveryDate?: string | null;
   /** Satıcının onay zamanı ("Alındı" adımında onay bekliyor / onaylandı) */
   confirmedAt?: string | null;
+  /** Portal / liste: siparişin nereden geldiği, karşı tarafın okunmamış mesajları ve yanıt bekleyen talep */
+  source?: 'portal' | 'network' | 'firm';
+  unreadMessages?: number;
+  openRequest?: 'CANCEL_REQUEST' | 'CHANGE_REQUEST' | null;
+  /** Firma portalda fiyat gösteriyorsa: ürün kimliği → birim fiyat */
+  prices?: Record<string, { unitPrice: number; currency: string }> | null;
   product?: { id: string; name: string; code: string | null } | null;
   /** Gelen siparişte sevk edilmemiş kalan miktar ve onun hammadde kg'ı (reçete yoksa null) */
   remainingQty?: number | null; remainingKg?: number | null;
@@ -65,7 +80,7 @@ export type OrderShipment = {
 
 // Durum adımları ürün birimine göre (web ile aynı kural): taban 7 adım, hammadde vb. 4 adım
 export { isConfirmed, orderSteps, stageLabel, statusLabel } from '@shared/order-status';
-export const stepIndex = (status: string, unit?: string | null) => stepIndexOf(status, unit);
+export const stepIndex = stepIndexOf;
 
 export function statusTone(status: string, confirmedAt?: string | null): 'primary' | 'warning' | 'success' | 'danger' {
   if (status === 'CANCELLED') return 'danger';
@@ -75,9 +90,9 @@ export function statusTone(status: string, confirmedAt?: string | null): 'primar
   return 'warning';
 }
 
-/** Web portalındaki varsayılan beden aralığı (ürüne beden tanımlanmamışsa) */
-export const DEFAULT_SIZES = ['36', '37', '38', '39', '40', '41', '42', '43', '44', '45', '46'];
-export const sizesOf = (p: Pick<CatalogProduct, 'sizes'>) => (p.sizes?.length ? p.sizes : DEFAULT_SIZES);
+/** Ürünün numaraları / bedenleri; tanımlı değilse çiftte 36–46, diğer birimlerde S–XL (web ile aynı) */
+export const sizesOf = (p: { sizes?: string[] | null; unit?: string | null }) => (p.sizes?.length ? p.sizes : defaultSizes(p.unit));
+export const shoreOf = (p: Pick<CatalogProduct, 'unit' | 'shore'>) => p.shore ?? !isPairUnit(p.unit);
 
 /** Beden adetleri: boş/eksi/ondalık girişleri temizler, yalnızca 0'dan büyükleri tutar */
 export function cleanSizes(sizes: string[], raw: Record<string, string>): Record<string, number> {
@@ -91,20 +106,23 @@ export function cleanSizes(sizes: string[], raw: Record<string, string>): Record
 
 export const sumSizes = (d: Record<string, number>) => Object.values(d).reduce((s, v) => s + (Number(v) || 0), 0);
 
-/** Sepete eklenecek kalem; hata varsa mesaj döner. Çift: renk + beden adetleri; diğer birimler: miktar */
+/** Sepete eklenecek kalem; hata varsa mesaj döner. Bedenli ürün: beden adetleri (çiftte renk şart); diğerleri: miktar */
 export function cartItem(
   p: CatalogProduct, color: string, raw: Record<string, string>, qtyText = '', shore?: { level?: string; value?: string | number },
 ): OrderItem | string {
   const unit = orderUnit(p.unit);
-  if (!isPairUnit(unit)) {
+  if (!isSized(p)) {
     const quantity = cleanQuantity(qtyText, unit);
     if (quantity === null) return `Geçerli bir miktar girin (${unit}).`;
+    if (!shoreOf(p)) {
+      return { productId: p.id, productCode: p.code || '', productName: p.name, color: color.trim(), sizeDistribution: {}, totalQuantity: quantity, unit, quantity };
+    }
     // Hammaddede renk yok: shore seviyesi ve değeri
     const sh = cleanShore(shore?.level, shore?.value);
     if ('error' in sh) return sh.error;
     return { productId: p.id, productCode: p.code || '', productName: p.name, color: '', sizeDistribution: {}, totalQuantity: quantity, unit, quantity, ...sh };
   }
-  if (!color.trim()) return 'Renk girin.';
+  if (isPairUnit(unit) && !color.trim()) return 'Renk girin.';
   const sizeDistribution = cleanSizes(sizesOf(p), raw);
   const totalQuantity = sumSizes(sizeDistribution);
   if (totalQuantity === 0) return 'En az 1 adet girin.';
@@ -138,7 +156,7 @@ export function orderLines(o: PortalOrder): OrderItem[] {
 export function sizeSummary(d: Record<string, number>) {
   return Object.entries(d)
     .filter(([, q]) => Number(q) > 0)
-    .sort(([a], [b]) => a.localeCompare(b, 'tr', { numeric: true }))
+    .sort(([a], [b]) => compareSizes(a, b))
     .map(([s, q]) => `${s}×${q}`)
     .join(' · ');
 }

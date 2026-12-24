@@ -3,106 +3,282 @@
 import { hiddenByModule } from '@/lib/modules';
 import { useSession, signOut } from 'next-auth/react';
 import { canSeePage } from '@/lib/access';
+import { activeHref, buildNav, groupOf, navLinks, type NavItem, type NavLinkDef } from '@/lib/nav-groups';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
-  LayoutDashboard, Settings, Shield, Menu, X, ChevronLeft,
-  FileText, Users, Truck, BoxIcon, Receipt, Package, Landmark, ScrollText,
+  LayoutDashboard, Settings, Shield, Menu, X, ChevronLeft, ChevronRight,
+  Users, Truck, BoxIcon, Receipt, Package, Landmark, ScrollText, ShoppingCart, Wallet,
   UserCog, Calculator, Globe, Factory, ClipboardList, UserCheck, LifeBuoy, LogOut, Send, BarChart3, PackageOpen, FileCheck
 } from '@/app/components/icons';
-import { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useEffect, useId, useRef, useState } from 'react';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useLanguage } from '@/lib/i18n/language-context';
 import { BrandMark } from '@/app/components/brand-mark';
 
-type LinkItem = { href: string; label: string; icon: any; special?: boolean };
-type Section = { title?: string; links: LinkItem[] };
+const GROUP_ICONS: Record<string, any> = {
+  sales: Receipt, purchasing: ShoppingCart, production: BoxIcon, finance: Wallet, settings: Settings, admin: Shield,
+};
+// Doğrudan görünen satırların simgeleri (grup içindeki sayfalar simgesizdir; düz listede hepsi gerekir)
+const LINK_ICONS: Record<string, any> = {
+  '/dashboard': LayoutDashboard, '/customers': Users, '/invoices': Receipt, '/orders': ClipboardList, '/sevkiyat': Truck,
+  '/samples': PackageOpen, '/portal-admin': Globe, '/suppliers': Truck, '/purchases': ShoppingCart, '/purchases/incoming': FileCheck,
+  '/verilen-siparisler': Send, '/products': BoxIcon, '/hesaplayici': Calculator, '/materials': Package, '/maliyet': Calculator,
+  '/subcontractors': Factory, '/subcontractor-orders': Factory, '/accounts': Landmark, '/cek-portfolyo': ScrollText, '/makbuzlar': FileCheck,
+  '/personnel': UserCheck, '/raporlar': BarChart3, '/settings': Settings, '/settings/efatura': FileCheck, '/settings/users': UserCog,
+  '/logs': ClipboardList, '/admin/destek': LifeBuoy, '/admin': Shield,
+};
+const COLLAPSED_KEY = 'sidebar_collapsed';
+const FOCUS = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400';
+
+type ContentProps = {
+  main: NavItem[];
+  footer: NavItem[];
+  active: string | null;
+  collapsed?: boolean;
+  /** Telefondaki çekmece: satırlar daha yüksek, altta çıkış */
+  mobile?: boolean;
+  onNavigate?: () => void;
+  onClose?: () => void;
+  onToggleCollapsed?: () => void;
+};
+
+/** Grubun sayfaları: açık satırın altında ya da dar menünün yanındaki pencerede */
+function SubLinks({ links, active, mobile, onNavigate }: { links: NavLinkDef[]; active: string | null; mobile?: boolean; onNavigate?: () => void }) {
+  const { t } = useLanguage();
+  return (
+    <>
+      {links.map(l => {
+        const on = l.href === active;
+        return (
+          <Link
+            key={l.href}
+            href={l.href}
+            onClick={onNavigate}
+            aria-current={on ? 'page' : undefined}
+            className={`relative block rounded-lg px-3 ${mobile ? 'py-2.5 text-sm' : 'py-1.5 text-[13px]'} transition-colors ${FOCUS} ${
+              on
+                ? 'bg-brand-50 text-brand-800 font-semibold before:absolute before:-left-[9px] before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-full before:bg-brand-700'
+                : 'text-ink-600 hover:bg-ink-100 hover:text-ink-900'
+            }`}
+          >
+            {t('nav', l.label)}
+          </Link>
+        );
+      })}
+    </>
+  );
+}
+
+function NavContent({ main, footer, active, collapsed = false, mobile = false, onNavigate, onClose, onToggleCollapsed }: ContentProps) {
+  const { t } = useLanguage();
+  const reduce = useReducedMotion();
+  const uid = useId();
+  const activeGroup = groupOf([...main, ...footer], active);
+  // Bulunulan sayfanın grubu açık gelir; aynı anda tek grup açıktır
+  const [open, setOpen] = useState<string | null>(activeGroup);
+  useEffect(() => { setOpen(activeGroup); }, [activeGroup]);
+
+  // Dar menü: grubun sayfaları yandaki pencerede. Liste kaydığı için konum ekrana göre verilir.
+  const [fly, setFly] = useState<{ key: string; top?: number; bottom?: number } | null>(null);
+  const [tip, setTip] = useState<{ label: string; top: number } | null>(null);
+  const flyRef = useRef<HTMLDivElement>(null);
+  const flyButton = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => { setFly(null); setTip(null); }, [collapsed, active]);
+  useEffect(() => {
+    if (!fly) return;
+    flyRef.current?.querySelector('a')?.focus();
+    const close = (e: MouseEvent) => {
+      const el = e.target as Node;
+      if (!flyRef.current?.contains(el) && !flyButton.current?.contains(el)) setFly(null);
+    };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { setFly(null); flyButton.current?.focus(); } };
+    const gone = () => setFly(null);
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', key);
+    window.addEventListener('resize', gone);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', key);
+      window.removeEventListener('resize', gone);
+    };
+  }, [fly]);
+
+  const toggleGroup = (key: string, button: HTMLButtonElement) => {
+    if (!collapsed) { setOpen(o => (o === key ? null : key)); return; }
+    flyButton.current = button;
+    setTip(null);
+    const r = button.getBoundingClientRect();
+    setFly(f => (f?.key === key ? null
+      : r.top > window.innerHeight / 2 ? { key, bottom: window.innerHeight - r.bottom } : { key, top: r.top }));
+  };
+  const tipFor = (label: string) => collapsed ? {
+    onMouseEnter: (e: React.MouseEvent) => { const r = e.currentTarget.getBoundingClientRect(); setTip({ label, top: r.top + r.height / 2 }); },
+    onMouseLeave: () => setTip(null),
+  } : {};
+
+  const row = `relative w-full flex items-center gap-3 rounded-lg ${mobile ? 'py-3 text-[15px]' : 'py-2 text-[13.5px]'} transition-colors duration-150 ${FOCUS} ${collapsed ? 'justify-center px-0' : 'px-3'}`;
+  const iconSize = mobile ? 'w-[22px] h-[22px]' : 'w-[19px] h-[19px]';
+
+  const renderItem = (item: NavItem) => {
+    if (item.type === 'link') {
+      const Icon = LINK_ICONS[item.href] ?? ChevronRight;
+      const on = item.href === active;
+      const label = t('nav', item.label);
+      return (
+        <Link
+          key={item.href}
+          href={item.href}
+          onClick={onNavigate}
+          aria-current={on ? 'page' : undefined}
+          aria-label={collapsed ? label : undefined}
+          {...tipFor(label)}
+          className={`${row} ${on ? 'bg-brand-50 text-brand-800 font-semibold' : 'text-ink-700 font-medium hover:bg-ink-100 hover:text-ink-900'}`}
+        >
+          <Icon className={`${iconSize} flex-shrink-0 ${on ? 'text-brand-700' : 'text-ink-500'}`} weight={on ? 'fill' : 'regular'} />
+          {!collapsed && <span className="truncate">{label}</span>}
+        </Link>
+      );
+    }
+    const Icon = GROUP_ICONS[item.key] ?? BoxIcon;
+    const has = item.key === activeGroup;
+    const expanded = collapsed ? fly?.key === item.key : open === item.key;
+    const label = t('nav', item.label);
+    const panelId = `${uid}-${item.key}`;
+    return (
+      <div key={item.key}>
+        <button
+          type="button"
+          data-testid={`nav-group-${item.key}`}
+          aria-expanded={expanded}
+          aria-controls={expanded ? panelId : undefined}
+          aria-label={collapsed ? label : undefined}
+          onClick={e => toggleGroup(item.key, e.currentTarget)}
+          {...tipFor(label)}
+          className={`${row} ${has
+            ? `text-brand-800 font-semibold hover:bg-brand-50 ${!expanded || collapsed ? 'bg-brand-50' : ''}`
+            : `font-medium hover:bg-ink-100 hover:text-ink-900 ${expanded ? 'text-ink-900' : 'text-ink-700'} ${expanded && collapsed ? 'bg-ink-100' : ''}`}`}
+        >
+          <Icon className={`${iconSize} flex-shrink-0 ${has ? 'text-brand-700' : 'text-ink-500'}`} weight={has ? 'fill' : 'regular'} />
+          {!collapsed && (
+            <>
+              <span className="flex-1 text-left truncate">{label}</span>
+              <ChevronRight className={`w-3.5 h-3.5 flex-shrink-0 transition-transform duration-200 motion-reduce:transition-none ${has ? 'text-brand-400' : 'text-ink-400'} ${expanded ? 'rotate-90' : ''}`} />
+            </>
+          )}
+        </button>
+        {!collapsed && (
+          <AnimatePresence initial={false}>
+            {expanded && (
+              <motion.div
+                id={panelId}
+                role="group"
+                aria-label={label}
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: 'auto', opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={reduce ? { duration: 0 } : { duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                className="overflow-hidden"
+              >
+                <div className={`${mobile ? 'ml-[22px]' : 'ml-[21px]'} my-1 pl-2 mr-0.5 border-l border-ink-200 space-y-0.5`}>
+                  <SubLinks links={item.links} active={active} mobile={mobile} onNavigate={onNavigate} />
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        )}
+      </div>
+    );
+  };
+
+  const flyGroup = collapsed && fly ? [...main, ...footer].find(i => i.type === 'group' && i.key === fly.key) : undefined;
+
+  return (
+    <div className="flex flex-col h-full">
+      {/* Logo */}
+      <div className={`h-16 flex-shrink-0 flex items-center ${collapsed ? 'justify-center' : 'justify-between px-5'}`}>
+        <Link href="/dashboard" onClick={onNavigate} aria-label="SoleCost" className={`flex items-center gap-2.5 rounded-lg ${FOCUS}`}>
+          <BrandMark size={collapsed ? 36 : 34} />
+          {!collapsed && <span className="font-display text-[22px] font-semibold text-ink-900 tracking-tight">SoleCost</span>}
+        </Link>
+        {onToggleCollapsed && !collapsed && (
+          <button type="button" onClick={onToggleCollapsed} aria-label="Menüyü daralt" className={`p-1.5 -mr-1.5 rounded-lg text-ink-400 hover:text-ink-800 hover:bg-ink-100 transition-colors ${FOCUS}`}>
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+        )}
+        {onClose && (
+          <button type="button" onClick={onClose} aria-label="Menüyü kapat" className={`p-2 -mr-2 rounded-lg text-ink-400 hover:text-ink-800 ${FOCUS}`}>
+            <X className="w-5 h-5" />
+          </button>
+        )}
+      </div>
+
+      <div className="mx-4 flex-shrink-0 stitch text-ink-200" aria-hidden />
+      <nav aria-label={t('nav', 'menu')} onScroll={() => { setFly(null); setTip(null); }} className="flex-1 min-h-0 overflow-y-auto sidebar-scroll px-3 py-3 space-y-1">
+        {main.map(renderItem)}
+      </nav>
+
+      {/* Alt bölüm: ayarlar ve yönetim hep görünür */}
+      <div className={`flex-shrink-0 max-h-[55%] overflow-y-auto sidebar-scroll border-t border-ink-200/80 px-3 py-2 space-y-1 ${!footer.length && !mobile && !collapsed ? 'hidden' : ''}`}>
+        {footer.map(renderItem)}
+        {mobile && (
+          <button type="button" onClick={() => signOut({ callbackUrl: '/login' })} className={`${row} font-medium text-red-700 hover:bg-red-50`}>
+            <LogOut className={`${iconSize} flex-shrink-0`} />
+            <span>{t('nav', 'logout')}</span>
+          </button>
+        )}
+        {onToggleCollapsed && collapsed && (
+          <button type="button" onClick={onToggleCollapsed} aria-label="Menüyü genişlet" className={`${row} text-ink-400 hover:text-ink-800 hover:bg-ink-100`}>
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        )}
+      </div>
+
+      {flyGroup?.type === 'group' && fly && (
+        <motion.div
+          ref={flyRef}
+          id={`${uid}-${flyGroup.key}`}
+          role="group"
+          aria-label={t('nav', flyGroup.label)}
+          data-testid="nav-flyout"
+          initial={reduce ? false : { opacity: 0, x: -6 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ duration: 0.15 }}
+          style={{ top: fly.top, bottom: fly.bottom, left: 76 }}
+          className="fixed z-50 w-56 bg-white rounded-xl border border-ink-200 shadow-pop p-2 pl-3 space-y-0.5"
+        >
+          <p className="px-3 pt-1 pb-1.5 text-xs font-semibold text-ink-500">{t('nav', flyGroup.label)}</p>
+          <SubLinks links={flyGroup.links} active={active} onNavigate={() => { setFly(null); onNavigate?.(); }} />
+        </motion.div>
+      )}
+      {collapsed && tip && !fly && (
+        <span aria-hidden style={{ top: tip.top, left: 76 }} className="fixed z-50 -translate-y-1/2 bg-ink-900 text-ink-50 text-xs px-2 py-1 rounded-md whitespace-nowrap pointer-events-none shadow-lg">{tip.label}</span>
+      )}
+    </div>
+  );
+}
 
 export default function Sidebar() {
   const { data: session } = useSession() || {};
   const pathname = usePathname();
-  const [collapsed, setCollapsed] = useState(false);
+  // Menü her sayfada yeniden kurulur; daraltma tercihi bu tarayıcıda saklanır
+  const [collapsed, setCollapsed] = useState(() => {
+    try { return typeof window !== 'undefined' && localStorage.getItem(COLLAPSED_KEY) === '1'; } catch { return false; }
+  });
   const [mobileOpen, setMobileOpen] = useState(false);
   const { t } = useLanguage();
+  const toggleCollapsed = () => {
+    const next = !collapsed;
+    try { localStorage.setItem(COLLAPSED_KEY, next ? '1' : '0'); } catch {}
+    setCollapsed(next);
+  };
 
   const user = session?.user as any;
-  const isAdmin = user?.role === 'ADMIN';
-  const isOwner = user?.role === 'COMPANY_OWNER';
-  const isMaterial = user?.companyType === 'MATERIAL_SUPPLIER';
+  const { main, footer } = buildNav(user);
+  const content = { main, footer, active: activeHref(pathname, navLinks([...main, ...footer]).map(l => l.href)) };
 
   // Kapatılan modüller (Ayarlar → Kullandığım modüller) menüde görünmez; sayfa erişimi değişmez
-  const disabledModules: string[] = user?.disabledModules ?? [];
-  const canSee = (href: string) => canSeePage(user, href.split('?')[0]) && !hiddenByModule(disabledModules, href);
-
-  const sections: Section[] = [
-    {
-      links: [
-        { href: '/dashboard', label: t('nav', 'home'), icon: LayoutDashboard },
-        ...(isMaterial
-          ? [{ href: '/hesaplayici', label: t('nav', 'calculator'), icon: Calculator, special: true }]
-          : [{ href: '/maliyet', label: t('nav', 'costCalc'), icon: Calculator, special: true }]
-        ),
-      ],
-    },
-    {
-      title: t('nav', 'commercial'),
-      links: [
-        { href: '/customers', label: t('nav', 'customers'), icon: Users },
-        { href: '/suppliers', label: t('nav', 'suppliers'), icon: Truck },
-        { href: '/invoices', label: t('nav', 'sales'), icon: Receipt },
-        { href: '/purchases', label: t('nav', 'purchases'), icon: Package },
-        { href: '/purchases/incoming', label: t('nav', 'incomingInvoices'), icon: Receipt },
-        { href: '/raporlar', label: t('nav', 'reports'), icon: BarChart3 },
-      ],
-    },
-    {
-      // Gelen: müşterilerden (portal, bağlı SoleCost firmaları, elle) gelen siparişler — hammaddeci dahil herkes
-      // Verilen: bağlı SoleCost tedarikçilerine verilen siparişler
-      title: t('nav', 'ordersSection'),
-      links: [
-        { href: '/orders', label: t('nav', 'incomingOrders'), icon: ClipboardList },
-        { href: '/sevkiyat', label: t('nav', 'dispatch'), icon: Truck },
-        { href: '/verilen-siparisler', label: t('nav', 'networkOrders'), icon: Send },
-        { href: '/samples', label: t('nav', 'samples'), icon: PackageOpen },
-      ],
-    },
-    {
-      title: t('nav', 'stockAccounts'),
-      links: [
-        { href: '/products', label: t('nav', 'products'), icon: BoxIcon },
-        ...(!isMaterial ? [{ href: '/materials', label: t('nav', 'rawMaterials'), icon: Package }] : []),
-        { href: '/accounts', label: t('nav', 'accounts'), icon: Landmark },
-        { href: '/cek-portfolyo', label: t('nav', 'checkPortfolio'), icon: ScrollText },
-        { href: '/makbuzlar', label: t('nav', 'receipts'), icon: FileCheck },
-      ],
-    },
-    {
-      title: t('nav', 'operations'),
-      links: [
-        ...(!isMaterial ? [{ href: '/subcontractors', label: t('nav', 'subcontractors'), icon: Factory }] : []),
-        ...(!isMaterial ? [{ href: '/subcontractor-orders', label: t('nav', 'subcontractorOrders'), icon: Factory }] : []),
-        { href: '/personnel', label: t('nav', 'personnel'), icon: UserCheck },
-        ...(isAdmin || isOwner ? [{ href: '/portal-admin', label: t('nav', 'customerPortal'), icon: Globe }] : []),
-      ],
-    },
-    {
-      title: t('nav', 'system'),
-      links: [
-        { href: '/settings', label: t('nav', 'settings'), icon: Settings },
-        ...(isAdmin || isOwner ? [{ href: '/settings/efatura', label: 'E-Fatura Ayarları', icon: FileCheck }] : []),
-        ...(isAdmin || isOwner ? [{ href: '/settings/users', label: t('nav', 'users'), icon: UserCog }] : []),
-        ...(isAdmin ? [{ href: '/logs', label: t('nav', 'logs'), icon: ClipboardList }] : []),
-        ...(isAdmin ? [{ href: '/admin/destek', label: t('nav', 'supportAdmin'), icon: LifeBuoy }] : []),
-        ...(isAdmin ? [{ href: '/admin', label: t('nav', 'admin'), icon: Shield }] : []),
-      ],
-    },
-  ];
-
-  const isActive = (href: string) => {
-    if (href === '/quotes/new') return pathname === href || pathname?.startsWith('/quotes');
-    if (href === '/purchases' && pathname?.startsWith('/purchases/incoming')) return false;
-    return pathname === href || pathname?.startsWith(href + '/');
-  };
+  const canSee = (href: string) => canSeePage(user, href) && !hiddenByModule(user?.disabledModules, href);
 
   // Alt sekmeler (telefon): yalnız izinli sayfalar; kısıtlı profilde (usta, nakliyeci) kendi ekranları
   const bottomTabs = [
@@ -115,110 +291,12 @@ export default function Sidebar() {
     { href: '/sevkiyat', label: t('nav', 'dispatch'), icon: Truck },
   ].filter(tab => canSee(tab.href)).slice(0, 4);
 
-  const NavLink = ({ link }: { link: LinkItem }) => {
-    const Icon = link.icon;
-    const active = isActive(link.href);
-    return (
-      <div className="relative group">
-        <Link
-          href={link.href}
-          onClick={() => setMobileOpen(false)}
-          aria-current={active ? 'page' : undefined}
-          className={`relative flex items-center gap-3 px-3 py-[7px] rounded-md text-[13px] transition-colors duration-150 ${
-            link.special
-              ? active
-                ? 'bg-brand-700 text-white font-medium shadow-card'
-                : 'bg-brand-50 text-brand-700 font-medium ring-1 ring-inset ring-brand-100 hover:bg-brand-100'
-              : active
-                ? 'bg-brand-50/80 text-brand-800 font-semibold before:absolute before:left-[-8px] before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-r before:bg-brand-700'
-                : 'text-ink-600 hover:bg-ink-100 hover:text-ink-900'
-          } ${collapsed ? 'justify-center' : ''}`}
-        >
-          {Icon && <Icon className={`w-[18px] h-[18px] flex-shrink-0 ${active && !link.special ? 'text-brand-700' : ''}`} weight={active ? 'fill' : 'regular'} />}
-          {!collapsed && <span>{link.label}</span>}
-        </Link>
-        {collapsed && (
-          <span className="absolute left-full ml-2 top-1/2 -translate-y-1/2 bg-ink-900 text-ink-50 text-xs px-2 py-1 rounded whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-50 shadow-lg">
-            {link.label}
-          </span>
-        )}
-      </div>
-    );
-  };
-
-  const NavContent = () => (
-    <div className="flex flex-col h-full">
-      {/* Logo */}
-      <div className="h-16 px-4 flex items-center justify-between">
-        {!collapsed && (
-          <Link href="/dashboard" className="flex items-center gap-2.5">
-            <BrandMark size={34} />
-            <span className="font-display text-[22px] font-semibold text-ink-900 tracking-tight">SoleCost</span>
-          </Link>
-        )}
-        {collapsed && (
-          <Link href="/dashboard" className="mx-auto">
-            <BrandMark size={36} />
-          </Link>
-        )}
-        <button
-          onClick={() => setCollapsed(!collapsed)}
-          aria-label={collapsed ? 'Menüyü genişlet' : 'Menüyü daralt'}
-          className="text-ink-400 hover:text-ink-800 transition-colors hidden lg:block"
-        >
-          <ChevronLeft className={`w-5 h-5 transition-transform duration-300 ${collapsed ? 'rotate-180' : ''}`} />
-        </button>
-        <button onClick={() => setMobileOpen(false)} aria-label="Menüyü kapat" className="text-ink-400 hover:text-ink-800 lg:hidden">
-          <X className="w-5 h-5" />
-        </button>
-      </div>
-
-      {/* Nav */}
-      <div className="mx-4 stitch text-ink-200" aria-hidden />
-      <nav className="flex-1 overflow-y-auto sidebar-scroll py-2">
-        {sections.map((section, si) => {
-          const visibleLinks = section.links.filter(link => canSee(link.href));
-          if (visibleLinks.length === 0) return null;
-          return (
-            <div key={si}>
-              {section.title && !collapsed && (
-                <p className="section-title px-5 pt-4 pb-1.5 text-[10px]">
-                  {section.title}
-                </p>
-              )}
-              {section.title && collapsed && si > 0 && (
-                <div className="mx-3 my-2 border-t border-ink-200" />
-              )}
-              <div className="px-3 space-y-px">
-                {visibleLinks.map((link) => (
-                  <NavLink key={link.href} link={link} />
-                ))}
-              </div>
-            </div>
-          );
-        })}
-      </nav>
-
-      {/* Logout — shown only in mobile drawer */}
-      <div className="px-3 pb-3 border-t border-ink-200 pt-2 lg:hidden">
-        <button
-          onClick={() => signOut({ callbackUrl: '/login' })}
-          className="flex items-center gap-3 px-3 py-2 rounded-md text-[13px] font-medium text-red-700 hover:bg-red-50 transition-colors w-full"
-        >
-          <LogOut className="w-5 h-5 flex-shrink-0" />
-          <span>Çıkış Yap</span>
-        </button>
-      </div>
-
-    </div>
-  );
-
   return (
     <>
       {/* Mobile bottom nav */}
       <nav className="fixed bottom-0 left-0 right-0 z-40 lg:hidden bg-white/95 backdrop-blur border-t border-ink-200 flex pb-[env(safe-area-inset-bottom)]">
         {bottomTabs.map(tab => {
-          const active = isActive(tab.href);
+          const active = pathname === tab.href || !!pathname?.startsWith(tab.href + '/');
           return (
             <Link
               key={tab.href}
@@ -258,13 +336,13 @@ export default function Sidebar() {
       <AnimatePresence>
         {mobileOpen && (
           <motion.aside
-            initial={{ x: -280 }}
+            initial={{ x: -300 }}
             animate={{ x: 0 }}
-            exit={{ x: -280 }}
+            exit={{ x: -300 }}
             transition={{ type: 'spring', damping: 25 }}
-            className="fixed left-0 top-0 h-full w-[268px] bg-[#FDFCFA] border-r border-ink-200 z-50 lg:hidden shadow-pop"
+            className="fixed left-0 top-0 h-full w-[284px] bg-[#FDFCFA] border-r border-ink-200 z-50 lg:hidden shadow-pop"
           >
-            <NavContent />
+            <NavContent {...content} mobile onNavigate={() => setMobileOpen(false)} onClose={() => setMobileOpen(false)} />
           </motion.aside>
         )}
       </AnimatePresence>
@@ -272,11 +350,11 @@ export default function Sidebar() {
       {/* Desktop sidebar */}
       <aside
         data-testid="sidebar"
-        className={`hidden lg:block h-screen bg-[#FDFCFA] border-r border-ink-200 transition-all duration-300 flex-shrink-0 ${
+        className={`hidden lg:block h-screen bg-[#FDFCFA] border-r border-ink-200 transition-[width] duration-300 motion-reduce:transition-none flex-shrink-0 ${
           collapsed ? 'w-[68px]' : 'w-[250px]'
         }`}
       >
-        <NavContent />
+        <NavContent {...content} collapsed={collapsed} onToggleCollapsed={toggleCollapsed} />
       </aside>
     </>
   );

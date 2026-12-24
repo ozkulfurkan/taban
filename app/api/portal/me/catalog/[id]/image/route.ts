@@ -10,8 +10,8 @@ import { catalogVisibleWhere, productImageResponse } from '@/lib/product-image-s
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId || user.type !== 'portal') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId || user.type !== 'portal') return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const visible = await prisma.product.findFirst({ where: { id: params.id, ...catalogVisibleWhere(user.companyId, user.id) }, select: { id: true } });
-  if (!visible) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!visible) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
   return productImageResponse(visible.id);
 }

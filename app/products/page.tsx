@@ -3,7 +3,7 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import AppShell from '@/app/components/app-shell';
 import { useLanguage } from '@/lib/i18n/language-context';
-import { BoxIcon, Plus, Trash2, Loader2, Search, Globe, X, Check, Upload, Download, Tag, Pencil, AlertTriangle, BookOpen } from '@/app/components/icons';
+import { BoxIcon, Plus, Trash2, Loader2, Search, Globe, X, Check, Upload, Download, Tag, Pencil, AlertTriangle, BookOpen, Warehouse } from '@/app/components/icons';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { foldTr } from '@/lib/search';
@@ -207,23 +207,19 @@ export default function ProductsPage() {
             <p className="text-ink-500 text-sm">{products.length} {language === 'en' ? t('products', 'title').toLowerCase() : 'ürün'}</p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
-            <button onClick={() => setCatModalOpen(true)} className="flex items-center gap-1.5 px-3 py-2 border border-ink-200 bg-white hover:bg-ink-50 text-ink-600 rounded-lg text-sm font-medium transition-colors">
-              <Tag className="w-4 h-4" /> Kategoriler
-            </button>
-            <button onClick={downloadTemplate} className="flex items-center gap-1.5 px-3 py-2 border border-ink-200 bg-white hover:bg-ink-50 text-ink-600 rounded-lg text-sm font-medium transition-colors">
-              <Download className="w-4 h-4" /> Şablon
-            </button>
-            <button onClick={() => fileInputRef.current?.click()} disabled={importing} className="flex items-center gap-1.5 px-3 py-2 border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg text-sm font-medium transition-colors">
-              {importing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-              {importing ? 'İçe Aktarılıyor...' : 'Excel\'den İçe Aktar'}
-            </button>
             <input ref={fileInputRef} type="file" accept=".xlsx,.xls" className="hidden" onChange={handleImport} />
-            <Link href="/products/katalog" className="flex items-center gap-1.5 px-3 py-2 border border-brand-200 bg-brand-50 hover:bg-brand-100 text-brand-700 rounded-lg text-sm font-medium transition-colors" data-testid="open-catalog">
-              <BookOpen className="w-4 h-4" /> Katalog PDF
-            </Link>
             <Link href="/products/new" className="flex items-center gap-2 px-4 py-2 bg-brand-700 hover:bg-brand-800 text-white rounded-lg font-medium transition-colors shadow-sm text-sm">
               <Plus className="w-4 h-4" /> {t('products', 'newProduct')}
             </Link>
+            <Link href="/products/depolar" data-testid="open-depots" className="flex items-center gap-2 px-4 min-h-[40px] bg-white border border-ink-200 hover:bg-ink-50 text-ink-700 rounded-lg font-medium text-sm">
+              <Warehouse className="w-4 h-4" /> Depolar
+            </Link>
+            <MoreMenu text="Diğer" testId="products-more" items={[
+              { label: 'Kategoriler', icon: Tag, onClick: () => setCatModalOpen(true) },
+              { label: 'Katalog PDF', icon: BookOpen, testId: 'open-catalog', onClick: () => router.push('/products/katalog') },
+              { label: importing ? 'İçe aktarılıyor…' : "Excel'den içe aktar", icon: Upload, disabled: importing, onClick: () => fileInputRef.current?.click() },
+              { label: 'Boş Excel şablonu indir', icon: Download, onClick: downloadTemplate },
+            ]} />
           </div>
         </div>
 
@@ -299,7 +295,8 @@ export default function ProductsPage() {
                 </div>
                 <div className="text-right flex-shrink-0">
                   <p className="font-semibold text-brand-700 tabular-nums">{p.unitPrice.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <span className="text-xs font-normal text-ink-400">{p.currency}</span></p>
-                  <p className={`text-xs tabular-nums ${stockTextClass(p.stock)}`}>{fmtQty(p.stock)} {p.unit}</p>
+                  {p.trackStock === false ? <p className="text-xs text-ink-400">Hizmet</p>
+                    : <p className={`text-xs tabular-nums ${stockTextClass(p.stock)}`}>{fmtQty(p.stock)} {p.unit}</p>}
                 </div>
               </Link>
             ))}
@@ -347,9 +344,9 @@ export default function ProductsPage() {
                         <span className="text-xs font-normal text-ink-400 ml-1">{p.currency}</span>
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <span className={`font-medium tabular-nums ${stockTextClass(p.stock)}`}>
+                        {p.trackStock === false ? <span className="text-xs text-ink-400">Stok takibi yok</span> : <span className={`font-medium tabular-nums ${stockTextClass(p.stock)}`}>
                           {fmtQty(p.stock)} {p.unit}
-                        </span>
+                        </span>}
                       </td>
                       <td className="px-4 py-3 text-center" onClick={e => e.stopPropagation()}>
                         <button onClick={e => openPortalModal(e, p)} className="inline-flex items-center gap-1.5 group" title="Portal görünürlüğünü yönet">

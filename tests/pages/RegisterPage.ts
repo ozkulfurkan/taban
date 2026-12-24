@@ -13,11 +13,13 @@ export class RegisterPage {
   company() { return this.page.locator('#reg-company'); }
   email() { return this.page.locator('#reg-email'); }
   password() { return this.page.locator('#reg-password'); }
+  type(t: string) { return this.page.getByTestId(`company-type-${t}`); }
   submit() { return this.page.locator('form button[type="submit"]'); }
 
-  async register(name: string, companyName: string, email: string, password: string) {
+  async register(name: string, companyName: string, email: string, password: string, companyType = 'SOLE_MANUFACTURER') {
     await this.name().fill(name);
     await this.company().fill(companyName);
+    await this.type(companyType).click();
     await this.email().fill(email);
     await this.password().fill(password);
     await this.submit().click();

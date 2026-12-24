@@ -54,6 +54,7 @@ export default function NewIncomingOrder() {
     <OrderCatalog
       title={customer ? `${customer.name} · Sipariş` : 'Yeni sipariş'}
       catalogUrl="/api/products"
+      ownCatalog
       orderUrl="/api/orders"
       extraBody={{ customerId }}
       ordersKey="/api/orders"

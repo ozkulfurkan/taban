@@ -1,24 +1,34 @@
 // Satış / satış iadesi kaydı: fatura ekranı (/api/invoices) ve sevk fişi (lib/dispatch.ts) aynı kodu kullanır.
 // Belge numarası, kalem doğrulaması, ürün stoğu ve (taban üreticisinde) reçeteden hammadde düşümü burada.
+import { changeStock, depotShortages, readWarehouseId, WarehouseError } from '@/lib/warehouses';
+import type { Prisma } from '@prisma/client';
+import { deductsAtSale } from '@/lib/production';
+import { materialUsage } from '@/lib/material-needs';
 import { prisma } from '@/lib/prisma';
 import { nowUtc, parseDateInput, parseDocDate } from '@/lib/time';
 import { validateInvoiceInput } from '@/lib/invoice-input';
 import { nextDocumentNumber, documentYear } from '@/lib/doc-number';
+import { readCollection, writeCollection, type SaleCollection } from '@/lib/sale-collection';
 import { withSaleUnits } from './item-units';
 
 /** Proforma bu sırada başka bir satışa çevrilmiş: işlem geri alınır */
 class ProformaConvertedError extends Error {}
 
 export type SaleInvoiceResult =
-  | { ok: true; invoice: any; negativeStock: Array<{ id: string; name: string; code: string | null; stock: number; unit: string | null }> }
+  | { ok: true; invoice: any; collection: SaleCollection | null; negativeStock: Array<{ id: string; name: string; code: string | null; stock: number; unit: string | null }> }
   | { ok: false; error: string; status: number };
 
 /**
- * body: /api/invoices POST gövdesi ({ customerId, items, vatRate, date, currency, invoiceNo?, irsaliyeNo?, sevkTarihi?, notes?, isReturn?, proformaId? }).
+ * body: /api/invoices POST gövdesi ({ customerId, items, vatRate, date, currency, invoiceNo?, irsaliyeNo?, sevkTarihi?, notes?, isReturn?, proformaId?, collection? }).
+ * collection: satışla birlikte alınan peşin tahsilat (lib/sale-collection.ts); aynı işlemde yazılır.
  * proformaId: satış bir proformadan çevriliyor; bağ satışla aynı işlemde yazılır (ikinci kez çevrilemez).
  * Müşterinin para birimi kullanılır; farklı para birimi gelirse hata.
  */
-export async function createSaleInvoice(companyId: string, userId: string | null, body: any): Promise<SaleInvoiceResult> {
+export async function createSaleInvoice(
+  companyId: string, userId: string | null, body: any,
+  /** Satışla aynı işlemde çalışır; hata atarsa satış da yazılmaz (tekrarlayan satışın sıradaki günü) */
+  also?: (tx: Prisma.TransactionClient, invoiceId: string) => Promise<void>,
+): Promise<SaleInvoiceResult> {
   const { items = [], isReturn = false, ...rest } = body ?? {};
   if (!rest.customerId) return { ok: false, error: 'Müşteri seçilmedi', status: 400 };
 
@@ -40,6 +50,13 @@ export async function createSaleInvoice(companyId: string, userId: string | null
     return { ok: false, error: `${manualNo} numaralı fatura zaten var`, status: 409 };
   }
 
+  // Ürünün çıktığı (iadede girdiği) depo; boş: Ana Depo
+  let warehouseId: string | null;
+  try { warehouseId = (await readWarehouseId(prisma, companyId, rest.warehouseId ?? null)) ?? null; } catch (e) {
+    if (e instanceof WarehouseError) return { ok: false, error: e.message, status: e.status };
+    throw e;
+  }
+
   const proformaId = !isReturn && typeof rest.proformaId === 'string' && rest.proformaId ? rest.proformaId : null;
   const converted = { ok: false as const, error: 'Bu proforma zaten satışa çevrildi', status: 409 };
   if (proformaId) {
@@ -48,6 +65,9 @@ export async function createSaleInvoice(companyId: string, userId: string | null
     if (pf.invoiceId) return converted;
     if (pf.customerId !== rest.customerId) return { ok: false, error: 'Proforma başka bir müşteriye ait', status: 400 };
   }
+
+  const collect = await readCollection(prisma, companyId, isReturn ? null : rest.collection, total, rest.currency || 'USD');
+  if (!collect.ok) return { ok: false, error: collect.error, status: 400 };
 
   // Kaleme satış anındaki birim yazılır (raporlar)
   const linesWithUnit = await withSaleUnits(prisma, companyId, lines);
@@ -71,6 +91,7 @@ export async function createSaleInvoice(companyId: string, userId: string | null
         paidAmount: 0,
         status: 'PENDING',
         isReturn,
+        warehouseId,
         notes: rest.notes || null,
         createdById: userId || null,
         items: { create: linesWithUnit },
@@ -82,6 +103,8 @@ export async function createSaleInvoice(companyId: string, userId: string | null
       const claimed = await tx.proforma.updateMany({ where: { id: proformaId, companyId, invoiceId: null }, data: { invoiceId: created.id } });
       if (claimed.count !== 1) throw new ProformaConvertedError();
     }
+    if (also) await also(tx, created.id);
+    if (collect.value) await writeCollection(tx, companyId, collect.value, { customerId: rest.customerId, currency: created.currency, date: invoiceDate, invoiceNo: resolvedInvoiceNo });
     return created;
   });
   } catch (e) {
@@ -89,32 +112,20 @@ export async function createSaleInvoice(companyId: string, userId: string | null
     throw e;
   }
 
-  // Ürün stoğu
+  // Ürün stoğu (stok takibi kapalı hizmet kalemi değişmez)
   const productItems = lines.filter((i): i is typeof i & { productId: string } => !!i.productId);
-  await Promise.all(productItems.map(i => prisma.product.updateMany({
-    where: { id: i.productId, companyId },
-    data: { stock: { increment: isReturn ? i.quantity : -i.quantity } },
-  })));
+  if (productItems.length) await prisma.$transaction(async tx => {
+    for (const i of productItems) await changeStock(tx, companyId, { productId: i.productId }, isReturn ? i.quantity : -i.quantity, warehouseId);
+  });
 
-  // Otomatik hammadde stoğu düşümü (yalnızca taban üreticisinin satışlarında)
-  const company = await prisma.company.findUnique({ where: { id: companyId }, select: { companyType: true } });
-  if (productItems.length > 0 && !isReturn && company?.companyType !== 'MATERIAL_SUPPLIER') {
+  // Otomatik hammadde stoğu düşümü (yalnız reçeteyle üreten ve hammaddeyi üretim girişinde düşmeyen firmada)
+  const company = await prisma.company.findUnique({ where: { id: companyId }, select: { companyType: true, materialDeduction: true } });
+  if (productItems.length > 0 && !isReturn && deductsAtSale(company)) {
     const uniqueProductIds = Array.from(new Set(productItems.map(i => i.productId)));
     const products = await prisma.product.findMany({ where: { id: { in: uniqueProductIds }, companyId }, include: { parts: true } });
-    const materialMap = new Map<string, number>(); // materialId -> kg
-    for (const item of productItems) {
-      const product = products.find(p => p.id === item.productId);
-      if (!product) continue;
-      const partVariants: Array<{ partId: string; materialId: string }> = Array.isArray(item.partVariantsData) ? (item.partVariantsData as any) : [];
-      for (const part of product.parts) {
-        const matId = partVariants.find(pv => pv.partId === part.id)?.materialId ?? part.materialId;
-        if (!matId) continue;
-        const kgUsed = (part.gramsPerPiece * (1 + part.wasteRate / 100) * item.quantity) / 1000;
-        materialMap.set(matId, (materialMap.get(matId) || 0) + kgUsed);
-      }
-    }
-    const updates: Promise<any>[] = Array.from(materialMap.entries()).map(([materialId, kg]) =>
-      prisma.material.updateMany({ where: { id: materialId, companyId }, data: { stock: { decrement: kg } } }));
+    const used = materialUsage(productItems, id => products.find(p => p.id === id)?.parts);
+    const updates: Promise<any>[] = Array.from(used.entries()).map(([materialId, amount]) =>
+      prisma.material.updateMany({ where: { id: materialId, companyId }, data: { stock: { decrement: amount } } }));
     if (updates.length > 0) {
       updates.push(prisma.invoice.update({ where: { id: invoice.id }, data: { stockDeducted: true } }));
       await Promise.all(updates);
@@ -122,11 +133,11 @@ export async function createSaleInvoice(companyId: string, userId: string | null
   }
 
   // Stok eksiye düşebilir (satış engellenmez) ama kullanıcı uyarılır
-  const negativeStock = productItems.length && !isReturn
-    ? await prisma.product.findMany({
-        where: { id: { in: productItems.map(i => i.productId) }, companyId, stock: { lt: 0 } },
+  // Ek depo varsa seçilen deponun miktarına, yoksa toplam stoğa bakılır
+  const short = productItems.length && !isReturn ? await depotShortages(prisma, companyId, productItems, warehouseId) : [];
+  const negativeStock = short ??  await prisma.product.findMany({
+        where: { id: { in: productItems.map(i => i.productId) }, companyId, trackStock: true, stock: { lt: 0 } },
         select: { id: true, name: true, code: true, stock: true, unit: true },
-      })
-    : [];
-  return { ok: true, invoice, negativeStock };
+      });
+  return { ok: true, invoice, negativeStock, collection: collect.value };
 }

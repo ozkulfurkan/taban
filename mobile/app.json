@@ -2,7 +2,7 @@
   "expo": {
     "name": "SoleCost",
     "slug": "solecost",
-    "version": "1.0.9",
+    "version": "1.0.10",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "solecost",
@@ -53,8 +53,17 @@
         "expo-image-picker",
         {
           "photosPermission": "Ürün fotoğrafı eklemek için fotoğraflarınıza erişim gerekir.",
-          "cameraPermission": "Ürün fotoğrafı çekmek için kamera erişimi gerekir.",
+          "cameraPermission": "Ürün fotoğrafı çekmek ve koli barkodu okutmak için kamera erişimi gerekir.",
           "microphonePermission": false
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Ürün fotoğrafı çekmek ve koli barkodu okutmak için kamera erişimi gerekir.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": true
         }
       ],
       "expo-sharing",

@@ -11,7 +11,7 @@ import { idsMatching } from '@/lib/search-db';
 
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
   if (!user.companyId) return NextResponse.json([]);
 
@@ -61,9 +61,9 @@ export async function GET(req: NextRequest) {
 
 async function create(req: NextRequest) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
-  if (!user.companyId) return NextResponse.json({ error: 'No company' }, { status: 400 });
+  if (!user.companyId) return NextResponse.json({ error: 'Firma bulunamadı.' }, { status: 400 });
 
   const body = await req.json();
   const { items = [], isReturn = false, ...rest } = body;
@@ -90,6 +90,11 @@ async function create(req: NextRequest) {
     detail: `${isReturn ? 'İade faturası' : 'Fatura'} oluşturuldu — ${invoice.invoiceNo}`,
     meta: { total: invoice.total, currency: invoice.currency },
     ip: getIp(req),
+  });
+  if (r.collection) await logAction({
+    companyId: user.companyId, userId: user.id, userName: user.name, action: 'CREATE', entity: 'Payment', entityId: invoice.id,
+    detail: `Peşin tahsilat — ${invoice.invoiceNo} · ${r.collection.method} ${r.collection.amount} ${invoice.currency}`,
+    meta: { amount: r.collection.amount, currency: invoice.currency, method: r.collection.method }, ip: getIp(req),
   });
   return NextResponse.json({ ...invoice, stockWarnings: r.negativeStock });
   } catch (err: any) {

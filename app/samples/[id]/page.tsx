@@ -1,6 +1,7 @@
 'use client';
 
 // Numune detayı: alıcı, kalemler, gönderim bilgisi, durum işlemleri, geri bildirim, siparişe / müşteriye çevirme.
+import { companyProfile } from '@/lib/company-profile';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -27,7 +28,7 @@ export default function SampleDetailPage({ params }: { params: { id: string } })
   const router = useRouter();
   const { data: session } = useSession();
   const user = session?.user as any;
-  const material = user?.companyType === 'MATERIAL_SUPPLIER';
+  const material = companyProfile(user?.companyType).calculator;
   const canWrite = user?.role !== 'VIEWER';
   const canDelete = canWrite && user?.role !== 'EDITOR';
   const [s, setS] = useState<any>(null);
@@ -101,7 +102,7 @@ export default function SampleDetailPage({ params }: { params: { id: string } })
 
   const allowed = ACTIONS.filter(a => transition(s, a.action).ok);
   const total = s.items.reduce((a: number, i: any) => a + i.quantity, 0);
-  const unit = s.items[0]?.unit ?? (material ? 'kg' : 'çift');
+  const unit = s.items[0]?.unit ?? (material ? 'kg' : companyProfile(user?.companyType).defaultUnit);
   const btn = { primary: 'btn-primary', secondary: 'btn-secondary', danger: 'btn-danger' };
 
   if (editing) {
@@ -110,7 +111,7 @@ export default function SampleDetailPage({ params }: { params: { id: string } })
         <div className="space-y-4 max-w-5xl">
           <BackLink href={`/samples/${s.id}`} label={s.no} />
           <h1 className="page-title">{s.no} düzenle</h1>
-          <SampleForm initial={formFromSample(s)} material={material} busy={busy} error={error} submitLabel="Kaydet" onSubmit={saveEdit} />
+          <SampleForm initial={formFromSample(s)} material={material} defaultUnit={companyProfile(user?.companyType).defaultUnit} busy={busy} error={error} submitLabel="Kaydet" onSubmit={saveEdit} />
           <button type="button" className="btn-ghost" onClick={() => setEditing(false)}>Vazgeç</button>
         </div>
       </AppShell>

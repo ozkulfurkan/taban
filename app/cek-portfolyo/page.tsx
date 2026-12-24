@@ -454,7 +454,7 @@ export default function CekPortfoyuPage() {
         <div className="flex gap-2">
           <input value={search} onChange={e => setSearch(e.target.value)} placeholder={t('checks', 'searchPlaceholder')}
             className="flex-1 px-4 py-2 border border-ink-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-brand-600 bg-white" />
-          <button onClick={load} className="flex items-center gap-2 px-4 py-2 bg-ink-600 hover:bg-ink-700 text-white rounded-lg text-sm">
+          <button onClick={load} aria-label="Yenile" title="Yenile" className="flex items-center gap-2 px-4 py-2 bg-ink-600 hover:bg-ink-700 text-white rounded-lg text-sm">
             <RefreshCw className="w-4 h-4" />
           </button>
         </div>

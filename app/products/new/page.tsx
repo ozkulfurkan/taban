@@ -1,5 +1,9 @@
 'use client';
 
+import DepotSelect, { useDepots } from '@/app/components/depot-select';
+import ProductOptions from '@/app/components/product-options';
+import SizeListInput from '@/app/components/size-list-input';
+import { isSized } from '@/lib/sizes';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
@@ -8,21 +12,26 @@ import { Loader2 } from '@/app/components/icons';
 import { fromPriceInput, blockDot, normalizePriceInput } from '@/lib/price-input';
 import DecimalInput from '@/app/components/decimal-input';
 import BackLink from '@/app/components/back-link';
+import { saveRecord } from '@/lib/post-record';
 import Link from 'next/link';
+import UnitSelect from '@/app/components/unit-select';
+import { companyProfile } from '@/lib/company-profile';
 
 const CURRENCIES = ['USD', 'EUR', 'TRY'];
 
 export default function NewProductPage() {
   const router = useRouter();
   const { data: session } = useSession();
-  const companyType = (session?.user as any)?.companyType ?? 'SOLE_MANUFACTURER';
-  const isMaterial = companyType === 'MATERIAL_SUPPLIER';
+  const profile = companyProfile((session?.user as any)?.companyType);
 
+  const depots = useDepots();
+  const [depotId, setDepotId] = useState('');
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const [categories, setCategories] = useState<any[]>([]);
   const [form, setForm] = useState({
     name: '', code: '', gtip: '', description: '',
-    unit: isMaterial ? 'kg' : 'çift',
+    unit: profile.defaultUnit,
     unitPrice: '', currency: 'TRY', stock: '', notes: '',
     categoryId: '',
   });
@@ -31,12 +40,16 @@ export default function NewProductPage() {
     fetch('/api/product-categories').then(r => r.json()).then(d => setCategories(Array.isArray(d) ? d : []));
   }, []);
 
-  // Sync unit default when session loads
+  // Oturum sonradan yüklenince seçili gelen birim firma tipine göre ayarlanır; kullanıcının seçimi ezilmez
+  const [unitTouched, setUnitTouched] = useState(false);
   useEffect(() => {
-    if (isMaterial) setForm(f => ({ ...f, unit: f.unit === 'çift' ? 'kg' : f.unit }));
-  }, [isMaterial]);
+    if (!unitTouched) setForm(f => ({ ...f, unit: profile.defaultUnit }));
+  }, [profile.defaultUnit, unitTouched]);
 
-  const UNITS = isMaterial ? ['kg', 'ton', 'lt', 'adet'] : ['çift', 'adet', 'kg', 'metre', 'paket'];
+  const [sized, setSized] = useState<boolean | null>(null);
+  const [trackStock, setTrackStock] = useState(true);
+  const [pack, setPack] = useState({ unit: '', size: '' });
+  const [sizes, setSizes] = useState<string[]>([]);
 
   const set = (field: string, val: string) => setForm(prev => ({ ...prev, [field]: val }));
 
@@ -44,20 +57,18 @@ export default function NewProductPage() {
     e.preventDefault();
     if (!form.name.trim()) return;
     setSaving(true);
-    try {
-      const res = await fetch('/api/products', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...form,
-          unitPrice: fromPriceInput(form.unitPrice),
-          categoryId: form.categoryId || null,
-        }),
-      });
-      const data = await res.json();
-      if (data.id) router.replace('/products/' + data.id + '?edit=true&created=1');
-    } catch (e) { console.error(e); }
-    finally { setSaving(false); }
+    setSaveError('');
+    const r = await saveRecord('/api/products', {
+      ...form,
+      unitPrice: fromPriceInput(form.unitPrice),
+      categoryId: form.categoryId || null,
+      // Seçilmediyse boş gider: çift bedenli, diğer birimler bedensiz sayılır
+      warehouseId: depotId || null,
+      ...(profile.productOptions ? { sized, trackStock, packUnit: pack.unit || null, packSize: pack.size || null, sizes: isSized({ unit: form.unit, sized }) ? sizes : [], ...(trackStock ? {} : { stock: '0' }) } : {}),
+    });
+    if (r.ok) { router.replace(`/products/${r.id}?edit=true&created=1`); return; }
+    setSaveError(r.error);
+    setSaving(false);
   };
 
   return (
@@ -68,19 +79,20 @@ export default function NewProductPage() {
           <h1 className="page-title">Yeni Ürün</h1>
         </div>
 
+        {saveError && <div role="alert" className="bg-red-50 border border-red-200 text-red-700 rounded-lg px-3 py-2.5 text-sm">{saveError}</div>}
         <form onSubmit={handleSubmit} className="bg-white rounded-xl shadow-card p-6 space-y-4 border border-ink-200/80">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="sm:col-span-2">
               <label className="block text-xs font-medium text-ink-600 mb-1">Ürün Adı *</label>
-              <input required value={form.name} onChange={e => set('name', e.target.value)} placeholder={isMaterial ? 'ör. 701 Krep Termogranül' : 'ör. Campus Taban'} className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" />
+              <input required value={form.name} onChange={e => set('name', e.target.value)} placeholder={`ör. ${profile.examples.name}`} className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" />
             </div>
             <div>
               <label className="block text-xs font-medium text-ink-600 mb-1">Ürün Kodu</label>
-              <input value={form.code} onChange={e => set('code', e.target.value)} placeholder={isMaterial ? 'ör. GRN-001' : 'ör. TBN-001'} className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" />
+              <input value={form.code} onChange={e => set('code', e.target.value)} placeholder={`ör. ${profile.examples.code}`} className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" />
             </div>
             <div>
               <label className="block text-xs font-medium text-ink-600 mb-1">GTİP</label>
-              <input value={form.gtip} onChange={e => set('gtip', e.target.value)} placeholder="ör. 6406.20.10.00.00 (ihraç kayıtlı fatura için)" inputMode="numeric" className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" data-testid="product-gtip" />
+              <input value={form.gtip} onChange={e => set('gtip', e.target.value)} placeholder={`${profile.shore ? 'ör. 6406.20.10.00.00' : '12 haneli kod'} (ihraç kayıtlı fatura için)`} inputMode="numeric" className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" data-testid="product-gtip" />
             </div>
             <div>
               <label className="block text-xs font-medium text-ink-600 mb-1">Kategori</label>
@@ -91,9 +103,8 @@ export default function NewProductPage() {
             </div>
             <div>
               <label className="block text-xs font-medium text-ink-600 mb-1">Birim</label>
-              <select value={form.unit} onChange={e => set('unit', e.target.value)} className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none bg-white">
-                {UNITS.map(u => <option key={u} value={u}>{u}</option>)}
-              </select>
+              <UnitSelect value={form.unit} units={profile.units} testid="product-unit" onChange={u => { setUnitTouched(true); set('unit', u); }}
+                className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none bg-white" />
             </div>
             <div>
               <label className="block text-xs font-medium text-ink-600 mb-1">Birim Fiyat</label>
@@ -105,10 +116,22 @@ export default function NewProductPage() {
                 {CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}
               </select>
             </div>
-            <div>
-              <label className="block text-xs font-medium text-ink-600 mb-1">Mevcut Stok {isMaterial ? `(${form.unit})` : ''}</label>
+            {trackStock && <div>
+              <label className="block text-xs font-medium text-ink-600 mb-1">Mevcut Stok {profile.type === 'SOLE_MANUFACTURER' ? '' : `(${form.unit})`}</label>
               <DecimalInput step="any" min="0" value={form.stock} onChange={e => set('stock', e.target.value)} placeholder="0" className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" />
-            </div>
+            </div>}
+            {trackStock && parseFloat(form.stock) > 0 && <DepotSelect depots={depots} value={depotId} onChange={setDepotId} label="Mevcut stok hangi depoda?" testId="product-depot" />}
+            {profile.productOptions && (
+              <div className="sm:col-span-2 space-y-3 rounded-lg border border-ink-200 p-3">
+                <ProductOptions unit={form.unit} sized={sized} trackStock={trackStock} onSized={setSized} onTrackStock={setTrackStock} pack={pack} onPack={setPack} />
+                {isSized({ unit: form.unit, sized }) && (
+                  <div>
+                    <p className="text-xs font-medium text-ink-600 mb-1">Bedenler</p>
+                    <SizeListInput value={sizes} onChange={setSizes} general />
+                  </div>
+                )}
+              </div>
+            )}
             <div className="sm:col-span-2">
               <label className="block text-xs font-medium text-ink-600 mb-1">Açıklama</label>
               <textarea value={form.description} onChange={e => set('description', e.target.value)} rows={2} className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none resize-none" />

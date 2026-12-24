@@ -1,4 +1,4 @@
-import { Stack, useLocalSearchParams, useSegments } from 'expo-router';
+import { Stack, router, useLocalSearchParams, useSegments } from 'expo-router';
 
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -11,28 +11,32 @@ import { money } from '@/core/format';
 import { useTheme } from '@/hooks/use-theme';
 import { useApi } from '@/core/query';
 import { round2 } from '@shared/money';
+import { shownLine } from '@shared/pack';
+import { buysProducts } from '@shared/company-profile';
+import { unitFromCode } from '@shared/units';
+import { useProfile } from '@/core/auth';
 
 type Purchase = {
   id: string; invoiceNo: string | null; date: string; currency: string; isReturn: boolean; total: number; notes: string | null;
   supplier: { id: string; name: string };
+  warehouse?: { id: string; name: string } | null;
   incomingDocument?: {
     id: string; documentNo: string; matchedAt: string | null; lines: InvoiceLine[] | null;
     /** Faturaya bağlı gelen e-irsaliyeler (G-34) */
     despatches?: { id: string; documentNo: string }[];
   } | null;
   purchaseMaterials: {
-    kgAmount: number; pricePerKg: number | null; unit?: string | null;
+    kgAmount: number; pricePerKg: number | null; unit?: string | null; entered?: unknown;
     material?: { name: string; unit?: string | null } | null; product?: { name: string; code?: string | null } | null; subcontractor?: { name: string } | null;
   }[];
 };
 
 type InvoiceLine = { i: number; name: string; code: string | null; qty: number; unitCode: string | null; net: number; match?: { action: string } };
 
-const UNIT: Record<string, string> = { KGM: 'kg', GRM: 'gr', TNE: 'ton', LTR: 'lt', MTR: 'metre', CMT: 'cm', MTK: 'm²', C62: 'adet', NIU: 'adet', H87: 'adet', PA: 'paket', PR: 'çift' };
-
 /** Gelen e-faturanın kalemleri (salt okunur); hammaddeye eşleştirme web'den yapılır */
 function InvoiceLines({ doc, currency }: { doc: NonNullable<Purchase['incomingDocument']>; currency: string }) {
   const c = useTheme();
+  const goods = buysProducts(useProfile().type);
   if (!doc.lines?.length) return null;
   const matched = !!doc.matchedAt;
   return (
@@ -43,14 +47,14 @@ function InvoiceLines({ doc, currency }: { doc: NonNullable<Purchase['incomingDo
             <View style={{ flex: 1, minWidth: 0 }}>
               <T style={{ fontWeight: '500' }}>{l.name}</T>
               <T variant="small">
-                {money(l.qty, '').trim().replace(/,00$/, '')} {UNIT[(l.unitCode || '').toUpperCase()] ?? l.unitCode ?? ''}
+                {money(l.qty, '').trim().replace(/,00$/, '')} {unitFromCode(l.unitCode) ?? l.unitCode ?? ''}
                 {matched ? (l.match?.action === 'skip' || !l.match ? ' · stok dışı' : ' · stoğa girdi') : ''}
               </T>
             </View>
             <T variant="money">{money(l.net, currency)}</T>
           </View>
         ))}
-        {!matched ? <T variant="small" style={{ paddingVertical: 8 }}>Kalemleri hammaddeye eşleştirmek için web’de alış detayını açın.</T> : null}
+        {!matched ? <T variant="small" style={{ paddingVertical: 8 }}>Kalemleri {goods ? 'ürünle' : 'hammaddeye'} eşleştirmek için web’de alış detayını açın.</T> : null}
       </Card>
     </Section>
   );
@@ -101,14 +105,16 @@ export default function PurchaseDetail() {
           partyName: p.supplier.name,
           partyHref: `/cariler/supplier/${p.supplier.id}`,
           currency: p.currency,
-          lines: p.purchaseMaterials.map(m => ({
+          depot: p.warehouse?.name,
+          primary: p.isReturn ? undefined : <Button title="Ödeme yap" icon="arrowUp" testID="purchase-pay" onPress={() => router.push(`/cariler/supplier/${p.supplier.id}/hareket`)} />,
+          lines: p.purchaseMaterials.map(m => {
+            const l = shownLine({ quantity: m.kgAmount, unitPrice: m.pricePerKg, unit: m.material ? m.unit || m.material.unit || 'kg' : m.unit, entered: m.entered });
+            return {
             code: m.product?.code,
             description: [m.material?.name ?? m.product?.name ?? '', m.subcontractor ? `(${m.subcontractor.name} deposuna)` : ''].filter(Boolean).join(' '),
-            quantity: m.kgAmount,
-            unit: m.material ? m.unit || m.material.unit || 'kg' : undefined,
-            unitPrice: m.pricePerKg,
-            total: round2(m.kgAmount * (m.pricePerKg ?? 0)),
-          })),
+            quantity: l.quantity, unit: l.unit || undefined, unitPrice: l.unitPrice ?? null, total: round2(l.quantity * (l.unitPrice ?? 0)),
+            };
+          }),
           subtotal: Math.abs(p.total),
           total: Math.abs(p.total),
           notes: p.notes,

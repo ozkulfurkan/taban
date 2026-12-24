@@ -49,6 +49,8 @@ export type HomeAccess = {
   /** Usta / nakliyeci: yalnız izinli sayfaların kutucukları; cari, kasa, stok, fiyat görünmez */
   restricted: boolean;
   materialSupplier: boolean;
+  /** Reçetesi ve hesaplayıcısı olmayan firma (alım-satım, hizmet): Maliyet Hesaplama kutucuğu yok */
+  noCosting?: boolean;
   moduleOff: (key: string) => boolean;
 };
 
@@ -60,11 +62,12 @@ export function visibleGroups(a: HomeAccess): TileGroup[] {
     // Numune ve sevk fişi: sipariş düzenleme izni de yeter (web /api/dispatches ile aynı)
     || ((p === 'samples' || p === 'sevkiyat') && a.pages.includes('orders'));
   const canCost = a.owner || a.materialSupplier || a.pages.includes('products');
+  const costing = canCost && !a.noCosting;
   const visible = (t: Tile) => {
     if (t.module && a.moduleOff(t.module)) return false;
-    if (t.testID === 'home-cost' && !canCost) return false;
+    if (t.testID === 'home-cost' && !costing) return false;
     if (a.restricted) return !!t.page && has(t.page);
     return !t.page || a.owner || has(t.page);
   };
-  return HOME_GROUPS.map(g => ({ ...g, tiles: g.tiles.filter(visible) })).filter(g => g.tiles.length);
+  return HOME_GROUPS.map(g => ({ ...g, title: a.noCosting && g.title === 'Ürün ve üretim' ? 'Ürün ve stok' : g.title, tiles: g.tiles.filter(visible) })).filter(g => g.tiles.length);
 }

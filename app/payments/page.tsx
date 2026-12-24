@@ -35,8 +35,8 @@ export default function PaymentsPage() {
   // Toplamlar para birimine göre ayrı gösterilir (TL ile USD toplanmaz)
   const fmtTotals = (type: string) => {
     const list = totals.filter(x => x.type === type && x.amount);
-    if (!list.length) return '0,00';
-    return list.map(x => `${x.amount.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${x.currency}`).join(' · ');
+    if (!list.length) return ['0,00'];
+    return list.map(x => `${x.amount.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${x.currency}`);
   };
 
   return (
@@ -50,21 +50,21 @@ export default function PaymentsPage() {
         {/* Summary */}
         <div className="grid grid-cols-2 gap-4">
           <div className="bg-white rounded-xl shadow-card p-4 flex items-center gap-3 border border-ink-200/80">
-            <div className="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center">
+            <div className="hidden sm:flex w-10 h-10 rounded-xl bg-emerald-100 items-center justify-center">
               <ArrowDownCircle className="w-5 h-5 text-emerald-600" />
             </div>
             <div>
               <p className="text-xs text-ink-500">{t('payments', 'totalReceived')}</p>
-              <p className="text-lg font-bold text-emerald-600">{fmtTotals('RECEIVED')}</p>
+              {fmtTotals('RECEIVED').map(x => <p key={x} className="text-base sm:text-lg font-bold text-emerald-600 tabular-nums whitespace-nowrap">{x}</p>)}
             </div>
           </div>
           <div className="bg-white rounded-xl shadow-card p-4 flex items-center gap-3 border border-ink-200/80">
-            <div className="w-10 h-10 rounded-xl bg-red-100 flex items-center justify-center">
+            <div className="hidden sm:flex w-10 h-10 rounded-xl bg-red-100 items-center justify-center">
               <ArrowUpCircle className="w-5 h-5 text-red-500" />
             </div>
             <div>
               <p className="text-xs text-ink-500">{t('payments', 'totalPaid')}</p>
-              <p className="text-lg font-bold text-red-500">{fmtTotals('PAID')}</p>
+              {fmtTotals('PAID').map(x => <p key={x} className="text-base sm:text-lg font-bold text-red-500 tabular-nums whitespace-nowrap">{x}</p>)}
             </div>
           </div>
         </div>
@@ -82,7 +82,22 @@ export default function PaymentsPage() {
           </div>
         ) : (
           <div className="bg-white rounded-xl shadow-card overflow-hidden border border-ink-200/80">
-            <table className="w-full text-sm">
+            {/* Telefonda kart: tablo sığmıyor, tutar görünmüyordu */}
+            <ul className="sm:hidden divide-y divide-ink-100" data-testid="payments-cards">
+              {payments.map(p => (
+                <li key={p.id} className="flex items-start justify-between gap-3 px-4 py-3">
+                  <span className="min-w-0">
+                    <span className="block font-medium text-ink-900 break-words">{p.customer?.name ?? p.supplier?.name ?? '—'}</span>
+                    <span className="block text-xs text-ink-500 mt-0.5">{[new Date(p.date).toLocaleDateString('tr-TR'), p.type === 'RECEIVED' ? t('payments', 'collection') : t('payments', 'payment'), p.method, p.invoice?.invoiceNo].filter(Boolean).join(' · ')}</span>
+                  </span>
+                  <span className={`font-semibold whitespace-nowrap tabular-nums ${p.type === 'RECEIVED' ? 'text-emerald-600' : 'text-red-500'}`}>
+                    {p.type === 'RECEIVED' ? '+' : '-'}{p.amount.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    <span className="text-xs font-normal text-ink-400 ml-1">{p.currency}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <table className="hidden sm:table w-full text-sm">
               <thead>
                 <tr className="bg-ink-50 border-b text-xs font-semibold text-ink-500 uppercase tracking-wide">
                   <th className="px-4 py-3 text-left">{t('common', 'date')}</th>

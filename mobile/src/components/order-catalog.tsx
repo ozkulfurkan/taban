@@ -15,14 +15,20 @@ import { Spacing } from '@/constants/theme';
 import { api } from '@/core/api';
 import { afterDialog, confirm, notify } from '@/core/dialog';
 import { formatDate } from '@/core/format';
-import { DEFAULT_SHORE_LEVEL, DEFAULT_SHORE_VALUE, SHORE_LEVELS, SHORE_NOTE, cartItem, formatQty, isPairUnit, orderBody, orderUnit, sizeSummary, sizesOf, unitDecimals, variantText, type CatalogProduct, type OrderItem } from '@/core/portal';
+import { DEFAULT_SHORE_LEVEL, DEFAULT_SHORE_VALUE, SHORE_LEVELS, SHORE_NOTE, cartItem, isPairUnit, orderBody, orderUnit, shoreOf, sizeSummary, sizesOf, unitDecimals, variantText, type CatalogProduct, type OrderItem } from '@/core/portal';
 import { formatAmountInput } from '@/core/amount';
 import { clearDraft, loadDraft, saveDraft } from '@/core/order-draft';
 import { bump, cartFromOrder, cartKey, fillRange, lastOrderText, type CartRow } from '@/core/order-quick';
+import { priceText } from '@/core/portal-orders';
 import { useApi } from '@/core/query';
 import { useTheme } from '@/hooks/use-theme';
 import { matchesText } from '@shared/search';
+import { usesShore } from '@shared/shore';
+import { isSized, sizeWord } from '@shared/sizes';
+import { useProfile } from '@/core/auth';
 import { recentFirst, type RecentProduct } from '@shared/recent-products';
+import { useT } from '@/core/i18n';
+import { localeOf, unitIn } from '@/core/i18n-core';
 
 // Katalog ve sepet: ürün seç → renk + beden adetleri → sepete ekle → siparişi gönder.
 // Web portalındaki gibi sepet tek bir paket sipariş olarak gönderilir.
@@ -31,6 +37,8 @@ export type CatalogProps = {
   catalogUrl: string;
   /** Siparişin gönderileceği adres */
   orderUrl: string;
+  /** Firmanın kendi kataloğu (personel siparişi): shore firma tipine göre sorulur; diğer kataloglarda sunucu bildirir */
+  ownCatalog?: boolean;
   title?: string;
   /** Gönderilen siparişten sonra yenilenecek liste (React Query anahtarı) */
   ordersKey: string;
@@ -58,12 +66,19 @@ export type CatalogProps = {
 type LastOrder = { id: string; customerId?: string | null; createdAt: string; totalQuantity: number; unit?: string | null; productId?: string | null; color?: string | null; sizeDistribution?: Record<string, unknown> | null; orderItems?: unknown };
 
 // Katalog ve sepet: portal müşterisi ve bağlı SoleCost tedarikçisine sipariş veren firma ortak kullanır
-export function OrderCatalog({ catalogUrl, orderUrl, title = 'Katalog', ordersKey, detailHref, extraBody, sentTitle = 'Siparişiniz alındı', solesUrl, mapUrl, onCreated, lastOrderUrl, draftKey, recentUrl, notice }: CatalogProps) {
+export function OrderCatalog({ catalogUrl, orderUrl, ownCatalog, title: titleProp, ordersKey, detailHref, extraBody, sentTitle: sentProp, solesUrl, mapUrl, onCreated, lastOrderUrl, draftKey, recentUrl, notice }: CatalogProps) {
+  const t = useT();
+  const title = titleProp ?? t('Katalog');
+  const sentTitle = sentProp ?? t('Siparişiniz alındı');
   const c = useTheme();
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
   const q = useApi<CatalogProduct[] | { products: CatalogProduct[] }>(catalogUrl);
-  const products: CatalogProduct[] = useMemo(() => (Array.isArray(q.data) ? q.data : q.data?.products ?? []), [q.data]);
+  const profile = useProfile();
+  const products: CatalogProduct[] = useMemo(() => {
+    const list = Array.isArray(q.data) ? q.data : q.data?.products ?? [];
+    return ownCatalog ? list.map(p => ({ ...p, shore: usesShore(p.unit, profile.type) })) : list;
+  }, [q.data, ownCatalog, profile.type]);
   // Katalogda en az bir fotoğraf varsa satırlarda görsel sütunu gösterilir (hiç yoksa liste eskisi gibi sade)
   const hasImages = products.some(p => p.imageUpdatedAt);
   const [search, setSearch] = useState('');
@@ -87,11 +102,11 @@ export function OrderCatalog({ catalogUrl, orderUrl, title = 'Katalog', ordersKe
   const copyLast = () => {
     if (!lastOrder) return;
     const r = cartFromOrder(lastOrder, products);
-    if (!r.items.length) return notify('Getirilemedi', 'Son siparişteki ürünler katalogda yok.', 'error');
-    if (cartUnitOf(cart) && cartUnitOf(cart) !== r.items[0].unit) return notify('Getirilemedi', `Sepette ${cartUnitOf(cart)} birimli ürün var; önce sepeti gönderin ya da boşaltın.`, 'error');
+    if (!r.items.length) return notify(t('Getirilemedi'), t('Son siparişteki ürünler katalogda yok.'), 'error');
+    if (cartUnitOf(cart) && cartUnitOf(cart) !== r.items[0].unit) return notify(t('Getirilemedi'), t('Sepette {u} birimli ürün var; önce sepeti gönderin ya da boşaltın.', { u: unitIn(t.lang, cartUnitOf(cart)) }), 'error');
     setCart(cs => [...cs, ...r.items]);
     setCheckout(true);
-    if (r.skipped) notify('Bazı kalemler gelmedi', `${r.skipped} kalemin ürünü katalogda yok ya da birimi farklı.`);
+    if (r.skipped) notify(t('Bazı kalemler gelmedi'), t('{n} kalemin ürünü katalogda yok ya da birimi farklı.', { n: r.skipped }));
   };
   const recentQ = useApi<RecentProduct[]>(recentUrl ?? null, undefined, { retry: false });
   const recent = useMemo(() => (Array.isArray(recentQ.data) ? recentQ.data : []), [recentQ.data]);
@@ -101,32 +116,32 @@ export function OrderCatalog({ catalogUrl, orderUrl, title = 'Katalog', ordersKe
   const listHeader = (
     <View style={{ padding: 16, paddingBottom: 8, gap: 12 }}>
       {Platform.OS === 'web' ? (
-        <Field label="Ara" value={search} onChangeText={setSearch} placeholder="Model kodu veya adı" testID="catalog-search" />
+        <Field label={t('Ara')} value={search} onChangeText={setSearch} placeholder={profile.productOptions ? t('Ürün kodu veya adı') : t('Model kodu veya adı')} testID="catalog-search" />
       ) : null}
       {notice}
       {recent.length && !term && mode === 'products' ? (
-        <T variant="small" style={{ fontWeight: '600' }} testID="catalog-recent-head">Son aldıkları üstte</T>
+        <T variant="small" style={{ fontWeight: '600' }} testID="catalog-recent-head">{t('Son aldıkları üstte')}</T>
       ) : null}
       {solesUrl && mapUrl ? (
-        <Segmented value={mode} onChange={setMode} options={[{ value: 'products', label: 'Ürünler' }, { value: 'soles', label: 'Tabanlarım' }]} />
+        <Segmented value={mode} onChange={setMode} options={[{ value: 'products', label: t('Ürünler') }, { value: 'soles', label: profile.terms.mine }]} />
       ) : null}
       {draft ? (
         <View style={[styles.note, { borderColor: c.warning, backgroundColor: c.card }]} testID="order-draft">
-          <T style={{ fontWeight: '600' }}>Yarım kalan sipariş var</T>
-          <T variant="small">{draft.items.length} kalem · {formatQty(draft.items.reduce((a, i) => a + i.totalQuantity, 0), draft.items[0]?.unit)} · {formatDate(new Date(draft.at).toISOString())}</T>
+          <T style={{ fontWeight: '600' }}>{t('Yarım kalan sipariş var')}</T>
+          <T variant="small">{t('{n} kalem', { n: draft.items.length })} · {t.qty(draft.items.reduce((a, i) => a + i.totalQuantity, 0), draft.items[0]?.unit)} · {formatDate(new Date(draft.at).toISOString())}</T>
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Button title="Devam et" icon="check" style={{ flex: 1 }} testID="order-draft-resume"
+            <Button title={t('Devam et')} icon="check" style={{ flex: 1 }} testID="order-draft-resume"
               onPress={() => { setCart(draft.items); setDate(draft.date); setNotes(draft.notes); setDraft(null); setCheckout(true); }} />
-            <Button title="Sil" icon="trash" variant="secondary" style={{ flex: 1 }} testID="order-draft-discard"
+            <Button title={t('Sil')} icon="trash" variant="secondary" style={{ flex: 1 }} testID="order-draft-discard"
               onPress={() => { if (draftKey) clearDraft(draftKey); setDraft(null); }} />
           </View>
         </View>
       ) : null}
       {lastOrder && !draft ? (
         <View style={[styles.note, { borderColor: c.border, backgroundColor: c.card }]} testID="order-last">
-          <T variant="small">Son siparişi ({formatDate(lastOrder.createdAt)})</T>
+          <T variant="small">{t('Son siparişi ({d})', { d: formatDate(lastOrder.createdAt) })}</T>
           <T style={{ fontWeight: '600' }} numberOfLines={2}>{lastOrderText(lastOrder, products)}</T>
-          <Button title="Aynısını getir" icon="plus" variant="secondary" onPress={copyLast} testID="order-copy-last" />
+          <Button title={t('Aynısını getir')} icon="plus" variant="secondary" onPress={copyLast} testID="order-copy-last" />
         </View>
       ) : null}
     </View>
@@ -150,10 +165,10 @@ export function OrderCatalog({ catalogUrl, orderUrl, title = 'Katalog', ordersKe
     if (sent.current || draftKey) {
       setLeaving(true);
       repeat();
-      if (!sent.current) notify('Taslak saklandı', 'Bu müşteriye yeni siparişte kaldığınız yerden devam edersiniz.', 'success');
+      if (!sent.current) notify(t('Taslak saklandı'), t('Bu müşteriye yeni siparişte kaldığınız yerden devam edersiniz.'), 'success');
       return;
     }
-    void confirm('Sepet boşaltılsın mı?', 'Gönderilmemiş sepetteki ürünler silinecek.', 'Çık', true)
+    void confirm(t('Sepet boşaltılsın mı?'), t('Gönderilmemiş sepetteki ürünler silinecek.'), t('Çık'), true)
       .then(ok => {
         if (!ok) return;
         setLeaving(true);
@@ -166,7 +181,7 @@ export function OrderCatalog({ catalogUrl, orderUrl, title = 'Katalog', ordersKe
       <Stack.Screen
         options={{
           title,
-          headerSearchBarOptions: { placeholder: 'Model ara', onChangeText: e => setSearch(e.nativeEvent.text), hideWhenScrolling: false, placement: 'stacked' },
+          headerSearchBarOptions: { placeholder: profile.productOptions ? t('Ürün ara') : t('Model ara'), onChangeText: e => setSearch(e.nativeEvent.text), hideWhenScrolling: false, placement: 'stacked' },
         }}
       />
       <View style={{ flex: 1, backgroundColor: c.background }}>
@@ -185,7 +200,7 @@ export function OrderCatalog({ catalogUrl, orderUrl, title = 'Katalog', ordersKe
           ListEmptyComponent={
             q.isLoading ? <Loading /> : q.error
               ? <ErrorState message={(q.error as Error).message} onRetry={() => { void q.refetch(); }} />
-              : <Empty message={term ? 'Aramaya uyan model yok.' : 'Katalogda henüz ürün yok. Firmanızla iletişime geçin.'} />
+              : <Empty message={term ? t('Aramaya uyan model yok.') : t('Katalogda henüz ürün yok. Firmanızla iletişime geçin.')} />
           }
           renderItem={({ item }) => {
             const inCart = cart.filter(i => i.productId === item.id).reduce((s, i) => s + i.totalQuantity, 0);
@@ -201,13 +216,13 @@ export function OrderCatalog({ catalogUrl, orderUrl, title = 'Katalog', ordersKe
                   testID={`catalog-${item.id}`}
                   title={item.code ? `${item.code} · ${item.name}` : item.name}
                   subtitle={item.purchased
-                    ? `Daha önce aldınız · ${formatDate(item.purchased.lastAt)}${item.purchased.count > 1 ? ` · ${item.purchased.count} kez` : ''}`
+                    ? t('Daha önce aldınız · {d}', { d: formatDate(item.purchased.lastAt) }) + (item.purchased.count > 1 ? t(' · {n} kez', { n: item.purchased.count }) : '')
                     : recentMap.has(item.id)
-                    ? `Son aldı · ${formatDate(recentMap.get(item.id)!.lastDate)}${recentMap.get(item.id)!.count > 1 ? ` · ${recentMap.get(item.id)!.count} kez` : ''}`
-                    : item.description || (isPairUnit(item.unit) ? `Beden ${sizesOf(item)[0]}–${sizesOf(item).at(-1)}` : `Birim: ${orderUnit(item.unit)}`)}
-                  right={inCart ? formatQty(inCart, item.unit) : undefined}
-                  rightSub={inCart ? 'sepette' : undefined}
-                  rightColor={c.primary}
+                    ? t('Son aldı · {d}', { d: formatDate(recentMap.get(item.id)!.lastDate) }) + (recentMap.get(item.id)!.count > 1 ? t(' · {n} kez', { n: recentMap.get(item.id)!.count }) : '')
+                    : item.description || (isSized(item) ? t('Beden {a}–{b}', { a: sizesOf(item)[0], b: sizesOf(item).at(-1) ?? '' }) : t('Birim: {u}', { u: unitIn(t.lang, item.unit) }))}
+                  right={inCart ? t.qty(inCart, item.unit) : item.price ? priceText(item.price, localeOf(t.lang)) : undefined}
+                  rightSub={inCart ? t('sepette') : item.price ? unitIn(t.lang, item.unit, 1) : undefined}
+                  rightColor={inCart ? c.primary : undefined}
                   onPress={() => setActive(item)}
                 />
                 </View>
@@ -220,10 +235,10 @@ export function OrderCatalog({ catalogUrl, orderUrl, title = 'Katalog', ordersKe
         {cart.length ? (
           <View style={[styles.cartBar, { backgroundColor: c.card, borderTopColor: c.border, paddingBottom: insets.bottom + 12 }]}>
             <View style={{ flex: 1 }}>
-              <T style={{ fontWeight: '700' }} testID="cart-summary">{cart.length} kalem · {formatQty(total, cartUnit)}</T>
-              <T variant="small">Sepeti gözden geçirip gönderin</T>
+              <T style={{ fontWeight: '700' }} testID="cart-summary">{t('{n} kalem', { n: cart.length })} · {t.qty(total, cartUnit)}</T>
+              <T variant="small">{t('Sepeti gözden geçirip gönderin')}</T>
             </View>
-            <Button title="Sepet" icon="cart" onPress={() => setCheckout(true)} testID="cart-open" />
+            <Button title={t('Sepet')} icon="cart" onPress={() => setCheckout(true)} testID="cart-open" />
           </View>
         ) : null}
       </View>
@@ -256,7 +271,7 @@ export function OrderCatalog({ catalogUrl, orderUrl, title = 'Katalog', ordersKe
             // Son sipariş kutusu bir sonraki yeni siparişte bu siparişi göstersin
             if (lastOrderUrl) await qc.invalidateQueries({ queryKey: [lastOrderUrl] });
             router.replace(detailHref(order.id) as any);
-            notify(sentTitle, `${order.orderNo} · ${formatQty(total, cartUnit)}`);
+            notify(sentTitle, `${order.orderNo} · ${t.qty(total, cartUnit)}`);
           }}
         />
       ) : null}
@@ -277,10 +292,18 @@ function BottomSheet({ title, subtitle, onClose, children, testID }: { title: st
 }
 
 function AddToCart({ product, cartUnit, onAdd, onClose }: { product: CatalogProduct; cartUnit?: string; onAdd: (i: OrderItem) => void; onClose: () => void }) {
+  const t = useT();
   const c = useTheme();
   const sizes = sizesOf(product);
   const unit = orderUnit(product.unit);
   const pair = isPairUnit(unit);
+  const sized = isSized(product);
+  const shore = shoreOf(product);
+  const word = t.lang === 'en' ? 'size' : sizeWord(unit);
+  const shown = unitIn(t.lang, unit);
+  // S, M, L ya da 38/40 gibi bedenlerde harf klavyesi açılır
+  const numeric = sizes.every(s => /^\d+$/.test(s));
+  const findSize = (v: string) => sizes.find(s => s.toLocaleUpperCase('tr-TR') === v.trim().toLocaleUpperCase('tr-TR'));
   const [color, setColor] = useState('');
   const [shoreLevel, setShoreLevel] = useState<string>(DEFAULT_SHORE_LEVEL);
   const [shoreValue, setShoreValue] = useState(String(DEFAULT_SHORE_VALUE));
@@ -294,50 +317,51 @@ function AddToCart({ product, cartUnit, onAdd, onClose }: { product: CatalogProd
   const sum = sizes.reduce((s, sz) => s + (parseInt(raw[sz] || '0', 10) || 0), 0);
   const fill = () => {
     const n = parseInt(each, 10);
-    if (!(n > 0)) return setError('Her numaraya kaç çift yazılacağını girin.');
-    if (!sizes.includes(from.trim()) || !sizes.includes(to.trim())) return setError(`Numara ${sizes[0]}–${sizes.at(-1)} arasında olmalı.`);
-    setRaw(r => fillRange(sizes, r, from.trim(), to.trim(), n));
+    if (!(n > 0)) return setError(t(pair ? 'Her numaraya kaç {u} yazılacağını girin.' : 'Her bedene kaç {u} yazılacağını girin.', { u: shown }));
+    const a = findSize(from), b = findSize(to);
+    if (!a || !b) return setError(t(pair ? 'Numara {a}–{b} arasında olmalı.' : 'Beden {a}–{b} arasında olmalı.', { a: sizes[0], b: sizes.at(-1) ?? '' }));
+    setRaw(r => fillRange(sizes, r, a, b, n));
     setError('');
   };
-  const rangeInput = (value: string, onChange: (v: string) => void, label: string, testID: string) => (
-    <TextInput value={value} onChangeText={v => { onChange(v.replace(/\D/g, '').slice(0, 6)); setError(''); }} keyboardType="number-pad"
+  const rangeInput = (value: string, onChange: (v: string) => void, label: string, testID: string, digits = numeric) => (
+    <TextInput value={value} onChangeText={v => { onChange((digits ? v.replace(/\D/g, '') : v).slice(0, 10)); setError(''); }} keyboardType={digits ? 'number-pad' : 'default'} autoCapitalize="characters"
       accessibilityLabel={label} testID={testID} placeholderTextColor={c.textMuted}
       style={[styles.rangeInput, { color: c.text, borderColor: c.border, backgroundColor: c.background }]} />
   );
 
   const add = () => {
     // Sepette tek birim: farklı birimli ürünler ayrı siparişte gönderilir
-    if (cartUnit && cartUnit !== unit) return setError(`Sepette ${cartUnit} birimli ürün var. ${unit} birimli ürünü ayrı bir siparişte gönderin.`);
+    if (cartUnit && cartUnit !== unit) return setError(t('Sepette {a} birimli ürün var. {b} birimli ürünü ayrı bir siparişte gönderin.', { a: unitIn(t.lang, cartUnit), b: shown }));
     const r = cartItem(product, color, raw, qty, { level: shoreLevel, value: shoreValue });
-    if (typeof r === 'string') return setError(r);
+    if (typeof r === 'string') return setError(t(r));
     onAdd(r);
   };
 
   return (
-    <BottomSheet title={product.code ? `${product.code} · ${product.name}` : product.name} subtitle={product.description || undefined} onClose={onClose} testID="add-to-cart">
-      {pair ? (
-        <PartColorPicker colors={product.colors ?? []} slots={colorSlots(product)} onChange={v => { setColor(v); setError(''); }} testID="cart-color" />
+    <BottomSheet title={product.code ? `${product.code} · ${product.name}` : product.name} subtitle={[product.price ? t('{p} / {u} (KDV hariç)', { p: priceText(product.price, localeOf(t.lang)), u: unitIn(t.lang, unit, 1) }) : '', product.description].filter(Boolean).join(' · ') || undefined} onClose={onClose} testID="add-to-cart">
+      {!shore ? product.trackStock === false ? null : (
+        <PartColorPicker optional={!pair} colors={product.colors ?? []} slots={colorSlots(product)} onChange={v => { setColor(v); setError(''); }} testID="cart-color" />
       ) : (
         // Hammaddede renk yok: shore seviyesi + değeri (varsayılan 65, ±2)
         <View style={{ gap: 8 }} testID="cart-shore">
-          <T variant="label">Shore</T>
-          <Segmented value={shoreLevel} onChange={v => { setShoreLevel(v); setError(''); }} options={SHORE_LEVELS.map(l => ({ value: l, label: l }))} />
-          <Field label="Shore değeri" value={shoreValue} onChangeText={v => { setShoreValue(v.replace(/\D/g, '').slice(0, 3)); setError(''); }}
+          <T variant="label">{t('Shore')}</T>
+          <Segmented value={shoreLevel} onChange={v => { setShoreLevel(v); setError(''); }} options={SHORE_LEVELS.map(l => ({ value: l, label: t(l) }))} />
+          <Field label={t('Shore değeri')} value={shoreValue} onChangeText={v => { setShoreValue(v.replace(/\D/g, '').slice(0, 3)); setError(''); }}
             keyboardType="number-pad" testID="cart-shore-value" />
-          <T variant="small">{SHORE_NOTE}</T>
+          <T variant="small">{t(SHORE_NOTE)}</T>
         </View>
       )}
-      {pair ? <View style={{ gap: 8 }}>
-        <T variant="label">Beden adetleri (çift)</T>
+      {sized ? <View style={{ gap: 8 }}>
+        <T variant="label">{t('Beden adetleri ({u})', { u: shown })}</T>
         {/* D-2: aralığı tek seferde doldur */}
         <View style={styles.range} testID="size-range">
-          {rangeInput(from, setFrom, 'Başlangıç numarası', 'size-range-from')}
-          <T variant="small">ile</T>
-          {rangeInput(to, setTo, 'Bitiş numarası', 'size-range-to')}
-          <T variant="small">arası her numaradan</T>
-          {rangeInput(each, setEach, 'Her numaraya çift', 'size-range-each')}
-          <Button title="Doldur" variant="secondary" onPress={fill} testID="size-range-fill" />
-          {sum ? <Button title="Temizle" variant="ghost" onPress={() => setRaw({})} testID="size-clear" /> : null}
+          {rangeInput(from, setFrom, pair ? t('Başlangıç numarası') : t('İlk beden'), 'size-range-from')}
+          <T variant="small">{t('ile')}</T>
+          {rangeInput(to, setTo, pair ? t('Bitiş numarası') : t('Son beden'), 'size-range-to')}
+          <T variant="small">{t(pair ? 'arası her numaradan' : 'arası her bedenden')}</T>
+          {rangeInput(each, setEach, t(pair ? 'Her numaraya {u}' : 'Her bedene {u}', { u: shown }), 'size-range-each', true)}
+          <Button title={t('Doldur')} variant="secondary" onPress={fill} testID="size-range-fill" />
+          {sum ? <Button title={t('Temizle')} variant="ghost" onPress={() => setRaw({})} testID="size-clear" /> : null}
         </View>
         <View style={styles.sizes}>
           {sizes.map(sz => (
@@ -345,7 +369,7 @@ function AddToCart({ product, cartUnit, onAdd, onClose }: { product: CatalogProd
               <T variant="small" style={{ textAlign: 'center', fontWeight: '600' }}>{sz}</T>
               {/* D-1: büyük − / + düğmeleri; kutuya elle de yazılır */}
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 4 }}>
-                <Pressable onPress={() => { setRaw(r => bump(r, sz, -1)); setError(''); }} hitSlop={4} accessibilityRole="button" accessibilityLabel={`${sz} numara azalt`}
+                <Pressable onPress={() => { setRaw(r => bump(r, sz, -1)); setError(''); }} hitSlop={4} accessibilityRole="button" accessibilityLabel={t('{x} azalt', { x: `${sz} ${word}` })}
                   testID={`size-minus-${sz}`} style={[styles.stepBtn, { borderColor: c.border }]}>
                   <T style={{ fontSize: 18, fontWeight: '700' }}>−</T>
                 </Pressable>
@@ -355,11 +379,11 @@ function AddToCart({ product, cartUnit, onAdd, onClose }: { product: CatalogProd
                   keyboardType="number-pad"
                   placeholder="0"
                   placeholderTextColor={c.textMuted}
-                  accessibilityLabel={`${sz} beden adet`}
+                  accessibilityLabel={t('{x} beden adet', { x: sz })}
                   testID={`size-${sz}`}
                   style={[styles.sizeInput, { color: c.text, flex: 1, width: undefined }]}
                 />
-                <Pressable onPress={() => { setRaw(r => bump(r, sz, 1)); setError(''); }} hitSlop={4} accessibilityRole="button" accessibilityLabel={`${sz} numara artır`}
+                <Pressable onPress={() => { setRaw(r => bump(r, sz, 1)); setError(''); }} hitSlop={4} accessibilityRole="button" accessibilityLabel={t('{x} artır', { x: `${sz} ${word}` })}
                   testID={`size-plus-${sz}`} style={[styles.stepBtn, { borderColor: c.border }]}>
                   <T style={{ fontSize: 18, fontWeight: '700' }}>+</T>
                 </Pressable>
@@ -369,7 +393,7 @@ function AddToCart({ product, cartUnit, onAdd, onClose }: { product: CatalogProd
         </View>
       </View> : (
         <Field
-          label={`Miktar (${unit})`}
+          label={t('Miktar ({u})', { u: shown })}
           value={qty}
           onChangeText={v => { setQty(formatAmountInput(v, unitDecimals(unit))); setError(''); }}
           keyboardType={unitDecimals(unit) ? 'decimal-pad' : 'number-pad'}
@@ -378,7 +402,7 @@ function AddToCart({ product, cartUnit, onAdd, onClose }: { product: CatalogProd
         />
       )}
       {error ? <T color={c.danger} testID="cart-error">{error}</T> : null}
-      <Button title={pair ? (sum ? `Sepete ekle · ${sum} çift` : 'Sepete ekle') : 'Sepete ekle'} icon="plus" onPress={add} testID="cart-add" />
+      <Button title={sized && sum ? t('Sepete ekle · {x}', { x: t.qty(sum, unit) }) : t('Sepete ekle')} icon="plus" onPress={add} testID="cart-add" />
     </BottomSheet>
   );
 }
@@ -390,6 +414,7 @@ function Checkout({ orderUrl, extraBody, items, date, onDate: setDate, notes, on
   date: string; onDate: (v: string) => void; notes: string; onNotes: (v: string) => void;
   onSent: (o: { id: string; orderNo: string }) => void;
 }) {
+  const t = useT();
   const c = useTheme();
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -397,38 +422,38 @@ function Checkout({ orderUrl, extraBody, items, date, onDate: setDate, notes, on
 
   const send = async () => {
     setError('');
-    if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return setError('Termin tarihi geçersiz.');
+    if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return setError(t('Termin tarihi geçersiz.'));
     setSaving(true);
     try {
       const order = await api<{ id: string; orderNo: string }>(orderUrl, { method: 'POST', body: { ...orderBody(items, date, notes), ...extraBody } });
       onSent(order);
     } catch (e: any) {
-      setError(e?.message || 'Sipariş gönderilemedi');
+      setError(e?.message || t('Sipariş gönderilemedi'));
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <BottomSheet title="Sepet" subtitle={`${items.length} kalem · ${formatQty(total, items[0]?.unit)}`} onClose={onClose} testID="checkout">
+    <BottomSheet title={t('Sepet')} subtitle={`${t('{n} kalem', { n: items.length })} · ${t.qty(total, items[0]?.unit)}`} onClose={onClose} testID="checkout">
       <View style={[styles.box, { borderColor: c.border }]}>
         {items.map((i, idx) => (
           <View key={i.key} style={[styles.cartRow, idx > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }]}>
             <View style={{ flex: 1, minWidth: 0 }}>
               <T style={{ fontWeight: '600' }} numberOfLines={1}>{[i.productCode || i.productName, variantText(i)].filter(Boolean).join(' · ')}</T>
-              {isPairUnit(i.unit) ? <T variant="small" numberOfLines={2}>{sizeSummary(i.sizeDistribution)}</T> : null}
+              {sizeSummary(i.sizeDistribution) ? <T variant="small" numberOfLines={2}>{sizeSummary(i.sizeDistribution)}</T> : null}
             </View>
-            <T style={{ fontWeight: '700' }}>{formatQty(i.totalQuantity, i.unit)}</T>
-            <Pressable onPress={() => onRemove(i.key)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Kalemi sil" testID={`cart-remove-${idx}`}>
-              <T color={c.danger}>Sil</T>
+            <T style={{ fontWeight: '700' }}>{t.qty(i.totalQuantity, i.unit)}</T>
+            <Pressable onPress={() => onRemove(i.key)} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('Kalemi sil')} testID={`cart-remove-${idx}`}>
+              <T color={c.danger}>{t('Sil')}</T>
             </Pressable>
           </View>
         ))}
       </View>
-      <DateField label="İstenen termin" value={date} onChange={setDate} optional placeholder="İsteğe bağlı" minimumDate={new Date()} testID="checkout-date" />
-      <Field label="Not" value={notes} onChangeText={setNotes} placeholder="İsteğe bağlı" multiline style={{ minHeight: 60, paddingTop: 12 }} testID="checkout-notes" />
+      <DateField label={t('İstenen termin')} value={date} onChange={setDate} optional placeholder={t('İsteğe bağlı')} minimumDate={new Date()} testID="checkout-date" />
+      <Field label={t('Not')} value={notes} onChangeText={setNotes} placeholder={t('İsteğe bağlı')} multiline style={{ minHeight: 60, paddingTop: 12 }} testID="checkout-notes" />
       {error ? <T color={c.danger} testID="checkout-error">{error}</T> : null}
-      <Button title={`Siparişi gönder · ${formatQty(total, items[0]?.unit)}`} onPress={send} loading={saving} testID="checkout-send" />
+      <Button title={t('Siparişi gönder · {x}', { x: t.qty(total, items[0]?.unit) })} onPress={send} loading={saving} testID="checkout-send" />
     </BottomSheet>
   );
 }

@@ -6,6 +6,8 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Icon } from './icon';
 import { LineEditor, type Catalog } from './line-editor';
 import { Picker } from './picker';
+import { CashCard, EMPTY_CASH, cashBody, cashProblem, type CashDraft } from './cash-card';
+import { DepotChips } from './chips';
 import { DateField } from './date-field';
 import { Button, Card, Field, Screen, Section, Segmented, T } from './ui';
 import { api } from '@/core/api';
@@ -13,6 +15,7 @@ import { confirm, notify } from '@/core/dialog';
 import {
   DOC_TITLE, EDIT_TITLE, invoiceBody, isPurchaseKind, purchaseBody, totalsOf, validateLines, type DocKind, type FormLine,
 } from '@/core/documents';
+import type { Depot } from '@/core/depots';
 import { isoDay, money } from '@/core/format';
 import { proformaBody, type ProformaTerms } from '@/core/proforma';
 import { useApi } from '@/core/query';
@@ -33,6 +36,8 @@ type Party = { id: string; name: string; currency?: string; isForeign?: boolean 
 // Kalem ve cari seçimi RN Modal ile açıldığı için bu ekran native modal olarak sunulmaz
 // (iOS, native modal ekranın üstünde ikinci bir modal göstermiyor).
 export type EditDoc = {
+  /** Kayıttaki depo; boş: Ana Depo */
+  depot?: Depot | null;
   id: string; partyId: string; currency: string; date: string; dueDate: string; vatRate: number; notes: string; lines: FormLine[];
 };
 
@@ -69,6 +74,8 @@ export function NewDocument({ kind, initialPartyId, edit, prefill, proforma, onS
   const [paymentTerms, setPaymentTerms] = useState(saved?.paymentTerms ?? '');
   const [deliveryTerms, setDeliveryTerms] = useState(saved?.deliveryTerms ?? '');
   const [pickedLang, setPickedLang] = useState<ProformaLang | null>(saved?.language ?? null);
+  const [depot, setDepot] = useState(edit?.depot?.id ?? '');
+  const [cash, setCash] = useState<CashDraft>(EMPTY_CASH);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -78,6 +85,7 @@ export function NewDocument({ kind, initialPartyId, edit, prefill, proforma, onS
   const partyDetail = useApi<Party>(partyId ? `/api/${purchase ? 'suppliers' : 'customers'}/${partyId}` : null);
   const products = useApi<Catalog['products']>('/api/products');
   const materials = useApi<Catalog['materials']>(purchase ? '/api/materials' : null);
+  const lastPrices = useApi<{ productId: string; unitPrice: number; currency: string }[]>(purchase ? '/api/purchases/last-prices' : null);
   const prices = useApi<{ productId: string; unitPrice: number; currency: string }[]>(
     !purchase && partyId ? `/api/customers/${partyId}/prices` : null,
   );
@@ -95,10 +103,13 @@ export function NewDocument({ kind, initialPartyId, edit, prefill, proforma, onS
     products: products.data ?? [],
     materials: materials.data ?? [],
     specialPrices: Object.fromEntries((prices.data ?? []).map(p => [p.productId, { unitPrice: p.unitPrice, currency: p.currency }])),
+    lastPurchase: Object.fromEntries((lastPrices.data ?? []).map(p => [p.productId, { unitPrice: p.unitPrice, currency: p.currency }])),
     loading: products.isLoading || materials.isLoading,
     recent,
-  }), [products.data, materials.data, prices.data, products.isLoading, materials.isLoading, recent]);
+  }), [products.data, materials.data, prices.data, lastPrices.data, products.isLoading, materials.isLoading, recent]);
 
+  // Peşin tahsilat yalnız yeni satışta; düzenlemede tahsilat cari ekranından girilir
+  const canCollect = isSale && !edit && !asProforma;
   const effectiveVat = purchase ? 0 : vatRate;
   const totals = useMemo(() => totalsOf(lines, effectiveVat), [lines, effectiveVat]);
   const partyList = (purchase ? suppliers.data : customers.data) ?? [];
@@ -126,6 +137,8 @@ export function NewDocument({ kind, initialPartyId, edit, prefill, proforma, onS
     if (lineError) return setError(lineError);
     if (asProforma && shownValid && shownValid < date) return setError('Geçerlilik tarihi belge tarihinden önce olamaz.');
     if (!asProforma && riskOver(risk, riskExtra) && !(await confirm('Risk limiti aşılıyor', 'Bu satışla müşterinin risk limiti aşılıyor. Yine de kaydedilsin mi?', 'Kaydet'))) return;
+    const cashError = canCollect ? cashProblem(cash, totals.total) : null;
+    if (cashError) return setError(cashError);
     setSaving(true);
     try {
       const method = edit ? 'PUT' : 'POST';
@@ -133,8 +146,8 @@ export function NewDocument({ kind, initialPartyId, edit, prefill, proforma, onS
       const doc = asProforma
         ? await api<any>(edit ? `/api/proformas/${edit.id}` : '/api/proformas', { method, body: proformaBody({ customerId: partyId, currency, date, vatRate, notes, lines, terms }) })
         : purchase
-        ? await api<any>(edit ? `/api/purchases/${edit.id}` : '/api/purchases', { method, body: purchaseBody({ kind, supplierId: partyId, currency, date, notes, lines }) })
-        : await api<any>(edit ? `/api/invoices/${edit.id}` : '/api/invoices', { method, body: { ...invoiceBody({ kind, customerId: partyId, currency, date, dueDate, vatRate, notes, lines }), ...(prefill?.proformaId ? { proformaId: prefill.proformaId } : {}) } });
+        ? await api<any>(edit ? `/api/purchases/${edit.id}` : '/api/purchases', { method, body: { ...purchaseBody({ kind, supplierId: partyId, currency, date, notes, lines }), warehouseId: depot || null } })
+        : await api<any>(edit ? `/api/invoices/${edit.id}` : '/api/invoices', { method, body: { ...invoiceBody({ kind, customerId: partyId, currency, date, dueDate, vatRate, notes, lines }), warehouseId: depot || null, ...(canCollect && cash.on ? { collection: cashBody(cash) } : {}), ...(prefill?.proformaId ? { proformaId: prefill.proformaId } : {}) } });
       await qc.invalidateQueries();
       const warnings: any[] = doc?.stockWarnings ?? [];
       onSaved({ id: doc?.id ?? edit!.id, purchase, proforma: asProforma });
@@ -214,7 +227,7 @@ export function NewDocument({ kind, initialPartyId, edit, prefill, proforma, onS
               </View>
               <View style={styles.lineHead}>
                 <T variant="small" style={{ flex: 1 }}>
-                  {l.quantity || '0'}{l.type === 'material' ? ' kg' : ''} × {l.unitPrice || '0'}
+                  {l.quantity || '0'}{l.pack ? ` ${l.pack.unit}` : l.type === 'material' ? ` ${catalog.materials.find(m => m.id === l.materialId)?.unit || 'kg'}` : ''} × {l.unitPrice || '0'}
                   {Number(l.discount.replace(',', '.')) > 0 ? ` · %${l.discount} isk.` : ''}
                 </T>
                 <T variant="money">{money(totals.lineTotals[i], currency)}</T>
@@ -249,6 +262,9 @@ export function NewDocument({ kind, initialPartyId, edit, prefill, proforma, onS
           ) : null}
           <Row label="Toplam" value={money(totals.total, currency)} strong testID="doc-total" />
         </Card>
+
+        {canCollect && totals.total > 0 ? <CashCard value={cash} onChange={setCash} currency={currency} total={totals.total} /> : null}
+        {!asProforma ? <DepotChips label={kind === 'sale' || kind === 'purchaseReturn' ? 'Ürünler hangi depodan çıksın?' : 'Ürünler hangi depoya girsin?'} value={depot} onChange={setDepot} current={edit?.depot} testID="doc-depot" /> : null}
 
         {asProforma ? (
           <>

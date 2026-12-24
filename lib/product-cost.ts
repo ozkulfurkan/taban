@@ -1,9 +1,11 @@
 // Taban (ürün) maliyeti: çift başına hammadde + işçilik + koli + ek maliyetler. Web, mobil ve API aynı hesabı kullanır.
-// Brüt gram = net gram × (1 + fire %). Kâr marjı satış fiyatı üzerindendir: fiyat = maliyet / (1 − marj).
+// Reçete miktarı lib/material-needs.ts'ten gelir (gramlı satır kg, miktarlı satır hammaddenin biriminde). Kâr marjı satış fiyatı üzerindendir: fiyat = maliyet / (1 − marj).
 import { convertCurrency } from './currency-convert';
+import { isQuantityPart, partNeed } from './material-needs';
 
 export type Rates = { usdToTry: number; eurToTry: number };
-export type CostPart = { name: string; gramsPerPiece: number; wasteRate: number; price: number; priceCurrency: string };
+/** price: hammaddenin kendi biriminin fiyatı (gramlı satırda kg fiyatı) */
+export type CostPart = { name: string; gramsPerPiece: number; wasteRate: number; quantity?: number | null; price: number; priceCurrency: string };
 export type CostExtra = { name: string; amount: number; currency: string };
 export type CostInput = {
   currency: string; parts: CostPart[];
@@ -26,8 +28,8 @@ export function calcProductCost(i: CostInput, rates: Rates) {
     return Number.isFinite(v) ? v : amount;
   };
   const parts = i.parts.map(p => {
-    const brutGrams = num(p.gramsPerPiece) * (1 + num(p.wasteRate) / 100);
-    return { ...p, brutGrams, cost: conv((brutGrams / 1000) * num(p.price), p.priceCurrency) };
+    const need = partNeed(p, 1);
+    return { ...p, need, brutGrams: isQuantityPart(p) ? 0 : num(p.gramsPerPiece) * (1 + num(p.wasteRate) / 100), cost: conv(need * num(p.price), p.priceCurrency) };
   });
   const extras = i.extras.map(e => ({ ...e, cost: conv(num(e.amount), e.currency) }));
   const material = parts.reduce((s, p) => s + p.cost, 0);
@@ -61,7 +63,7 @@ export function costInputOf(p: any): CostInput {
   return {
     currency: p.currency || 'USD',
     parts: (p.parts || []).map((x: any) => ({
-      name: x.name, gramsPerPiece: num(x.gramsPerPiece), wasteRate: num(x.wasteRate),
+      name: x.name, gramsPerPiece: num(x.gramsPerPiece), wasteRate: num(x.wasteRate), quantity: x.quantity ?? null,
       price: num(x.material?.pricePerKg), priceCurrency: x.material?.currency || 'USD',
     })),
     labor: num(p.laborCostPerPair), laborCurrency: p.laborCurrency || 'USD',
@@ -74,7 +76,7 @@ export type ProductCostData = {
   name: string; currency: string; unitPrice: number;
   laborCostPerPair: number; laborCurrency: string;
   ciftPerKoli: number; koliFiyati: number; koliCurrency: string;
-  parts: { materialId: string | null; name: string; gramsPerPiece: number; wasteRate: number }[];
+  parts: { materialId: string | null; name: string; gramsPerPiece: number; wasteRate: number; quantity: number | null }[];
   extraCosts: { name: string; amount: number; currency: string }[];
 };
 
@@ -97,9 +99,11 @@ export function parseProductCost(body: any): { ok: true; data: ProductCostData }
   const parts: ProductCostData['parts'] = [];
   for (const [k, p] of body.parts.entries()) {
     const g = n(p?.gramsPerPiece), w = n(p?.wasteRate);
+    const quantity = p?.quantity === undefined || p?.quantity === null ? null : n(p.quantity);
     if (bad(g)) return fail(`${k + 1}. parça: gram geçersiz`);
+    if (quantity !== null && bad(quantity)) return fail(`${k + 1}. parça: miktar geçersiz`);
     if (bad(w) || w > 100) return fail(`${k + 1}. parça: fire 0 ile 100 arasında olmalı`);
-    parts.push({ materialId: typeof p?.materialId === 'string' && p.materialId ? p.materialId : null, name: String(p?.name ?? '').trim() || `Parça ${k + 1}`, gramsPerPiece: g, wasteRate: w });
+    parts.push({ materialId: typeof p?.materialId === 'string' && p.materialId ? p.materialId : null, name: String(p?.name ?? '').trim() || `Parça ${k + 1}`, gramsPerPiece: quantity === null ? g : 0, wasteRate: w, quantity });
   }
   const extraCosts: ProductCostData['extraCosts'] = [];
   for (const [k, e] of body.extraCosts.entries()) {
@@ -113,3 +117,8 @@ export function parseProductCost(body: any): { ok: true; data: ProductCostData }
     ciftPerKoli: cift, koliFiyati: koli, koliCurrency: body.koliCurrency ?? body.currency, parts, extraCosts,
   } };
 }
+
+export const OLD_CLIENT_RECIPE = 'Bu ürünün reçetesinde metre, adet gibi miktarla girilmiş malzeme var. Uygulamayı güncelleyin ya da webden düzenleyin.';
+/** Miktarlı reçeteyi bilmeyen eski uygulama satırları gramsız kaydedip reçeteyi bozar: `quantity` göndermeyen istek reddedilir */
+export const dropsQuantities = (existing: Array<{ quantity?: number | null }>, incoming: unknown) =>
+  Array.isArray(incoming) && existing.some(isQuantityPart) && incoming.some(p => !p || !('quantity' in p));

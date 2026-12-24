@@ -1,28 +1,15 @@
 'use client';
 
+import DepotSelect, { useDepots } from '@/app/components/depot-select';
+import { isPairUnit } from '@/lib/order-units';
 import { useEffect, useMemo, useState } from 'react';
 import JsBarcode from 'jsbarcode';
 import { Loader2, Plus, Printer, X, Package, Trash2 } from '@/app/components/icons';
-import { koliLabelHtml, planBoxes, sortSizes, type KoliLabel, type KoliMode } from '@/lib/koli';
+import { koliLabelHtml, koliRows, planBoxes, sortSizes, type KoliInputRow, type KoliLabel, type KoliMode, type KoliSource } from '@/lib/koli';
 
-export type KoliSource = {
-  key: string; label: string;
-  productId?: string | null; productCode?: string | null; productName: string; unit?: string | null; color?: string | null;
-  /** ürüne tanımlı numaralar */
-  sizes: string[];
-  /** siparişten gelen adetler (numara → adet) */
-  qty?: Record<string, number>;
-};
-
-const DEFAULT_SIZES = ['36', '37', '38', '39', '40', '41', '42', '43', '44', '45'];
+export type { KoliSource };
 const PRESETS: Array<[number, number]> = [[100, 50], [100, 75], [100, 100]];
-type Row = { size: string; qty: string; boxes: string };
-
-const rowsFor = (src: KoliSource): Row[] => {
-  const fromQty = Object.keys(src.qty ?? {}).filter(s => (src.qty?.[s] ?? 0) > 0);
-  const sizes = sortSizes(Array.from(new Set([...(src.sizes.length ? src.sizes : fromQty.length ? [] : DEFAULT_SIZES), ...fromQty])));
-  return sizes.map(s => ({ size: s, qty: src.qty?.[s] ? String(src.qty[s]) : '', boxes: '1' }));
-};
+type Row = KoliInputRow;
 
 // Barkod SVG'si uygulamanın içinde üretilir (dış kaynak yüklenmez; termal yazıcıda internetsiz de çalışır)
 function barcodeSvg(code: string) {
@@ -34,31 +21,36 @@ function barcodeSvg(code: string) {
 
 // Koli etiketi: hangi numaradan kaç adet olduğu, müşteri ve koli sırası yazan, barkodlu etiket.
 // Basılan her koli kaydedilir (barkod → içerik).
-export function KoliLabelModal({ items, customer, order, defaultMode, defaultAddToStock = false, onClose, onPrinted }: {
+export function KoliLabelModal({ items, customer, order, defaultMode, defaultAddToStock = false, canStock = true, onClose, onPrinted }: {
   items: KoliSource[];
   customer?: { id: string; name: string } | null;
   order?: { id: string; orderNo: string } | null;
   defaultMode?: KoliMode;
   defaultAddToStock?: boolean;
+  /** Stok takibi kapalı üründe (hizmet) stoğa ekleme sorulmaz */
+  canStock?: boolean;
   onClose: () => void;
   onPrinted?: (count: number) => void;
 }) {
   const [itemKey, setItemKey] = useState(items[0]?.key ?? '');
   const src = items.find(i => i.key === itemKey) ?? items[0];
   const [mode, setMode] = useState<KoliMode>(defaultMode ?? (Object.keys(src?.qty ?? {}).length > 1 ? 'mixed' : 'single'));
-  const [rows, setRows] = useState<Row[]>(() => rowsFor(src));
+  const [rows, setRows] = useState<Row[]>(() => koliRows(src));
   const [newSize, setNewSize] = useState('');
   const [color, setColor] = useState(src?.color ?? '');
   const [boxCount, setBoxCount] = useState('1');
   const [customers, setCustomers] = useState<{ id: string; name: string }[]>([]);
   const [customerId, setCustomerId] = useState(customer?.id ?? '');
   const [customerName, setCustomerName] = useState(customer?.name ?? '');
+  const depots = useDepots();
+  const [depotId, setDepotId] = useState('');
   const [addToStock, setAddToStock] = useState(defaultAddToStock);
   const [size, setSize] = useState<[number, number]>([100, 75]);
   const [company, setCompany] = useState<{ name: string; logoUrl: string | null }>({ name: '', logoUrl: null });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const unit = src?.unit || 'çift';
+  const pair = isPairUnit(unit);
 
   // Pencere açılınca bir kez: firma adı/logo, ayarlardaki etiket boyutu, müşteri listesi
   const hasCustomer = !!customer;
@@ -73,7 +65,7 @@ export function KoliLabelModal({ items, customer, order, defaultMode, defaultAdd
   const pickItem = (key: string) => {
     const next = items.find(i => i.key === key);
     if (!next) return;
-    setItemKey(key); setRows(rowsFor(next)); setColor(next.color ?? '');
+    setItemKey(key); setRows(koliRows(next)); setColor(next.color ?? '');
     setMode(Object.keys(next.qty ?? {}).length > 1 ? 'mixed' : mode);
   };
   const setRow = (i: number, k: keyof Row, v: string) => setRows(rs => rs.map((r, j) => (j === i ? { ...r, [k]: v.replace(/[^\d]/g, '') } : r)));
@@ -84,7 +76,7 @@ export function KoliLabelModal({ items, customer, order, defaultMode, defaultAdd
     setNewSize('');
   };
 
-  const plan = useMemo(() => planBoxes(mode, rows.map(r => ({ size: r.size, qty: r.qty, boxes: r.boxes })), boxCount), [mode, rows, boxCount]);
+  const plan = useMemo(() => planBoxes(mode, rows.map(r => ({ size: r.size, qty: r.qty, boxes: r.boxes })), boxCount, unit), [mode, rows, boxCount, unit]);
   const summary = 'boxes' in plan
     ? { koli: plan.boxes.length, total: plan.boxes.reduce((a, b) => a + b.totalQuantity, 0) }
     : null;
@@ -99,7 +91,7 @@ export function KoliLabelModal({ items, customer, order, defaultMode, defaultAdd
           mode, rows: rows.map(r => ({ size: r.size, qty: Number(r.qty) || 0, boxes: Number(r.boxes) || 1 })), boxCount: Number(boxCount) || 1,
           productId: src.productId ?? null, productCode: src.productCode ?? null, productName: src.productName, unit,
           color: color.trim() || null, customerId: customerId || null, customerName: customerName.trim() || null,
-          orderId: order?.id ?? null, addToStock,
+          orderId: order?.id ?? null, addToStock, warehouseId: depotId || null,
         }),
       });
       const data = await res.json();
@@ -181,7 +173,9 @@ export function KoliLabelModal({ items, customer, order, defaultMode, defaultAdd
           </div>
 
           <div className="flex rounded-lg bg-ink-100 p-1 text-sm font-medium" role="tablist">
-            {([['single', 'Tek numara koli', 'Her numara ayrı koli (ör. 37 No · 40 çift)'], ['mixed', 'Asorti koli', 'Numaralar tek kolide (ör. 36×1 37×2 38×2)']] as const).map(([m, t, d]) => (
+            {(pair
+              ? [['single', 'Tek numara koli', 'Her numara ayrı koli (ör. 37 No · 40 çift)'], ['mixed', 'Asorti koli', 'Numaralar tek kolide (ör. 36×1 37×2 38×2)']] as const
+              : [['single', 'Tek beden koli', `Her beden ayrı koli (ör. M · 40 ${unit})`], ['mixed', 'Asorti koli', 'Bedenler tek kolide (ör. S×1 M×2 L×2)']] as const).map(([m, t, d]) => (
               <button key={m} role="tab" aria-selected={mode === m} onClick={() => setMode(m)} data-testid={`koli-mode-${m}`}
                 className={`flex-1 rounded-md px-3 py-2 text-left ${mode === m ? 'bg-white shadow-sm text-brand-800' : 'text-ink-600'}`}>
                 <div>{t}</div><div className="text-[11px] font-normal text-ink-500">{d}</div>
@@ -193,8 +187,8 @@ export function KoliLabelModal({ items, customer, order, defaultMode, defaultAdd
             <table className="w-full text-sm">
               <thead className="bg-ink-50 text-xs text-ink-500">
                 <tr>
-                  <th className="px-3 py-2 text-left font-semibold">Numara</th>
-                  <th className="px-3 py-2 text-left font-semibold">{mode === 'single' ? `Koli içi (${unit})` : `Adet (${unit})`}</th>
+                  <th className="px-3 py-2 text-left font-semibold">{pair ? 'Numara' : 'Beden'}</th>
+                  <th className="px-3 py-2 text-left font-semibold">{mode === 'single' ? `Koli içi (${unit})` : pair ? `Adet (${unit})` : `Miktar (${unit})`}</th>
                   {mode === 'single' && <th className="px-3 py-2 text-left font-semibold">Koli sayısı</th>}
                   <th className="w-10" />
                 </tr>
@@ -207,13 +201,13 @@ export function KoliLabelModal({ items, customer, order, defaultMode, defaultAdd
                       className="w-24 px-2 py-1.5 border border-ink-200 rounded-md" data-testid={`koli-qty-${r.size}`} /></td>
                     {mode === 'single' && <td className="px-3 py-1.5"><input inputMode="numeric" value={r.boxes} onChange={e => setRow(i, 'boxes', e.target.value)}
                       className="w-20 px-2 py-1.5 border border-ink-200 rounded-md" data-testid={`koli-boxes-${r.size}`} /></td>}
-                    <td className="pr-2"><button onClick={() => setRows(rs => rs.filter((_, j) => j !== i))} className="p-1 text-ink-300 hover:text-red-600" aria-label={`${r.size} numarayı kaldır`}><Trash2 className="w-4 h-4" /></button></td>
+                    <td className="pr-2"><button onClick={() => setRows(rs => rs.filter((_, j) => j !== i))} className="p-1 text-ink-300 hover:text-red-600" aria-label={`${r.size} ${pair ? 'numarayı' : 'bedeni'} kaldır`}><Trash2 className="w-4 h-4" /></button></td>
                   </tr>
                 ))}
               </tbody>
             </table>
             <div className="flex gap-2 p-2 bg-ink-50 border-t border-ink-100">
-              <input value={newSize} onChange={e => setNewSize(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') addSize(); }} placeholder="Numara ekle (ör. 46)"
+              <input value={newSize} onChange={e => setNewSize(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') addSize(); }} placeholder={pair ? 'Numara ekle (ör. 46)' : 'Beden ekle (ör. 2XL)'}
                 className="flex-1 px-2 py-1.5 border border-ink-200 rounded-md text-sm" />
               <button onClick={addSize} className="flex items-center gap-1 px-3 py-1.5 rounded-md bg-white border border-ink-200 text-sm"><Plus className="w-4 h-4" /> Ekle</button>
             </div>
@@ -225,13 +219,15 @@ export function KoliLabelModal({ items, customer, order, defaultMode, defaultAdd
                 <input inputMode="numeric" value={boxCount} onChange={e => setBoxCount(e.target.value.replace(/[^\d]/g, ''))} className="w-20 px-2 py-1.5 border border-ink-200 rounded-md" data-testid="koli-boxcount" />
               </label>
             ) : <span />}
-            {src?.productId ? (
+            {src?.productId && canStock ? (
               <label className="flex items-center gap-2 text-sm text-ink-700 select-none">
                 <input type="checkbox" checked={addToStock} onChange={e => setAddToStock(e.target.checked)} className="rounded border-ink-300 text-brand-700" data-testid="koli-stock" />
                 Toplamı stoğa ekle
               </label>
             ) : null}
           </div>
+
+          {addToStock && src?.productId && canStock && <DepotSelect depots={depots} value={depotId} onChange={setDepotId} label="Hangi depoya girsin?" testId="koli-depot" className="max-w-xs" />}
 
           <div className={`rounded-lg px-4 py-3 text-sm ${summary ? 'bg-brand-50 text-brand-900' : 'bg-ink-50 text-ink-500'}`} data-testid="koli-summary">
             {summary ? <><b>{summary.koli} koli etiketi</b> · toplam {summary.total.toLocaleString('tr-TR')} {unit}</> : 'error' in plan ? plan.error : ''}

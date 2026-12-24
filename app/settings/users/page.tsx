@@ -45,7 +45,7 @@ const ALL_PAGES = [
   { key: 'materials', label: 'Hammaddeler' },
   { key: 'accounts', label: 'Hesaplarım' },
   { key: 'cek-portfolyo', label: 'Çek Portföyü' },
-  { key: 'calculations', label: 'Taban Maliyet Hesapla' },
+  { key: 'calculations', label: 'Maliyet Hesaplama' },
   { key: 'orders', label: 'Gelen Siparişler' },
   { key: 'orders-view', label: 'Gelen Siparişleri Görüntüle (salt okunur)' },
   { key: 'material-orders', label: 'Hammadde Siparişi Ver' },

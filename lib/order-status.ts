@@ -1,5 +1,7 @@
-// Müşteri siparişi (SoleOrder) durumları: adlar, rozet renkleri ve ürün birimine göre adımlar.
+// Müşteri siparişi (SoleOrder) durumları: adlar, rozet renkleri ve adımlar. Adımlar ürün birimine ve SATICI firmanın tipine
+// bağlıdır (sellerType); siparişi veren portal müşterisi ve bağlı firma da satıcının aşamalarını görür.
 // Saf modül: web, sunucu ve mobil (@shared/order-status) aynı kuralı kullanır.
+import { companyProfile } from './company-profile';
 import { isPairUnit } from './order-units';
 
 export const ORDER_STATUS_LABEL: Record<string, string> = {
@@ -38,20 +40,37 @@ const GOODS_STEPS: OrderStep[] = [
   { key: 'SHIPPED', label: 'Sevk Edildi' },
 ];
 
-/** Siparişin birimine göre durum adımları (çift: 7 üretim adımı, diğerleri: 4 adım) */
-export const orderSteps = (unit?: string | null): OrderStep[] => (isPairUnit(unit) ? PAIR_STEPS : GOODS_STEPS);
+// Ayakkabı üreticisi: aynı durum anahtarları, kendi aşama adlarıyla
+const SHOE_LABELS: Record<string, string> = { MOLDING: 'Kesim / Saya', PAINTING: 'Montaj' };
+const SHOE_STEPS = PAIR_STEPS.map(s => ({ ...s, label: SHOE_LABELS[s.key] ?? s.label }));
+
+const GENERAL_STEPS = GOODS_STEPS.map(s => (s.key === 'IN_PRODUCTION' ? { ...s, label: 'Üretimde' } : s));
+
+/** Satıcı firmanın tipine ve siparişin birimine göre durum adımları (tip yoksa birime göre: çift 7, diğerleri 4 adım) */
+export function orderSteps(unit?: string | null, sellerType?: string | null): OrderStep[] {
+  const { stages } = companyProfile(sellerType);
+  if (stages === 'general') return GENERAL_STEPS;
+  if (stages === 'goods' || !isPairUnit(unit)) return GOODS_STEPS;
+  return stages === 'shoe' ? SHOE_STEPS : PAIR_STEPS;
+}
+
+/** Bu siparişte üretim yapılır mı ("Üretimde" / "Üretime al") yoksa yalnız hazırlanır mı ("Hazırlanıyor") */
+export const isProduced = (unit?: string | null, sellerType?: string | null) => orderSteps(unit, sellerType) !== GOODS_STEPS;
+
+/** Ara üretim aşaması (kalıplama, montaj gibi) var mı */
+export const hasSubStages = (unit?: string | null, sellerType?: string | null) => orderSteps(unit, sellerType).some(s => s.key === 'MOLDING');
 
 /** Adım çizgisindeki konum; ara üretim durumları kısa akışta "Hazırlanıyor"a denk gelir */
-export function stepIndexOf(status: string, unit?: string | null) {
-  const steps = orderSteps(unit);
+export function stepIndexOf(status: string, unit?: string | null, sellerType?: string | null) {
+  const steps = orderSteps(unit, sellerType);
   const i = steps.findIndex(s => s.key === status);
   if (i >= 0) return i;
   return PRODUCTION_STATUSES.includes(status) ? steps.findIndex(s => s.key === 'IN_PRODUCTION') : -1;
 }
 
 /** Duruma göre okunur ad (birime göre: hammadde siparişinde IN_PRODUCTION = "Hazırlanıyor") */
-export function statusLabel(status: string, unit?: string | null) {
-  return orderSteps(unit).find(s => s.key === status)?.label ?? ORDER_STATUS_LABEL[status] ?? status;
+export function statusLabel(status: string, unit?: string | null, sellerType?: string | null) {
+  return orderSteps(unit, sellerType).find(s => s.key === status)?.label ?? ORDER_STATUS_LABEL[status] ?? status;
 }
 
 /** Sipariş satıcı tarafından onaylanmış mı (ilerlemiş siparişler onaylı sayılır) */
@@ -60,9 +79,15 @@ export function isConfirmed(o: { status: string; confirmedAt?: string | Date | n
 }
 
 /** "Alındı" adımında onay beklenip beklenmediğine göre okunur durum: "Onay bekliyor" / "Onaylandı" */
-export function stageLabel(o: { status: string; unit?: string | null; confirmedAt?: string | Date | null }) {
+export function stageLabel(o: { status: string; unit?: string | null; confirmedAt?: string | Date | null; sellerType?: string | null }) {
   if (o.status === 'ORDER_RECEIVED') return o.confirmedAt ? 'Onaylandı' : 'Onay bekliyor';
-  return statusLabel(o.status, o.unit);
+  return statusLabel(o.status, o.unit, o.sellerType);
+}
+
+/** Listelerdeki kısa rozet: taban ve hammaddecide sabit adlar, diğer tiplerde satıcının aşama adı */
+export function badgeLabel(o: { status: string; unit?: string | null; confirmedAt?: string | Date | null; sellerType?: string | null }) {
+  if (o.status === 'ORDER_RECEIVED' || companyProfile(o.sellerType).stages !== 'byUnit') return stageLabel(o);
+  return ORDER_STATUS_LABEL[o.status] ?? o.status;
 }
 
 /**
@@ -70,26 +95,26 @@ export function stageLabel(o: { status: string; unit?: string | null; confirmedA
  * - ileri adımlar serbest; geri yalnızca bir önceki adıma (düzeltme);
  * - sevk edilen sipariş son adımdır; iptal edilen yalnızca "Sipariş Alındı"ya geri alınır.
  */
-export function statusTransitionError(from: string, to: string, unit?: string | null): string | null {
+export function statusTransitionError(from: string, to: string, unit?: string | null, sellerType?: string | null): string | null {
   if (to === from) return null;
   if (!ORDER_STATUS_LABEL[to]) return 'Geçersiz durum';
   if (from === 'SHIPPED') return 'Sevk edilmiş siparişin durumu değiştirilemez';
   if (from === 'CANCELLED') return to === 'ORDER_RECEIVED' ? null : 'İptal edilen sipariş önce geri alınmalı';
   if (to === 'CANCELLED') return null;
-  const a = stepIndexOf(from, unit), b = stepIndexOf(to, unit);
+  const a = stepIndexOf(from, unit, sellerType), b = stepIndexOf(to, unit, sellerType);
   if (a < 0 || b < 0) return 'Geçersiz durum';
   if (b < a - 1) return 'Sipariş yalnızca bir önceki adıma geri alınabilir';
   return null;
 }
 
 /** Durum değişikliği müşteriye bildirilsin mi (ileri adım, iptal ya da iptalin geri alınması) */
-export function isForwardStatus(from: string, to: string, unit?: string | null) {
+export function isForwardStatus(from: string, to: string, unit?: string | null, sellerType?: string | null) {
   if (to === from) return false;
   if (to === 'CANCELLED' || from === 'CANCELLED') return true;
-  return stepIndexOf(to, unit) > stepIndexOf(from, unit);
+  return stepIndexOf(to, unit, sellerType) > stepIndexOf(from, unit, sellerType);
 }
 
 /** Durum listesinde gösterilecek geçerli adımlar (mevcut dahil, iptal hariç) */
-export function nextStatuses(from: string, unit?: string | null): OrderStep[] {
-  return orderSteps(unit).filter(s => s.key === from || statusTransitionError(from, s.key, unit) === null);
+export function nextStatuses(from: string, unit?: string | null, sellerType?: string | null): OrderStep[] {
+  return orderSteps(unit, sellerType).filter(s => s.key === from || statusTransitionError(from, s.key, unit, sellerType) === null);
 }

@@ -37,7 +37,7 @@ test('büyük tutar müşteri kartına sığar, silme menünün içindedir', asy
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 
   await expect(page.getByRole('button', { name: 'Müşteriyi Sil' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Diğer işlemler' }).click();
+  await page.getByTestId('party-more').click();
   await expect(page.getByRole('menuitem', { name: 'Müşteriyi Sil' })).toBeVisible();
 });
 
@@ -59,9 +59,10 @@ test('ürün listesinde satır menüsü tablonun içinde kesilmez', async ({ pag
 test('satış formunda kaydet hep görünür, yarım form çıkışta uyarır', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/invoices/new');
-  const save = page.getByRole('button', { name: /fatura(yı)? kaydet|save invoice/i });
+  const save = page.getByRole('button', { name: /satışı kaydet|save sale/i });
   await expect(save).toBeInViewport();
 
+  await page.getByRole('button', { name: /^Diğer bilgiler/ }).click();
   await page.locator('textarea').first().fill('yarım kalan satış');
   await page.getByRole('link', { name: /^(home|ana sayfa)$/i }).last().click();
   await expect(page.getByText('Kaydedilmemiş değişiklikler var')).toBeVisible();

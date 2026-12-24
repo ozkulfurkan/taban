@@ -8,6 +8,7 @@ import AppShell from '@/app/components/app-shell';
 import { useLanguage } from '@/lib/i18n/language-context';
 import { Loader2, Plus } from '@/app/components/icons';
 import BackLink from '@/app/components/back-link';
+import { CONNECTION_FAILED, recordError } from '@/lib/post-record';
 import Link from 'next/link';
 
 export default function NewSupplierPage() {
@@ -74,7 +75,7 @@ export default function NewSupplierPage() {
         res = await send({ allowDuplicate: true });
         data = await res.json();
       }
-      if (!res.ok || !data?.id) { setSaveError(data?.error || 'Kayıt oluşturulamadı'); return; }
+      if (!res.ok || !data?.id) { setSaveError(recordError(res.status, data?.error)); return; }
       // SoleCost firma kodu girildiyse bağlantı isteği gönder (tedarikçi onaylayınca sipariş verilebilir)
       if (canLink && networkCode.trim()) {
         const linkRes = await fetch('/api/network/links', {
@@ -87,7 +88,7 @@ export default function NewSupplierPage() {
         }
       }
       router.replace(`/suppliers/${data.id}`);
-    } catch (e) { console.error(e); }
+    } catch { setSaveError(CONNECTION_FAILED); }
     finally { setSaving(false); }
   };
 

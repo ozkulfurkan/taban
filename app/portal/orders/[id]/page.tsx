@@ -1,5 +1,7 @@
 'use client';
 
+import { compareSizes, hasSizes } from '@/lib/sizes';
+import { companyProfile } from '@/lib/company-profile';
 import { ShipmentList } from '@/app/components/shipment-list';
 import { SizeProgress } from '@/app/components/shipment-qty';
 import { shipLines } from '@/lib/shipment';
@@ -78,6 +80,8 @@ export default function PortalOrderDetailPage() {
   if (!order) return <PortalShell><p className="text-ink-500">{tp('Sipariş bulunamadı.')}</p></PortalShell>;
 
   const isPackage = Array.isArray(order.orderItems) && order.orderItems.length > 0;
+  // Taban ve hammaddeci siparişlerinde bölüm hep görünür; diğer satıcılarda yalnız bedenli siparişte
+  const showSizes = !companyProfile(order.sellerType).productOptions || hasSizes(order.sizeDistribution);
   const canCancel = order.status === 'ORDER_RECEIVED' && !order.confirmedAt;
   const canRequest = !canCancel && !order.openRequest && !['SHIPPED', 'CANCELLED'].includes(order.status);
   const price = (pid?: string | null) => (pid && order.prices ? order.prices[pid] : null);
@@ -151,7 +155,7 @@ export default function PortalOrderDetailPage() {
         {/* Stepper */}
         <div className="bg-white rounded-xl p-5 shadow-card overflow-x-auto border border-ink-200/80">
           <h2 className="font-semibold text-ink-700 mb-3">{tp('Sipariş Durumu')}</h2>
-          <OrderStepper status={order.status} unit={order.unit} />
+          <OrderStepper status={order.status} unit={order.unit} sellerType={order.sellerType} partial={order.shipments?.length > 0} />
           {order.status === 'ORDER_RECEIVED' && (
             <p className={`mt-3 text-sm font-medium ${order.confirmedAt ? 'text-emerald-600' : 'text-amber-600'}`} data-testid="order-confirm-state">
               {tp(stageLabel(order))}
@@ -167,7 +171,7 @@ export default function PortalOrderDetailPage() {
               <table className="w-full text-sm border border-ink-200 rounded-lg overflow-hidden">
                 <thead className="bg-ink-50">
                   <tr>
-                    {['Model', tp(variantLabel(order.unit)), tp('Beden Dağılımı'), tp('Adet'), ...(order.prices ? [tp('Tahmini tutar')] : [])].map(h => (
+                    {['Model', tp(variantLabel(order.unit, order.sellerType)), ...(showSizes ? [tp('Beden Dağılımı')] : []), tp('Adet'), ...(order.prices ? [tp('Tahmini tutar')] : [])].map(h => (
                       <th key={h} className="px-3 py-2 text-left text-xs font-semibold text-ink-500 border-b border-ink-200">{h}</th>
                     ))}
                   </tr>
@@ -180,17 +184,18 @@ export default function PortalOrderDetailPage() {
                         {item.productName}
                       </td>
                       <td className="px-3 py-2.5 text-xs text-ink-600">{variantText({ ...item, unit: item.unit ?? order.unit }) || '—'}</td>
-                      <td className="px-3 py-2.5">
+                      {showSizes && <td className="px-3 py-2.5">
                         <div className="flex flex-wrap gap-1">
                           {Object.entries(item.sizeDistribution || {})
                             .filter(([, qty]) => (qty as number) > 0)
+                            .sort(([a], [b]) => compareSizes(a, b))
                             .map(([sz, qty]) => (
                               <span key={sz} className="inline-flex items-center gap-0.5 px-1.5 py-0.5 bg-brand-50 text-brand-800 text-xs rounded font-medium">
                                 <span className="text-brand-500">{sz}</span>×<span>{qty as number}</span>
                               </span>
                             ))}
                         </div>
-                      </td>
+                      </td>}
                       <td className="px-3 py-2.5 text-xs font-bold text-ink-800">{formatQty(item.totalQuantity, item.unit ?? order.unit)}</td>
                       {order.prices && <td className="px-3 py-2.5 text-xs text-ink-700">{lineTotal(item.productId, item.totalQuantity) ?? '—'}</td>}
                     </tr>
@@ -226,10 +231,10 @@ export default function PortalOrderDetailPage() {
         </div>
 
         {/* Size table */}
-        <div className="bg-white rounded-xl p-5 shadow-card border border-ink-200/80">
+        {showSizes && <div className="bg-white rounded-xl p-5 shadow-card border border-ink-200/80">
           <h2 className="font-semibold text-ink-700 mb-3">{isPackage ? tp('Toplam Beden Dağılımı') : tp('Beden Dağılımı')}</h2>
           <SizeTable value={order.sizeDistribution || {}} readOnly />
-        </div>
+        </div>}
 
         {/* Sevkiyatlar (kısmi sevkiyat ve irsaliye) */}
         {order.shipments?.length > 0 && (
@@ -251,7 +256,7 @@ export default function PortalOrderDetailPage() {
                 <div key={h.id} className="flex items-start gap-3 text-sm">
                   <div className="w-1.5 h-1.5 rounded-full bg-brand-600 mt-1.5 flex-shrink-0" />
                   <div>
-                    <span className="font-medium text-ink-700">{tp(statusLabel(h.status, order.unit))}</span>
+                    <span className="font-medium text-ink-700">{tp(statusLabel(h.status, order.unit, order.sellerType))}</span>
                     {h.note && <span className="text-ink-500 ml-2">— {h.note}</span>}
                     <p className="text-xs text-ink-400">{new Date(h.createdAt).toLocaleString('tr-TR')}</p>
                   </div>

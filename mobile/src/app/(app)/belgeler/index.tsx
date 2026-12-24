@@ -7,7 +7,7 @@ import { Icon } from '@/components/icon';
 import { Sheet } from '@/components/sheet';
 import { Empty, ErrorState, Field, LinkCard, ListRow, Loading, Segmented, T } from '@/components/ui';
 import { api } from '@/core/api';
-import { useCanWrite } from '@/core/auth';
+import { useCanWrite, useProfile } from '@/core/auth';
 import { pendingCount, type IncomingList } from '@/core/einvoice';
 import { formatDate, money } from '@/core/format';
 import { useApi } from '@/core/query';
@@ -54,6 +54,8 @@ export default function Belgeler() {
 
   // Gelen e-Faturalar buradan açılır; yalnız e-Fatura ayarı yapılmış firmada (n11faturam'a gitmez)
   const incoming = useApi<IncomingList>(tab === 'purchase' ? '/api/einvoice/incoming' : null, { status: 'NEW' }, { retry: false });
+  const repeats = useProfile().productOptions;
+  const due = useApi<{ due: number }>(repeats && tab === 'sale' ? '/api/recurring-sales' : null, { due: 1 }, { retry: false });
   const incomingCount = pendingCount(incoming.data);
 
   type Row = { id: string; href: Href; no: string; party: string; date: string; total: number; currency: string; badge?: { label: string } };
@@ -108,6 +110,10 @@ export default function Belgeler() {
               <Segmented value={tab} onChange={setTab}
                 options={[{ value: 'sale', label: 'Satış' }, { value: 'proforma', label: 'Proforma' }, { value: 'return', label: 'İade' }, { value: 'purchase', label: 'Alış' }]} />
             )}
+            {tab === 'sale' && !customerId && repeats ? (
+              <LinkCard icon="calendar" title="Tekrarlayan satışlar" count={due.data?.due} testID="doc-recurring"
+                subtitle={due.data?.due ? 'Günü gelen satış var' : 'Aylık bakım, kira gibi satışlar'} onPress={() => router.push('/belgeler/tekrarlayan')} />
+            ) : null}
             {tab === 'purchase' && incoming.data?.configured ? (
               <LinkCard icon="inbox" title="Gelen e-Faturalar" count={incomingCount} testID="doc-incoming"
                 subtitle={incomingCount ? 'Alışa kaydedilmemiş faturalar var' : 'Tedarikçilerden gelen e-faturalar'}

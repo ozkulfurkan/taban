@@ -1,3 +1,5 @@
+import { depotName, itemDepots, MAIN_DEPOT } from '@/lib/warehouses';
+import { partNeed } from '@/lib/material-needs';
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
@@ -6,13 +8,13 @@ import { prisma } from '@/lib/prisma';
 // GET: hammadde stok ekstresi
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
 
   const material = await prisma.material.findFirst({
     where: { id: params.id, companyId: user.companyId },
   });
-  if (!material) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!material) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
 
   // ── 1. ALIŞLAR ──────────────────────────────────────────────────────────
   const purchases = await prisma.purchaseMaterial.findMany({
@@ -20,6 +22,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     include: {
       purchase: {
         include: {
+          warehouse: { select: { name: true } },
           supplier: { select: { id: true, name: true } },
         },
       },
@@ -27,13 +30,13 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     orderBy: { createdAt: 'desc' },
   });
 
-  // ── 2 & 3. SATIŞLAR / İADELER ────────────────────────────────────────────
+  // ── 2. SATIŞLAR (yalnız hammaddesi gerçekten düşülenler; müşteri iadesi hammadde stoğunu değiştirmez) ────────────────────────────────────────────
   const partFilter = { materialId: params.id };
 
   const invoiceItems = await prisma.invoiceItem.findMany({
     where: {
       product: { parts: { some: partFilter } },
-      invoice: { companyId: user.companyId, isReturn: false },
+      invoice: { companyId: user.companyId, isReturn: false, stockDeducted: true },
     },
     include: {
       invoice: { include: { customer: { select: { id: true, name: true } } } },
@@ -45,34 +48,28 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     },
   });
 
-  const returnItems = await prisma.invoiceItem.findMany({
-    where: {
-      product: { parts: { some: partFilter } },
-      invoice: { companyId: user.companyId, isReturn: true },
-    },
-    include: {
-      invoice: { include: { customer: { select: { id: true, name: true } } } },
-      product: {
-        include: {
-          parts: { where: partFilter },
-        },
-      },
-    },
-  });
-
-  // ── 4. FASONCU TRANSFERLERİ ─────────────────────────────────────────────
+  // ── 3. FASONCU TRANSFERLERİ ─────────────────────────────────────────────
   const transfers = await prisma.materialTransfer.findMany({
     where: { materialId: params.id, companyId: user.companyId },
     include: {
+      warehouse: { select: { name: true } },
       subcontractor: { select: { id: true, name: true } },
     },
     orderBy: { transferDate: 'desc' },
   });
 
   // ── Birleşik timeline ────────────────────────────────────────────────────
-  // ── 5. STOK DÜZELTMELERİ ────────────────────────────────────────────────
+  // ── 4. STOK DÜZELTMELERİ ────────────────────────────────────────────────
   const adjustments = await prisma.stockAdjustment.findMany({
     where: { materialId: params.id, companyId: user.companyId },
+    include: { warehouse: { select: { name: true } }, subcontractor: { select: { name: true } } },
+    orderBy: { createdAt: 'desc' },
+  });
+
+  // Üretim girişinde düşülen hammadde (firma "hammadde üretimde düşsün" seçtiyse)
+  const produced = await prisma.productStockAdjustment.findMany({
+    where: { companyId: user.companyId, materials: { array_contains: [{ materialId: params.id }] } },
+    include: { product: { select: { id: true, name: true } }, materialWarehouse: { select: { name: true } } },
     orderBy: { createdAt: 'desc' },
   });
 
@@ -80,7 +77,9 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     id: string;
     date: Date;
     createdAt: Date;
-    type: 'alis' | 'alis_iade' | 'satis' | 'iade' | 'fason_transfer' | 'artirma' | 'azaltma' | 'stok_guncelleme';
+    type: 'alis' | 'alis_iade' | 'satis' | 'fason_transfer' | 'artirma' | 'azaltma' | 'stok_guncelleme' | 'tasima';
+    /** Hareketin deposu; ek depo açılmadıysa yok */
+    depot?: string;
     party: string;
     partyId: string;
     product: string | null;
@@ -108,14 +107,14 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       pricePerKg: pm.pricePerKg,
       currency: pm.purchase.currency,
       invoiceNo: pm.purchase.invoiceNo,
+      depot: pm.subcontractorId ? undefined : depotName(pm.purchase.warehouse),
     });
   }
 
   for (const ii of invoiceItems) {
     let kgUsed = 0;
     for (const part of (ii.product as any)?.parts ?? []) {
-      const grossGrams = part.gramsPerPiece * (1 + part.wasteRate / 100);
-      kgUsed += (grossGrams * ii.quantity) / 1000;
+      kgUsed += partNeed(part, ii.quantity);
     }
     if (kgUsed > 0) {
       entries.push({
@@ -131,30 +130,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
         pricePerKg: null,
         currency: (ii as any).invoice.currency,
         invoiceNo: (ii as any).invoice.invoiceNo,
-      });
-    }
-  }
-
-  for (const ii of returnItems) {
-    let kgRestored = 0;
-    for (const part of (ii.product as any)?.parts ?? []) {
-      const grossGrams = part.gramsPerPiece * (1 + part.wasteRate / 100);
-      kgRestored += (grossGrams * ii.quantity) / 1000;
-    }
-    if (kgRestored > 0) {
-      entries.push({
-        id: `ret-${ii.id}`,
-        date: (ii as any).invoice.date,
-        createdAt: (ii as any).createdAt ?? (ii as any).invoice.date,
-        type: 'iade',
-        party: (ii as any).invoice.customer?.name ?? '—',
-        partyId: (ii as any).invoice.customerId,
-        product: ii.description,
-        productId: ii.productId,
-        kgAmount: Math.round(kgRestored * 1000) / 1000,
-        pricePerKg: null,
-        currency: (ii as any).invoice.currency,
-        invoiceNo: (ii as any).invoice.invoiceNo,
+        depot: MAIN_DEPOT,
       });
     }
   }
@@ -169,6 +145,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       partyId: t.subcontractorId,
       product: null,
       productId: null,
+      depot: depotName(t.warehouse),
       kgAmount: t.direction === 'OUTGOING' ? -t.quantity : t.quantity,
       pricePerKg: null,
       currency: null,
@@ -186,11 +163,31 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       partyId: '',
       product: adj.notes || null,
       productId: null,
+      depot: adj.subcontractorId ? adj.subcontractor?.name : depotName(adj.warehouse),
       kgAmount: adj.delta,
       pricePerKg: null,
       currency: null,
       invoiceNo: null,
     });
+  }
+
+  for (const p of produced) {
+    const amount = (p.materials as Array<{ materialId: string; amount: number }>).filter(m => m.materialId === params.id).reduce((a, m) => a + m.amount, 0);
+    entries.push({
+      id: `prod-${p.id}`, date: p.createdAt, createdAt: p.createdAt, type: 'azaltma', party: 'Üretim', partyId: '',
+      product: p.product.name, productId: p.product.id, kgAmount: -Math.round(amount * 1000) / 1000, pricePerKg: null, currency: null, invoiceNo: null, depot: depotName(p.materialWarehouse),
+    });
+  }
+
+  if (!(await prisma.warehouse.count({ where: { companyId: user.companyId } }))) for (const e of entries) delete e.depot;
+  else if (req.nextUrl.searchParams.get('depo') === '1') {
+    const moved = await prisma.warehouseTransferItem.findMany({ where: { materialId: params.id, transfer: { companyId: user.companyId } }, include: { transfer: { include: { from: { select: { name: true } }, to: { select: { name: true } } } } } });
+    for (const m of moved) {
+      entries.push({
+        id: `tasima-${m.id}`, date: m.transfer.date, createdAt: m.transfer.createdAt, type: 'tasima', party: `${depotName(m.transfer.from)} → ${depotName(m.transfer.to)}`, partyId: '',
+        product: m.transfer.notes, productId: null, kgAmount: m.quantity, pricePerKg: null, currency: null, invoiceNo: null,
+      });
+    }
   }
 
   entries.sort((a, b) => {
@@ -199,12 +196,15 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
   });
 
+  const depots = req.nextUrl.searchParams.get('depo') === '1' ? { depots: await itemDepots(prisma, user.companyId, { materialId: material.id }, material.stock) } : {};
   return NextResponse.json({
+    ...depots,
     material: {
       id: material.id,
       name: material.name,
       category: material.category,
       stock: material.stock,
+      unit: material.unit,
       currency: material.currency,
     },
     entries,

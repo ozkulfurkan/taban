@@ -2,6 +2,7 @@
 // Nokta vuruşlu yazıcı için: tüm ölçüler mm, düz siyah metin, sabit genişlikli yazı, arka plan rengi ve ince çizgi yok.
 // İki biçim: "full" (boş kâğıda başlık, tablo ve imza alanlarıyla tam fiş) ve "preprinted" (matbu forma yalnızca değerler,
 // alan konumları ayarlardan). Kâğıt boyu: A4, A5, sürekli form 240×140 / 240×280 ya da özel.
+import { compareSizes } from './sizes';
 import { formatQty } from './order-units';
 import { printCustomer } from './countries';
 import { sizesText } from './shipment';
@@ -123,14 +124,14 @@ export function leftTexts(left: DispatchPrintInput['left']): string[] {
   return (left ?? []).map(o => {
     if (o.closed) return `${o.orderNo}: kalan kapatıldı`;
     if (!(o.qty > 0)) return `${o.orderNo}: sipariş tamamlandı`;
-    const sz = sortedSizes(o.sizes).map(([k, n]) => `${k} no: ${n}`).join(', ');
+    const sz = sortedSizes(o.sizes).map(([k, n]) => `${/^\d/.test(k) ? `${k} no` : k}: ${n}`).join(', ');
     return `${o.orderNo}: ${formatQty(o.qty, o.unit)}${sz ? ` (${sz})` : ''}`;
   });
 }
 
 export function sortedSizes(sizes: Record<string, number> | null | undefined): Array<[string, number]> {
   if (!sizes || typeof sizes !== 'object') return [];
-  return Object.entries(sizes).filter(([, n]) => Number(n) > 0).sort(([a], [b]) => a.localeCompare(b, 'tr', { numeric: true }));
+  return Object.entries(sizes).filter(([, n]) => Number(n) > 0).sort(([a], [b]) => compareSizes(a, b));
 }
 
 /** Düz kâğıtta numaralı kalem altına numara tablosu basıldığı için 2 satır yer kaplar */

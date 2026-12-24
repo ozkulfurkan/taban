@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { useSession } from 'next-auth/react';
+import { companyProfile } from '@/lib/company-profile';
 import AppShell from '@/app/components/app-shell';
 import { useLanguage } from '@/lib/i18n/language-context';
 import { Settings, Save, Loader2, Globe, DollarSign, User, Building2, CreditCard, Plus, Trash2, Image, RefreshCw, QrCode, ChevronDown, ChevronUp } from '@/app/components/icons';
@@ -11,6 +12,7 @@ import { CompanyCodeCard } from '@/app/components/network';
 import { ChangePasswordCard } from '@/app/components/change-password-card';
 import { DailySummaryCard } from '@/app/components/daily-summary-card';
 import { ModulesCard } from '@/app/components/modules-card';
+import CompanyTypePicker from '@/app/components/company-type-picker';
 
 interface BankEntry {
   bankName: string;
@@ -43,7 +45,8 @@ export default function SettingsPage() {
   const [vatRate, setVatRate] = useState('20');
   const [logoUrl, setLogoUrl] = useState('');
   const [banks, setBanks] = useState<BankEntry[]>([]);
-  const [companyType, setCompanyType] = useState('SOLE_MANUFACTURER');
+  const [companyType, setCompanyType] = useState<string>('SOLE_MANUFACTURER');
+  const [materialDeduction, setMaterialDeduction] = useState('SALE');
   const [companyLoading, setCompanyLoading] = useState(true);
   const [membership, setMembership] = useState<{ status: string; trialEndsAt: string | null } | null>(null);
 
@@ -63,6 +66,7 @@ export default function SettingsPage() {
           setVatRate(String(d.vatRate ?? 20));
           setLogoUrl(d.logoUrl ?? '');
           setCompanyType(d.companyType ?? 'SOLE_MANUFACTURER');
+          setMaterialDeduction(d.materialDeduction ?? 'SALE');
           setMembership({ status: d.subscriptionStatus ?? 'TRIAL', trialEndsAt: d.trialEndsAt ?? null });
           try {
             setBanks(d.bankInfo ? JSON.parse(d.bankInfo) : []);
@@ -116,9 +120,11 @@ export default function SettingsPage() {
           logoUrl,
           bankInfo: JSON.stringify(banks),
           companyType,
+          materialDeduction,
         }),
       });
       if (res.ok) {
+        await update?.(); // firma tipi menüyü değiştirir
         setCompanySuccess(true);
         setTimeout(() => setCompanySuccess(false), 3000);
       } else {
@@ -385,29 +391,26 @@ export default function SettingsPage() {
 
             {/* Company Type */}
             <div>
-              <label className="block text-sm font-medium text-ink-700 mb-2">Şirket Tipi</label>
-              <div className="flex gap-3">
-                {[
-                  { value: 'SOLE_MANUFACTURER', label: 'Taban Üreticisi', desc: 'Parçalar, numara, maliyet hesaplama' },
-                  { value: 'MATERIAL_SUPPLIER', label: 'Hammaddeci', desc: 'Kg bazlı katalog, direkt satış' },
-                ].map(opt => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    disabled={!canEditCompany}
-                    onClick={() => setCompanyType(opt.value)}
-                    className={`flex-1 px-4 py-3 rounded-xl border-2 text-left transition-all disabled:cursor-not-allowed ${
-                      companyType === opt.value
-                        ? 'border-brand-600 bg-brand-50'
-                        : 'border-ink-200 hover:border-ink-300'
-                    }`}
-                  >
-                    <div className="font-medium text-sm text-ink-800">{opt.label}</div>
-                    <div className="text-xs text-ink-500 mt-0.5">{opt.desc}</div>
-                  </button>
-                ))}
-              </div>
+              <p id="company-type-label" className="block text-sm font-medium text-ink-700 mb-2">Firma Tipi</p>
+              <CompanyTypePicker labelledBy="company-type-label" value={companyType} onChange={setCompanyType} disabled={!canEditCompany} language={language} />
+              <p className="text-xs text-ink-500 mt-2">Tipi değiştirmek kayıtlarınızı silmez; menüyü, ekranları ve yeni ürünlerin varsayılanlarını değiştirir.</p>
             </div>
+
+            {companyProfile(companyType).recipe && (
+              <fieldset data-testid="material-deduction">
+                <legend className="block text-sm font-medium text-ink-700 mb-2">Reçetedeki hammadde ne zaman düşsün?</legend>
+                <div className="space-y-2">
+                  {([['SALE', 'Satışta', 'Satış kaydedilince ürünün reçetesindeki hammadde stoktan düşer.'],
+                    ['PRODUCTION', 'Üretim girişinde', 'Ürün sayfasında "Üretim gir" deyince düşer; satışta yalnız ürün stoğu azalır.']] as const).map(([v, label, desc]) => (
+                    <label key={v} className="flex items-start gap-2.5 p-3 border border-ink-200 rounded-lg cursor-pointer has-[:checked]:border-brand-600 has-[:checked]:bg-brand-50">
+                      <input type="radio" name="material-deduction" value={v} checked={materialDeduction === v} onChange={() => setMaterialDeduction(v)} disabled={!canEditCompany} className="mt-0.5" />
+                      <span className="text-sm"><b className="font-medium text-ink-800">{label}</b><span className="block text-xs text-ink-500">{desc}</span></span>
+                    </label>
+                  ))}
+                </div>
+                <p className="text-xs text-ink-500 mt-2">Değişiklik bundan sonraki kayıtlara uygulanır. Üretimde düşmeyi seçmeden önce eldeki ürünlerin hammadde stoğunu kontrol edin; daha önce üretilenler satılırken hammadde yeniden düşmez.</p>
+              </fieldset>
+            )}
 
             {/* Bank Info */}
             <div className="pt-2">
@@ -544,7 +547,8 @@ export default function SettingsPage() {
                       onChange={e => setDefaultQtyPerPack(e.target.value)}
                       className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none" />
                   </div>
-                  <div>
+                  {/* Diğer firma tiplerinde etikete ürünün kendi birimi yazılır */}
+                  {companyProfile((session?.user as any)?.companyType).shore && <div>
                     <label className="block text-xs font-medium text-ink-600 mb-1">Varsayılan Birim</label>
                     <select value={defaultQtyUnit} onChange={e => setDefaultQtyUnit(e.target.value)}
                       className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm focus:ring-2 focus:ring-brand-600 outline-none bg-white">
@@ -552,7 +556,7 @@ export default function SettingsPage() {
                       <option value="çift">çift</option>
                       <option value="kg">kg</option>
                     </select>
-                  </div>
+                  </div>}
                 </div>
 
                 {/* Font boyutları */}

@@ -5,7 +5,7 @@ import { prisma } from '@/lib/prisma';
 
 export async function GET(_: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
 
   const subcontractor = await prisma.subcontractor.findFirst({
@@ -13,7 +13,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
     include: {
       materialStocks: {
         include: {
-          material: { select: { id: true, name: true } },
+          material: { select: { id: true, name: true, unit: true } },
         },
         orderBy: { updatedAt: 'desc' },
       },
@@ -24,7 +24,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
       },
       materialTransfers: {
         include: {
-          material: { select: { id: true, name: true } },
+          material: { select: { id: true, name: true, unit: true } },
         },
         orderBy: { createdAt: 'desc' },
         take: 20,
@@ -33,15 +33,15 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
     },
   });
 
-  if (!subcontractor) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!subcontractor) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
   return NextResponse.json(subcontractor);
 }
 
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
-  if (user.role === 'VIEWER') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  if (user.role === 'VIEWER') return NextResponse.json({ error: 'Bu işlem için yetkiniz yok.' }, { status: 403 });
 
   const { name, contactPerson, phone, address, email, isActive } = await req.json();
   if (!name?.trim()) return NextResponse.json({ error: 'İsim zorunlu' }, { status: 400 });
@@ -58,7 +58,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
     },
   });
 
-  if (updated.count === 0) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (updated.count === 0) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
 
   const subcontractor = await prisma.subcontractor.findFirst({
     where: { id: params.id, companyId: user.companyId },
@@ -68,14 +68,14 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 
 export async function DELETE(_: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
   if (!['ADMIN', 'COMPANY_OWNER'].includes(user.role)) {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    return NextResponse.json({ error: 'Bu işlem için yetkiniz yok.' }, { status: 403 });
   }
 
   const sub = await prisma.subcontractor.findFirst({ where: { id: params.id, companyId: user.companyId }, select: { id: true, portalCustomerId: true } });
-  if (!sub) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!sub) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
 
   const activeOrders = await prisma.subcontractorOrder.count({
     where: {

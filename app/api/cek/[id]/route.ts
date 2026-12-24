@@ -11,7 +11,7 @@ import { keepTimeOfDay, parseDateInput } from '@/lib/time';
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
 
   const { removeSupplierPayment, removePayment, ...raw } = await req.json();
@@ -99,7 +99,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 // Bağlı tahsilat / tedarikçi ödemesi ve kasa bakiyesi birlikte düzelir; makbuzu kesilmiş çekte tutar değişmez.
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
   const cek = await prisma.cek.findFirst({ where: { id: params.id, companyId: user.companyId } });
   if (!cek) return NextResponse.json({ error: 'Çek bulunamadı' }, { status: 404 });
@@ -129,7 +129,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 
 export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
 
   const cek = await prisma.cek.findFirst({

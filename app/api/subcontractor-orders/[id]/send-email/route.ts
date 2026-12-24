@@ -1,15 +1,19 @@
+import { fasonUnit } from '@/lib/fason-unit';
+import { compareSizes, sizeWord } from '@/lib/sizes';
+import { partNeed, partUnit } from '@/lib/material-needs';
 import { NextRequest, NextResponse } from 'next/server';
 import { esc } from '@/lib/order-email';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
+import { partMaterialIds, withPartMaterials } from '@/lib/fason';
 import { prisma } from '@/lib/prisma';
 import { sendMail } from '@/lib/mail';
 
 export async function POST(_: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
-  if (user.role === 'VIEWER') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  if (user.role === 'VIEWER') return NextResponse.json({ error: 'Bu işlem için yetkiniz yok.' }, { status: 403 });
 
   const order = await prisma.subcontractorOrder.findFirst({
     where: { id: params.id, companyId: user.companyId },
@@ -19,7 +23,7 @@ export async function POST(_: NextRequest, { params }: { params: { id: string } 
         include: {
           parts: {
             include: {
-              material: { select: { name: true } },
+              material: { select: { id: true, name: true, unit: true } },
             },
             orderBy: { sortOrder: 'asc' },
           },
@@ -28,24 +32,28 @@ export async function POST(_: NextRequest, { params }: { params: { id: string } 
     },
   });
 
-  if (!order) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!order) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
   if (!order.subcontractor.email) {
     return NextResponse.json({ error: 'Fasoncunun e-posta adresi yok' }, { status: 400 });
   }
 
+  const unit = fasonUnit(order.product, user.companyType);
+  const word = sizeWord(unit) === 'beden' ? 'Beden' : 'Numara';
   const sizeRows = Object.entries(order.sizeDistribution as Record<string, number>)
     .filter(([, qty]) => qty > 0)
-    .map(([size, qty]) => `<tr><td style="padding:4px 12px;border:1px solid #E7E1D9;">${esc(size)}</td><td style="padding:4px 12px;border:1px solid #E7E1D9;text-align:right;">${esc(qty)} çift</td></tr>`)
+    .sort(([a], [b]) => compareSizes(a, b))
+    .map(([size, qty]) => `<tr><td style="padding:4px 12px;border:1px solid #E7E1D9;">${esc(size)}</td><td style="padding:4px 12px;border:1px solid #E7E1D9;text-align:right;">${esc(qty)} ${esc(unit)}</td></tr>`)
     .join('');
 
-  const bomRows = order.product?.parts.map(part => {
-    const kgRequired = (part.gramsPerPiece * (1 + part.wasteRate / 100) * order.totalPairs) / 1000;
+  const chosen = await prisma.material.findMany({ where: { id: { in: partMaterialIds(order.partMaterials) }, companyId: user.companyId }, select: { id: true, name: true, unit: true } });
+  const bomRows = order.product && withPartMaterials(order.product.parts, order.partMaterials, chosen).map(part => {
+    const kgRequired = partNeed(part, order.totalPairs);
     return `<tr>
       <td style="padding:4px 12px;border:1px solid #E7E1D9;">${esc(part.name)}</td>
       <td style="padding:4px 12px;border:1px solid #E7E1D9;">${esc(part.material?.name ?? '—')}</td>
-      <td style="padding:4px 12px;border:1px solid #E7E1D9;text-align:right;">${kgRequired.toFixed(3)} kg</td>
+      <td style="padding:4px 12px;border:1px solid #E7E1D9;text-align:right;">${kgRequired.toFixed(3)} ${esc(partUnit(part, part.material))}</td>
     </tr>`;
-  }).join('') ?? '';
+  }).join('') || '';
 
   const dueDateStr = order.dueDate
     ? new Date(order.dueDate).toLocaleDateString('tr-TR')
@@ -65,14 +73,14 @@ export async function POST(_: NextRequest, { params }: { params: { id: string } 
         <table style="border-collapse:collapse;width:100%;margin-bottom:16px;">
           <tr><td style="padding:6px 12px;background:#FAF8F5;font-weight:600;">Sipariş No</td><td style="padding:6px 12px;">${esc(order.orderNo)}</td></tr>
           <tr><td style="padding:6px 12px;background:#FAF8F5;font-weight:600;">Ürün</td><td style="padding:6px 12px;">${esc(order.product?.name ?? '—')} ${order.product?.code ? `(${esc(order.product.code)})` : ''}</td></tr>
-          <tr><td style="padding:6px 12px;background:#FAF8F5;font-weight:600;">Toplam Adet</td><td style="padding:6px 12px;">${order.totalPairs} çift</td></tr>
+          <tr><td style="padding:6px 12px;background:#FAF8F5;font-weight:600;">Toplam Adet</td><td style="padding:6px 12px;">${order.totalPairs.toLocaleString('tr-TR')} ${esc(unit)}</td></tr>
           <tr><td style="padding:6px 12px;background:#FAF8F5;font-weight:600;">Termin</td><td style="padding:6px 12px;">${dueDateStr}</td></tr>
         </table>
-        <h3 style="color:#374151;border-bottom:1px solid #e5e7eb;padding-bottom:8px;">Numara Dağılımı</h3>
+        ${sizeRows ? `<h3 style="color:#374151;border-bottom:1px solid #e5e7eb;padding-bottom:8px;">${word} Dağılımı</h3>
         <table style="border-collapse:collapse;margin-bottom:16px;">
-          <thead><tr><th style="padding:6px 12px;background:#F3EFEA;border:1px solid #E7E1D9;text-align:left;">Numara</th><th style="padding:6px 12px;background:#F3EFEA;border:1px solid #E7E1D9;">Adet</th></tr></thead>
+          <thead><tr><th style="padding:6px 12px;background:#F3EFEA;border:1px solid #E7E1D9;text-align:left;">${word}</th><th style="padding:6px 12px;background:#F3EFEA;border:1px solid #E7E1D9;">Adet</th></tr></thead>
           <tbody>${sizeRows}</tbody>
-        </table>
+        </table>` : ''}
         ${bomRows ? `
         <h3 style="color:#374151;border-bottom:1px solid #e5e7eb;padding-bottom:8px;">Gerekli Hammaddeler (BOM)</h3>
         <table style="border-collapse:collapse;width:100%;margin-bottom:16px;">

@@ -3,11 +3,16 @@ import { usePortalText } from '@/lib/i18n/portal';
 
 import { orderSteps, stepIndexOf } from '@/lib/order-status';
 
-// Sipariş adımları ürün birimine göre: taban (çift) 7 üretim adımı, hammadde vb. 4 adım
-export default function OrderStepper({ status, unit }: { status: string; unit?: string | null }) {
+// Sipariş adımları ürün birimine ve satıcının firma tipine göre (lib/order-status.ts)
+export default function OrderStepper({ status, unit, sellerType, partial = false }: {
+  status: string; unit?: string | null; sellerType?: string | null;
+  /** Bir kısmı sevk edildi, kalanı bekliyor */
+  partial?: boolean;
+}) {
   const { tp } = usePortalText();
-  const STEPS = orderSteps(unit);
-  const currentIdx = stepIndexOf(status, unit);
+  const part = partial && status !== 'SHIPPED';
+  const STEPS = orderSteps(unit, sellerType).map(s => (part && s.key === 'SHIPPED' ? { ...s, label: 'Kısmen Sevk Edildi' } : s));
+  const currentIdx = part ? STEPS.length - 1 : stepIndexOf(status, unit, sellerType);
 
   if (status === 'CANCELLED') {
     return (

@@ -1,21 +1,24 @@
 'use client';
 
+import { baseNote, shownLine } from '@/lib/pack';
+import { proformaSizes } from '@/lib/proforma';
 import { useEffect, useState, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import AppShell from '@/app/components/app-shell';
-import { formatDate, toDateInputValue } from '@/lib/time';
-import { postPayment } from '@/lib/post-payment';
-import { parseAmount } from '@/lib/money';
+import { formatDate } from '@/lib/time';
+import DetailHeader, { PRIMARY_BTN, SECONDARY_BTN } from '@/app/components/detail-header';
+import QuickPayment from '@/app/components/quick-payment';
+import MoreMenu, { type MoreMenuItem } from '@/app/components/more-menu';
 import BackLink from '@/app/components/back-link';
-import { Loader2, Pencil, X, Building2, Factory, AlertTriangle } from '@/app/components/icons';
+import SavedStrip, { useJustSaved } from '@/app/components/saved-strip';
+import { Loader2, Pencil, Building2, CreditCard, Factory, AlertTriangle, Trash2, Truck, Plus } from '@/app/components/icons';
 import { purchaseLineUnit } from '@/lib/material-units';
-import { EInvoiceLinesCard } from './einvoice-lines';
+import { EInvoiceLines, sameAsMatch } from './einvoice-lines';
 import { DespatchLinkModal } from '../incoming/despatch-link';
 import { useSession } from 'next-auth/react';
 import { hasFullAccess } from '@/lib/access';
 import PrintMenu from '@/app/components/print-menu';
-import { addJsPdfFooter } from '@/lib/pdf-footer';
 import EBelgeMenu from '@/app/invoices/ebelge-menu';
 import EInvoiceModal from '@/app/invoices/einvoice-modal';
 import EDespatchModal from '@/app/invoices/edespatch-modal';
@@ -24,12 +27,11 @@ import EInvoiceCard, { LOCKING_STATUSES, type EInvoicePreview } from '@/app/invo
 const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtDate = formatDate;
 
-const METHODS = ['Nakit', 'Havale/EFT', 'Çek', 'Kredi Kartı', 'POS'];
-
 export default function PurchaseDetailPage() {
   const params = useParams();
   const router = useRouter();
 
+  const [justSaved, closeSaved] = useJustSaved();
   const [purchase, setPurchase] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState(false);
@@ -38,15 +40,10 @@ export default function PurchaseDetailPage() {
   const [despatchModal, setDespatchModal] = useState(false);
   const { data: session } = useSession() || {};
   const canManage = hasFullAccess(session?.user as any);
-  const [payLoading, setPayLoading] = useState(false);
   // Tedarikçiye iade e-belgeleri (iade faturası ve e-İrsaliye)
   const [ep, setEp] = useState<EInvoicePreview | null>(null);
   const [invoiceModal, setInvoiceModal] = useState(false);
   const [edespatchModal, setEdespatchModal] = useState(false);
-
-  const [payForm, setPayForm] = useState({
-    amount: '', method: 'Nakit', date: toDateInputValue(), notes: '',
-  });
 
   // Hammadde girişleri
   const [purchaseMaterials, setPurchaseMaterials] = useState<any[]>([]);
@@ -106,29 +103,6 @@ export default function PurchaseDetailPage() {
     }});
   };
 
-  const handlePayment = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!payForm.amount || !(parseAmount(payForm.amount) > 0)) return;
-    setPayLoading(true);
-    try {
-      const result = await postPayment({
-        supplierId: purchase.supplierId,
-        amount: payForm.amount,
-        currency: purchase.currency,
-        date: payForm.date,
-        method: payForm.method,
-        notes: payForm.notes,
-      });
-      if (!result.ok) {
-        if (result.error) window.alert(result.error);
-        return;
-      }
-      setShowPayForm(false);
-      setPayForm({ amount: '', method: 'Nakit', date: toDateInputValue(), notes: '' });
-      load();
-    } finally { setPayLoading(false); }
-  };
-
   if (loading) return <AppShell><div className="flex justify-center py-16"><Loader2 className="w-8 h-8 animate-spin text-brand-700" /></div></AppShell>;
   if (!purchase) return <AppShell><div className="text-center py-16 text-ink-400">Alış faturası bulunamadı</div></AppShell>;
 
@@ -137,6 +111,18 @@ export default function PurchaseDetailPage() {
 
   // e-Belgesi gönderilmiş iade değiştirilemez ve silinemez
   const eLocked = [purchase.edocument, purchase.edespatch].some((d: any) => d && LOCKING_STATUSES.includes(d.status));
+
+  const moreItems: MoreMenuItem[] = [
+    ...(!eLocked ? [{ label: 'Düzenle', icon: Pencil, testId: 'purchase-edit', onClick: () => router.push(`/purchases/${purchase.id}/edit`) }] : []),
+    ...(purchase.incomingDocument && canManage ? [{ label: (purchase.incomingDocument.despatches ?? []).length ? 'İrsaliyeleri düzenle' : 'İrsaliye bağla', icon: Truck, testId: 'purchase-despatch-edit', onClick: () => setDespatchModal(true) }] : []),
+    { label: 'Tedarikçi sayfası', icon: Building2, testId: 'purchase-supplier', onClick: () => router.push(`/suppliers/${purchase.supplierId}`) },
+    ...(!eLocked ? [{ label: purchase.isReturn ? 'İadeyi sil' : 'Alışı sil', icon: Trash2, danger: true, disabled: deleting, testId: 'purchase-delete', onClick: handleDelete }] : []),
+  ];
+
+  // Gelen e-Faturadan kaydedilen alışta tablo faturanın kendi kalemleridir. Alış elle de düzenlendiyse
+  // (stok kalemleri fatura eşleşmesiyle aynı değilse) stok kalemleri ayrıca gösterilir.
+  const eLines: any[] | null = Array.isArray(purchase.incomingDocument?.lines) ? purchase.incomingDocument.lines : null;
+  const showStockLines = !purchase.incomingDocument || purchaseMaterials.length > 0 && !(eLines && sameAsMatch(eLines, purchaseMaterials));
 
   const totalKg = purchaseMaterials.reduce((s: number, pm: any) => s + (pm.kgAmount ?? 0), 0);
   // Toplam miktarın birimi yalnız tüm kalemler aynı birimdeyse yazılır
@@ -147,6 +133,14 @@ export default function PurchaseDetailPage() {
     <AppShell>
       <div className="space-y-3">
 
+        {justSaved && (
+          <SavedStrip testId="purchase-saved" onClose={closeSaved}
+            title={purchase.isReturn ? 'İade kaydedildi.' : 'Alış kaydedildi.'} detail={`${purchase.invoiceNo ? `${purchase.invoiceNo} · ` : ''}${fmt(purchase.total)} ${purchase.currency}`}
+            actions={[
+              { label: purchase.isReturn ? 'Yeni iade' : 'Yeni alış', icon: <Plus className="w-4 h-4" />, testId: 'purchase-saved-new', href: `${purchase.isReturn ? '/purchases/return' : '/purchases/new'}?supplierId=${purchase.supplierId}`, primary: true },
+            ]} />
+        )}
+
         <BackLink href={`/suppliers/${purchase.supplierId}`} prefix="Tedarikçi" label={purchase.supplier?.name ?? ''} />
 
         {purchase.isReturn && (
@@ -155,33 +149,29 @@ export default function PurchaseDetailPage() {
           </div>
         )}
 
-        {/* Action bar */}
-        <div className="flex flex-wrap gap-2 items-center">
-          <PrintMenu onPrint={() => { void handlePdf(purchase); }}
+        <DetailHeader title={`${purchase.isReturn ? 'Tedarikçiye iade' : 'Alış'} ${purchase.invoiceNo ?? ''}`} party={{ name: purchase.supplier?.name ?? '', href: `/suppliers/${purchase.supplierId}` }}
+          detail={fmtDate(purchase.date) + (purchase.warehouse ? ` · ${purchase.warehouse.name}` : '')} amount={`${fmt(purchase.total)} ${purchase.currency}`}>
+          {!purchase.isReturn && (
+            <button onClick={() => setShowPayForm(v => !v)} aria-expanded={showPayForm} data-testid="purchase-pay" className={PRIMARY_BTN}>
+              <CreditCard className="w-4 h-4" /> Ödeme yap
+            </button>
+          )}
+          <PrintMenu onPrint={() => window.open(`/api/purchases/${purchase.id}/pdf`, '_blank', 'noopener')}
             eHref={purchase.incomingDocument ? `/api/einvoice/incoming/${purchase.incomingDocument.id}/pdf` : null}
             extra={(purchase.incomingDocument?.despatches ?? []).map((d: any) => ({ label: `e-İrsaliye yazdır (${d.documentNo})`, href: `/api/einvoice/incoming/${d.id}/pdf`, testId: 'print-edespatch' }))}
-            className="flex items-center gap-2 px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-sm font-medium" />
+            className={SECONDARY_BTN} />
           {purchase.isReturn && (
             <EBelgeMenu preview={ep} isReturn despatchAllowed
               dispatch={{ id: purchase.id, no: purchase.invoiceNo ?? '', fromInvoice: true, edocument: purchase.edespatch ?? null }}
-              onInvoice={() => setInvoiceModal(true)} onDespatch={() => setEdespatchModal(true)}
-              className="flex items-center gap-2 px-3 py-1.5 bg-brand-600 hover:bg-brand-700 text-white rounded-lg text-sm font-medium" />
+              onInvoice={() => setInvoiceModal(true)} onDespatch={() => setEdespatchModal(true)} className={SECONDARY_BTN} />
           )}
-          {!eLocked && (<>
-            <Link href={`/purchases/${purchase.id}/edit`}
-              className="flex items-center gap-2 px-3 py-1.5 bg-ink-700 hover:bg-ink-800 text-white rounded-lg text-sm font-medium">
-              <Pencil className="w-4 h-4" /> Düzenle
-            </Link>
-            <button onClick={handleDelete} disabled={deleting}
-              className="flex items-center gap-2 px-3 py-1.5 bg-red-500 hover:bg-red-600 text-white rounded-lg text-sm font-medium disabled:opacity-60">
-              {deleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <X className="w-4 h-4" />} İptal Et
-            </button>
-          </>)}
-          <Link href={`/suppliers/${purchase.supplierId}`}
-            className="flex items-center gap-2 px-3 py-1.5 bg-brand-700 hover:bg-brand-800 text-white rounded-lg text-sm font-medium">
-            <Building2 className="w-4 h-4" /> Tedarikçi Sayfası
-          </Link>
-        </div>
+          <MoreMenu text="Diğer" align="left" testId="purchase-more" items={moreItems} />
+        </DetailHeader>
+
+        {showPayForm && (
+          <QuickPayment party={{ supplierId: purchase.supplierId }} currency={purchase.currency} balance={bal}
+            onClose={() => setShowPayForm(false)} onSaved={() => { setShowPayForm(false); load(); }} />
+        )}
 
         {eLocked && <p className="text-xs text-ink-500" data-testid="purchase-elocked">e-Belgesi gönderildiği için bu iade değiştirilemez ve silinemez.</p>}
 
@@ -205,31 +195,22 @@ export default function PurchaseDetailPage() {
             <span className="font-semibold text-sky-900">Gelen e-Fatura</span>
             <span className="font-mono text-ink-700">{purchase.incomingDocument.documentNo}</span>
             <span className="text-ink-600">{fmtDate(purchase.incomingDocument.issueDate)}</span>
-            {purchase.incomingDocument.senderName && <span className="text-ink-600 truncate max-w-full">{purchase.incomingDocument.senderName}</span>}
             <span className="font-semibold text-ink-800 tabular-nums">{fmt(purchase.incomingDocument.payable)} {purchase.incomingDocument.currency}</span>
             {Math.abs(purchase.incomingDocument.payable - purchase.total) > 0.01 && (
               <span className="text-amber-700 text-xs font-medium">Alış tutarından farklı</span>
             )}
             <a href={`/api/einvoice/incoming/${purchase.incomingDocument.id}/pdf`} target="_blank" rel="noopener noreferrer"
-              className="ml-auto text-sky-800 font-semibold underline">PDF</a>
-            {/* Faturaya bağlı gelen e-irsaliyeler */}
-            <div className="basis-full flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 border-t border-sky-200/70" data-testid="purchase-despatches">
+              className="ml-auto text-sky-800 font-semibold underline">Faturayı görüntüle</a>
+            {/* Faturaya bağlı gelen e-irsaliyeler (bağlama Diğer menüsünde) */}
+            {(purchase.incomingDocument.despatches ?? []).length > 0 && <div className="basis-full flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 border-t border-sky-200/70" data-testid="purchase-despatches">
               <span className="text-sky-900 font-medium">e-İrsaliye:</span>
-              {(purchase.incomingDocument.despatches ?? []).length === 0
-                ? <span className="text-ink-500">bağlı irsaliye yok</span>
-                : purchase.incomingDocument.despatches.map((d: any) => (
+              {purchase.incomingDocument.despatches.map((d: any) => (
                     <Link key={d.id} href={`/purchases/incoming/${d.id}`} className="font-mono text-ink-700 underline" data-testid="purchase-despatch">
                       {d.documentNo}{d.stockAppliedAt ? '' : ' (stoğa alınmadı)'}
                     </Link>
                   ))}
               {purchase.stockViaDespatch && <span className="text-xs text-sky-800">Stok irsaliyeyle girdi</span>}
-              {canManage && (
-                <button onClick={() => setDespatchModal(true)} data-testid="purchase-despatch-edit"
-                  className="ml-auto text-sky-800 font-semibold underline">
-                  {(purchase.incomingDocument.despatches ?? []).length ? 'İrsaliyeleri düzenle' : 'İrsaliye bağla'}
-                </button>
-              )}
-            </div>
+            </div>}
           </div>
         )}
         {despatchModal && purchase.incomingDocument && (
@@ -242,12 +223,6 @@ export default function PurchaseDetailPage() {
 
           {/* LEFT: Supplier info panel */}
           <div className="space-y-3">
-            {/* Supplier header */}
-            <div className="bg-brand-800 rounded-xl px-4 py-4">
-              <p className="text-white font-bold text-base">{purchase.supplier?.name}</p>
-              {purchase.supplier?.taxId && <p className="text-brand-200 text-xs mt-0.5">VKN: {purchase.supplier.taxId}</p>}
-            </div>
-
             {/* Meta fields */}
             <div className="bg-white rounded-xl shadow-card overflow-hidden border border-ink-200/80">
               <div className="divide-y divide-ink-100">
@@ -255,6 +230,12 @@ export default function PurchaseDetailPage() {
                   <span className="text-xs font-semibold text-ink-400 w-20 flex-shrink-0">Belge No</span>
                   <span className="text-sm text-ink-700 font-medium">{purchase.invoiceNo || <span className="text-ink-300 italic">—</span>}</span>
                 </div>
+                {purchase.supplier?.taxId && (
+                  <div className="flex items-center px-4 py-3">
+                    <span className="text-xs font-semibold text-ink-400 w-20 flex-shrink-0">VKN</span>
+                    <span className="text-sm text-ink-700 font-medium">{purchase.supplier.taxId}</span>
+                  </div>
+                )}
                 <div className="flex items-center px-4 py-3">
                   <span className="text-xs font-semibold text-ink-400 w-20 flex-shrink-0">Tarihi</span>
                   <span className="text-sm text-ink-700 font-medium">{fmtDate(purchase.date)}</span>
@@ -297,17 +278,21 @@ export default function PurchaseDetailPage() {
           </div>
 
           {/* RIGHT: Details */}
-          <div className="bg-white rounded-xl shadow-card overflow-hidden border border-ink-200/80">
+          <div className="bg-white rounded-xl shadow-card overflow-hidden border border-ink-200/80 order-first lg:order-none" data-testid="purchase-details">
             {/* Header */}
             <div className="bg-emerald-600 px-5 py-3">
-              <h2 className="text-white font-bold text-sm uppercase tracking-widest">Detaylar</h2>
+              <h2 className="text-white font-bold text-sm uppercase tracking-wide">Ürün / Hizmetler</h2>
             </div>
 
             {/* Items table */}
-            {purchaseMaterials.length === 0 ? (
-              <div className="text-center py-12 text-ink-400 text-sm italic">{purchase.incomingDocument
-                ? 'Stoğa işlenmiş kalem yok. Aşağıdaki e-Fatura kalemlerini hammaddeyle eşleştirebilirsiniz.'
-                : 'Bu alışta kalem yok. Eklemek için Düzenle düğmesini kullanın.'}</div>
+            {purchase.incomingDocument && (
+              <EInvoiceLines purchase={purchase} purchaseMaterials={purchaseMaterials} onSaved={() => { load(); loadPurchaseMaterials(); }} />
+            )}
+            {showStockLines && purchase.incomingDocument && (
+              <h3 className="px-4 pt-4 pb-2 text-sm font-semibold text-ink-700 border-t border-ink-100" data-testid="purchase-stock-lines">Stoğa işlenen kalemler</h3>
+            )}
+            {!showStockLines ? null : purchaseMaterials.length === 0 ? (
+              <div className="text-center py-12 text-ink-500 text-sm">Bu alışta kalem yok. Eklemek için Diğer → Düzenle&apos;yi kullanın.</div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
@@ -323,7 +308,8 @@ export default function PurchaseDetailPage() {
                   </thead>
                   <tbody className="divide-y divide-ink-100">
                     {purchaseMaterials.map((pm: any, idx: number) => {
-                      const tutar = (pm.kgAmount ?? 0) * (pm.pricePerKg ?? 0);
+                      const shown = shownLine({ quantity: pm.kgAmount ?? 0, unitPrice: pm.pricePerKg ?? 0, unit: purchaseLineUnit(pm), entered: pm.entered });
+                      const tutar = shown.quantity * shown.unitPrice;
                       return (
                         <tr key={pm.id} className="hover:bg-ink-50/50">
                           <td className="px-4 py-3 text-center text-xs text-ink-400">{idx + 1}</td>
@@ -344,17 +330,19 @@ export default function PurchaseDetailPage() {
                                 {pm.subcontractor.name}
                               </span>
                             ) : (
-                              <span className="text-xs text-ink-400">Ana Depo</span>
+                              <span className="text-xs text-ink-400">{purchase.warehouse?.name ?? 'Ana Depo'}</span>
                             )}
                           </td>
                           <td className="px-4 py-3 text-right">
-                            <p className="font-semibold text-ink-700">{pm.kgAmount.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {purchaseLineUnit(pm)}</p>
+                            <p className="font-semibold text-ink-700">{shown.quantity.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {shown.unit}</p>
+                            {pm.entered && <p className="text-xs text-ink-500">{baseNote({ quantity: pm.kgAmount, entered: pm.entered }, purchaseLineUnit(pm))}</p>}
+                            {pm.sizes && <p className="text-xs text-ink-500">{proformaSizes(pm.sizes)}</p>}
                             <p className="text-xs text-ink-400">
-                              Stok: {(pm.material?.stock ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {purchaseLineUnit(pm)}
+                              Stok: {(pm.material?.stock ?? pm.product?.stock ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {purchaseLineUnit(pm)}
                             </p>
                           </td>
                           <td className="px-4 py-3 text-right text-ink-600">
-                            {pm.pricePerKg ? pm.pricePerKg.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : <span className="text-ink-300">—</span>}
+                            {shown.unitPrice ? shown.unitPrice.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : <span className="text-ink-300">—</span>}
                           </td>
                           <td className="px-4 py-3 text-right font-semibold text-ink-700">
                             {tutar > 0 ? tutar.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : <span className="text-ink-300">—</span>}
@@ -371,10 +359,10 @@ export default function PurchaseDetailPage() {
             {/* Totals summary */}
             <div className="px-5 py-4 border-t border-ink-100 bg-ink-50/60">
               <div className="max-w-xs ml-auto space-y-2 text-sm">
-                <div className="flex justify-between text-ink-600">
+                {purchaseMaterials.length > 0 && <div className="flex justify-between text-ink-600">
                   <span>Toplam Miktar</span>
                   <span className="font-medium">{totalKg.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {totalUnit}</span>
-                </div>
+                </div>}
                 {Number(purchase.vatRate) > 0 && (<>
                   <div className="flex justify-between text-ink-600">
                     <span>Ara Toplam (KDV hariç)</span>
@@ -394,9 +382,6 @@ export default function PurchaseDetailPage() {
           </div>
         </div>
 
-        {purchase.incomingDocument && (
-          <EInvoiceLinesCard purchase={purchase} purchaseMaterials={purchaseMaterials} onSaved={() => { load(); loadPurchaseMaterials(); }} />
-        )}
       </div>
 
       {confirmModal && (
@@ -413,34 +398,12 @@ export default function PurchaseDetailPage() {
               </div>
             </div>
             <div className="flex gap-3">
-              <button onClick={() => setConfirmModal(null)} className="flex-1 py-2 border border-ink-200 text-ink-600 rounded-lg text-sm hover:bg-ink-50">İptal</button>
-              <button onClick={() => { const fn = confirmModal.onConfirm; setConfirmModal(null); fn(); }} className="flex-1 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-sm font-medium">Tamam</button>
+              <button onClick={() => setConfirmModal(null)} className="flex-1 py-2 border border-ink-200 text-ink-600 rounded-lg text-sm hover:bg-ink-50">Vazgeç</button>
+              <button onClick={() => { const fn = confirmModal.onConfirm; setConfirmModal(null); fn(); }} className="flex-1 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-sm font-medium" data-testid="confirm-yes">Sil</button>
             </div>
           </div>
         </div>
       )}
     </AppShell>
   );
-}
-
-async function handlePdf(purchase: any) {
-  const { default: jsPDF } = await import('jspdf');
-  const tr = (s: string) => (s || '').replace(/ğ/g, 'g').replace(/Ğ/g, 'G').replace(/ü/g, 'u').replace(/Ü/g, 'U')
-    .replace(/ş/g, 's').replace(/Ş/g, 'S').replace(/ı/g, 'i').replace(/İ/g, 'I')
-    .replace(/ö/g, 'o').replace(/Ö/g, 'O').replace(/ç/g, 'c').replace(/Ç/g, 'C');
-  const fmt2 = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  const W = 210; const M = 15; let y = M;
-  doc.setFillColor(13, 148, 136); doc.rect(0, 0, W, 24, 'F');
-  doc.setTextColor(255, 255, 255); doc.setFontSize(14); doc.setFont('helvetica', 'bold');
-  doc.text('ALIS FATURASI', M, 11);
-  doc.setFontSize(9); doc.setFont('helvetica', 'normal');
-  doc.text(tr(purchase.invoiceNo || ''), M, 19);
-  doc.text(tr(purchase.supplier?.name ?? ''), W - M, 11, { align: 'right' });
-  doc.text(new Date(purchase.date).toLocaleDateString('tr-TR'), W - M, 19, { align: 'right' });
-  y = 34;
-  doc.setTextColor(30, 30, 30); doc.setFontSize(10); doc.setFont('helvetica', 'normal');
-  doc.text(`Toplam: ${fmt2(purchase.total)} ${purchase.currency}`, M, y); y += 8;
-  addJsPdfFooter(doc);
-  doc.save(`${tr(purchase.invoiceNo || 'alis-faturasi')}.pdf`);
 }

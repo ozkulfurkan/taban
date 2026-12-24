@@ -1,3 +1,5 @@
+import { companyProfile } from '@/lib/company-profile';
+import { cleanUnit } from '@/lib/units';
 import { NextRequest, NextResponse } from 'next/server';
 import { importTooLarge, IMPORT_TOO_LARGE_MESSAGE } from '@/lib/upload-limit';
 import { getServerSession } from 'next-auth';
@@ -7,15 +9,21 @@ import * as XLSX from 'xlsx';
 
 const VALID_CURRENCIES = ['TRY', 'USD', 'EUR'];
 
+/** Şablondaki örnek satırlar firmanın kendi ürününe benzesin */
+const templateRows = (companyType?: string | null) => {
+  const p = companyProfile(companyType);
+  if (!p.productOptions) return [['GRN-001', '701 Krep Termogranül', 85, 500, 'kg', 'TRY'], ['GRN-002', 'Siyah Taban Granülü', 72, 250, 'kg', 'TRY']];
+  return [[p.examples.code, p.examples.name, 450, 120, p.defaultUnit, 'TRY'], ['URN-002', 'Pamuklu Kumaş', 85, 250.5, 'metre', 'TRY']];
+};
+
 export async function GET() {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   // Şablon Excel indir
   const wb = XLSX.utils.book_new();
   const data = [
     ['Ürün Kodu', 'Ürün Adı', 'Birim Fiyat', 'Stok', 'Birim', 'Para Birimi'],
-    ['GRN-001', '701 Krep Termogranül', 85, 500, 'kg', 'TRY'],
-    ['GRN-002', 'Siyah Taban Granülü', 72, 250, 'kg', 'TRY'],
+    ...templateRows((session.user as any).companyType),
   ];
   const ws = XLSX.utils.aoa_to_sheet(data);
   ws['!cols'] = [{ wch: 14 }, { wch: 28 }, { wch: 14 }, { wch: 10 }, { wch: 8 }, { wch: 14 }];
@@ -31,9 +39,9 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
-  if (!user.companyId) return NextResponse.json({ error: 'No company' }, { status: 400 });
+  if (!user.companyId) return NextResponse.json({ error: 'Firma bulunamadı.' }, { status: 400 });
 
   const formData = await req.formData();
   const file = formData.get('file') as File | null;
@@ -66,12 +74,19 @@ export async function POST(req: NextRequest) {
     const unitPrice = rawPrice !== '' && rawPrice != null ? Number(rawPrice) : 0;
     const rawStock = row['Stok'];
     const stock = rawStock !== '' && rawStock != null ? Number(rawStock) : 0;
-    const unit = String(row['Birim'] ?? '').trim() || (user.companyType === 'MATERIAL_SUPPLIER' ? 'kg' : 'çift');
+    const rawUnit = String(row['Birim'] ?? '').trim();
+    const unit = rawUnit ? cleanUnit(rawUnit) : companyProfile(user.companyType).defaultUnit;
     const rawCurrency = String(row['Para Birimi'] ?? '').trim().toUpperCase();
     const currency = VALID_CURRENCIES.includes(rawCurrency) ? rawCurrency : 'TRY';
 
     if (isNaN(unitPrice) || isNaN(stock)) {
       results.errors.push(`Satır ${rowNum} (${name}): Birim Fiyat veya Stok sayısal değil`);
+      results.skipped++;
+      continue;
+    }
+
+    if (!unit) {
+      results.errors.push(`Satır ${rowNum} (${name}): "${rawUnit}" birimi tanınmıyor`);
       results.skipped++;
       continue;
     }

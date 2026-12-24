@@ -10,7 +10,7 @@ import { parseInput, toView } from '@/lib/einvoice/settings';
 async function admin() {
   const session = await getAuthSession() as any;
   const user = session?.user;
-  if (!user?.companyId || user.type === 'portal') return { error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) };
+  if (!user?.companyId || user.type === 'portal') return { error: NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 }) };
   if (!hasFullAccess(user)) return { error: NextResponse.json({ error: 'E-Fatura ayarlarını yalnız firma yöneticisi görebilir' }, { status: 403 }) };
   return { user };
 }

@@ -105,7 +105,7 @@ export function SharedStatement({ endpoint, embedded, invalidOn404, footer, prom
 
   const pdf = () => exportStatementPdf({
     ...result, partyName: data.party.name, currency: cur, from, to, detailed,
-    color: [30, 41, 59], company,
+    kind: data.kind, company,
   });
 
   const toggle = (id: string) => setOpen(o => ({ ...o, [id]: !o[id] }));
@@ -297,7 +297,7 @@ function Promo() {
       <BrandMark size={44} className="shrink-0" />
       <div className="min-w-0 flex-1">
         <p className="font-semibold text-ink-900">Bu ekstre SoleCost ile hazırlandı</p>
-        <p className="text-sm text-ink-600 mt-0.5">Taban ve ayakkabı üreticileri için sipariş, stok, maliyet ve cari hesap takibi tek yerde. Siz de müşterilerinize böyle ekstre gönderin.</p>
+        <p className="text-sm text-ink-600 mt-0.5">Sipariş, stok, fatura ve cari hesap takibi tek yerde. Siz de müşterilerinize böyle ekstre gönderin.</p>
       </div>
       <a href="/" target="_blank" rel="noopener" data-testid="statement-promo-cta" className="btn-primary justify-center whitespace-nowrap shrink-0">
         Ücretsiz kullanmaya başlayın <ArrowRight className="w-4 h-4" />

@@ -1,11 +1,13 @@
 'use client';
 
+import { shownLine } from '@/lib/pack';
 import { useEffect, useState } from 'react';
 import AppShell from '@/app/components/app-shell';
 import { useLanguage } from '@/lib/i18n/language-context';
 import { Plus, Loader2, Minus, ShoppingCart, User, Printer, Trash2, Search, AlertTriangle } from '@/app/components/icons';
 import Link from 'next/link';
 import { KIND_LABEL, STATUS_LABEL, STATUS_TONE, LOCKING_STATUSES, GIB_DELETE_CONFIRM } from '@/app/invoices/einvoice-card';
+import RecurringDue from '@/app/invoices/recurring-due';
 import DocTabs from '@/app/invoices/doc-tabs';
 import { Pager } from '@/app/components/pager';
 import { useSearchParams } from 'next/navigation';
@@ -81,7 +83,7 @@ export default function InvoicesPage() {
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div>
             <h1 className="page-title">{t('invoices', 'title')}</h1>
-            <p className="text-ink-500 text-sm">{total.toLocaleString('tr-TR')} {language === 'en' ? t('invoices', 'title').toLowerCase() : 'fatura'}</p>
+            <p className="text-ink-500 text-sm">{total.toLocaleString('tr-TR')} {language === 'en' ? t('invoices', 'title').toLowerCase() : 'satış'}</p>
           </div>
           <div className="flex items-center gap-3 flex-wrap">
             {/* Search */}
@@ -106,6 +108,7 @@ export default function InvoicesPage() {
           </div>
         </div>
 
+        <RecurringDue />
         <DocTabs active="sales" customerId={customerIdParam} />
 
         {customerIdParam && (
@@ -134,7 +137,7 @@ export default function InvoicesPage() {
               <>
                 <p className="text-ink-400 text-sm mb-3">{t('invoices', 'empty')}</p>
                 <Link href="/invoices/new" className="inline-flex items-center gap-1.5 px-4 py-2 bg-brand-700 hover:bg-brand-800 text-white rounded-lg text-sm font-medium transition-colors">
-                  <Plus className="w-4 h-4" /> Fatura kes
+                  <Plus className="w-4 h-4" /> {t('invoices', 'newInvoice')}
                 </Link>
               </>
             )}
@@ -247,11 +250,11 @@ export default function InvoicesPage() {
                                   </tr>
                                 </thead>
                                 <tbody className="divide-y divide-ink-100 bg-white">
-                                  {inv.items.map((item: any) => (
+                                  {inv.items.map(shownLine).map((item: any) => (
                                     <tr key={item.id}>
                                       <td className="px-4 py-2.5 text-ink-700">
                                         {item.quantity > 0 && (
-                                          <span className="text-ink-400 mr-1">{item.quantity} x</span>
+                                          <span className="text-ink-400 mr-1">{item.quantity.toLocaleString('tr-TR')}{item.entered ? ` ${item.unit}` : ''} x</span>
                                         )}
                                         {item.description}
                                       </td>

@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { itemDepots } from '@/lib/warehouses';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getAuthSession, unauthorized } from '@/lib/helpers';
@@ -25,10 +26,10 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
         },
       },
     });
-    if (!material) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-    return NextResponse.json(material);
+    if (!material) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
+    return NextResponse.json({ ...material, depots: await itemDepots(prisma, session.user.companyId, { materialId: material.id }, material.stock) });
   } catch (error: any) {
-    return NextResponse.json({ error: 'Failed to fetch' }, { status: 500 });
+    return NextResponse.json({ error: 'İşlem yapılamadı. Yeniden deneyin.' }, { status: 500 });
   }
 }
 
@@ -36,16 +37,16 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
   try {
     const session = await getAuthSession() as any;
     if (!session?.user) return unauthorized();
-    if (session.user.role === 'VIEWER') return NextResponse.json({ error: 'No permission' }, { status: 403 });
+    if (session.user.role === 'VIEWER') return NextResponse.json({ error: 'Bu işlem için yetkiniz yok.' }, { status: 403 });
 
     const body = await req.json();
     const { name, category, supplier, pricePerKg, currency, description, unit } = body ?? {};
     if (unit != null && !isMaterialUnit(unit)) return NextResponse.json({ error: 'Geçersiz birim' }, { status: 400 });
 
     const existing = await prisma.material.findUnique({ where: { id: params.id } });
-    if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    if (!existing) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
     if (existing.companyId !== session.user.companyId) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      return NextResponse.json({ error: 'Bu işlem için yetkiniz yok.' }, { status: 403 });
     }
 
     const newPrice = pricePerKg != null ? parseFloat(pricePerKg) : existing.pricePerKg;
@@ -97,7 +98,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
         ip: getIp(req),
       });
     }
-    return NextResponse.json({ error: 'Failed to update' }, { status: 500 });
+    return NextResponse.json({ error: 'İşlem yapılamadı. Yeniden deneyin.' }, { status: 500 });
   }
 }
 
@@ -106,13 +107,13 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
     const session = await getAuthSession() as any;
     if (!session?.user) return unauthorized();
     if (session.user.role === 'VIEWER' || session.user.role === 'EDITOR') {
-      return NextResponse.json({ error: 'No permission' }, { status: 403 });
+      return NextResponse.json({ error: 'Bu işlem için yetkiniz yok.' }, { status: 403 });
     }
 
     const existing = await prisma.material.findUnique({ where: { id: params.id } });
-    if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    if (!existing) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
     if (existing.companyId !== session.user.companyId) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      return NextResponse.json({ error: 'Bu işlem için yetkiniz yok.' }, { status: 403 });
     }
 
     // Bağlı kayıt var mı kontrol et

@@ -37,7 +37,7 @@ function ImportModal({ onClose, onDone }: { onClose: () => void; onDone: () => v
       <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md border border-ink-200/80">
         <div className="bg-brand-700 rounded-t-2xl px-5 py-4 flex items-center justify-between">
           <h3 className="text-white font-semibold flex items-center gap-2">
-            <Upload className="w-4 h-4" /> Müşteri İçeri Aktar
+            <Upload className="w-4 h-4" /> Excel&apos;den müşteri içe aktar
           </h3>
           <button onClick={onClose} className="text-white/80 hover:text-white"><X className="w-5 h-5" /></button>
         </div>
@@ -169,7 +169,7 @@ export default function CustomersPage() {
           <div className="flex items-center gap-2">
             <button onClick={() => setShowImport(true)}
               className="flex items-center gap-2 px-4 py-2.5 bg-white border border-ink-200 hover:bg-ink-50 text-ink-700 rounded-lg font-medium transition-colors shadow-sm text-sm">
-              <Upload className="w-4 h-4 text-brand-600" /> İçeri Aktar
+              <Upload className="w-4 h-4 text-brand-600" /> Excel&apos;den içe aktar
             </button>
             <Link href="/customers/new"
               className="flex items-center gap-2 px-4 py-2.5 bg-brand-700 hover:bg-brand-800 text-white rounded-lg font-medium transition-colors shadow-sm">
@@ -234,7 +234,7 @@ export default function CustomersPage() {
                           {c.name.trim().charAt(0).toLocaleUpperCase('tr-TR')}
                         </span>
                         <span className="min-w-0">
-                          <span className="block text-sm font-medium text-ink-900 group-hover:text-brand-700 truncate">{c.name}</span>
+                          <span className="block text-sm font-medium text-ink-900 group-hover:text-brand-700 break-words sm:truncate">{c.name}</span>
                           {c.phone ? <span className="block text-xs text-ink-500 tabular-nums">{c.phone}</span> : null}
                           {c.overLimit ? <span className="inline-block mt-0.5 text-[10px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-red-100 text-red-700" data-testid="cust-over-limit">Limit aşıldı</span> : null}
                         </span>

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { invoiceBody, purchaseBody, totalsOf, validateLines, type FormLine } from '../src/core/documents';
+import { invoiceBody, purchaseBody, shownAmounts, totalsOf, validateLines, type FormLine } from '../src/core/documents';
+import { depotQty } from '../src/core/depot-qty';
 
 const line = (p: Partial<FormLine>): FormLine => ({
   key: Math.random().toString(36), type: 'product', productId: 'p1', description: 'Taban', quantity: '1', unitPrice: '0', discount: '0', ...p,
@@ -49,4 +50,25 @@ test('kaydetmeden önce kalem kontrolleri', () => {
   assert.match(validateLines('purchase', [line({ type: 'free', productId: undefined })])!, /ürün ya da hammadde/);
   assert.equal(validateLines('purchase', [line({ unitPrice: '0' })]), null); // 0 tutarlı alış kaydedilebilir (bedelsiz gönderim)
   assert.equal(validateLines('sale', [line({ unitPrice: '0' })]), null); // ücretsiz satış kalemi olabilir
+});
+
+test('koliyle yazılan kalem: kayda ürünün birimi, yanında yazıldığı hal gider', () => {
+  const pack = { unit: 'koli', size: 12 };
+  const l = line({ quantity: '2', unitPrice: '1.200', pack });
+  assert.equal(totalsOf([l], 0).total, 2400);
+  const s = invoiceBody({ kind: 'sale', customerId: 'c1', currency: 'TRY', date: '2026-12-23', dueDate: '', vatRate: 0, notes: '', lines: [l] }).items[0] as any;
+  assert.equal(s.quantity, 24); assert.equal(s.unitPrice, 100);
+  assert.deepEqual(s.entered, { unit: 'koli', qty: 2, price: 1200 });
+  const p = purchaseBody({ kind: 'purchase', supplierId: 's1', currency: 'TRY', date: '2026-12-23', notes: '', lines: [l] }).items[0] as any;
+  assert.equal(p.qty, 24); assert.equal(p.unitPrice, 100); assert.equal(p.entered.qty, 2); assert.equal(p.quantity, undefined);
+  // Düzenlemede yine koli olarak açılır
+  assert.deepEqual(shownAmounts(24, 100, s.entered), { quantity: '2', unitPrice: '1.200', pack });
+  assert.equal(shownAmounts(24, 100, null).pack, undefined);
+});
+
+test('depo miktarı: ek depo yoksa toplam, varsa seçilen depo', () => {
+  assert.equal(depotQty([], '', 40), 40);
+  const d = [{ id: 'ana', name: 'Ana Depo', quantity: 30 }, { id: 'x', name: 'Mağaza', quantity: 10 }];
+  assert.equal(depotQty(d, '', 40), 30);
+  assert.equal(depotQty(d, 'x', 40), 10);
 });

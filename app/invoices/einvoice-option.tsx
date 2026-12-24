@@ -15,10 +15,10 @@ export function useEInvoiceChoice(isReturn: boolean) {
       if (d?.configured && d.canSend && (d.autoSend || (isReturn && refNo))) setOpen(true);
     }).catch(() => {});
   }, [isReturn, refNo]);
-  /** Kayıttan sonra gidilecek adres (pencere açılmayacaksa null) */
+  /** Kayıttan sonra gidilecek adres: belgenin kendi detayı (?yeni=1 → "kaydedildi" kutusu) */
   const redirectFor = (invoiceId: string) => {
-    if (!open) return null;
-    const p = new URLSearchParams({ ebelge: '1' });
+    if (!open) return `/invoices/${invoiceId}?yeni=1`;
+    const p = new URLSearchParams({ yeni: '1', ebelge: '1' });
     if (isReturn && refNo) { p.set('refNo', refNo); p.set('refDate', refDate); }
     return `/invoices/${invoiceId}?${p}`;
   };

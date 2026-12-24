@@ -9,10 +9,11 @@ import { formatDate } from '@/lib/time';
 import {
   TrendingUp, TrendingDown, BarChart2, DollarSign,
   ScrollText, ChevronRight, Loader2, AlertCircle,
-  Users, Package, FileText, Layers, ClipboardList, AlertTriangle, Settings, CheckCircle, Bell,
+  ClipboardList, AlertTriangle, Bell,
 } from '@/app/components/icons';
 import Link from 'next/link';
 import PendingOrdersWidget from '@/app/components/pending-orders-widget';
+import RecurringDue from '@/app/invoices/recurring-due';
 import { RemindersWidget } from '@/app/components/reminders';
 import { WidgetShell, SortablePairShell } from '@/app/components/widget-shell';
 import {
@@ -25,6 +26,7 @@ import {
   verticalListSortingStrategy, arrayMove,
 } from '@dnd-kit/sortable';
 import { restrictToVerticalAxis, restrictToWindowEdges } from '@dnd-kit/modifiers';
+import FirstSteps from '@/app/components/first-steps';
 import FitText from '@/app/components/fit-text';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -306,9 +308,8 @@ export default function DashboardPage() {
         </div>
 
         <LinkRequests />
-
-        {/* Başlarken (B-1): adımlar tamamlandıkça işaretlenir, hepsi bitince kart kaybolur */}
-        <OnboardingSteps />
+        <RecurringDue />
+        <FirstSteps state={data?.firstSteps} user={user} />
 
         {/* Kur alınamadı uyarısı */}
         {savedRates && (
@@ -345,7 +346,7 @@ export default function DashboardPage() {
         {/* Hint */}
         <p className="text-xs text-ink-400 flex items-center gap-1.5">
           <span className="inline-block w-3.5 h-3.5 text-center leading-none">⠿</span>
-          Widget başlıklarındaki tutamaçtan sürükleyerek sıralayabilir, ok ikonuyla küçültebilirsiniz.
+          Kutuların yerini başlığındaki noktalardan sürükleyerek değiştirebilir, okla küçültebilirsiniz.
         </p>
 
         {/* Draggable widgets */}
@@ -411,51 +412,5 @@ export default function DashboardPage() {
         </DndContext>
       </div>
     </AppShell>
-  );
-}
-
-function OnboardingSteps() {
-  const [steps, setSteps] = useState<Record<string, boolean> | null>(null);
-  const [hidden, setHidden] = useState(false);
-  useEffect(() => {
-    try { if (localStorage.getItem('onboarding_hidden') === '1') { setHidden(true); return; } } catch {}
-    fetch('/api/onboarding').then(r => r.json()).then(d => { if (d?.steps) setSteps(d.steps); }).catch(() => {});
-  }, []);
-  if (hidden || !steps) return null;
-  const items = [
-    { key: 'company', href: '/settings', icon: Settings, label: 'Firma bilgileri ve kur', desc: 'Telefon/adres ve döviz kurunu girin' },
-    { key: 'customer', href: '/customers/new', icon: Users, label: 'Müşteri ekleyin', desc: 'İlk müşterinizi kaydedin' },
-    { key: 'material', href: '/materials', icon: Layers, label: 'Hammadde ekleyin', desc: 'Fiyat ve stok takibi için' },
-    { key: 'product', href: '/products/new', icon: Package, label: 'Ürün ekleyin', desc: 'Kataloğunuzu oluşturun' },
-    { key: 'invoice', href: '/invoices/new', icon: FileText, label: 'İlk satışı kaydedin', desc: 'Faturanızı kesin' },
-  ];
-  const done = items.filter(i => steps[i.key]).length;
-  if (done === items.length) return null;
-  return (
-    <div className="bg-brand-50 border border-brand-200 rounded-2xl p-5" data-testid="onboarding">
-      <div className="flex items-center justify-between gap-3 mb-3">
-        <p className="text-sm font-semibold text-brand-900">Başlarken · {done}/{items.length} adım tamamlandı</p>
-        <button type="button" onClick={() => { try { localStorage.setItem('onboarding_hidden', '1'); } catch {} setHidden(true); }}
-          className="text-xs text-ink-500 hover:text-ink-800">Gizle</button>
-      </div>
-      <div className="h-1.5 bg-brand-100 rounded-full mb-4 overflow-hidden"><div className="h-full bg-brand-600 rounded-full transition-all" style={{ width: `${(done / items.length) * 100}%` }} /></div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-        {items.map((item, i) => {
-          const ok = !!steps[item.key];
-          return (
-            <Link key={item.key} href={item.href} data-testid={`onboarding-${item.key}`} data-done={ok ? '1' : '0'}
-              className={`flex items-start gap-3 p-3 rounded-xl border transition-all ${ok ? 'bg-white/60 border-emerald-200' : 'bg-white border-brand-100 hover:border-brand-300 hover:shadow-card'}`}>
-              <div className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${ok ? 'bg-emerald-100 text-emerald-700' : 'bg-brand-100 text-brand-700'}`}>
-                {ok ? <CheckCircle className="w-4 h-4" /> : <span className="text-sm font-semibold">{i + 1}</span>}
-              </div>
-              <div className="min-w-0">
-                <p className={`text-sm font-semibold ${ok ? 'text-ink-500 line-through' : 'text-ink-800'}`}>{item.label}</p>
-                <p className="text-xs text-ink-400">{item.desc}</p>
-              </div>
-            </Link>
-          );
-        })}
-      </div>
-    </div>
   );
 }

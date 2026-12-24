@@ -20,6 +20,7 @@ test('ekstre ve fatura e-postayla gönderilir; adresi olmayan caride uyarı çı
   await expect(modal.getByTestId('doc-email-sent')).toContainText('Gönderildi');
 
   await page.goto(`/invoices/${inv.id}`);
+  await page.getByTestId('invoice-more').click();
   await page.getByTestId('invoice-email').click();
   await expect(page.getByTestId('doc-email-modal')).toContainText(`posta-${RUN}@example.test`);
   await page.getByTestId('doc-email-send').click();

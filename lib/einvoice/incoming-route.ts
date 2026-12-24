@@ -1,4 +1,5 @@
 // /api/einvoice/incoming/* uçlarının ortak kısmı: oturum, firma sahipliği, ayarlar, hata yanıtı
+import { WarehouseError } from '@/lib/warehouses';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getAuthSession } from '@/lib/helpers';
@@ -9,7 +10,7 @@ import { IncomingError } from './incoming';
 export async function incomingUser(opts: { manage?: boolean } = {}) {
   const session = await getAuthSession() as any;
   const user = session?.user;
-  if (!user?.companyId || user.type === 'portal') return { res: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) } as const;
+  if (!user?.companyId || user.type === 'portal') return { res: NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 }) } as const;
   if (opts.manage && !hasFullAccess(user)) {
     return { res: NextResponse.json({ error: 'Gelen faturayı yalnız firma yöneticisi işleyebilir' }, { status: 403 }) } as const;
   }
@@ -27,6 +28,7 @@ export async function loadIncoming(id: string, opts: { manage?: boolean } = {}) 
 
 export function incomingErrorResponse(e: unknown, what: string) {
   if (e instanceof IncomingError) return NextResponse.json({ error: e.message, ...(e.code ? { code: e.code } : {}) }, { status: e.status });
+  if (e instanceof WarehouseError) return NextResponse.json({ error: e.message }, { status: e.status });
   if (e instanceof EInvoiceError) {
     return NextResponse.json({ error: `${what}: ${e.message}` }, { status: e.code === 'NOT_CONFIGURED' ? 400 : 502 });
   }

@@ -6,7 +6,7 @@ import type { SavedMix } from '@/components/cost-mix-form';
 import { num } from '@/components/cost-ui';
 import { Icon } from '@/components/icon';
 import { Button, Empty, ErrorState, Field, ListRow, Loading } from '@/components/ui';
-import { useAuth, useCanWrite } from '@/core/auth';
+import { useCanWrite, useProfile } from '@/core/auth';
 import { formatDate } from '@/core/format';
 import { useApi } from '@/core/query';
 import { useTheme } from '@/hooks/use-theme';
@@ -20,8 +20,9 @@ type Row = { id: string; title: string; subtitle: string; right: string; rightSu
 export default function CostList() {
   const c = useTheme();
   const canWrite = useCanWrite();
-  const { user } = useAuth();
-  const material = user?.type === 'staff' && user.companyType === 'MATERIAL_SUPPLIER';
+  const profile = useProfile();
+  const material = profile.calculator;
+  const part = profile.terms.part.toLocaleLowerCase('tr-TR');
   const costs = useApi<{ items: Cost[] }>(material ? null : '/api/product-costs');
   const mixes = useApi<SavedMix[]>(material ? '/api/hesaplayici' : null);
   const q = material ? mixes : costs;
@@ -34,12 +35,12 @@ export default function CostList() {
           return { id: x.id, title: x.name, subtitle: `${formatDate(x.createdAt)} · ${x.items.length} malzeme`, right: `${num(r.perKgUSD, 4)} $/kg`, rightSub: r.vadeli ? `${x.vadeAy} ay: ${num(r.vadeliPerKgUSD, 4)} $` : `${num(r.perKgTL)} TL` };
         })
       : (costs.data?.items ?? []).map(x => ({
-          id: x.id, title: x.name, subtitle: [x.code, x.partCount ? `${x.partCount} parça` : 'Reçete girilmemiş'].filter(Boolean).join(' · '),
+          id: x.id, title: x.name, subtitle: [x.code, x.partCount ? `${x.partCount} ${part}` : 'Reçete girilmemiş'].filter(Boolean).join(' · '),
           right: x.cost > 0 ? `${num(x.cost)} ${x.currency}` : '—',
           rightSub: x.rateMissing ? 'Kur eksik' : x.margin === null ? undefined : `${x.margin < 0 ? 'Zarar' : 'Kâr'} %${Math.abs(x.margin).toLocaleString('tr-TR')}`,
         }));
     return search.trim() ? list.filter(r => matchesText(`${r.title} ${r.subtitle}`, search.trim())) : list;
-  }, [material, mixes.data, costs.data, search]);
+  }, [material, mixes.data, costs.data, search, part]);
   const open = (id: string) => router.push(`/maliyet/${id}`);
 
   return (

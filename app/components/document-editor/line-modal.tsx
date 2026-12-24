@@ -1,23 +1,30 @@
 'use client';
 
+import { needsRecipe } from '@/lib/product-options';
+import { companyProfile } from '@/lib/company-profile';
+import { isSized, sizeWord, sumSizes } from '@/lib/sizes';
+import LineSizes from './line-sizes';
+import { useSession } from 'next-auth/react';
+import { packOf } from '@/lib/pack';
 import { isPairUnit } from '@/lib/order-units';
 import { useEffect, useMemo, useState } from 'react';
 import { X, Plus, Check, Info } from '@/app/components/icons';
 import { toPriceInput, fromPriceInput, normalizePriceInput, blockDot } from '@/lib/price-input';
 import { stockTextClass, fmtQty } from '@/lib/stock-display';
-import { type DocKind, type DocLine, type LineType, lineGross, lineNet, isPurchaseKind } from '@/lib/document-lines';
+import { type DocKind, type DocLine, type LineType, lineBaseQty, lineGross, lineNet, isPurchaseKind } from '@/lib/document-lines';
 import { ACCENTS, type Accent, useDocText } from './shared';
 import PartColorPicker from '@/app/components/part-color-picker';
 import { colorSlots, descriptionWithColor, splitDescriptionColor } from '@/lib/part-colors';
 import { productColors } from '@/lib/order-entry';
-import { isWeightMaterial, materialUnit } from '@/lib/material-units';
+import { fitsPart } from '@/lib/material-needs';
+import { materialUnit } from '@/lib/material-units';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 // Tek kalem penceresi: satış, iade ve alışta aynı. Belge türüne göre
 // hammadde seçimi (alış), parça hammaddesi (satış) ve iskonto (satış/iade) açılır.
 export default function LineModal({
-  kind, accent, initial, isNew, currency, products, materials, customerPrices, onConfirm, onClose,
+  kind, accent, initial, isNew, currency, products, materials, customerPrices, allowMaterial = true, onConfirm, onClose,
 }: {
   kind: DocKind;
   accent: Accent;
@@ -27,9 +34,12 @@ export default function LineModal({
   products: any[];
   materials: any[];
   customerPrices?: Record<string, { unitPrice: number; currency: string }>;
+  /** Alışta hammadde / ürün seçimi; al-sat firmasında yalnız ürün */
+  allowMaterial?: boolean;
   onConfirm: (line: DocLine) => void;
   onClose: () => void;
 }) {
+  const companyType = (useSession()?.data?.user as any)?.companyType;
   const tx = useDocText();
   const a = ACCENTS[accent];
   const isPurchase = isPurchaseKind(kind);
@@ -62,6 +72,17 @@ export default function LineModal({
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
 
+  // Satışta her bedenin kalanı gösterilir (engellemez); beden stoğu henüz sayılmamışsa yazılmaz
+  const [sizeStock, setSizeStock] = useState<Record<string, number> | null>(null);
+  const stockOf = kind === 'sale' && product && product.trackStock !== false && isSized(product) && companyProfile(companyType).productOptions ? product.id : null;
+  useEffect(() => {
+    setSizeStock(null);
+    if (!stockOf) return;
+    let live = true;
+    fetch(`/api/products/${stockOf}/beden-stok`).then(r => (r.ok ? r.json() : null)).then(d => { if (live && d?.started) setSizeStock(d.sizes); }).catch(() => {});
+    return () => { live = false; };
+  }, [stockOf]);
+
   const priceFor = (type: LineType, ref: any): string => {
     if (type === 'material') return ref.currency === currency || !ref.currency ? toPriceInput(ref.pricePerKg ?? '') : '';
     const special = !isPurchase ? customerPrices?.[ref.id] : undefined;
@@ -71,7 +92,7 @@ export default function LineModal({
 
   const choose = (type: LineType, id: string) => {
     if (!id) {
-      setLine(p => ({ ...p, itemType: isPurchase ? p.itemType : 'free', productId: undefined, materialId: undefined }));
+      setLine(p => ({ ...p, itemType: isPurchase ? p.itemType : 'free', productId: undefined, materialId: undefined, pack: undefined, sizes: undefined }));
       setPartMaterials({});
       return;
     }
@@ -84,12 +105,14 @@ export default function LineModal({
       productId: type === 'product' ? ref.id : undefined,
       materialId: type === 'material' ? ref.id : undefined,
       description: ref.name,
+      sizes: undefined,
+      pack: undefined,
       unitPrice: priceFor(type, ref) || p.unitPrice,
     }));
   };
 
   // Satış / iade kaleminde renk (çok parçalı üründe parça parça); açıklamaya "· renk" olarak yazılır
-  const showColor = !isPurchase && !!product && isPairUnit(product.unit);
+  const showColor = !isPurchase && !!product && (isPairUnit(product.unit) || companyProfile(companyType).productOptions && product.trackStock !== false);
   const descColor = product ? splitDescriptionColor(line.description, product.name) : { prefix: line.description, color: '' };
   const setColor = (c: string) => setLine(p => ({ ...p, description: descriptionWithColor(descColor.prefix, c) }));
 
@@ -116,10 +139,19 @@ export default function LineModal({
   };
 
   const stockInfo = useMemo(() => {
+    if (product && product.trackStock === false) return null;
     if (product && parts.length === 0) return { value: product.stock, unit: product.unit ?? '' };
     if (material) return { value: material.stock, unit: materialUnit(material) };
     return null;
   }, [product, material, parts.length]);
+
+  // Diğer birim (koli): fiyat da birlikte çevrilir; kayıtlı kalemin çevrimi ürün kartında değişmiş olabilir
+  const pack = product ? line.pack ?? packOf(product) : null;
+  const setPack = (on: boolean) => setLine(p => {
+    if (!pack || on === !!p.pack) return p;
+    const price = fromPriceInput(p.unitPrice);
+    return { ...p, pack: on ? pack : undefined, sizes: on ? undefined : p.sizes, unitPrice: price ? toPriceInput(Math.round((on ? price * pack.size : price / pack.size) * 10000) / 10000) : p.unitPrice };
+  });
 
   const qtyLabel = material ? `${tx('qty')} (${materialUnit(material)})` : tx('qty');
   const priceLabel = material ? `${tx('unitPrice')} (/${materialUnit(material)})` : tx('unitPrice');
@@ -138,7 +170,7 @@ export default function LineModal({
         </div>
 
         <div className="p-5 space-y-4 overflow-y-auto flex-1">
-          {isPurchase && (
+          {isPurchase && allowMaterial && (
             <div className="inline-flex rounded-lg border border-ink-200 overflow-hidden text-sm" role="tablist">
               {(['material', 'product'] as const).map(type => (
                 <button key={type} type="button" role="tab" aria-selected={catalogType === type}
@@ -178,10 +210,21 @@ export default function LineModal({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-ink-500 mb-1">{qtyLabel}</label>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="block text-xs font-medium text-ink-500">{qtyLabel}</label>
+                {pack && product && (
+                  <div className="inline-flex rounded-md border border-ink-200 overflow-hidden text-xs" role="group" aria-label="Birim" data-testid="line-pack">
+                    {[false, true].map(on => (
+                      <button key={String(on)} type="button" aria-pressed={!!line.pack === on} onClick={() => setPack(on)}
+                        className={`px-2 py-0.5 ${!!line.pack === on ? `${a.solid} text-white` : 'text-ink-600 hover:bg-ink-50'}`}>{on ? pack.unit : product.unit}</button>
+                    ))}
+                  </div>
+                )}
+              </div>
               <input type="text" inputMode="decimal" value={line.quantity}
                 onChange={e => set('quantity', normalizePriceInput(e.target.value))} onKeyDown={blockDot}
                 className={`${input} text-right`} />
+              {line.pack && product && <p className="text-xs mt-1 text-ink-500" data-testid="line-pack-base">= {fmtQty(lineBaseQty(line))} {product.unit} (1 {line.pack.unit} = {fmtQty(line.pack.size)} {product.unit})</p>}
               {stockInfo && (
                 <p className={`text-xs mt-1 font-medium ${stockTextClass(stockInfo.value, 'text-emerald-600')}`}>
                   {tx('stock')}: {fmtQty(stockInfo.value)} {stockInfo.unit}
@@ -205,6 +248,11 @@ export default function LineModal({
             </div>
           </div>
 
+          {product && !line.pack && isSized(product) && (product.sizes ?? []).length > 0 && (
+            <LineSizes key={product.id} sizes={product.sizes} word={sizeWord(product.unit) === 'beden' ? 'Beden' : 'Numara'} value={line.sizes} stock={sizeStock}
+              onChange={sizes => setLine(p => ({ ...p, sizes, ...(sizes ? { quantity: toPriceInput(sumSizes(sizes)) } : {}) }))} />
+          )}
+
           {parts.length > 0 && (
             <div className="space-y-2">
               <label className="block text-xs font-semibold text-ink-600">{tx('partMaterials')}</label>
@@ -218,7 +266,7 @@ export default function LineModal({
                     <select value={matId} onChange={e => setPartMaterials(p => ({ ...p, [part.id]: e.target.value }))}
                       className={`flex-1 min-w-0 px-2 py-1.5 border border-ink-200 rounded-lg text-xs bg-white outline-none focus:ring-2 ${a.ring}`}>
                       <option value="">{tx('selectPlaceholder')}</option>
-                      {materials.filter(m => isWeightMaterial(m) || m.id === matId).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+                      {materials.filter(m => fitsPart(part, part.material, m) || m.id === matId).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
                     </select>
                     <span className={`w-24 flex-shrink-0 px-2 py-1.5 border rounded-lg text-xs text-right ${
                       stock === null ? 'bg-ink-50 border-ink-200 text-ink-400'
@@ -231,10 +279,10 @@ export default function LineModal({
               })}
             </div>
           )}
-          {kind === 'sale' && product && parts.length === 0 && isPairUnit(product.unit) && (
+          {kind === 'sale' && product && parts.length === 0 && needsRecipe(product, companyType) && (
             <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-xl p-3">
               <Info className="w-4 h-4 text-amber-500 flex-shrink-0 mt-0.5" />
-              <p className="text-xs text-amber-700">{tx('noPartsInfo')}</p>
+              <p className="text-xs text-amber-700">{tx(companyProfile(companyType).recipeQuantity ? 'noRecipeInfo' : 'noPartsInfo')}</p>
             </div>
           )}
 

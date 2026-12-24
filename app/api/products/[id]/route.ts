@@ -1,15 +1,22 @@
+import { itemDepots } from '@/lib/warehouses';
+import { packFields } from '@/lib/pack';
+import { companyProfile } from '@/lib/company-profile';
+import { cleanSizeList } from '@/lib/sizes';
+import { productOptions } from '@/lib/product-options';
 import { NextRequest, NextResponse } from 'next/server';
 import { normalizeGtip } from '@/lib/einvoice/codes';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/prisma';
+import { OLD_CLIENT_RECIPE, dropsQuantities } from '@/lib/product-cost';
 import { rejectForeignRefs } from '@/lib/tenant';
 import { parseAmount } from '@/lib/money';
 import { normColors } from '@/lib/product-colors';
+import { cleanUnit } from '@/lib/units';
 
 export async function GET(_: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
 
   const product = await prisma.product.findFirst({
@@ -17,7 +24,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
     include: {
       parts: {
         include: {
-          material: { select: { id: true, name: true, pricePerKg: true, currency: true } },
+          material: { select: { id: true, name: true, pricePerKg: true, currency: true, unit: true } },
         },
         orderBy: { sortOrder: 'asc' },
       },
@@ -25,26 +32,31 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
       category: { select: { id: true, name: true } },
     },
   });
-  if (!product) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  return NextResponse.json(product);
+  if (!product) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
+  return NextResponse.json({ ...product, depots: await itemDepots(prisma, user.companyId, { productId: product.id }, product.stock) });
 }
 
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
 
   const body = await req.json();
   const { parts, extraCosts, ...productFields } = body;
 
   // Ürün bu firmaya ait değilse parça/ekstra maliyet işlemlerine hiç girme
-  const owned = await prisma.product.findFirst({ where: { id: params.id, companyId: user.companyId }, select: { id: true } });
+  const owned = await prisma.product.findFirst({ where: { id: params.id, companyId: user.companyId }, select: { id: true, unit: true, parts: { select: { quantity: true } } } });
   if (!owned) return NextResponse.json({ error: 'Ürün bulunamadı' }, { status: 404 });
+  if (dropsQuantities(owned.parts, parts)) return NextResponse.json({ error: OLD_CLIENT_RECIPE }, { status: 409 });
   const foreign = await rejectForeignRefs(user.companyId, {
     productCategory: productFields.categoryId,
     material: Array.isArray(parts) ? parts.map((p: any) => p?.materialId) : [],
   });
   if (foreign) return foreign;
+
+  // Birim listeden seçilir; kaydın eski (listede olmayan) birimi değişmediyse korunur
+  const unit = !productFields.unit || productFields.unit === owned.unit ? owned.unit : cleanUnit(productFields.unit);
+  if (!unit) return NextResponse.json({ error: 'Geçersiz birim' }, { status: 400 });
 
   // Stok: form yüklendiğindeki değer (stockLoaded) geldiyse sadece kullanıcının yaptığı
   // değişiklik uygulanır; aradaki fatura/stok hareketleri ezilmez.
@@ -56,6 +68,9 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
       ? (Math.abs(newStock - loadedStock) > 1e-9 ? { stock: { increment: newStock - loadedStock } } : {})
       : { stock: newStock };
 
+  const pack = packFields(companyProfile(user.companyType).productOptions ? productFields : {}, unit);
+  if (!pack.ok) return NextResponse.json({ error: pack.error }, { status: 400 });
+  const options = productOptions(companyProfile(user.companyType), productFields);
   await prisma.$transaction(async (tx) => {
     await tx.product.updateMany({
       where: { id: params.id, companyId: user.companyId },
@@ -64,13 +79,15 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
         code: productFields.code || null,
         ...(productFields.gtip !== undefined ? { gtip: normalizeGtip(productFields.gtip) } : {}),
         description: productFields.description || null,
-        unit: productFields.unit || 'çift',
+        unit,
         unitPrice: parseFloat(productFields.unitPrice) || 0,
         currency: productFields.currency || 'USD',
-        ...stockChange,
+        ...(options.trackStock === false ? {} : stockChange),
+        ...options,
+        ...pack.data,
         notes: productFields.notes || null,
         categoryId: productFields.categoryId || null,
-        sizes: Array.isArray(productFields.sizes) ? productFields.sizes : [],
+        sizes: cleanSizeList(productFields.sizes),
         // Renk/shore eskiden kaydedilmiyordu; gönderildiyse yazılır
         ...(productFields.colors !== undefined ? { colors: normColors(productFields.colors), renk: normColors(productFields.colors).join(', ') || null } : {}),
         ...(productFields.shore !== undefined ? { shore: String(productFields.shore || '').trim() || null } : {}),
@@ -92,6 +109,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
             name: p.name || '',
             gramsPerPiece: parseFloat(p.gramsPerPiece) || 0,
             wasteRate: parseFloat(p.wasteRate) || 0,
+            quantity: p.quantity === undefined || p.quantity === null ? null : parseFloat(p.quantity) || 0,
             sortOrder: idx,
           })),
         });
@@ -119,7 +137,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
     include: {
       parts: {
         include: {
-          material: { select: { id: true, name: true, pricePerKg: true, currency: true } },
+          material: { select: { id: true, name: true, pricePerKg: true, currency: true, unit: true } },
         },
         orderBy: { sortOrder: 'asc' },
       },
@@ -131,7 +149,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 
 export async function DELETE(_: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
 
   await prisma.product.deleteMany({ where: { id: params.id, companyId: user.companyId } });

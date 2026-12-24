@@ -1,7 +1,8 @@
 // G-27 PR-2: yeni sipariş formunun hesapları (ekrandan bağımsız, birim testli).
 import { cleanQuantity, isPairUnit, orderUnit } from './order-units';
+import { compareSizes, defaultSizes, hasSizes, isSized, sizeWord } from './sizes';
 
-export const DEFAULT_SIZES = ['36', '37', '38', '39', '40', '41', '42', '43', '44', '45', '46'];
+export const DEFAULT_SIZES = defaultSizes('çift');
 
 export type EntryLine = {
   key: string;
@@ -9,19 +10,22 @@ export type EntryLine = {
   color: string;
   /** Numara → yazılan adet (boş = 0) */
   sizes: Record<string, string>;
-  /** Çift dışı birimde miktar (kg, metre…) */
+  /** Bedensiz üründe miktar (kg, metre…) */
   qty: string;
 };
 
-export type EntryProduct = { id: string; code?: string | null; name: string; unit?: string | null; sizes?: string[]; colors?: string[]; renk?: string | null; parts?: { name?: string | null; sortOrder?: number | null }[] | null };
+export type EntryProduct = { id: string; code?: string | null; name: string; unit?: string | null; sized?: boolean | null; sizes?: string[]; colors?: string[]; renk?: string | null; parts?: { name?: string | null; sortOrder?: number | null }[] | null };
 
 let seq = 0;
 export const newLine = (productId = ''): EntryLine => ({ key: `l${Date.now().toString(36)}${seq++}`, productId, color: '', sizes: {}, qty: '' });
 
 const count = (v: unknown) => { const n = Math.floor(Number(v)); return Number.isFinite(n) && n > 0 ? n : 0; };
 
-/** Ürünün numaraları; tanımlı değilse 36–46 */
-export const productSizes = (p?: EntryProduct | null) => (p?.sizes?.length ? p.sizes : DEFAULT_SIZES);
+/** Satır bedenle mi yazılır (ürün seçilmemişse numara) */
+export const lineSized = (p?: EntryProduct | null) => !p || isSized(p);
+
+/** Ürünün numaraları / bedenleri; tanımlı değilse çiftte 36–46, diğer birimlerde S–XL */
+export const productSizes = (p?: EntryProduct | null) => (p?.sizes?.length ? p.sizes : defaultSizes(p?.unit));
 
 /** Ürünün hazır renkleri (eski tek "renk" alanı da sayılır) */
 export function productColors(p?: EntryProduct | null): string[] {
@@ -38,7 +42,7 @@ export function lineDist(l: EntryLine): Record<string, number> {
 }
 
 export function lineTotal(l: EntryLine, p?: EntryProduct | null): number {
-  if (p && !isPairUnit(p.unit)) return cleanQuantity(l.qty, orderUnit(p.unit)) ?? 0;
+  if (p && !isSized(p)) return cleanQuantity(l.qty, orderUnit(p.unit)) ?? 0;
   return Object.values(lineDist(l)).reduce((a, b) => a + b, 0);
 }
 
@@ -69,11 +73,11 @@ export function linesFromOrder(o: any): EntryLine[] {
     return items.filter(i => i?.productId).map(i => ({
       ...newLine(i.productId), color: i.color ?? '',
       sizes: toSizes(i.sizeDistribution),
-      qty: isPairUnit(i.unit) ? '' : String(i.quantity ?? i.totalQuantity ?? '').replace('.', ','),
+      qty: hasSizes(i.sizeDistribution) ? '' : String(i.quantity ?? i.totalQuantity ?? '').replace('.', ','),
     }));
   }
   if (!o?.productId) return [];
-  return [{ ...newLine(o.productId), color: o.color ?? '', sizes: toSizes(o.sizeDistribution), qty: isPairUnit(o.unit) ? '' : String(o.totalQuantity ?? '').replace('.', ',') }];
+  return [{ ...newLine(o.productId), color: o.color ?? '', sizes: toSizes(o.sizeDistribution), qty: hasSizes(o.sizeDistribution) ? '' : String(o.totalQuantity ?? '').replace('.', ',') }];
 }
 
 /** Kısa özet: "Siyah · 38–40 · 60 çift" gibi; kopyalama kutusunda gösterilir */
@@ -82,7 +86,7 @@ export function orderBrief(o: any, products: EntryProduct[]): string {
   return lines.map(l => {
     const p = products.find(x => x.id === l.productId);
     const name = p ? (p.code || p.name) : 'Ürün';
-    const sizes = Object.keys(lineDist(l));
+    const sizes = Object.keys(lineDist(l)).sort(compareSizes);
     const range = sizes.length ? ` ${sizes[0]}${sizes.length > 1 ? `–${sizes[sizes.length - 1]}` : ''}` : '';
     return `${name}${l.color ? ` ${l.color}` : ''}${range}`;
   }).join(', ');
@@ -92,7 +96,8 @@ export type BuildResult = { body: any } | { error: string };
 
 /**
  * Formu API gövdesine çevirir.
- * Tek çift satırı → tekli sipariş (hammadde seçimi gider); birden çok satır ya da çift dışı birim → kalemli (orderItems).
+ * Tek numaralı çift satırı → tekli sipariş (hammadde seçimi gider); birden çok satır, bedensiz ürün ya da çift dışı birim →
+ * kalemli (orderItems).
  */
 export function buildOrderBody(input: {
   customerId: string; lines: EntryLine[]; products: EntryProduct[];
@@ -105,7 +110,7 @@ export function buildOrderBody(input: {
   const prod = (id: string) => products.find(p => p.id === id);
   for (const l of lines) {
     const p = prod(l.productId);
-    if (!lineTotal(l, p)) return { error: `${p ? (p.code || p.name) : 'Ürün'}: ${!p || isPairUnit(p.unit) ? 'numara adetlerini yazın' : `miktar yazın (${orderUnit(p.unit)})`}` };
+    if (!lineTotal(l, p)) return { error: `${p ? (p.code || p.name) : 'Ürün'}: ${lineSized(p) ? `${sizeWord(p?.unit)} adetlerini yazın` : `miktar yazın (${orderUnit(p?.unit)})`}` };
   }
   const units = Array.from(new Set(lines.map(l => orderUnit(prod(l.productId)?.unit))));
   if (units.length > 1) return { error: `Farklı birimdeki ürünler (${units.join(', ')}) ayrı siparişte verilmeli` };
@@ -116,7 +121,7 @@ export function buildOrderBody(input: {
   };
   const first = lines[0];
   const p0 = prod(first.productId);
-  if (lines.length === 1 && (!p0 || isPairUnit(p0.unit))) {
+  if (lines.length === 1 && (!p0 || (isPairUnit(p0.unit) && isSized(p0)))) {
     const pv = Object.entries(input.partVariants ?? {}).filter(([, m]) => m).map(([partId, materialId]) => ({ partId, materialId }));
     return { body: {
       ...common, productId: first.productId, productCode: p0 ? (p0.code || p0.name) : null,
@@ -128,9 +133,9 @@ export function buildOrderBody(input: {
     ...common,
     orderItems: lines.map(l => {
       const p = prod(l.productId);
-      return !p || isPairUnit(p.unit)
+      return lineSized(p)
         ? { productId: l.productId, color: l.color.trim(), sizeDistribution: lineDist(l) }
-        : { productId: l.productId, quantity: cleanQuantity(l.qty, orderUnit(p.unit)) };
+        : { productId: l.productId, quantity: cleanQuantity(l.qty, orderUnit(p!.unit)), ...(l.color.trim() ? { color: l.color.trim() } : {}) };
     }),
   } };
 }

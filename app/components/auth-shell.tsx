@@ -22,11 +22,11 @@ export function AuthShell({ title, subtitle, children, footer, panelTitle, panel
   const { language } = useLanguage();
   const en = language === 'en';
   const points = panelPoints ?? (en ? [
-    'From costing to orders, accounts to cheques — in one place',
+    'Accounts, stock, orders and invoices in one place',
     'Your customers order from the portal, you track it',
     'Same data on web and mobile, instant notifications',
   ] : [
-    'Maliyetten siparişe, cari hesaptan çeke tek yerde',
+    'Cari, stok, sipariş ve fatura tek yerde',
     'Müşterileriniz portaldan sipariş verir, siz takip edersiniz',
     'Web ve mobilde aynı veriler, anlık bildirimler',
   ]);
@@ -51,8 +51,8 @@ export function AuthShell({ title, subtitle, children, footer, panelTitle, panel
           <div className="max-w-md">
             <h2 className="font-display text-[2.6rem] leading-[1.08] font-medium" style={{ fontVariationSettings: "'opsz' 96, 'SOFT' 50" }}>
               {panelTitle ?? (en
-                ? <>Footwear costs,<br /><em className="italic font-normal text-[#EBC8CE]">to the last cent.</em></>
-                : <>Ayakkabının maliyeti,<br /><em className="italic font-normal text-[#EBC8CE]">kuruşu kuruşuna.</em></>)}
+                ? <>Your business,<br /><em className="italic font-normal text-[#EBC8CE]">to the last cent.</em></>
+                : <>İşinizin hesabı,<br /><em className="italic font-normal text-[#EBC8CE]">kuruşu kuruşuna.</em></>)}
             </h2>
             <ul className="mt-10 space-y-4">
               {points.map((p, i) => (
@@ -64,7 +64,7 @@ export function AuthShell({ title, subtitle, children, footer, panelTitle, panel
             </ul>
           </div>
 
-          <p className="text-xs tracking-[0.18em] uppercase text-[#F6EDE4]/55">{en ? 'Business software for the footwear industry' : 'Ayakkabı sektörü için işletme yazılımı'}</p>
+          <p className="text-xs tracking-[0.18em] uppercase text-[#F6EDE4]/60">{en ? 'Business software for trade, services and manufacturing' : 'Ticaret, hizmet ve üretim için işletme yazılımı'}</p>
         </div>
       </aside>
 

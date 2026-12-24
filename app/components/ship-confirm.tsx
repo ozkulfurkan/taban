@@ -1,13 +1,14 @@
 'use client';
 
 // G-27 B-4: sevkiyat kaydedilmeden önce sade özet. "Kime, hangi numaradan kaç çift, toplam, cari" tek bakışta okunur.
+import { compareSizes } from '@/lib/sizes';
 import { Truck, AlertTriangle, Loader2 } from '@/app/components/icons';
 import { formatQty } from '@/lib/order-units';
 
 export type ConfirmLine = { name: string; color?: string | null; sizes?: Record<string, number> | null; qty: number; unit: string };
 
 const money = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const sortSizes = (s: Record<string, number>) => Object.entries(s).filter(([, v]) => v > 0).sort(([a], [b]) => a.localeCompare(b, 'tr', { numeric: true }));
+const sortSizes = (s: Record<string, number>) => Object.entries(s).filter(([, v]) => v > 0).sort(([a], [b]) => compareSizes(a, b));
 
 /** Birim başına toplam: "40 çift + 12,5 kg" */
 export function confirmTotal(lines: ConfirmLine[]) {

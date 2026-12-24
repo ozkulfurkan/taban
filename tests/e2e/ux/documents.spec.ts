@@ -21,7 +21,7 @@ async function fixtures(page: Page) {
 
 async function expectSameLayout(page: Page) {
   await expect(page.getByRole('region', { name: 'Kalemler' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Elle Kalem Ekle' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Serbest satır yaz' })).toBeVisible();
   await expect(page.getByText('Genel Toplam').last()).toBeVisible();
   await expect(page.getByRole('link', { name: /(Müşteri|Tedarikçi): .* sayfasına dön/ })).toBeVisible();
 }
@@ -50,13 +50,14 @@ test('satış kaydı ve düzenleme aynı ekranda', async ({ page }) => {
   const RUN = f.RUN;
   await page.goto(`/invoices/new?customerId=${f.customer.id}`);
   await addFromSearch(page, `BT${RUN}`, '3');
+  await page.getByRole('button', { name: /^Diğer bilgiler/ }).click();
   await page.getByLabel('İrsaliye No').fill('IRS-UI');
   // Yeni fatura firmanın KDV oranıyla açılır (test raporu H-3); bu test tutarları KDV'siz karşılaştırır
   await expect(page.locator('#doc-vat')).not.toHaveValue('');
   await page.locator('#doc-vat').selectOption('0');
-  await page.getByRole('button', { name: 'Faturayı Kaydet' }).click();
+  await page.getByRole('button', { name: 'Satışı Kaydet' }).click();
   // Ürünün parça bilgisi yok ama stok yeterli: onay penceresi çıkmaz
-  await expect(page).toHaveURL(new RegExp(`/customers/${f.customer.id}`));
+  await expect(page).toHaveURL(/\/invoices\/(?!new)[^/]+$/);
 
   const list = await (await page.request.get(`/api/invoices?customerId=${f.customer.id}`)).json();
   expect(list).toHaveLength(1);
@@ -64,7 +65,8 @@ test('satış kaydı ve düzenleme aynı ekranda', async ({ page }) => {
 
   await page.goto(`/invoices/${list[0].id}`);
   await expect(page.getByText('IRS-UI')).toBeVisible();
-  await page.getByRole('link', { name: 'Düzenle' }).click();
+  await page.getByTestId('invoice-more').click();
+  await page.getByTestId('invoice-edit').click();
   await expect(page).toHaveURL(new RegExp(`/invoices/${list[0].id}/edit`));
   await expectSameLayout(page);
   await page.getByTestId('line-qty-0').fill('4');
@@ -86,7 +88,7 @@ test('alış tedarikçi sayfasından aynı ekranla açılır, kaydedilir ve düz
   await expect(page.locator('#doc-vat')).toBeVisible();
   await page.locator('#doc-vat').selectOption('0');
   await page.getByRole('button', { name: 'Alışı Kaydet' }).click();
-  await expect(page).toHaveURL(new RegExp(`/suppliers/${f.supplier.id}`));
+  await expect(page).toHaveURL(/\/purchases\/(?!new)[^/]+$/);
 
   const purchases = await (await page.request.get('/api/purchases')).json();
   const purchase = (purchases.items ?? purchases).find((p: any) => p.supplierId === f.supplier.id);
@@ -95,7 +97,8 @@ test('alış tedarikçi sayfasından aynı ekranla açılır, kaydedilir ve düz
   expect(mat.stock).toBe(10);
 
   await page.goto(`/purchases/${purchase.id}`);
-  await page.getByRole('link', { name: 'Düzenle' }).click();
+  await page.getByTestId('purchase-more').click();
+  await page.getByTestId('purchase-edit').click();
   await expectSameLayout(page);
   await addFromSearch(page, `BT${RUN}`, '2');
   await page.getByRole('button', { name: 'Değişiklikleri Kaydet' }).click();
@@ -111,17 +114,19 @@ test('tedarikçi sayfasından iade: aynı ekran, stok düşer, listede İade roz
   await page.request.post('/api/purchases', { data: { supplierId: f.supplier.id, items: [{ materialId: f.material.id, qty: 10, unitPrice: 2 }] } });
 
   await page.goto(`/suppliers/${f.supplier.id}`);
-  await page.getByRole('link', { name: 'İade', exact: true }).click();
+  await page.getByTestId('party-more').click();
+  await page.getByTestId('party-return').click();
   await expect(page).toHaveURL(new RegExp(`/purchases/return\\?supplierId=${f.supplier.id}`));
   await expectSameLayout(page);
   await addFromSearch(page, `Belge Kauçuk ${RUN}`, '4');
   await page.locator('#doc-vat').selectOption('0'); // KDV'siz karşılaştırma (alış KDV'siz kaydedildi)
   await page.getByRole('button', { name: 'İadeyi Kaydet' }).click();
-  await expect(page).toHaveURL(new RegExp(`/suppliers/${f.supplier.id}$`));
+  await expect(page).toHaveURL(/\/purchases\/(?!return)[^/?]+$/);
 
   const mat = await (await page.request.get(`/api/materials/${f.material.id}`)).json();
   expect(mat.stock).toBe(6);
   const sup = await (await page.request.get(`/api/suppliers/${f.supplier.id}`)).json();
   expect(sup.balance).toBe(12); // 20 alış − 8 iade
+  await page.goto(`/suppliers/${f.supplier.id}`);
   await expect(page.getByText('İade', { exact: true }).first()).toBeVisible();
 });

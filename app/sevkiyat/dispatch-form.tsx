@@ -3,6 +3,7 @@
 // Yeni sevk fişi: müşteri seçilir, açık siparişlerin kalan kalemleri gelir (miktar / kg düzenlenir),
 // siparişsiz ürün eklenebilir; "Kaydet ve fişi yazdır" sevkiyatları kaydeder ve isteğe bağlı cari hesaba işler.
 // Düzenleme (editId): fiş kalemleri forma dolar; kaydedince eski sevkiyat ve satış geri alınıp fiş aynı numarayla yeniden yazılır.
+import { sizeWordTo } from '@/lib/sizes';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import BackLink from '@/app/components/back-link';
@@ -153,7 +154,7 @@ export function DispatchForm({ editId }: { editId?: string }) {
   const save = () => {
     setError('');
     if (!customerId) { setError('Müşteri seçin'); return; }
-    if (!chosen.length) { setError(rows.some(r => r.on && r.sizes) ? 'Gönderdiğiniz numaraya adet yazın ya da "Kalanın hepsi" düğmesine basın.' : 'Sevk edilecek en az bir kalem seçin ve miktar girin'); return; }
+    if (!chosen.length) { const sizedRow = rows.find(r => r.on && r.sizes); setError(sizedRow ? `Gönderdiğiniz ${sizeWordTo(sizedRow.unit)} adet yazın ya da "Kalanın hepsi" düğmesine basın.` : 'Sevk edilecek en az bir kalem seçin ve miktar girin'); return; }
     setAsk(true);
   };
   const send = async () => {
@@ -276,7 +277,7 @@ export function DispatchForm({ editId }: { editId?: string }) {
                               <PartColorPicker compact colors={productColors(productOf(r.productId))} slots={colorSlots(productOf(r.productId))}
                                 value={r.color ?? ''} onChange={c => set(r.key, { color: c })} tid="sv-color" maxLength={60} />
                               {r.invoiced && <span className="block text-[11px] text-amber-700">Bu sipariş zaten satışa çevrildi; hesaba tekrar işlenmez</span>}
-                              {r.sizes && <div className="mt-2" data-testid="sv-sizes"><SizeGrid sizes={r.sizes} value={r.sizeQty ?? {}} testPrefix={`sv-size-${r.orderNo}-${r.orderLineIndex}`}
+                              {r.sizes && <div className="mt-2" data-testid="sv-sizes"><SizeGrid unit={r.unit} sizes={r.sizes} value={r.sizeQty ?? {}} testPrefix={`sv-size-${r.orderNo}-${r.orderLineIndex}`}
                                 onChange={v => set(r.key, { sizeQty: v, qty: String(sizeTotal(r.sizes!, v)), on: true })} /></div>}</td>
                             <td className="px-3 py-2 text-right text-ink-500 whitespace-nowrap">{r.remaining != null ? formatQty(r.remaining, r.unit) : '—'}</td>
                             <td className="px-3 py-2"><div className="flex items-center gap-1 justify-end">
@@ -308,7 +309,7 @@ export function DispatchForm({ editId }: { editId?: string }) {
         </section>
       )}
 
-      {tooMuch && <p className="rounded-lg bg-red-50 text-red-700 px-3 py-2 text-sm" data-testid="sv-too-much">Bir numaraya kalanın çok üstünde adet yazdınız. Fazla gönderiyorsanız sorun yok; yanlışlıksa düzeltin.</p>}
+      {tooMuch && <p className="rounded-lg bg-red-50 text-red-700 px-3 py-2 text-sm" data-testid="sv-too-much">Bir {sizeWordTo(rows.find(r => r.on && r.sizes)?.unit)} kalanın çok üstünde adet yazdınız. Fazla gönderiyorsanız sorun yok; yanlışlıksa düzeltin.</p>}
 
       {ask && (
         <ShipConfirm customer={customer?.name ?? customers.find(c => c.id === customerId)?.name ?? 'Müşteri'} busy={busy}

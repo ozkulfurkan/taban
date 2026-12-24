@@ -7,12 +7,13 @@ import {
 } from '@/app/components/icons';
 import { BrandMark } from '@/app/components/brand-mark';
 import { AppStoreBadge } from '@/app/components/app-store-badge';
+import { companyProfile, type CompanyTypeKey } from '@/lib/company-profile';
 
 const FEATURES = [
-  { icon: ClipboardList, title: 'Sipariş takibi', desc: 'Müşteri siparişlerini alın, onaylayın; üretim, hazır ve sevk aşamalarını izleyin.' },
-  { icon: Package, title: 'Hammadde ve stok', desc: 'Gerçek zamanlı stok, giriş/çıkış hareketleri ve sipariş bazlı ihtiyaç hesabı.' },
-  { icon: Calculator, title: 'Maliyet hesaplama', desc: 'Her ürün için hammadde bazlı maliyet ve fire oranı; döviz kurlarıyla birlikte.' },
-  { icon: FileText, title: 'Satış ve fatura', desc: 'Siparişten faturaya tek adım; stok ve cari hesap kendiliğinden güncellenir.' },
+  { icon: ClipboardList, title: 'Sipariş takibi', desc: 'Müşteri siparişlerini alın, onaylayın; hazırlık, üretim ve sevk aşamalarını izleyin.' },
+  { icon: Package, title: 'Ürün, hammadde ve stok', desc: 'Adet, kg, metre, litre: her ürünü kendi biriminde tutun. Alış stoğu artırır, satış düşürür.' },
+  { icon: Calculator, title: 'Maliyet hesaplama', desc: 'Üretiyorsanız reçeteden birim maliyet: hammadde, fire, işçilik ve döviz kuru birlikte.' },
+  { icon: FileText, title: 'Satış ve fatura', desc: 'Siparişten faturaya tek adım; e-Fatura, proforma, stok ve cari hesap birlikte yürür.' },
   { icon: Factory, title: 'Fason yönetimi', desc: 'Fason siparişleri, fasoncu portalı ve hammadde zimmet takibi.' },
   { icon: Users, title: 'Müşteri portalı', desc: 'Müşterileriniz katalogdan sipariş verir, durumunu ve ekstresini kendisi görür.' },
   { icon: Wallet, title: 'Ön muhasebe', desc: 'Cari hesaplar, çek portföyü, kasa-banka ve ödeme takibi tek ekranda.' },
@@ -20,11 +21,22 @@ const FEATURES = [
   { icon: Smartphone, title: 'Mobil uygulama', desc: 'iPhone uygulaması App Store’da: cari, tahsilat, sipariş ve bildirimler cebinizde. Android yakında.', soon: false },
 ];
 
+// Kayıt ekranındaki firma tipleri (lib/company-profile.ts); örnekler ekranların neye göre hazırlandığını gösterir
+const AUDIENCE: Array<{ type: CompanyTypeKey; examples: string }> = [
+  { type: 'TRADE_SERVICE', examples: 'Toptancı, mağaza, servis, danışmanlık' },
+  { type: 'GENERAL_MANUFACTURER', examples: 'Tekstil, mobilya, gıda, plastik' },
+  { type: 'SHOE_MANUFACTURER', examples: 'Ayakkabı, terlik, bot atölyeleri' },
+  { type: 'SOLE_MANUFACTURER', examples: 'PU, TPU, EVA ve kauçuk taban' },
+  { type: 'MATERIAL_SUPPLIER', examples: 'Granül, kimyasal ve yan sanayi' },
+];
+
 const STEPS = [
-  { num: '01', title: 'Siparişi alın', desc: 'Portaldan ya da panelden; beden dağılımı ve hammadde seçimiyle.' },
-  { num: '02', title: 'Üretime gönderin', desc: 'Hammadde ihtiyacı hesaplanır, eksik varsa uyarılırsınız.' },
+  { num: '01', title: 'Siparişi alın', desc: 'Müşteriniz portaldan verir ya da siz panelden girersiniz.' },
+  { num: '02', title: 'Hazırlayın ve sevk edin', desc: 'Üretimde ya da depoda hazırlanır; sevk fişi ve irsaliye tek ekrandan çıkar.' },
   { num: '03', title: 'Faturalandırın', desc: 'Hazır siparişi tek tıkla satışa çevirin; stok ve cari güncellenir.' },
 ];
+
+const SIZES: Array<[number, number]> = [[39, 40], [40, 80], [41, 100], [42, 100], [43, 60], [44, 20]];
 
 const STATS = [
   { value: 'Anlık', label: 'Stok güncelleme' },
@@ -46,6 +58,7 @@ export default function LandingPage() {
             <span className="font-display text-[22px] font-semibold tracking-tight">SoleCost</span>
           </Link>
           <nav className="hidden md:flex items-center gap-8 text-sm text-ink-600">
+            <a href="#kimler" className="hover:text-ink-900">Kimler için</a>
             <a href="#moduller" className="hover:text-ink-900">Modüller</a>
             <a href="#nasil" className="hover:text-ink-900">Nasıl çalışır</a>
             <a href="#fiyat" className="hover:text-ink-900">Fiyat</a>
@@ -66,14 +79,14 @@ export default function LandingPage() {
       <section className="relative overflow-hidden">
         <div className="max-w-6xl mx-auto px-5 sm:px-6 pt-16 md:pt-24 pb-14 grid lg:grid-cols-[1.1fr_0.9fr] gap-14 items-center">
           <div>
-            <p className="section-title text-brand-700">Ayakkabı sektörü için ERP</p>
+            <p className="section-title text-brand-700">Her işletme için ön muhasebe ve üretim takibi</p>
             <h1 className="mt-5 font-display text-[2.75rem] md:text-[4rem] leading-[1.02] font-medium tracking-tight" style={display}>
-              Üretimi yönet,<br />
-              <em className="italic font-normal text-brand-700">maliyeti</em> kuruşu<br className="hidden md:block" /> kuruşuna takip et.
+              İşini yönet,<br />
+              <em className="italic font-normal text-brand-700">hesabı</em> kuruşu<br className="hidden md:block" /> kuruşuna takip et.
             </h1>
             <p className="mt-6 text-lg text-ink-600 leading-relaxed max-w-xl">
-              Sipariş, hammadde, fason, muhasebe ve personel tek platformda. Stok gerçek zamanlı güncellenir,
-              maliyet kendiliğinden hesaplanır.
+              Cari, satış, alış, stok, sipariş ve personel tek platformda. Kayıt olurken firma tipinizi seçin;
+              ekranlar alım-satıma, hizmete ya da üretime göre hazır gelir.
             </p>
             <div className="mt-9 flex flex-wrap gap-3">
               <Link href="/register" className="btn-primary px-6 py-3 text-[15px]">
@@ -94,9 +107,9 @@ export default function LandingPage() {
               </div>
               <ul className="mt-4 divide-y divide-ink-100">
                 {[
-                  { no: 'SİP-2026-0142', who: 'Ayakkabı Dünyası A.Ş.', qty: '1.200 çift', st: 'Onay bekliyor', cls: 'badge-warning' },
-                  { no: 'SİP-2026-0141', who: 'Yıldız Spor', qty: '600 çift', st: 'Üretimde', cls: 'badge-brand' },
-                  { no: 'SİP-2026-0139', who: 'Moda Adım Ltd.', qty: '350 kg', st: 'Sevk edildi', cls: 'badge-success' },
+                  { no: 'SİP-2026-0142', who: 'Örnek Mağazacılık A.Ş.', qty: '120 adet', st: 'Onay bekliyor', cls: 'badge-warning' },
+                  { no: 'SİP-2026-0141', who: 'Örnek Ayakkabı', qty: '600 çift', st: 'Üretimde', cls: 'badge-brand' },
+                  { no: 'SİP-2026-0139', who: 'Örnek Tekstil Ltd.', qty: '350 metre', st: 'Sevk edildi', cls: 'badge-success' },
                 ].map(r => (
                   <li key={r.no} className="py-3 flex items-center justify-between gap-3">
                     <div className="min-w-0">
@@ -135,6 +148,27 @@ export default function LandingPage() {
         </div>
       </section>
 
+      {/* Kimler için */}
+      <section id="kimler" className="pt-24">
+        <div className="max-w-6xl mx-auto px-5 sm:px-6">
+          <p className="section-title text-brand-700">Kimler için</p>
+          <h2 className="mt-3 font-display text-4xl font-medium tracking-tight" style={display}>Firmanıza göre hazır gelir</h2>
+          <p className="mt-4 text-ink-600 leading-relaxed max-w-2xl">Kayıtta firma tipinizi seçersiniz; birimler, sipariş aşamaları ve menü buna göre açılır. Sonradan Ayarlar’dan değiştirebilirsiniz.</p>
+          <ul className="mt-10 bg-white border border-ink-200 divide-y divide-ink-200" data-testid="landing-audience">
+            {AUDIENCE.map(a => {
+              const p = companyProfile(a.type);
+              return (
+                <li key={a.type} className="px-6 py-5 grid gap-1 md:grid-cols-[14rem_1fr_17rem] md:gap-6 md:items-baseline">
+                  <h3 className="font-semibold text-ink-900">{p.label.tr}</h3>
+                  <p className="text-sm text-ink-600 leading-relaxed">{p.desc.tr}</p>
+                  <p className="text-sm text-ink-500 md:text-right">{a.examples}</p>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      </section>
+
       {/* Modüller */}
       <section id="moduller" className="py-24">
         <div className="max-w-6xl mx-auto px-5 sm:px-6">
@@ -144,7 +178,7 @@ export default function LandingPage() {
               <h2 className="mt-3 font-display text-4xl font-medium tracking-tight" style={display}>Her şey tek platformda</h2>
             </div>
             <p className="text-ink-600 leading-relaxed md:pb-1">
-              Ayakkabı, taban ve yan sanayi üretiminin tüm süreçlerini kapsayan modüler yapı. İhtiyacınız olan her şey hazır.
+              Kullanmadığınız modülü kapatın, menünüz sade kalsın. İhtiyacınız olunca Ayarlar’dan açın.
             </p>
           </div>
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 border-t border-l border-ink-200 bg-white">
@@ -189,10 +223,10 @@ export default function LandingPage() {
           <div>
             <h2 className="font-display text-[2.1rem] leading-tight font-medium tracking-tight" style={display}>Hammadde ihtiyacını anında görün</h2>
             <p className="mt-4 text-ink-600 leading-relaxed">
-              Üretimdeki siparişler için hangi hammaddeden ne kadar gerektiği kendiliğinden hesaplanır. Stok yetmiyorsa uyarılırsınız.
+              Üretim yapıyorsanız, siparişler için hangi hammaddeden ne kadar gerektiği kendiliğinden hesaplanır. Stok yetmiyorsa uyarılırsınız.
             </p>
             <ul className="mt-7 space-y-3">
-              {['Ürün bazlı hammadde ve fire oranı', 'Sipariş adedine göre kg hesabı', 'Stokla karşılaştırma ve eksik uyarısı', 'Fason hammadde zimmet takibi'].map(item => (
+              {['Ürün bazlı hammadde ve fire oranı', 'Gram, metre, adet: her hammadde kendi biriminde', 'Stokla karşılaştırma ve eksik uyarısı', 'Fason hammadde zimmet takibi'].map(item => (
                 <li key={item} className="flex items-start gap-3 text-[15px] text-ink-700">
                   <Check className="w-4 h-4 text-brand-700 mt-1 flex-shrink-0" weight="bold" /> {item}
                 </li>
@@ -207,9 +241,9 @@ export default function LandingPage() {
               <thead><tr><th>Hammadde</th><th className="text-right">Gereken</th><th className="text-right">Durum</th></tr></thead>
               <tbody>
                 {[
-                  { name: '701 Krep Termogranül', req: '245,50 kg', ok: true },
-                  { name: 'Siyah Taban Granülü', req: '180,00 kg', ok: false },
-                  { name: 'Beyaz Hammadde', req: '92,30 kg', ok: true },
+                  { name: 'Pamuklu Kumaş', req: '245,50 metre', ok: true },
+                  { name: 'Siyah Granül', req: '180,00 kg', ok: false },
+                  { name: 'Düğme', req: '840 adet', ok: true },
                 ].map(r => (
                   <tr key={r.name}>
                     <td className="font-medium">{r.name}</td>
@@ -230,7 +264,7 @@ export default function LandingPage() {
             </div>
             <div className="mt-4 space-y-2">
               {[
-                ['Onaylandı', 'Termin 15.12.2026', true], ['Üretimde', 'Kalıplama', true], ['Sevke hazır', '', false], ['Sevk edildi', '', false],
+                ['Onaylandı', 'Termin 15.12.2026', true], ['Üretimde', '', true], ['Sevke hazır', '', false], ['Sevk edildi', '', false],
               ].map(([k, v, done], i) => (
                 <div key={String(k)} className="flex items-center gap-3">
                   <span className={`w-6 h-6 rounded-full grid place-items-center text-[11px] font-semibold ${done ? 'bg-brand-700 text-white' : 'border border-ink-300 text-ink-400'}`}>{i + 1}</span>
@@ -256,6 +290,31 @@ export default function LandingPage() {
         </div>
       </section>
 
+      {/* Uzmanlık: ayakkabı ve taban */}
+      <section id="ayakkabi" className="py-24 bg-white border-y border-ink-200 mb-24">
+        <div className="max-w-6xl mx-auto px-5 sm:px-6 grid md:grid-cols-2 gap-14 items-center">
+          <div>
+            <p className="section-title text-brand-700">Ayakkabı ve taban</p>
+            <h2 className="mt-3 font-display text-[2.1rem] leading-tight font-medium tracking-tight" style={display}>Çift, numara ve gramaj bilen program</h2>
+            <p className="mt-4 text-ink-600 leading-relaxed">SoleCost ayakkabı sektöründe doğdu. Taban, ayakkabı ve hammadde firmalarının iş akışı ayrıca hazırdır.</p>
+            <ul className="mt-7 space-y-3">
+              {['Numara dağılımlı sipariş, sevkiyat ve koli etiketi', 'Gramaj ve fire ile çift başı maliyet', 'Kalıplama, boya, saya ve montaj aşamaları', 'Hammaddeci için kg bazlı katalog ve hesaplayıcı'].map(item => (
+                <li key={item} className="flex items-start gap-3 text-[15px] text-ink-700">
+                  <Check className="w-4 h-4 text-brand-700 mt-1 flex-shrink-0" weight="bold" /> {item}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="card p-6 overflow-x-auto">
+            <span className="section-title">Numara dağılımı</span>
+            <table className="mt-4 w-full text-sm text-center tabular">
+              <thead><tr className="text-xs text-ink-500">{SIZES.map(([n]) => <th key={n} className="py-2 font-medium">{n}</th>)}<th className="py-2 font-medium">Toplam</th></tr></thead>
+              <tbody><tr className="border-t border-ink-200 text-ink-900">{SIZES.map(([n, q]) => <td key={n} className="py-3">{q}</td>)}<td className="py-3 font-semibold text-brand-700">{SIZES.reduce((s, [, q]) => s + q, 0)} çift</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
       {/* Fiyat / çağrı */}
       <section id="fiyat" className="px-5 sm:px-6 pb-24">
         <div className="relative max-w-6xl mx-auto bg-brand-700 text-[#F6EDE4] rounded-3xl overflow-hidden">
@@ -263,7 +322,7 @@ export default function LandingPage() {
           <div className="relative px-8 py-16 md:py-20 text-center">
             <p className="text-xs tracking-[0.18em] uppercase text-[#F6EDE4]/70">Lansmana özel kampanya</p>
             <h2 className="mt-4 font-display text-4xl md:text-5xl font-medium" style={display}>İlk 1 yıl tamamen ücretsiz</h2>
-            <p className="mt-4 text-lg text-[#F6EDE4]/85">Sonrasında aylık yalnızca <strong className="font-semibold text-white">500 ₺</strong>. Kurulum yok; tarayıcıdan girin, dakikalar içinde başlayın.</p>
+            <p className="mt-4 text-lg text-[#F6EDE4]/90">Sonrasında aylık yalnızca <strong className="font-semibold text-white">500 ₺</strong>. Kurulum yok; tarayıcıdan girin, dakikalar içinde başlayın.</p>
             <div className="mt-9 flex flex-col sm:flex-row gap-3 justify-center">
               <Link href="/register" className="btn bg-[#F6EDE4] text-brand-800 hover:bg-white px-7 py-3 text-[15px] font-semibold">
                 Ücretsiz başla <ArrowRight className="w-4 h-4" />

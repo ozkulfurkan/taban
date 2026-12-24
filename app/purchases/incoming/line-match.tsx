@@ -8,6 +8,8 @@ import DecimalInput from '@/app/components/decimal-input';
 import { AlertTriangle } from '@/app/components/icons';
 import { MATERIAL_UNITS, isMaterialUnit } from '@/lib/material-units';
 import { unitFactor, type MatchAction } from '@/lib/einvoice/item-match';
+import UnitSelect from '@/app/components/unit-select';
+import { ALL_UNIT_KEYS } from '@/lib/units';
 
 const fmt = (n: number, d = 2) => (Number(n) || 0).toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: Math.max(d, 4) });
 const fmtQty = (n: number) => (Number(n) || 0).toLocaleString('tr-TR', { maximumFractionDigits: 4 });
@@ -31,17 +33,22 @@ export function initialChoices(lines: any[]): Record<number, Choice> {
       productId: s.productId ?? '',
       factor: String(s.factor ?? 1),
       newName: l.name,
-      newUnit: l.unit && isMaterialUnit(l.unit) ? l.unit : 'adet',
+      newUnit: l.unit && (s.action === 'newProduct' || isMaterialUnit(l.unit)) ? l.unit : 'adet',
     };
   }
   return c;
 }
 
+const isNew = (c: Choice) => c.action === 'new' || c.action === 'newProduct';
+type ActionButton = readonly [MatchAction, string];
+const ACTIONS: ActionButton[] = [['material', 'Mevcut hammadde'], ['new', 'Yeni hammadde'], ['product', 'Ürün'], ['skip', 'Stoğa girmesin']];
+const TRADE_ACTIONS: ActionButton[] = [['product', 'Mevcut ürün'], ['newProduct', 'Yeni ürün'], ['skip', 'Stoğa girmesin']];
+
 /** Kalemin hedef stok birimi (seçime göre) */
 function targetUnit(view: any, c: Choice): string | null {
   if (c.action === 'material') return view.materials.find((m: any) => m.id === c.materialId)?.unit || 'kg';
   if (c.action === 'product') return view.products.find((p: any) => p.id === c.productId)?.unit || 'adet';
-  if (c.action === 'new') return c.newUnit;
+  if (isNew(c)) return c.newUnit;
   return null;
 }
 
@@ -55,8 +62,8 @@ export function matchPayload(view: any, choices: Record<number, Choice>) {
       materialId: c.action === 'material' ? c.materialId || null : null,
       productId: c.action === 'product' ? c.productId || null : null,
       factor: auto ?? c.factor,
-      newName: c.action === 'new' ? c.newName : undefined,
-      newUnit: c.action === 'new' ? c.newUnit : undefined,
+      newName: isNew(c) ? c.newName : undefined,
+      newUnit: isNew(c) ? c.newUnit : undefined,
     };
   });
 }
@@ -90,7 +97,7 @@ export function LineMatchList({ view, choices, setChoices, priceless, sign = '+'
           </div>
           {src && SOURCE_LABEL[src] && <p className="text-xs text-sky-700">{SOURCE_LABEL[src]}</p>}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-            {([['material', 'Mevcut hammadde'], ['new', 'Yeni hammadde'], ['product', 'Ürün'], ['skip', 'Stoğa girmesin']] as const).map(([a, label]) => (
+            {(view.trade ? [...(view.materials.length ? [ACTIONS[0]] : []), ...TRADE_ACTIONS] : ACTIONS).map(([a, label]) => (
               <button key={a} type="button" onClick={() => set(l.i, { action: a })} data-testid={`match-${a}`}
                 className={`px-2 py-1.5 rounded-lg text-sm font-medium border ${c.action === a ? 'bg-brand-700 border-brand-700 text-white' : 'bg-white border-ink-200 text-ink-700 hover:bg-ink-50'}`}>
                 {label}
@@ -105,12 +112,10 @@ export function LineMatchList({ view, choices, setChoices, priceless, sign = '+'
             <SearchPicker items={prodItems} value={c.productId} onChange={id => set(l.i, { productId: id })}
               placeholder="Ürün ara" tid="match-product" empty="Ürün bulunamadı" />
           )}
-          {c.action === 'new' && (
+          {isNew(c) && (
             <div className="grid grid-cols-[1fr_auto] gap-2">
-              <input className={inputCls} value={c.newName} onChange={e => set(l.i, { newName: e.target.value })} placeholder="Hammadde adı" data-testid="match-new-name" />
-              <select className={inputCls} value={c.newUnit} onChange={e => set(l.i, { newUnit: e.target.value })} data-testid="match-new-unit">
-                {MATERIAL_UNITS.map(u => <option key={u} value={u}>{u}</option>)}
-              </select>
+              <input className={inputCls} value={c.newName} onChange={e => set(l.i, { newName: e.target.value })} placeholder={c.action === 'new' ? 'Hammadde adı' : 'Ürün adı'} data-testid="match-new-name" />
+              <UnitSelect className={inputCls} value={c.newUnit} units={c.action === 'newProduct' ? ALL_UNIT_KEYS : MATERIAL_UNITS} onChange={newUnit => set(l.i, { newUnit })} testid="match-new-unit" />
             </div>
           )}
           {c.action !== 'skip' && tu && (c.action !== 'material' || c.materialId) && (c.action !== 'product' || c.productId) && (

@@ -113,6 +113,7 @@ async function main() {
 
   // 1 · Ürün ekle
   step('urun');
+  await click(p.getByTestId('sidebar').getByTestId('nav-group-production'));
   await click(p.getByRole('link', { name: 'Ürünler', exact: true }).first()); await p.waitForURL('**/products'); await wait(1200);
   await click(p.getByRole('link', { name: /Yeni Ürün/ }).first()); await p.waitForURL('**/products/new'); await wait(900);
   await type(field('Ürün Adı'), FLOW.urun.ad);
@@ -126,6 +127,7 @@ async function main() {
 
   // 2 · Müşteri ekle
   step('musteri');
+  await click(p.getByTestId('sidebar').getByTestId('nav-group-sales'));
   await click(p.getByRole('link', { name: 'Müşteriler', exact: true }).first()); await p.waitForURL('**/customers'); await wait(1200);
   await click(p.getByRole('link', { name: /Yeni Müşteri/ }).first()); await p.waitForURL('**/customers/new'); await wait(900);
   await type(p.locator('form input[required]').first(), FLOW.musteri.ad);

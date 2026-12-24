@@ -1,7 +1,7 @@
 // Belge ekranından API'ye gönderim. Satış, iade ve alış (yeni / düzenleme) aynı yoldan geçer.
 import type { DocHeader } from '@/app/components/document-editor';
 
-type Result = { ok: true; id: string } | { ok: false; error: string };
+type Result = { ok: true; id: string; invoiceNo?: string; total?: number; currency?: string } | { ok: false; error: string };
 
 // Tarih ve saat tarayıcının saatine göre birleştirilir (eski ekranlarla aynı davranış)
 export function headerDateIso(h: Pick<DocHeader, 'date' | 'time'>) {
@@ -13,7 +13,7 @@ async function send(method: 'POST' | 'PUT', url: string, body: unknown): Promise
   const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data?.id) return { ok: false, error: data?.error || 'Kaydedilemedi' };
-  return { ok: true, id: data.id };
+  return { ok: true, id: data.id, invoiceNo: data.invoiceNo, total: data.total, currency: data.currency };
 }
 
 export function saveInvoice(method: 'POST' | 'PUT', url: string, h: DocHeader, items: unknown[], extra: Record<string, unknown> = {}) {
@@ -27,6 +27,7 @@ export function saveInvoice(method: 'POST' | 'PUT', url: string, h: DocHeader, i
     currency: h.currency,
     vatRate: parseFloat(h.vatRate) || 0,
     notes: h.notes,
+    warehouseId: h.warehouseId || null,
     items,
     ...extra,
   });
@@ -45,6 +46,7 @@ export function savePurchase(method: 'POST' | 'PUT', url: string, h: DocHeader, 
     currency: h.currency,
     vatRate: parseFloat(h.vatRate) || 0,
     notes: h.notes,
+    warehouseId: h.warehouseId || null,
     ...(items ? { items } : {}),
     ...extra,
   });

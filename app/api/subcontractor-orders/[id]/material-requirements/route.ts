@@ -1,11 +1,13 @@
+import { partNeed, partUnit } from '@/lib/material-needs';
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-options';
+import { partMaterialIds, withPartMaterials } from '@/lib/fason';
 import { prisma } from '@/lib/prisma';
 
 export async function GET(_: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
   const user = session.user as any;
 
   const order = await prisma.subcontractorOrder.findFirst({
@@ -15,7 +17,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
         include: {
           parts: {
             include: {
-              material: { select: { id: true, name: true, stock: true } },
+              material: { select: { id: true, name: true, stock: true, unit: true } },
             },
             orderBy: { sortOrder: 'asc' },
           },
@@ -24,7 +26,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
     },
   });
 
-  if (!order) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!order) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
   if (!order.product) return NextResponse.json([]);
 
   // Fasoncu stok durumunu getir
@@ -39,15 +41,17 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
   const sentMap = new Map<string, number>();
   for (const t of transfers) sentMap.set(t.materialId, (sentMap.get(t.materialId) ?? 0) + (t.direction === 'OUTGOING' ? t.quantity : -t.quantity));
 
-  const requirements = order.product.parts.map(part => {
-    // BOM kg hesabı: totalPairs × gramsPerPiece × (1 + wasteRate/100) / 1000
-    const kgRequired = (part.gramsPerPiece * (1 + part.wasteRate / 100) * order.totalPairs) / 1000;
+  // Siparişte başka hammadde seçildiyse o kullanılır
+  const chosen = await prisma.material.findMany({ where: { id: { in: partMaterialIds(order.partMaterials) }, companyId: user.companyId }, select: { id: true, name: true, stock: true, unit: true } });
+  const requirements = withPartMaterials(order.product.parts, order.partMaterials, chosen).map(part => {
+    const kgRequired = partNeed(part, order.totalPairs);
     const currentStock = stockMap.get(part.materialId ?? '') ?? 0;
     return {
       partId: part.id,
       partName: part.name,
       materialId: part.materialId,
       materialName: part.material?.name ?? '—',
+      unit: partUnit(part, part.material),
       gramsPerPiece: part.gramsPerPiece,
       wasteRate: part.wasteRate,
       kgRequired: Math.round(kgRequired * 1000) / 1000,

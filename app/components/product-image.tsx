@@ -86,13 +86,13 @@ export function ProductImageEditor({ productId, imageUpdatedAt, canEdit, onChang
 
   if (!canEdit && !src) return null;
   return (
-    <div className="bg-white rounded-xl shadow-card p-4 flex flex-col sm:flex-row gap-4 items-start border border-ink-200/80" data-testid="product-image-editor">
-      <div className="relative w-full sm:w-48 aspect-square rounded-xl overflow-hidden bg-ink-50 border border-dashed border-ink-300 flex items-center justify-center flex-shrink-0">
+    <div className={`bg-white rounded-xl shadow-card p-4 flex ${src ? 'flex-col sm:flex-row items-start' : 'items-center'} gap-4 border border-ink-200/80`} data-testid="product-image-editor">
+      <div className={`relative ${src ? 'w-full sm:w-48' : 'w-16'} aspect-square rounded-xl overflow-hidden bg-ink-50 border border-dashed border-ink-300 flex items-center justify-center flex-shrink-0`}>
         {src ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={src} alt="Ürün fotoğrafı" className="w-full h-full object-cover" />
         ) : (
-          <ImageIcon className="w-10 h-10 text-ink-300" />
+          <ImageIcon className="w-7 h-7 text-ink-300" />
         )}
         {busy && <div className="absolute inset-0 bg-white/70 flex items-center justify-center"><Loader2 className="w-6 h-6 animate-spin text-brand-700" /></div>}
       </div>

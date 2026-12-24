@@ -1,4 +1,5 @@
 'use client';
+import { compareSizes } from '@/lib/sizes';
 import { usePortalText } from '@/lib/i18n/portal';
 import DecimalInput from '@/app/components/decimal-input';
 
@@ -13,7 +14,13 @@ interface SizeTableProps {
 
 export default function SizeTable({ value, onChange, readOnly = false, sizes: sizesProp }: SizeTableProps) {
   const { tp } = usePortalText();
-  const SIZES = (sizesProp && sizesProp.length > 0) ? sizesProp : ALL_SIZES;
+  // Listede olmayan ama adet yazılmış bedenler de gösterilir (S, M, L ya da 35 gibi); hiçbiri listede değilse yalnız onlar
+  const base = (sizesProp && sizesProp.length > 0) ? sizesProp : ALL_SIZES;
+  const filled = Object.keys(value).filter(k => Number(value[k]) > 0);
+  const extra = filled.filter(k => !base.includes(k));
+  const SIZES = !extra.length ? base
+    : !sizesProp?.length && extra.length === filled.length ? [...extra].sort(compareSizes)
+    : [...base, ...extra].sort(compareSizes);
   const total = SIZES.reduce((s, sz) => s + (Number(value[sz]) || 0), 0);
 
   const handleChange = (size: string, raw: string) => {

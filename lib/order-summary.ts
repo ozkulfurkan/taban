@@ -1,6 +1,7 @@
 // Siparişlerin ürün bazında özeti (ör. bekleyen siparişler: hangi üründen toplam ne kadar, hangi bedenler,
 // kaç sipariş, hangi müşteriler). Saf modül: web ve mobil (@shared/order-summary) aynı sonucu üretir.
-import { formatQty, isPairUnit, orderUnit } from './order-units';
+import { formatQty, orderUnit } from './order-units';
+import { compareSizes as bySize } from './sizes';
 import { formatDate } from './time';
 import { escapeHtml, printDocument, printLines, type PrintableOrder } from './order-print';
 
@@ -13,7 +14,7 @@ export type ProductSummary = {
   productName: string;
   unit: string;
   totalQuantity: number;
-  /** Çift ürünlerde beden toplamları */
+  /** Bedenli ürünlerde beden toplamları */
   sizeDistribution: Record<string, number>;
   orderCount: number;
   /** Müşteri başına toplam (çoktan aza) */
@@ -65,8 +66,6 @@ export function summarizeByProduct(orders: PrintableOrder[]): ProductSummary[] {
   return list.sort((a, b) => b.orderCount - a.orderCount || a.productName.localeCompare(b.productName, 'tr'));
 }
 
-const bySize = (a: string, b: string) => a.localeCompare(b, 'tr', { numeric: true });
-
 /** Ürün bazlı föy: her ürün için toplam, beden dağılımı ve sipariş / müşteri dökümü */
 export function productsHtml(summary: ProductSummary[], opts: { title: string; companyName?: string | null; now?: Date }) {
   const totals = new Map<string, number>();
@@ -74,7 +73,7 @@ export function productsHtml(summary: ProductSummary[], opts: { title: string; c
   const headline = `${summary.length} ürün · ${Array.from(totals.entries()).map(([u, n]) => formatQty(n, u)).join(' + ')}`;
   const block = (s: ProductSummary) => {
     const sizes = Object.keys(s.sizeDistribution).sort(bySize);
-    const sizeTable = isPairUnit(s.unit) && sizes.length
+    const sizeTable = sizes.length
       ? `<table><thead><tr>${sizes.map(z => `<th class="n">${escapeHtml(z)}</th>`).join('')}<th class="n">Toplam</th></tr></thead>
          <tbody><tr>${sizes.map(z => `<td class="n">${s.sizeDistribution[z]}</td>`).join('')}<td class="n b">${escapeHtml(formatQty(s.totalQuantity, s.unit))}</td></tr></tbody></table>`
       : '';

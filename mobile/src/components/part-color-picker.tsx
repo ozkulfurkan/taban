@@ -4,13 +4,15 @@ import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { T } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import { joinPartColors, splitPartColors } from '@shared/part-colors';
+import { useT } from '@/core/i18n';
 
 // Renk seçimi (web ile aynı): ürün kartındaki renkler tek dokunuşla seçilir, listede olmayan renk yazılabilir.
 // Ürün birden çok parçalıysa her parça için ayrı renk seçilir; değer "1.RENK: Siyah / 2.RENK: Beyaz" metnidir.
 // Bileşen başlangıç değerinden sonra kendi durumunu tutar; ürün değişince üst bileşen `key` ile sıfırlar.
-export function PartColorPicker({ colors, slots, initial = '', onChange, testID }: {
-  colors: string[]; slots: string[]; initial?: string; onChange: (v: string) => void; testID: string;
+export function PartColorPicker({ colors, slots, initial = '', onChange, testID, optional }: {
+  colors: string[]; slots: string[]; initial?: string; onChange: (v: string) => void; testID: string; optional?: boolean;
 }) {
+  const t = useT();
   const c = useTheme();
   const [vals, setVals] = useState<string[]>(() => splitPartColors(initial, slots));
   const rows = slots.length ? slots : [''];
@@ -23,7 +25,7 @@ export function PartColorPicker({ colors, slots, initial = '', onChange, testID 
 
   return (
     <View style={{ gap: 10 }} testID={`${testID}-box`}>
-      <T variant="label">{slots.length > 1 ? 'Renk (her parça için)' : 'Renk'}</T>
+      <T variant="label">{slots.length > 1 ? t('Renk (her parça için)') : optional ? t('Renk (isteğe bağlı)') : t('Renk')}</T>
       {rows.map((slot, i) => {
         const cur = vals[i] ?? '';
         return (
@@ -44,8 +46,8 @@ export function PartColorPicker({ colors, slots, initial = '', onChange, testID 
               </View>
             ) : null}
             <TextInput value={colors.includes(cur) ? '' : cur} onChangeText={v => setAt(i, v)} maxLength={60}
-              placeholder={colors.length ? 'Başka renk' : 'Renk yazın (ör. Siyah)'} placeholderTextColor={c.textMuted}
-              accessibilityLabel={slot ? `${slot} renk` : 'Renk'} testID={`${id(i)}-other`}
+              placeholder={colors.length ? t('Başka renk') : t('Renk yazın (ör. Siyah)')} placeholderTextColor={c.textMuted}
+              accessibilityLabel={slot ? t('{x} renk', { x: slot }) : t('Renk')} testID={`${id(i)}-other`}
               style={[styles.input, { color: c.text, backgroundColor: c.card, borderColor: c.border }]} />
           </View>
         );

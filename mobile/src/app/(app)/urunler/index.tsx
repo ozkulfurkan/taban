@@ -18,7 +18,7 @@ import { matchesText } from '@shared/search';
 type Product = {
   id: string; name: string; code?: string | null; unit?: string | null; stock: number;
   unitPrice?: number | null; currency?: string | null; category?: { name: string } | null; imageUpdatedAt?: string | null;
-  portalVisible?: boolean;
+  portalVisible?: boolean; trackStock?: boolean;
 };
 
 // Ürünler: liste, arama, + ile yeni ürün. Satıra dokununca ürün/stok detayı açılır.
@@ -113,7 +113,7 @@ export default function Urunler() {
             <View style={{ flex: 1, minWidth: 0 }}>
               <T style={{ fontWeight: '600' }} numberOfLines={1}>{item.name}</T>
               <T variant="small" numberOfLines={1}>
-                {[item.code, item.category?.name, `Stok ${formatQty(item.stock)} ${item.unit || 'çift'}`].filter(Boolean).join(' · ')}
+                {[item.code, item.category?.name, item.trackStock === false ? item.unit : `Stok ${formatQty(item.stock)} ${item.unit || 'çift'}`].filter(Boolean).join(' · ')}
               </T>
               {item.portalVisible ? <T variant="small" color={c.success} testID={`product-portal-${item.id}`}>Portalda görünüyor</T> : null}
             </View>

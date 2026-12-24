@@ -1,16 +1,20 @@
 'use client';
 
+import { companyProfile } from '@/lib/company-profile';
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import AppShell from '@/app/components/app-shell';
 import Modal from '@/app/components/modal';
 import { useLanguage } from '@/lib/i18n/language-context';
 import { useSession } from 'next-auth/react';
-import { Package, Plus, Search, Loader2, Tag } from '@/app/components/icons';
+import Link from 'next/link';
+import { Package, Plus, Search, Loader2, Tag, Warehouse } from '@/app/components/icons';
 import { toPriceInput, fromPriceInput, blockDot, normalizePriceInput } from '@/lib/price-input';
 import { motion } from 'framer-motion';
 import { stockTextClass } from '@/lib/stock-display';
 import { MATERIAL_UNITS, materialUnit } from '@/lib/material-units';
+import UnitSelect from '@/app/components/unit-select';
+import { saveRecord } from '@/lib/post-record';
 
 export default function MaterialsPage() {
   const router = useRouter();
@@ -27,6 +31,7 @@ export default function MaterialsPage() {
   const [form, setForm] = useState({ name: '', category: '', supplier: '', pricePerKg: '', currency: 'TRY', description: '', unit: 'kg' });
   const [saving, setSaving] = useState(false);
   const [nameError, setNameError] = useState('');
+  const [saveError, setSaveError] = useState('');
 
   const fetchMaterials = useCallback(async () => {
     try {
@@ -43,8 +48,11 @@ export default function MaterialsPage() {
   useEffect(() => { fetchMaterials(); }, [fetchMaterials]);
 
   const openNew = () => {
-    setForm({ name: '', category: '', supplier: '', pricePerKg: '', currency, description: '', unit: 'kg' });
-    setNameError('');
+    // Yeni firma tiplerinde son eklenen hammaddenin birimi önerilir (kumaşçı hep metre girer)
+    const last = companyProfile(user?.companyType).productOptions
+      ? [...materials].sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')))[0] : null;
+    setForm({ name: '', category: '', supplier: '', pricePerKg: '', currency, description: '', unit: last ? materialUnit(last) : 'kg' });
+    setNameError(''); setSaveError('');
     setModalOpen(true);
   };
 
@@ -52,21 +60,10 @@ export default function MaterialsPage() {
     if (!form.name.trim()) { setNameError('Hammadde adı zorunludur.'); return; }
     setNameError('');
     setSaving(true);
-    try {
-      const res = await fetch('/api/materials', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...form, pricePerKg: fromPriceInput(form.pricePerKg) }),
-      });
-      if (res.ok) {
-        setModalOpen(false);
-        fetchMaterials();
-      }
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setSaving(false);
-    }
+    const r = await saveRecord('/api/materials', { ...form, pricePerKg: fromPriceInput(form.pricePerKg) });
+    if (r.ok) { router.push(`/materials/${r.id}`); return; }
+    setSaveError(r.error);
+    setSaving(false);
   };
 
   return (
@@ -77,12 +74,15 @@ export default function MaterialsPage() {
             <h1 className="page-title">{t('materials', 'title')}</h1>
             <p className="text-ink-500 text-sm">{t('common', 'materials')}</p>
           </div>
+          <div className="flex flex-wrap items-center gap-2">
+          <Link href="/products/depolar" className="flex items-center gap-2 px-4 min-h-[40px] bg-white border border-ink-200 hover:bg-ink-50 text-ink-700 rounded-lg font-medium text-sm"><Warehouse className="w-4 h-4" /> Depolar</Link>
           {canEdit && (
             <button onClick={openNew} className="flex items-center gap-2 px-4 py-2.5 bg-brand-700 hover:bg-brand-800 text-white rounded-lg font-medium transition-colors shadow-sm">
               <Plus className="w-4 h-4" />
               {t('materials', 'addMaterial')}
             </button>
           )}
+          </div>
         </div>
 
         <div className="flex gap-3">
@@ -181,7 +181,7 @@ export default function MaterialsPage() {
           </div>
           <div>
             <label htmlFor="mat-category" className="block text-sm font-medium text-ink-700 mb-1">Kategori (opsiyonel)</label>
-            <input id="mat-category" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} placeholder="Ör: Taban, Astar, Bağcık" className="w-full px-3 py-2.5 border border-ink-200 rounded-lg focus:ring-2 focus:ring-brand-600 outline-none" />
+            <input id="mat-category" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} placeholder={`Ör: ${companyProfile((session?.user as any)?.companyType).terms.materialCategories}`} className="w-full px-3 py-2.5 border border-ink-200 rounded-lg focus:ring-2 focus:ring-brand-600 outline-none" />
           </div>
           <div>
             <label htmlFor="mat-supplier" className="block text-sm font-medium text-ink-700 mb-1">{t('materials', 'supplier')}</label>
@@ -189,9 +189,7 @@ export default function MaterialsPage() {
           </div>
           <div>
             <label htmlFor="mat-unit" className="block text-sm font-medium text-ink-700 mb-1">Birim</label>
-            <select id="mat-unit" value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} className="w-full px-3 py-2.5 border border-ink-200 rounded-lg focus:ring-2 focus:ring-brand-600 outline-none bg-white">
-              {MATERIAL_UNITS.map(u => <option key={u} value={u}>{u}</option>)}
-            </select>
+            <UnitSelect id="mat-unit" value={form.unit} units={MATERIAL_UNITS} onChange={unit => setForm({ ...form, unit })} className="w-full px-3 py-2.5 border border-ink-200 rounded-lg focus:ring-2 focus:ring-brand-600 outline-none bg-white" />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -211,6 +209,7 @@ export default function MaterialsPage() {
             <label className="block text-sm font-medium text-ink-700 mb-1">{t('materials', 'description')}</label>
             <textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={2} className="w-full px-3 py-2.5 border border-ink-200 rounded-lg focus:ring-2 focus:ring-brand-600 outline-none resize-none" />
           </div>
+          {saveError && <p role="alert" className="text-sm text-red-600">{saveError}</p>}
           <div className="flex gap-3 pt-2">
             <button onClick={() => setModalOpen(false)} className="flex-1 py-2.5 border border-ink-200 text-ink-600 rounded-lg hover:bg-ink-50 transition-colors font-medium">
               {t('common', 'cancel')}

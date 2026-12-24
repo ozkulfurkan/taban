@@ -1,5 +1,6 @@
 'use client';
 
+import { materialUnit } from '@/lib/material-units';
 import { useEffect, useState, useCallback } from 'react';
 import { useParams } from 'next/navigation';
 import AppShell from '@/app/components/app-shell';
@@ -118,7 +119,7 @@ export default function SubcontractorDetailPage() {
           <div className="flex items-center gap-3">
             <Factory className="w-6 h-6 text-amber-200" />
             <div>
-              <p className="text-white font-bold text-lg">{data.name}</p>
+              <h1 className="text-white font-bold text-lg">{data.name}</h1>
               {data.contactPerson && <p className="text-amber-200 text-sm">{data.contactPerson}</p>}
               {data.portalCustomer && (
                 <span className="inline-flex items-center gap-1 text-xs bg-white/20 text-white px-2 py-0.5 rounded-full mt-1">
@@ -186,7 +187,7 @@ export default function SubcontractorDetailPage() {
                     <tr key={s.id} className={s.quantity <= 0 ? 'bg-red-50/30' : ''}>
                       <td className="px-4 py-3 font-medium text-ink-700">{s.material?.name}</td>
                       <td className="px-4 py-3 text-right font-semibold text-ink-700">
-                        {s.quantity.toLocaleString('tr-TR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} kg
+                        {s.quantity.toLocaleString('tr-TR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} {materialUnit(s.material)}
                       </td>
                     </tr>
                   ))}
@@ -217,7 +218,7 @@ export default function SubcontractorDetailPage() {
                         <Link href={`/subcontractor-orders/${o.id}`} className="text-brand-700 hover:underline font-medium">{o.orderNo}</Link>
                       </td>
                       <td className="px-4 py-3 text-ink-600">{o.product?.name || <span className="text-ink-300">—</span>}</td>
-                      <td className="px-4 py-3 text-right text-ink-700 font-medium">{o.totalPairs}</td>
+                      <td className="px-4 py-3 text-right text-ink-700 font-medium">{o.totalPairs.toLocaleString('tr-TR')}</td>
                       <td className="px-4 py-3 text-center">
                         <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${STATUS_COLORS[o.status]}`}>{STATUS_LABELS[o.status]}</span>
                       </td>
@@ -259,7 +260,7 @@ export default function SubcontractorDetailPage() {
                         </span>
                       </td>
                       <td className="px-4 py-3 text-right font-semibold text-ink-700">
-                        {t.quantity.toLocaleString('tr-TR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} kg
+                        {t.quantity.toLocaleString('tr-TR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} {materialUnit(t.material)}
                       </td>
                     </tr>
                   ))}

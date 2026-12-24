@@ -26,6 +26,7 @@ export async function GET() {
       productCode: o.productCode,
       totalQuantity: o.totalQuantity,
       unit: o.unit,
+      sellerType: o.sellerType,
       dueDate: o.dueDate ? o.dueDate.toISOString() : null,
       status: o.status,
       confirmedAt: o.confirmedAt ? o.confirmedAt.toISOString() : null,
@@ -52,6 +53,6 @@ export async function GET() {
     });
   } catch (err) {
     console.error(err);
-    return NextResponse.json({ error: 'Server error' }, { status: 500 });
+    return NextResponse.json({ error: 'İşlem yapılamadı. Yeniden deneyin.' }, { status: 500 });
   }
 }

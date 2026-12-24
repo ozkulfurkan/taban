@@ -44,7 +44,7 @@ export async function GET() {
       cekTotal,
       upcomingChecks,
     ] = await Promise.all([
-      prisma.company.findUnique({ where: { id: companyId }, select: { usdToTry: true, eurToTry: true } }),
+      prisma.company.findUnique({ where: { id: companyId }, select: { usdToTry: true, eurToTry: true, taxId: true, address: true, phone: true } }),
       prisma.material.count({ where }),
       prisma.soleCalculation.count({ where }),
       prisma.soleCalculation.findMany({
@@ -83,7 +83,7 @@ export async function GET() {
       prisma.account.findMany({ where: { companyId } }),
       prisma.$queryRaw<CurrencySum[]>`
         SELECT "currency", SUM("stock" * "unitPrice") AS amount
-        FROM "Product" WHERE "companyId" = ${companyId} GROUP BY "currency"`,
+        FROM "Product" WHERE "companyId" = ${companyId} AND "trackStock" GROUP BY "currency"`,
       prisma.cek.groupBy({
         by: ['currency'],
         where: { companyId, durum: { in: ['PORTFOY', 'BANKAYA_VERILDI'] } },
@@ -132,7 +132,17 @@ export async function GET() {
     // Bu ay satılan / alınan miktarlar birim başına (rapor hesabıyla aynı): "Kasım: 12.400 çift · 38.750 kg"
     const monthlyQtyByUnit = await monthlyQty(companyId, presetRange('month').from, istanbulToday()).catch(() => ({ sold: [], bought: [] }));
 
+    // "İlk adımlar" kartı: müşteri, ürün ve satış tamamlanınca gösterilmez
+    const [hasCustomer, hasProduct, hasSale] = (await Promise.all([
+      prisma.customer.findFirst({ where, select: { id: true } }),
+      prisma.product.findFirst({ where, select: { id: true } }),
+      prisma.invoice.findFirst({ where, select: { id: true } }),
+    ])).map(Boolean);
+    const firstSteps = hasCustomer && hasProduct && hasSale ? null
+      : { company: !!(company?.taxId || company?.address || company?.phone), customer: hasCustomer, product: hasProduct, sale: hasSale };
+
     return NextResponse.json({
+      firstSteps,
       monthlyQtyByUnit,
       // Eksi stok uyarısı ana sayfadan kaldırıldı; alan eski mobil sürümler uyarıyı gizlesin diye boş döner
       negativeStock: { materials: [], products: [] },
@@ -157,6 +167,6 @@ export async function GET() {
     });
   } catch (error: any) {
     console.error('Dashboard error:', error);
-    return NextResponse.json({ error: 'Failed' }, { status: 500 });
+    return NextResponse.json({ error: 'İşlem yapılamadı. Yeniden deneyin.' }, { status: 500 });
   }
 }

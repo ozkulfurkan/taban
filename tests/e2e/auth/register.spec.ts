@@ -52,4 +52,18 @@ test.describe('Auth — Kayıt Akışı', () => {
     await expect(register.submit()).toBeDisabled();
     await expect(page).toHaveURL(/register/);
   });
+
+  test('firma tipi seçilmeden kayıt gönderilmez', async ({ page }) => {
+    const register = new RegisterPage(page);
+    await register.goto();
+    await register.name().fill('Tipsiz');
+    await register.company().fill('Tipsiz Firma');
+    await register.email().fill('tipsiz@example.test');
+    await register.password().fill('Kayit2026Guclu');
+    await register.submit().click();
+    await expect(page.getByRole('alert').filter({ hasText: 'Firma tipini seçin' })).toBeVisible();
+    await register.type('TRADE_SERVICE').click();
+    await expect(register.type('TRADE_SERVICE')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByText('Firma tipini seçin')).toHaveCount(0);
+  });
 });

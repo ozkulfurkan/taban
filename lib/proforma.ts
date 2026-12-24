@@ -1,5 +1,7 @@
 // Proforma fatura: ortak tipler, durum ve belge metinleri. Veritabanına erişmez; web, mobil (@shared/proforma) ve PDF kullanır.
 // Proforma bakiyeye ve stoğa yansımaz; "Satışa çevir" ile açılan satış yansır.
+import { compareSizes } from './sizes';
+import { unitEn } from './units';
 
 export type ProformaItem = {
   productId: string | null; code: string | null; description: string;
@@ -7,6 +9,8 @@ export type ProformaItem = {
   notes: string | null; gtip?: string | null;
   sizes?: Record<string, number> | null;
   partVariantsData?: unknown;
+  /** Diğer birimle girildiyse { unit, qty, price } (lib/pack.ts) */
+  entered?: unknown;
 };
 export type ProformaLang = 'tr' | 'en';
 export type ProformaState = 'OPEN' | 'EXPIRED' | 'CONVERTED';
@@ -50,17 +54,14 @@ export const PROFORMA_TEXT = {
   },
 } as const;
 
-const UNIT_EN: Record<string, string> = {
-  'çift': 'pairs', adet: 'pcs', kg: 'kg', ton: 'tons', lt: 'L', litre: 'L', metre: 'm', paket: 'packs', koli: 'cartons', 'kutu': 'boxes', takım: 'sets', set: 'sets', rulo: 'rolls',
-};
 export function proformaUnit(unit: string | null | undefined, lang: ProformaLang) {
   const u = (unit ?? '').trim();
-  return lang === 'en' ? UNIT_EN[u.toLocaleLowerCase('tr')] ?? u : u;
+  return lang === 'en' ? unitEn(u) : u;
 }
 
 /** Numara dağılımı: "38: 2 · 39: 4" */
 export function proformaSizes(sizes: Record<string, number> | null | undefined) {
-  return Object.keys(sizes ?? {}).filter(k => sizes![k] > 0).sort((a, b) => a.localeCompare(b, 'tr', { numeric: true })).map(k => `${k}: ${sizes![k]}`).join(' · ');
+  return Object.keys(sizes ?? {}).filter(k => sizes![k] > 0).sort((a, b) => compareSizes(a, b)).map(k => `${k}: ${sizes![k]}`).join(' · ');
 }
 
 /** Yurt dışı müşteride belge İngilizce, yurt içinde Türkçe başlar */

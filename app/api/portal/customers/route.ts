@@ -9,7 +9,7 @@ import { PORTAL_CUSTOMER_PUBLIC } from '@/lib/portal-public';
 export async function GET() {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
 
   const portalCustomers = await prisma.portalCustomer.findMany({
     where: { customer: { companyId: user.companyId } },

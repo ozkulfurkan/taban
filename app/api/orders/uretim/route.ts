@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic';
 
+import { partNeed, partUnit } from '@/lib/material-needs';
 import { PRODUCTION_STATUSES } from '@/lib/order-status';
 import { NextRequest, NextResponse } from 'next/server';
 import { SHIPMENT_ORDER, withLastShipment } from '@/lib/order-shipments';
@@ -10,7 +11,7 @@ import { prisma } from '@/lib/prisma';
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
 
   const orders = await prisma.soleOrder.findMany({
     where: { companyId: user.companyId, status: { in: PRODUCTION_STATUSES as any } },
@@ -19,7 +20,7 @@ export async function GET(req: NextRequest) {
       product: {
         include: {
           parts: {
-            include: { material: { select: { id: true, name: true, stock: true } } },
+            include: { material: { select: { id: true, name: true, stock: true, unit: true } } },
             orderBy: { sortOrder: 'asc' },
           },
         },
@@ -44,12 +45,12 @@ export async function GET(req: NextRequest) {
 
   const [pvMaterials, packageProducts] = await Promise.all([
     allPvMatIds.size > 0
-      ? prisma.material.findMany({ where: { id: { in: Array.from(allPvMatIds) }, companyId: user.companyId }, select: { id: true, name: true, stock: true } })
+      ? prisma.material.findMany({ where: { id: { in: Array.from(allPvMatIds) }, companyId: user.companyId }, select: { id: true, name: true, stock: true, unit: true } })
       : [],
     allPackageProductIds.size > 0
       ? prisma.product.findMany({
           where: { id: { in: Array.from(allPackageProductIds) }, companyId: user.companyId },
-          include: { parts: { include: { material: { select: { id: true, name: true, stock: true } } } } },
+          include: { parts: { include: { material: { select: { id: true, name: true, stock: true, unit: true } } } } },
         })
       : [],
   ]);
@@ -57,7 +58,7 @@ export async function GET(req: NextRequest) {
   const packageProductMap = new Map(packageProducts.map((p: any) => [p.id, p]));
 
   // Hammadde gereksinimi hesapla
-  const materialMap = new Map<string, { materialId: string; name: string; requiredKg: number; currentStock: number }>();
+  const materialMap = new Map<string, { materialId: string; name: string; unit: string; requiredKg: number; currentStock: number }>();
 
   for (const order of orders) {
     const pvData: Array<{ partId: string; materialId: string }> =
@@ -70,7 +71,7 @@ export async function GET(req: NextRequest) {
         if (!matId) continue;
         const mat = pvMaterialMap.get(matId) ?? part.material;
         if (!mat) continue;
-        const kgNeeded = (part.gramsPerPiece * (1 + part.wasteRate / 100) * qty) / 1000;
+        const kgNeeded = partNeed(part, qty);
         const existing = materialMap.get(matId);
         if (existing) {
           existing.requiredKg += kgNeeded;
@@ -78,6 +79,7 @@ export async function GET(req: NextRequest) {
           materialMap.set(matId, {
             materialId: matId,
             name: mat.name,
+            unit: partUnit(part, mat),
             requiredKg: kgNeeded,
             currentStock: mat.stock ?? 0,
           });

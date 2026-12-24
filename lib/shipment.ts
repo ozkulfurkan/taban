@@ -1,10 +1,11 @@
 // Sevkiyat miktarları: sipariş edilen ile sevk edilen arasındaki fark (ör. 500 kg → 490 / 520 kg).
 // Saf modül: web, sunucu ve mobil (@shared/shipment) aynı hesabı kullanır.
 import { formatQty, orderUnit, unitDecimals } from './order-units';
+import { canBeSized, compareSizes, sizeWord } from './sizes';
 
 export type ShipLine = {
   index: number; productId: string | null; productCode: string; productName: string; unit: string; ordered: number;
-  /** Çift kalemde sipariş edilen numara dağılımı (G-21) */
+  /** Bedenli kalemde sipariş edilen numara / beden dağılımı (G-21) */
   sizes?: Record<string, number>;
 };
 /** sizes: bu sevkiyatta numara başına gönderilen çift (numarasız eski sevkiyatlarda yok) */
@@ -33,7 +34,7 @@ export function shipLines(o: OrderLike): ShipLine[] {
   if (items.length) {
     return items.map((i, index) => {
       const unit = orderUnit(i?.unit ?? o.unit);
-      const sizes = unit === 'çift' ? cleanSizes(i?.sizeDistribution) : {};
+      const sizes = canBeSized(i?.unit ?? o.unit) ? cleanSizes(i?.sizeDistribution) : {};
       return {
         index,
         productId: i?.productId ?? null,
@@ -46,7 +47,7 @@ export function shipLines(o: OrderLike): ShipLine[] {
     });
   }
   const unit = orderUnit(o.unit);
-  const sizes = unit === 'çift' ? cleanSizes(o.sizeDistribution) : {};
+  const sizes = canBeSized(o.unit) ? cleanSizes(o.sizeDistribution) : {};
   return [{
     index: 0, productId: o.productId ?? null, productCode: o.productCode || o.product?.code || '',
     productName: o.product?.name || '', unit, ordered: Number(o.totalQuantity) || 0,
@@ -71,13 +72,13 @@ export function buildShipped(lines: ShipLine[], input: Record<number, unknown> |
     // Numara numara sevk (G-21): { sizes: { "36": 25, … } } — yalnız siparişteki numaralar, tam sayı
     if (raw && typeof raw === 'object' && 'sizes' in (raw as any)) {
       const rs = (raw as any).sizes;
-      if (!rs || typeof rs !== 'object') return { error: `${l.productCode || l.productName || 'Kalem'}: numara dağılımı geçersiz` };
+      if (!rs || typeof rs !== 'object') return { error: `${l.productCode || l.productName || 'Kalem'}: ${sizeWord(l.unit)} dağılımı geçersiz` };
       const sent: Record<string, number> = {};
       for (const [k, v] of Object.entries(rs as Record<string, unknown>)) {
         if (v === '' || v === null || v === undefined) continue;
         const n = Number(String(v).replace(',', '.'));
-        if (!Number.isFinite(n) || n < 0 || !Number.isInteger(n)) return { error: `${l.productCode || l.productName || 'Kalem'} ${k} numara: geçerli bir çift sayısı girin` };
-        if (l.sizes && !(k in l.sizes)) return { error: `${l.productCode || l.productName || 'Kalem'}: ${k} numara siparişte yok` };
+        if (!Number.isFinite(n) || n < 0 || !Number.isInteger(n)) return { error: `${l.productCode || l.productName || 'Kalem'} ${k} ${sizeWord(l.unit)}: geçerli bir ${l.unit} sayısı girin` };
+        if (l.sizes && !(k in l.sizes)) return { error: `${l.productCode || l.productName || 'Kalem'}: ${k} ${sizeWord(l.unit)} siparişte yok` };
         if (n > 0) sent[k] = n;
       }
       shipped = Object.values(sent).reduce((a, b) => a + b, 0);
@@ -167,5 +168,5 @@ export function remainingSizes(line: ShipLine, prior: Record<number, { known: bo
 
 /** "36×25 37×25" (sıfırlar yazılmaz) */
 export function sizesText(sizes: Record<string, number> | null | undefined) {
-  return Object.entries(sizes ?? {}).filter(([, v]) => v > 0).sort(([a], [b]) => a.localeCompare(b, 'tr', { numeric: true })).map(([k, v]) => `${k}×${v}`).join(' ');
+  return Object.entries(sizes ?? {}).filter(([, v]) => v > 0).sort(([a], [b]) => compareSizes(a, b)).map(([k, v]) => `${k}×${v}`).join(' ');
 }

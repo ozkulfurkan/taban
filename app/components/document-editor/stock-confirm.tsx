@@ -1,37 +1,38 @@
 'use client';
 
+import { orderUnit } from '@/lib/order-units';
 import { X, Loader2, CheckCircle, AlertTriangle } from '@/app/components/icons';
 import { fmtQty } from '@/lib/stock-display';
-import { fromPriceInput } from '@/lib/price-input';
-import type { DocLine } from '@/lib/document-lines';
+import { partNeed, partUnit } from '@/lib/material-needs';
+import { lineBaseQty, type DocLine } from '@/lib/document-lines';
 import { useDocText } from './shared';
 
-export type Deduction = { name: string; parts: string; kgAmount: number; currentStock: number };
+export type Deduction = { name: string; parts: string; kgAmount: number; unit: string; currentStock: number };
 export type Shortage = { name: string; unit: string; quantity: number; stock: number };
 
-// Satışta düşülecek hammaddeleri ve yetersiz ürün stoğunu hesaplar.
-export function stockImpact(lines: DocLine[], products: any[], materials: any[]) {
+// Satışta düşülecek hammaddeleri ve yetersiz ürün stoğunu hesaplar. deduct=false: hammadde üretim girişinde düşüyor.
+export function stockImpact(lines: DocLine[], products: any[], materials: any[], deduct = true) {
   const deductions = new Map<string, Deduction>();
   const qtyByProduct = new Map<string, number>();
   for (const l of lines) {
     if (!l.productId) continue;
-    const qty = fromPriceInput(l.quantity);
+    const qty = lineBaseQty(l);
     qtyByProduct.set(l.productId, (qtyByProduct.get(l.productId) ?? 0) + qty);
     const product = products.find(p => p.id === l.productId);
-    for (const part of product?.parts ?? []) {
+    for (const part of (deduct && product?.parts) || []) {
       const matId = l.partVariantsData?.find(pv => pv.partId === part.id)?.materialId ?? part.materialId;
       if (!matId) continue;
-      const kg = (part.gramsPerPiece * (1 + (part.wasteRate ?? 0) / 100) * qty) / 1000;
+      const kg = partNeed(part, qty);
       const mat = materials.find(m => m.id === matId);
       const prev = deductions.get(matId);
       if (prev) { prev.kgAmount += kg; if (!prev.parts.includes(part.name)) prev.parts += `, ${part.name}`; }
-      else deductions.set(matId, { name: mat?.name ?? part.material?.name ?? '—', parts: part.name, kgAmount: kg, currentStock: mat?.stock ?? part.material?.stock ?? 0 });
+      else deductions.set(matId, { name: mat?.name ?? part.material?.name ?? '—', parts: part.name, kgAmount: kg, unit: partUnit(part, mat ?? part.material), currentStock: mat?.stock ?? part.material?.stock ?? 0 });
     }
   }
   const shortages: Shortage[] = [];
   for (const [id, quantity] of Array.from(qtyByProduct.entries())) {
     const p = products.find(x => x.id === id);
-    if (p && quantity > (p.stock ?? 0)) shortages.push({ name: p.name, unit: p.unit ?? 'çift', quantity, stock: p.stock ?? 0 });
+    if (p && p.trackStock !== false && quantity > (p.stock ?? 0)) shortages.push({ name: p.name, unit: orderUnit(p.unit), quantity, stock: p.stock ?? 0 });
   }
   return { deductions: Array.from(deductions.values()), shortages };
 }
@@ -77,8 +78,8 @@ export default function StockConfirm({ deductions, shortages, saving, onConfirm,
                             <p className="font-medium text-ink-700">{d.name}</p>
                             <p className="text-xs text-ink-400">{d.parts}</p>
                           </td>
-                          <td className="px-3 py-2 text-right font-semibold text-red-600 whitespace-nowrap">−{fmtQty(d.kgAmount)} kg</td>
-                          <td className={`px-3 py-2 text-right whitespace-nowrap ${short ? 'text-red-600 font-medium' : 'text-emerald-600'}`}>{fmtQty(d.currentStock)} kg</td>
+                          <td className="px-3 py-2 text-right font-semibold text-red-600 whitespace-nowrap">−{fmtQty(d.kgAmount)} {d.unit}</td>
+                          <td className={`px-3 py-2 text-right whitespace-nowrap ${short ? 'text-red-600 font-medium' : 'text-emerald-600'}`}>{fmtQty(d.currentStock)} {d.unit}</td>
                         </tr>
                       );
                     })}

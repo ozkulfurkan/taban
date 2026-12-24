@@ -19,7 +19,7 @@ import { redactOrderCustomer } from '@/lib/order-redact';
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
 
   // Satışı cari hesaptan silinmiş sevkiyatların eski bağları "hesaba işlendi" göstermesin
   if (await prisma.soleOrder.count({ where: { id: params.id, companyId: user.companyId } })) await clearStaleShipmentInvoices(prisma, params.id);
@@ -31,7 +31,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       product: {
         include: {
           parts: {
-            include: { material: { select: { id: true, name: true, stock: true } } },
+            include: { material: { select: { id: true, name: true, stock: true, unit: true } } },
             orderBy: { sortOrder: 'asc' },
           },
         },
@@ -45,7 +45,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     },
   });
 
-  if (!order) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!order) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
 
   // Paket siparişte her kalemin ürün reçetesi (hammadde ihtiyacı hesabı için)
   const itemIds = Array.isArray(order.orderItems)
@@ -55,8 +55,8 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     ? await prisma.product.findMany({
         where: { id: { in: itemIds }, companyId: user.companyId },
         select: {
-          id: true, name: true, code: true, unit: true, unitPrice: true, sizes: true,
-          parts: { include: { material: { select: { id: true, name: true, stock: true } } }, orderBy: { sortOrder: 'asc' } },
+          id: true, name: true, code: true, unit: true, unitPrice: true, sizes: true, sized: true,
+          parts: { include: { material: { select: { id: true, name: true, stock: true, unit: true } } }, orderBy: { sortOrder: 'asc' } },
         },
       })
     : [];
@@ -78,7 +78,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       : [];
     return { ...x, dispatch: d ? { id: d.id, no: d.no, status: d.status, invoiceId: d.invoice?.id ?? null, invoiceNo: d.invoice?.invoiceNo ?? null, missing, edocument: d.edocument ?? null } : null };
   });
-  const body = withLastShipment({ ...order, shipments, itemProducts, messaging: !!counterparty, counterparty, prices });
+  const body = withLastShipment({ ...order, sellerType: user.companyType, shipments, itemProducts, messaging: !!counterparty, counterparty, prices });
   // Usta için "müşteri adını gizle": müşteri bilgisi ve yazışma gösterilmez
   if (hidesOrderCustomer(user)) {
     const r = redactOrderCustomer(body) as any;
@@ -92,10 +92,10 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
 
   const existing = await prisma.soleOrder.findFirst({ where: { id: params.id, companyId: user.companyId } });
-  if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!existing) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
 
   const body = await req.json();
   const { status, confirmedDeliveryDate, notes, partVariantsData, shipment } = body;
@@ -106,7 +106,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
   }
   if (status !== undefined && !isOrderStatus(status)) return NextResponse.json({ error: 'Geçersiz durum' }, { status: 400 });
   if (status) {
-    const trErr = statusTransitionError(existing.status, status, existing.unit);
+    const trErr = statusTransitionError(existing.status, status, existing.unit, user.companyType);
     if (trErr) return NextResponse.json({ error: trErr }, { status: 400 });
   }
   if (shipment && existing.status === 'CANCELLED') return NextResponse.json({ error: 'İptal edilmiş sipariş sevk edilemez' }, { status: 400 });
@@ -149,7 +149,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
     },
   });
 
-  if (statusChanged && isForwardStatus(existing.status, status, existing.unit)) await notifyOrderStatus(params.id, status, body.statusNote || null);
+  if (statusChanged && isForwardStatus(existing.status, status, existing.unit, user.companyType)) await notifyOrderStatus(params.id, status, body.statusNote || null);
   // Yalnızca termin değiştiyse (durum aynı) sipariş verene ayrıca bildirilir
   else if (terminChanged && existing.status !== 'CANCELLED' && existing.status !== 'SHIPPED') await notifyOrderTermin(params.id, updateData.confirmedDeliveryDate);
 
@@ -183,7 +183,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
   const user = session?.user as any;
-  if (!user?.companyId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user?.companyId) return NextResponse.json({ error: 'Oturumunuz sona ermiş. Yeniden giriş yapın.' }, { status: 401 });
 
   // ?permanent=1: iptal edilmiş siparişi kalıcı siler (yalnız firma sahibi / yönetici; bağlı kaydı olan silinmez)
   if (req.nextUrl.searchParams.get('permanent') === '1') {
@@ -193,7 +193,7 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
   }
 
   const existing = await prisma.soleOrder.findFirst({ where: { id: params.id, companyId: user.companyId } });
-  if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!existing) return NextResponse.json({ error: 'Kayıt bulunamadı.' }, { status: 404 });
   if (existing.status === 'SHIPPED') return NextResponse.json({ error: 'Sevk edilmiş sipariş iptal edilemez' }, { status: 400 });
 
   // Soft delete: mark as CANCELLED

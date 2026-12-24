@@ -24,7 +24,7 @@ export async function publicStatementBody(companyId: string, party: StatementPar
         id: `f${n}`, invoiceNo: i.invoiceNo, date: i.date, dueDate: i.dueDate, total: i.total, currency: i.currency,
         isReturn: i.isReturn, notes: i.notes, createdAt: i.createdAt,
         items: i.items.map(it => ({
-          description: it.description, quantity: it.quantity, unitPrice: it.unitPrice, total: it.total,
+          description: it.description, quantity: it.quantity, unit: it.unit, unitPrice: it.unitPrice, total: it.total,
           product: it.product?.code ? { code: it.product.code } : null,
         })),
       })),

@@ -1,5 +1,8 @@
 'use client';
 
+import { companyProfile } from '@/lib/company-profile';
+import { useSession } from 'next-auth/react';
+import { defaultSizes } from '@/lib/sizes';
 import { useEffect, useState } from 'react';
 import { Loader2, Package, Plus, ShoppingCart, Trash2, Send, ChevronUp } from '@/app/components/icons';
 import { usePortalText } from '@/lib/i18n/portal';
@@ -15,6 +18,9 @@ interface Product {
   description: string | null;
   sizes: string[];
   unit?: string | null;
+  /** Sunucu hesaplar: bedenle mi miktarla mı istenir, shore sorulur mu (satıcının firma tipine göre) */
+  sized?: boolean;
+  shore?: boolean;
   /** Alıcının bu ürünü daha önce alması (sipariş + fatura); sunucu sıralar, en son alınan üstte */
   purchased?: { count: number; lastAt: string } | null;
   /** Fotoğraf sürümü (yoksa fotoğraf yok): {catalogUrl}/{id}/image */
@@ -39,7 +45,8 @@ interface CartItem {
   shoreValue?: number;
 }
 
-const ALL_SIZES = ['36', '37', '38', '39', '40', '41', '42', '43', '44', '45', '46'];
+const sizedOf = (p: Product) => p.sized ?? isPairUnit(p.unit);
+const shoreOf = (p: Product) => p.shore ?? !isPairUnit(p.unit);
 
 // Katalog + sepet: portal müşterisi (/portal/catalog) ve bağlı SoleCost firması
 // (/suppliers/:id/siparis) aynı ekranı kullanır; yalnızca veri adresleri değişir.
@@ -48,6 +55,11 @@ export default function OrderCatalog({ catalogUrl, orderUrl, onSubmitted, title,
   /** Firma ağı: alıcının tabanları ve hammadde eşleştirme ("Tabanlarım" görünümü) */
   solesUrl?: string; mapUrl?: string;
 }) {
+  const { data: session } = useSession() || {};
+  const buyer = companyProfile((session?.user as any)?.companyType);
+  const mine = buyer.terms.mine;
+  // Reçetesi olmayan al-sat firmasında kendi ürünlerinden sipariş görünümü yok
+  const withSoles = !!solesUrl && !!mapUrl && (buyer.recipe || !buyer.productOptions);
   const [mode, setMode] = useState<'products' | 'soles'>('products');
   const { tp } = usePortalText();
   const [products, setProducts] = useState<Product[]>([]);
@@ -87,7 +99,7 @@ export default function OrderCatalog({ catalogUrl, orderUrl, onSubmitted, title,
   }, [catalogUrl]);
 
   const getProductSizes = (product: Product) =>
-    product.sizes && product.sizes.length > 0 ? product.sizes : ALL_SIZES;
+    product.sizes && product.sizes.length > 0 ? product.sizes : defaultSizes(product.unit);
 
   const openOrderForm = (product: Product) => {
     setActiveProductId(product.id);
@@ -111,24 +123,24 @@ export default function OrderCatalog({ catalogUrl, orderUrl, onSubmitted, title,
       setFormError(`Sepette ${cart[0].unit} birimli ürün var. ${unit} birimli ürünü ayrı bir siparişte gönderin.`);
       return;
     }
-    if (!isPairUnit(unit)) {
+    if (!sizedOf(product)) {
       // DecimalInput değeri noktalı ondalıkla tutar ("1250.5")
       const qty = cleanQuantity(Number(orderQty), unit);
       if (qty === null) {
         setFormError(unitDecimals(unit) ? `Geçerli bir miktar girin (${unit}).` : `Tam sayı bir miktar girin (${unit}).`);
         return;
       }
-      const shore = cleanShore(orderShoreLevel, orderShoreValue);
-      if ('error' in shore) { setFormError(shore.error); return; }
+      const shore = shoreOf(product) ? cleanShore(orderShoreLevel, orderShoreValue) : null;
+      if (shore && 'error' in shore) { setFormError(shore.error); return; }
       setCart(prev => [...prev, {
         cartId: Math.random().toString(36).slice(2),
         productId: product.id, productCode: product.code || '', productName: product.name,
-        availableSizes: [], color: '', sizeDistribution: {}, totalQuantity: qty, unit, ...shore,
+        availableSizes: [], color: shoreOf(product) ? '' : orderColor.trim(), sizeDistribution: {}, totalQuantity: qty, unit, ...shore,
       }]);
       closeOrderForm();
       return;
     }
-    if (!orderColor.trim()) { setFormError('Renk girmelisiniz.'); return; }
+    if (isPairUnit(unit) && !orderColor.trim()) { setFormError('Renk girmelisiniz.'); return; }
     const sizes = getProductSizes(product);
     const total = sizes.reduce((s, sz) => s + (Number(orderSizes[sz]) || 0), 0);
     if (total === 0) { setFormError('En az 1 adet girmelisiniz.'); return; }
@@ -161,7 +173,7 @@ export default function OrderCatalog({ catalogUrl, orderUrl, onSubmitted, title,
         color: item.color,
         sizeDistribution: item.sizeDistribution,
         totalQuantity: item.totalQuantity,
-        ...(isPairUnit(item.unit) ? {} : { quantity: item.totalQuantity, shoreLevel: item.shoreLevel, shoreValue: item.shoreValue }),
+        ...(item.availableSizes.length ? {} : { quantity: item.totalQuantity, ...(item.shoreLevel ? { shoreLevel: item.shoreLevel, shoreValue: item.shoreValue } : {}) }),
       }));
       const res = await fetch(orderUrl, {
         method: 'POST',
@@ -188,17 +200,17 @@ export default function OrderCatalog({ catalogUrl, orderUrl, onSubmitted, title,
         <h1 className="page-title">{title ?? tp('Ürün Kataloğu')}</h1>
 
         {/* Firma ağı: "Ürünler | Tabanlarım" (tabandan sepete ekleyince ilgili ürünün formu açılır) */}
-        {solesUrl && mapUrl && (
+        {withSoles && (
           <div className="inline-flex rounded-lg border border-ink-200 bg-white p-0.5" role="tablist" data-testid="catalog-mode">
-            {([['products', 'Ürünler'], ['soles', 'Tabanlarım']] as const).map(([k, label]) => (
+            {([['products', 'Ürünler'], ['soles', mine]] as const).map(([k, label]) => (
               <button key={k} type="button" role="tab" aria-selected={mode === k} onClick={() => setMode(k)}
                 className={`px-4 py-1.5 rounded-md text-sm font-medium ${mode === k ? 'bg-ink-800 text-white' : 'text-ink-600 hover:bg-ink-100'}`}>{label}</button>
             ))}
           </div>
         )}
 
-        {solesUrl && mapUrl && mode === 'soles' ? (
-          <SolesPanel solesUrl={solesUrl} mapUrl={mapUrl} products={products}
+        {withSoles && mode === 'soles' ? (
+          <SolesPanel sole={mine === 'Tabanlarım'} solesUrl={solesUrl!} mapUrl={mapUrl!} products={products}
             onAdd={id => {
               const p = products.find(x => x.id === id);
               if (!p) return;
@@ -222,7 +234,7 @@ export default function OrderCatalog({ catalogUrl, orderUrl, onSubmitted, title,
               const sizes = getProductSizes(product);
               const formTotal = sizes.reduce((s, sz) => s + (Number(orderSizes[sz]) || 0), 0);
               const unit = orderUnit(product.unit);
-              const pair = isPairUnit(unit);
+              const sized = sizedOf(product), shore = shoreOf(product), pair = isPairUnit(unit);
 
               return (
                 <div key={product.id} id={`catalog-card-${product.id}`} className={`bg-white rounded-xl shadow-sm flex flex-col overflow-hidden transition-all ${isActive ? 'ring-2 ring-brand-600' : ''}`}>
@@ -248,9 +260,9 @@ export default function OrderCatalog({ catalogUrl, orderUrl, onSubmitted, title,
                       </div>
                     </div>
 
-                    {pair ? (
+                    {sized ? (
                       <div>
-                        <p className="text-xs text-ink-400 mb-1.5">{tp('Mevcut Numaralar')}</p>
+                        <p className="text-xs text-ink-400 mb-1.5">{tp(pair ? 'Mevcut Numaralar' : 'Mevcut Bedenler')}</p>
                         <div className="flex flex-wrap gap-1">
                           {sizes.map(sz => (
                             <span key={sz} className="px-2 py-0.5 bg-ink-100 text-ink-600 text-xs font-medium rounded-md">{sz}</span>
@@ -282,9 +294,9 @@ export default function OrderCatalog({ catalogUrl, orderUrl, onSubmitted, title,
 
                   {isActive && (
                     <div className="px-5 pb-5 border-t border-ink-100 pt-4 space-y-4">
-                      {pair ? (
+                      {!shore ? (
                       <div>
-                        <label className="block text-xs font-medium text-ink-600 mb-1">{tp('Renk *')}</label>
+                        <label className="block text-xs font-medium text-ink-600 mb-1">{tp(pair ? 'Renk *' : 'Renk (isteğe bağlı)')}</label>
                         <input
                           value={orderColor}
                           onChange={e => { setOrderColor(e.target.value); setFormError(''); }}
@@ -316,9 +328,9 @@ export default function OrderCatalog({ catalogUrl, orderUrl, onSubmitted, title,
                       </div>
                       )}
 
-                      {pair ? (
+                      {sized ? (
                       <div>
-                        <label className="block text-xs font-medium text-ink-600 mb-2">{tp('Adet (Numaraya Göre)')}</label>
+                        <label className="block text-xs font-medium text-ink-600 mb-2">{tp(pair ? 'Adet (Numaraya Göre)' : 'Adet (Bedene Göre)')}</label>
                         <div className="grid grid-cols-4 gap-1.5">
                           {sizes.map(sz => (
                             <div key={sz} className="flex flex-col items-center gap-0.5">
@@ -338,7 +350,7 @@ export default function OrderCatalog({ catalogUrl, orderUrl, onSubmitted, title,
                           ))}
                         </div>
                         {formTotal > 0 && (
-                          <p className="text-xs text-brand-700 font-medium mt-2 text-right">{tp('Toplam')}: {formTotal} {tp('çift')}</p>
+                          <p className="text-xs text-brand-700 font-medium mt-2 text-right">{tp('Toplam')}: {pair ? <>{formTotal} {tp('çift')}</> : formatQty(formTotal, unit)}</p>
                         )}
                       </div>
                       ) : (
@@ -402,7 +414,7 @@ export default function OrderCatalog({ catalogUrl, orderUrl, onSubmitted, title,
                       </td>
                       <td className="px-4 py-3 text-ink-600">{variantText(item) || '—'}</td>
                       <td className="px-4 py-3">
-                        {!isPairUnit(item.unit) ? <span className="text-xs text-ink-500">—</span> : null}
+                        {!item.availableSizes.length ? <span className="text-xs text-ink-500">—</span> : null}
                         <div className="flex flex-wrap gap-1">
                           {item.availableSizes
                             .filter(sz => (item.sizeDistribution[sz] || 0) > 0)

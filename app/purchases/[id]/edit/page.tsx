@@ -42,6 +42,7 @@ export default function EditPurchasePage() {
     vatRate: String(purchase.vatRate ?? 0),
     notes: purchase.notes ?? '',
     subcontractorId: pms.find(p => p.subcontractorId)?.subcontractorId ?? '',
+    warehouseId: purchase.warehouse?.id ?? '',
   };
 
   const onSubmit = async (h: DocHeader, lines: DocLine[]) => {
@@ -53,7 +54,7 @@ export default function EditPurchasePage() {
   return (
     <AppShell>
       <DocumentEditor
-        kind={purchase.isReturn ? 'purchaseReturn' : 'purchase'} mode="edit"
+        kind={purchase.isReturn ? 'purchaseReturn' : 'purchase'} mode="edit" depot={purchase.warehouse}
         title={`${purchase.isReturn ? 'İadeyi Düzenle' : 'Alışı Düzenle'} — ${purchase.invoiceNo ?? ''}`}
         saveLabel="Değişiklikleri Kaydet"
         initialHeader={header}

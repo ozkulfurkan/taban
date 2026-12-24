@@ -1,8 +1,14 @@
 'use client';
 
+import DepotSelect, { useDepots } from '@/app/components/depot-select';
+import DepotBreakdown from '@/app/components/depot-breakdown';
+import StockMoves from '@/app/products/[id]/stock-moves';
+import ProductOptions from '@/app/components/product-options';
+import { isSized } from '@/lib/sizes';
+import SizeListInput from '@/app/components/size-list-input';
 import RelatedSamples from '@/app/samples/related-samples';
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { useParams, useSearchParams } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import AppShell from '@/app/components/app-shell';
 import { normColors, splitColors } from '@/lib/product-colors';
@@ -11,44 +17,41 @@ import { toPriceInput, fromPriceInput, blockDot, normalizePriceInput } from '@/l
 import { buildPrintHtml, type BarcodeTemplateSettings } from '@/lib/barcode-print';
 import { KoliLabelModal } from '@/app/components/koli-label-modal';
 import DecimalInput from '@/app/components/decimal-input';
-import Link from 'next/link';
+import DetailHeader, { PRIMARY_BTN, SECONDARY_BTN } from '@/app/components/detail-header';
+import MoreMenu from '@/app/components/more-menu';
 import BackLink from '@/app/components/back-link';
 import { ProductImageEditor } from '@/app/components/product-image';
-import { isWeightMaterial } from '@/lib/material-units';
+import { MATERIAL_UNITS, isWeightMaterial, materialUnit } from '@/lib/material-units';
+import { isQuantityPart, partUnit, usesQuantity } from '@/lib/material-needs';
+import { unitLabel } from '@/lib/units';
 import { calcProductCost, costInputOf } from '@/lib/product-cost';
+import UnitSelect from '@/app/components/unit-select';
+import { companyProfile } from '@/lib/company-profile';
+import { isDecimalUnit } from '@/lib/units';
+import ProductionEntry from './production-entry';
+import SizeStockCard from './size-stock-card';
+import { packOf } from '@/lib/pack';
 
-const ALL_UNITS = ['çift', 'adet', 'kg', 'ton', 'lt', 'metre', 'paket'];
 
-function parseSizeInput(input: string): string[] {
-  const result: string[] = [];
-  for (const part of input.split(',').map(v => v.trim()).filter(Boolean)) {
-    const m = part.match(/^(\d+)-(\d+)$/);
-    if (m) {
-      const [from, to] = [parseInt(m[1]), parseInt(m[2])];
-      const step = from <= to ? 1 : -1;
-      for (let i = from; step > 0 ? i <= to : i >= to; i += step) result.push(String(i));
-    } else {
-      result.push(part);
-    }
-  }
-  return result;
-}
 const CURRENCIES = ['USD', 'EUR', 'TRY'];
 const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 const fmt2 = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-function emptyPart() { return { materialId: '', name: '', gramsPerPiece: '', wasteRate: '0' }; }
+// quantity doluysa satır hammaddenin kendi biriminde (metre, adet…), boşsa (null) gramla girilir
+function emptyPart() { return { materialId: '', name: '', gramsPerPiece: '', wasteRate: '0', quantity: null as string | null }; }
 function emptyExtra() { return { name: '', amount: '', currency: 'TRY' }; }
 
 export default function ProductDetailPage() {
   const params = useParams();
+  const router = useRouter();
   const searchParams = useSearchParams();
   const costRef = useRef<HTMLDivElement>(null);
   const { data: session } = useSession();
   const companyType = (session?.user as any)?.companyType ?? 'SOLE_MANUFACTURER';
   const canEditImage = !!(session?.user as any)?.role && (session?.user as any)?.role !== 'VIEWER';
-  const isMaterial = companyType === 'MATERIAL_SUPPLIER';
-  const UNITS = isMaterial ? ['kg', 'ton', 'lt', 'adet'] : ALL_UNITS;
+  const profile = companyProfile(companyType);
+  // Reçetesiz firma (hammaddeci, al-sat): maliyet bölümleri yerine stok hareketleri ve barkod etiketi
+  const isMaterial = !profile.recipe;
 
   const [product, setProduct] = useState<any>(null);
   const [categories, setCategories] = useState<any[]>([]);
@@ -62,7 +65,7 @@ export default function ProductDetailPage() {
   // New material modal
   const [showMatModal, setShowMatModal] = useState(false);
   const [matModalRow, setMatModalRow] = useState<number | null>(null);
-  const [newMatForm, setNewMatForm] = useState({ name: '', pricePerKg: '', currency: 'TRY' });
+  const [newMatForm, setNewMatForm] = useState({ name: '', pricePerKg: '', currency: 'TRY', unit: 'kg' });
   const [savingMat, setSavingMat] = useState(false);
   const [showCost, setShowCost] = useState(false);
   const [priceWarning, setPriceWarning] = useState<{ totalCost: number; currency: string } | null>(null);
@@ -71,11 +74,20 @@ export default function ProductDetailPage() {
 
   // Stok yönetimi
   const [stokAmt, setStokAmt] = useState('');
+  const depots = useDepots();
+  const [stokDepot, setStokDepot] = useState('');
+  const [labelDepot, setLabelDepot] = useState('');
+  const [stokError, setStokError] = useState('');
+  const [moves, setMoves] = useState(0);
+  // Stok değişince depo dağılımı ve hareketler de yenilenir
+  const onStock = useCallback((stock: number) => {
+    setProduct((p: any) => ({ ...p, stock }));
+    setMoves(n => n + 1);
+    fetch(`/api/products/${params?.id}`).then(r => (r.ok ? r.json() : null)).then(d => { if (d?.id) setProduct((p: any) => ({ ...p, stock: d.stock, depots: d.depots })); }).catch(() => {});
+  }, [params?.id]);
   const [stokLoading, setStokLoading] = useState(false);
 
   // Stok hareketleri (MATERIAL_SUPPLIER)
-  const [ekstre, setEkstre] = useState<any[]>([]);
-  const [ekstreLoading, setEkstreLoading] = useState(false);
 
   // Müşteri özel fiyatlar
   const [productPrices, setProductPrices] = useState<any[]>([]);
@@ -99,18 +111,20 @@ export default function ProductDetailPage() {
   const handleStok = async (sign: 1 | -1) => {
     const amt = parseFloat(stokAmt);
     if (!amt || amt <= 0) return;
-    setStokLoading(true);
+    setStokLoading(true); setStokError('');
     try {
       const res = await fetch(`/api/products/${params.id}/stok`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ delta: sign * amt }),
+        body: JSON.stringify({ delta: sign * amt, warehouseId: stokDepot || null }),
       });
       const data = await res.json();
       if (data.stock !== undefined) {
-        setProduct((p: any) => ({ ...p, stock: data.stock }));
+        onStock(data.stock);
         setStokAmt('');
-      }
+      } else setStokError(data.error || 'Stok değiştirilemedi');
+    } catch {
+      setStokError('Bağlantı kurulamadı, tekrar deneyin');
     } finally { setStokLoading(false); }
   };
 
@@ -119,7 +133,6 @@ export default function ProductDetailPage() {
   const [editParts, setEditParts] = useState<any[]>([]);
   const [editExtras, setEditExtras] = useState<any[]>([]);
   const [editSizes, setEditSizes] = useState<string[]>([]);
-  const [sizeInput, setSizeInput] = useState('');
   const [editColors, setEditColors] = useState<string[]>([]);
   const [colorInput, setColorInput] = useState('');
   const addColors = () => { setEditColors(p => normColors([...p, ...splitColors(colorInput)])); setColorInput(''); };
@@ -140,6 +153,8 @@ export default function ProductDetailPage() {
           gtip: prod.gtip || '',
           description: prod.description || '',
           unit: prod.unit || 'çift',
+          sized: prod.sized ?? null,
+          trackStock: prod.trackStock !== false,
           unitPrice: toPriceInput(prod.unitPrice ?? ''),
           currency: prod.currency || 'USD',
           stock: String(prod.stock ?? ''),
@@ -158,6 +173,7 @@ export default function ProductDetailPage() {
           name: p.name,
           gramsPerPiece: String(p.gramsPerPiece),
           wasteRate: String(p.wasteRate),
+          quantity: isQuantityPart(p) ? String(p.quantity) : null,
         })));
         setEditExtras((prod.extraCosts || []).map((e: any) => ({
           name: e.name,
@@ -181,14 +197,6 @@ export default function ProductDetailPage() {
   useEffect(() => {
     if (searchParams?.get('edit') === 'true') setEditing(true);
   }, [searchParams]);
-
-  useEffect(() => {
-    if (!params?.id || !isMaterial) return;
-    setEkstreLoading(true);
-    fetch(`/api/products/${params.id}/ekstre`).then(r => r.json()).then(d => {
-      setEkstre(Array.isArray(d?.entries) ? d.entries : []);
-    }).finally(() => setEkstreLoading(false));
-  }, [params?.id, isMaterial]);
 
   useEffect(() => {
     if (!params?.id) return;
@@ -220,11 +228,11 @@ export default function ProductDetailPage() {
       productCode: product?.code || '',
       logoUrl: company?.logoUrl || '',
       date: `${dd}/${mm}/${yyyy}`,
-      shore: product?.shore || '65±2',
+      shore: product?.shore || (profile.shore ? '65±2' : ''),
       qtyPerPack: s.defaultQtyPerPack ?? '1',
-      qtyUnit: s.defaultQtyUnit ?? 'adet',
+      qtyUnit: profile.shore ? (s.defaultQtyUnit ?? 'adet') : (product?.unit || profile.defaultUnit),
       labelCount: '1',
-      addToStock: true,
+      addToStock: product?.trackStock !== false,
     });
     setShowBarcode(true);
   };
@@ -245,7 +253,7 @@ export default function ProductDetailPage() {
         await fetch('/api/barcode/stock-entry', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ productId: params.id, quantity: qty }),
+          body: JSON.stringify({ productId: params.id, quantity: qty, warehouseId: labelDepot || null }),
         });
         load();
       }
@@ -259,7 +267,7 @@ export default function ProductDetailPage() {
   const handleSave = async () => {
     // Validate: part name required
     const emptyName = editParts.find(p => !p.name.trim());
-    if (emptyName) { setErrorMsg('Tüm parçalar için parça adı girilmelidir.'); return; }
+    if (emptyName) { setErrorMsg(profile.recipeQuantity ? 'Her malzemenin kullanım yerini yazın.' : 'Tüm parçalar için parça adı girilmelidir.'); return; }
     setSaving(true);
     try {
       const res = await fetch(`/api/products/${params.id}`, {
@@ -273,7 +281,7 @@ export default function ProductDetailPage() {
           laborCostPerPair: fromPriceInput(editForm.laborCostPerPair),
           koliFiyati: fromPriceInput(editForm.koliFiyati),
           categoryId: editForm.categoryId || null,
-          parts: editParts,
+          parts: editParts.map(p => ({ ...p, quantity: p.quantity === null ? null : p.quantity || '0' })),
           extraCosts: editExtras.map((e: any) => ({ ...e, amount: fromPriceInput(e.amount) })),
           sizes: editSizes,
           // Yazılıp Ekle'ye basılmamış renk de kaybolmasın
@@ -282,6 +290,7 @@ export default function ProductDetailPage() {
       });
       const updated = await res.json();
       if (!updated?.error) { setProduct(updated); setEditing(false); }
+      else setErrorMsg(updated.error);
     } finally { setSaving(false); }
   };
 
@@ -336,8 +345,15 @@ export default function ProductDetailPage() {
   const setPart = (i: number, f: string, v: string) =>
     setEditParts(p => p.map((row, idx) => idx === i ? { ...row, [f]: v } : row));
 
-  const onMaterialSelect = (i: number, matId: string) => {
-    setEditParts(p => p.map((row, idx) => idx === i ? { ...row, materialId: matId } : row));
+  const onMaterialSelect = (i: number, matId: string, created?: any) => {
+    const mat = created ?? materials.find(m => m.id === matId);
+    setEditParts(p => p.map((row, idx) => {
+      if (idx !== i) return row;
+      const next = { ...row, materialId: matId };
+      // Gram ↔ miktar değişiyorsa eski sayı anlamını yitirir (200 gr, 200 metre değildir)
+      if (mat && usesQuantity(mat) !== isQuantityPart(row)) return { ...next, gramsPerPiece: '', quantity: usesQuantity(mat) ? '' : null };
+      return next;
+    }));
   };
 
   const addExtra = () => setEditExtras(p => [...p, emptyExtra()]);
@@ -356,15 +372,16 @@ export default function ProductDetailPage() {
           name: newMatForm.name,
           pricePerKg: fromPriceInput(newMatForm.pricePerKg),
           currency: newMatForm.currency,
+          unit: newMatForm.unit,
         }),
       });
       const newMat = await res.json();
       if (newMat.id) {
         const mats = await fetch('/api/materials').then(r => r.json());
         setMaterials(Array.isArray(mats) ? mats : []);
-        if (matModalRow !== null) onMaterialSelect(matModalRow, newMat.id);
+        if (matModalRow !== null) onMaterialSelect(matModalRow, newMat.id, newMat);
         setShowMatModal(false);
-        setNewMatForm({ name: '', pricePerKg: '', currency: 'TRY' });
+        setNewMatForm({ name: '', pricePerKg: '', currency: 'TRY', unit: 'kg' });
         setMatModalRow(null);
       }
     } finally { setSavingMat(false); }
@@ -374,8 +391,26 @@ export default function ProductDetailPage() {
   if (!product) return <AppShell><div className="text-center py-16 text-ink-400">Ürün bulunamadı</div></AppShell>;
 
   const parts: any[] = product.parts || [];
+  // Taban üreticisinde hesap çift içindir; diğerlerinde ürünün birimi yazar
+  const per = profile.recipeQuantity ? unitLabel((editing ? editForm.unit : product.unit) || profile.defaultUnit) : 'çift';
+  const perCap = per.charAt(0).toLocaleUpperCase('tr-TR') + per.slice(1);
   const totalGrams = parts.reduce((s: number, p: any) => s + p.gramsPerPiece, 0);
 
+  const openCost = () => {
+    setShowCost(true);
+    setTimeout(() => costRef.current?.scrollIntoView({ behavior: 'smooth' }), 50);
+    if (costs && product && costs.totalCost > product.unitPrice) {
+      setNewPrice(toPriceInput(costs.totalCost.toFixed(4)));
+      setPriceWarning({ totalCost: costs.totalCost, currency: costs.toCurrency });
+    }
+  };
+  // Fotoğraf varsa başlığın altında, yoksa (yükleme daveti) bilgilerin altında durur
+  const imageEditor = (
+    <ProductImageEditor productId={product.id} imageUpdatedAt={product.imageUpdatedAt ?? null} canEdit={canEditImage}
+            onChange={v => setProduct((p: any) => ({ ...p, imageUpdatedAt: v }))} />
+  );
+
+  const colors: string[] = product.colors?.length ? product.colors : splitColors(product.renk || '');
   return (
     <AppShell>
       <div className="space-y-4">
@@ -385,86 +420,45 @@ export default function ProductDetailPage() {
 
         {searchParams?.get('created') === '1' && (
           <div role="status" className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg px-4 py-3 text-sm" data-testid="product-created">
-            <strong>Ürün kaydedildi.</strong> Maliyetini görmek için aşağıdan parçalarını (hammadde ve gramaj) ekleyin; isterseniz şimdilik bu adımı atlayabilirsiniz.
+            <strong>Ürün kaydedildi.</strong> {!profile.recipe ? 'İsterseniz fotoğraf ve kategori ekleyebilirsiniz.' : profile.recipeQuantity ? 'Maliyetini görmek için aşağıdan reçetesini (malzeme ve miktar) ekleyin; isterseniz şimdilik bu adımı atlayabilirsiniz.' : 'Maliyetini görmek için aşağıdan parçalarını (hammadde ve gramaj) ekleyin; isterseniz şimdilik bu adımı atlayabilirsiniz.'}
           </div>
         )}
 
-        {product && (
-          <ProductImageEditor productId={product.id} imageUpdatedAt={product.imageUpdatedAt ?? null} canEdit={canEditImage}
-            onChange={v => setProduct((p: any) => ({ ...p, imageUpdatedAt: v }))} />
-        )}
 
-        {!isMaterial && !showCost && (
-          <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-sm text-amber-800">
-            Ürün bilgilerini girdikten sonra Maliyet Hesapla butonuna tıklayın.
-          </div>
-        )}
-
-        {/* Action buttons */}
-        <div className="flex flex-wrap gap-2">
-          {isMaterial ? (
-          <button onClick={handleBarcodeOpen}
-            className="flex items-center gap-2 px-4 py-2 bg-brand-700 hover:bg-brand-800 text-white rounded-lg text-sm font-semibold shadow-md">
-            <QrCode className="w-4 h-4" /> Barkod Yazdır
-          </button>
-          ) : (
-          <button onClick={() => setShowKoli(true)} data-testid="koli-open"
-            className="flex items-center gap-2 px-4 py-2 bg-brand-700 hover:bg-brand-800 text-white rounded-lg text-sm font-semibold shadow-md">
-            <QrCode className="w-4 h-4" /> Koli Etiketi
-          </button>
-          )}
-          {!isMaterial && (
-          <button onClick={() => {
-            setShowCost(true);
-            setTimeout(() => costRef.current?.scrollIntoView({ behavior: 'smooth' }), 50);
-            if (costs && product && costs.totalCost > product.unitPrice) {
-              setNewPrice(toPriceInput(costs.totalCost.toFixed(4)));
-              setPriceWarning({ totalCost: costs.totalCost, currency: costs.toCurrency });
-            }
-          }}
-            className="flex items-center gap-2 px-4 py-2 bg-brand-700 hover:bg-brand-800 text-white rounded-lg text-sm font-semibold shadow-md">
-            <Calculator className="w-4 h-4" /> Maliyet Hesapla
-          </button>
-          )}
-          {!isMaterial && !editing && (
-            <Link href={`/maliyet/${product.id}`} data-testid="product-cost-link"
-              className="flex items-center gap-2 px-3 py-1.5 border border-brand-200 text-brand-700 hover:bg-brand-50 rounded-lg text-sm font-medium">
-              <TrendingUp className="w-4 h-4" /> Canlı hesapla
-            </Link>
-          )}
-          {!editing ? (
-            <button onClick={() => setEditing(true)}
-              className="flex items-center gap-2 px-3 py-1.5 bg-yellow-400 hover:bg-yellow-500 text-white rounded-lg text-sm font-medium">
-              <Pencil className="w-4 h-4" /> Düzenle
-            </button>
-          ) : (
+        <DetailHeader title={product.name} detail={[product.code ? `Kod: ${product.code}` : '', `${fmt2(product.unitPrice)} ${product.currency}`].filter(Boolean).join(' · ')}
+          amount={product.trackStock === false ? 'Hizmet' : `Stok: ${Number(product.stock).toLocaleString('tr-TR')} ${product.unit}`}>
+          {editing ? (
             <>
-              <button onClick={handleSave} disabled={saving}
-                className="flex items-center gap-2 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-medium disabled:opacity-60">
+              <button onClick={handleSave} disabled={saving} className={`${PRIMARY_BTN} disabled:opacity-60`}>
                 {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Kaydet
               </button>
-              <button onClick={() => { setEditing(false); load(); }}
-                className="flex items-center gap-2 px-3 py-1.5 bg-ink-200 hover:bg-ink-300 text-ink-700 rounded-lg text-sm font-medium">
+              <button onClick={() => { setEditing(false); load(); }} className={SECONDARY_BTN}>
                 <X className="w-4 h-4" /> Vazgeç
               </button>
             </>
+          ) : (
+            <>
+              <button onClick={() => setEditing(true)} className={PRIMARY_BTN}><Pencil className="w-4 h-4" /> Düzenle</button>
+              {isMaterial
+                ? <button onClick={handleBarcodeOpen} className={SECONDARY_BTN}><QrCode className="w-4 h-4" /> Barkod yazdır</button>
+                : <>
+                    <button onClick={openCost} className={SECONDARY_BTN}><Calculator className="w-4 h-4" /> Maliyet hesapla</button>
+                    <MoreMenu text="Diğer" align="left" testId="product-more" items={[
+                      { label: 'Fiyatı deneyerek hesapla', icon: TrendingUp, testId: 'product-cost-link', onClick: () => router.push(`/maliyet/${product.id}`) },
+                      { label: 'Koli etiketi yazdır', icon: QrCode, testId: 'koli-open', onClick: () => setShowKoli(true) },
+                    ]} />
+                  </>}
+            </>
           )}
-        </div>
+        </DetailHeader>
+
+        {product.imageUpdatedAt && imageEditor}
 
         {/* Two-column layout */}
         <div className={`grid grid-cols-1 ${isMaterial ? 'lg:grid-cols-[300px_1fr]' : 'lg:grid-cols-3'} gap-4`}>
 
           {/* LEFT: Product info + cost summary */}
           <div className="space-y-3">
-            {/* Product header */}
-            <div className="bg-brand-800 rounded-xl px-4 py-3 flex items-center justify-between">
-              <div>
-                <p className="text-white font-bold text-sm">{product.name}</p>
-                {product.code && <p className="text-brand-200 text-xs mt-0.5">Kod: {product.code}</p>}
-              </div>
-              <Package className="w-5 h-5 text-brand-300" />
-            </div>
-
             {/* Product meta */}
             <div className="bg-white rounded-xl shadow-card overflow-hidden border border-ink-200/80">
               {editing && (
@@ -480,19 +474,18 @@ export default function ProductDetailPage() {
                   { label: 'Birim', field: 'unit', type: 'sel-unit', value: product.unit },
                   { label: 'Fiyat', field: 'unitPrice', type: 'number', value: `${fmt2(product.unitPrice)} ${product.currency}` },
                   { label: 'Para Birimi', field: 'currency', type: 'sel-cur', value: product.currency },
-                  { label: 'Stok', field: 'stock', type: 'number', value: `${product.stock} ${product.unit}` },
-                ].map(row => (
+                  { label: 'Stok', field: 'stock', type: 'number', value: `${Number(product.stock).toLocaleString('tr-TR', { maximumFractionDigits: 3 })} ${product.unit}` },
+                ].filter(row => editing || row.value !== '—').map(row => (
                   <div key={row.field} className="flex items-center px-4 py-2.5">
                     <span className="text-xs font-semibold text-ink-500 w-24 flex-shrink-0">{row.label}</span>
                     {editing ? (
                       row.type === 'sel-unit' ? (
-                        <select value={editForm[row.field]} onChange={e => setEditForm((p: any) => ({ ...p, [row.field]: e.target.value }))}
-                          className="flex-1 px-2 py-1 border border-ink-200 rounded text-sm bg-white outline-none">
-                          {UNITS.map(u => <option key={u}>{u}</option>)}
-                        </select>
+                        <UnitSelect value={editForm[row.field]} units={profile.editUnits} current={product.unit} testid="product-unit"
+                          onChange={unit => setEditForm((p: any) => ({ ...p, [row.field]: unit }))}
+                          className="flex-1 min-w-0 px-2 py-1 border border-ink-200 rounded text-sm bg-white outline-none" />
                       ) : row.type === 'sel-cur' ? (
                         <select value={editForm[row.field]} onChange={e => setEditForm((p: any) => ({ ...p, [row.field]: e.target.value }))}
-                          className="flex-1 px-2 py-1 border border-ink-200 rounded text-sm bg-white outline-none">
+                          className="flex-1 min-w-0 px-2 py-1 border border-ink-200 rounded text-sm bg-white outline-none">
                           {CURRENCIES.map(c => <option key={c}>{c}</option>)}
                         </select>
                       ) : row.field === 'unitPrice' ? (
@@ -500,19 +493,19 @@ export default function ProductDetailPage() {
                           value={editForm[row.field]}
                           onChange={e => setEditForm((p: any) => ({ ...p, [row.field]: normalizePriceInput(e.target.value) }))}
                           onKeyDown={blockDot}
-                          className="flex-1 px-2 py-1 border border-ink-200 rounded text-sm outline-none focus:ring-1 focus:ring-brand-500" />
+                          className="flex-1 min-w-0 px-2 py-1 border border-ink-200 rounded text-sm outline-none focus:ring-1 focus:ring-brand-500" />
                       ) : (
                         <input type={row.type === 'number' ? 'number' : 'text'} step="0.01"
                           value={editForm[row.field]}
                           onChange={e => setEditForm((p: any) => ({ ...p, [row.field]: e.target.value }))}
-                          className="flex-1 px-2 py-1 border border-ink-200 rounded text-sm outline-none focus:ring-1 focus:ring-brand-500" />
+                          className="flex-1 min-w-0 px-2 py-1 border border-ink-200 rounded text-sm outline-none focus:ring-1 focus:ring-brand-500" />
                       )
                     ) : (
                       <span className="text-sm text-ink-700 font-medium">{row.value}</span>
                     )}
                   </div>
                 ))}
-                <div className="px-4 py-2.5">
+                {(editing || product.category) && <div className="px-4 py-2.5">
                   <span className="text-xs font-semibold text-ink-500 block mb-1">Kategori</span>
                   {editing ? (
                     <select value={editForm.categoryId} onChange={e => setEditForm((p: any) => ({ ...p, categoryId: e.target.value }))}
@@ -521,10 +514,10 @@ export default function ProductDetailPage() {
                       {categories.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
                     </select>
                   ) : (
-                    <p className="text-sm text-ink-600">{product.category?.name || <span className="text-ink-300 italic">—</span>}</p>
+                    <p className="text-sm text-ink-600">{product.category?.name}</p>
                   )}
-                </div>
-                <div className="px-4 py-2.5" data-testid="product-colors">
+                </div>}
+                {(editing || colors.length > 0) && <div className="px-4 py-2.5" data-testid="product-colors">
                   <span className="text-xs font-semibold text-ink-500 block mb-1">Renkler</span>
                   {editing ? (
                     <div className="space-y-2">
@@ -532,7 +525,7 @@ export default function ProductDetailPage() {
                         <input value={colorInput} onChange={e => setColorInput(e.target.value)} data-testid="product-color-input"
                           onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addColors(); } }}
                           placeholder="Siyah, Beyaz, Taba"
-                          className="flex-1 px-2 py-1 border border-ink-200 rounded text-sm outline-none focus:ring-1 focus:ring-brand-500" />
+                          className="flex-1 min-w-0 px-2 py-1 border border-ink-200 rounded text-sm outline-none focus:ring-1 focus:ring-brand-500" />
                         <button type="button" onClick={addColors} data-testid="product-color-add"
                           className="px-2 py-1 bg-brand-700 hover:bg-brand-800 text-white rounded text-xs font-medium">Ekle</button>
                       </div>
@@ -551,89 +544,42 @@ export default function ProductDetailPage() {
                     </div>
                   ) : (
                     <div className="flex flex-wrap gap-1.5">
-                      {(product.colors?.length ? product.colors : splitColors(product.renk || '')).length === 0
-                        ? <span className="text-sm text-ink-300 italic">—</span>
-                        : (product.colors?.length ? product.colors : splitColors(product.renk || '')).map((c: string) => (
-                            <span key={c} className="px-2.5 py-0.5 bg-ink-100 text-ink-800 rounded-full text-xs font-semibold">{c}</span>
-                          ))}
+                      {colors.map((c: string) => <span key={c} className="px-2.5 py-0.5 bg-ink-100 text-ink-800 rounded-full text-xs font-semibold">{c}</span>)}
                     </div>
                   )}
-                </div>
-                <div className="px-4 py-2.5 flex items-center">
+                </div>}
+                {(profile.shore || product.shore) && <div className="px-4 py-2.5 flex items-center">
                   <span className="text-xs font-semibold text-ink-500 w-24 flex-shrink-0">Shore</span>
                   {editing ? (
                     <input type="text" value={editForm.shore} onChange={e => setEditForm((p: any) => ({ ...p, shore: e.target.value }))}
-                      className="flex-1 px-2 py-1 border border-ink-200 rounded text-sm outline-none focus:ring-1 focus:ring-brand-500" />
+                      className="flex-1 min-w-0 px-2 py-1 border border-ink-200 rounded text-sm outline-none focus:ring-1 focus:ring-brand-500" />
                   ) : (
                     <span className="text-sm text-ink-700">{product.shore || <span className="text-ink-300 italic">—</span>}</span>
                   )}
-                </div>
-                <div className="px-4 py-2.5">
+                </div>}
+                {(editing || product.notes) && <div className="px-4 py-2.5">
                   <span className="text-xs font-semibold text-ink-500 block mb-1">Notlar</span>
                   {editing ? (
                     <textarea value={editForm.notes} onChange={e => setEditForm((p: any) => ({ ...p, notes: e.target.value }))} rows={2}
                       className="w-full px-2 py-1 border border-ink-200 rounded text-sm outline-none focus:ring-1 focus:ring-brand-500 resize-none" />
                   ) : (
-                    <p className="text-sm text-ink-600">{product.notes || <span className="text-ink-300 italic">—</span>}</p>
+                    <p className="text-sm text-ink-600 whitespace-pre-line">{product.notes}</p>
                   )}
-                </div>
+                </div>}
 
                 {/* Boylar */}
-                <div className="px-4 py-2.5">
-                  <span className="text-xs font-semibold text-ink-500 block mb-2">Boylar</span>
+                {editing && profile.productOptions && (
+                  <div className="px-4 py-3 space-y-3">
+                    <ProductOptions unit={editForm.unit || 'adet'} sized={editForm.sized ?? null} trackStock={editForm.trackStock !== false}
+                      onSized={v => setEditForm((p: any) => ({ ...p, sized: v }))} onTrackStock={v => setEditForm((p: any) => ({ ...p, trackStock: v }))}
+                      pack={{ unit: editForm.packUnit ?? '', size: String(editForm.packSize ?? '') }} onPack={v => setEditForm((p: any) => ({ ...p, packUnit: v.unit || null, packSize: v.size || null }))} />
+                  </div>
+                )}
+                {!editing && packOf(product) && <div className="flex items-center px-4 py-2.5" data-testid="product-pack-info"><span className="text-xs font-semibold text-ink-500 w-32">İkinci birim</span><span className="text-sm text-ink-700">1 {product.packUnit} = {Number(product.packSize).toLocaleString('tr-TR')} {product.unit}</span></div>}
+                {(!profile.productOptions || isSized(editing ? { unit: editForm.unit, sized: editForm.sized } : product)) && (editing || product.sizes?.length > 0) && <div className="px-4 py-2.5">
+                  <span className="text-xs font-semibold text-ink-500 block mb-2">{profile.productOptions ? 'Bedenler' : 'Boylar'}</span>
                   {editing ? (
-                    <div className="space-y-2">
-                      <div className="flex gap-2">
-                        <input
-                          value={sizeInput}
-                          onChange={e => setSizeInput(e.target.value)}
-                          onKeyDown={e => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              const vals = parseSizeInput(sizeInput);
-                              setEditSizes(p => {
-                                const next = [...p];
-                                vals.forEach(v => { if (!next.includes(v)) next.push(v); });
-                                return next;
-                              });
-                              setSizeInput('');
-                            }
-                          }}
-                          placeholder="36-40 veya 36,37,38 veya S,M,L"
-                          className="flex-1 px-2 py-1 border border-ink-200 rounded text-sm outline-none focus:ring-1 focus:ring-brand-500"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const vals = parseSizeInput(sizeInput);
-                            setEditSizes(p => {
-                              const next = [...p];
-                              vals.forEach(v => { if (!next.includes(v)) next.push(v); });
-                              return next;
-                            });
-                            setSizeInput('');
-                          }}
-                          className="px-2 py-1 bg-brand-700 hover:bg-brand-800 text-white rounded text-xs font-medium"
-                        >
-                          Ekle
-                        </button>
-                      </div>
-                      <p className="text-xs text-ink-400">
-                        Asorti aralığı girerseniz o numaralar listelenir: <span className="font-medium text-ink-500">36-40</span>
-                        {' '}· Virgülle toplu ekleyebilirsiniz: <span className="font-medium text-ink-500">36,37,38</span>
-                      </p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {editSizes.map(s => (
-                          <span key={s} className="flex items-center gap-1 px-2 py-0.5 bg-brand-100 text-brand-800 rounded-full text-xs font-semibold">
-                            {s}
-                            <button type="button" onClick={() => setEditSizes(p => p.filter(x => x !== s))} className="hover:text-red-600">
-                              <X className="w-3 h-3" />
-                            </button>
-                          </span>
-                        ))}
-                        {editSizes.length === 0 && <span className="text-xs text-ink-400 italic">Henüz boy eklenmedi</span>}
-                      </div>
-                    </div>
+                    <SizeListInput value={editSizes} onChange={setEditSizes} general={profile.productOptions} />
                   ) : (
                     <div className="flex flex-wrap gap-1.5">
                       {(product.sizes || []).length === 0
@@ -644,26 +590,30 @@ export default function ProductDetailPage() {
                       }
                     </div>
                   )}
-                </div>
+                </div>}
               </div>
             </div>
 
-            {/* Stok Yönetimi */}
-            <div className="bg-white rounded-xl shadow-card overflow-hidden border border-ink-200/80">
+            {/* Stok Yönetimi (hizmet kaleminde yok) */}
+            {product.trackStock !== false && <div className="bg-white rounded-xl shadow-card overflow-hidden border border-ink-200/80">
               <div className="bg-brand-700 px-4 py-3 flex items-center gap-2">
                 <Warehouse className="w-4 h-4 text-white" />
                 <h2 className="text-white font-bold text-sm uppercase tracking-wide">Stok Yönetimi</h2>
               </div>
               <div className="p-4 space-y-3">
-                <div className="flex items-center justify-between bg-brand-50 rounded-xl px-4 py-3">
+                <div className="flex items-center justify-between bg-brand-50 rounded-xl px-4 py-3" data-testid="product-stock">
                   <span className="text-xs font-semibold text-brand-800">Güncel Stok</span>
                   <span className="text-2xl font-bold text-brand-900">
-                    {product.stock} <span className="text-sm font-normal text-brand-700">{product.unit}</span>
+                    {Number(product.stock).toLocaleString('tr-TR', { maximumFractionDigits: 3 })} <span className="text-sm font-normal text-brand-700">{product.unit}</span>
                   </span>
                 </div>
+                <DepotBreakdown depots={product.depots} unit={product.unit} />
+                {profile.recipe && <ProductionEntry product={product} onStock={onStock} />}
+                {profile.productOptions && isSized(product) && <SizeStockCard product={product} onStock={onStock} />}
                 <div className="space-y-2">
+                  {profile.recipe && <p className="text-xs font-medium text-ink-500">Elle düzeltme</p>}
                   <DecimalInput
-                    integer
+                    integer={!isDecimalUnit(product.unit)}
                     min="0"
                     step="1"
                     value={stokAmt}
@@ -671,6 +621,8 @@ export default function ProductDetailPage() {
                     placeholder="Miktar"
                     className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm text-right outline-none focus:ring-2 focus:ring-brand-500"
                   />
+                  <DepotSelect depots={depots} value={stokDepot} onChange={setStokDepot} label="Hangi depo?" testId="stock-depot" />
+                  {stokError && <p role="alert" className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{stokError}</p>}
                   <div className="flex gap-2">
                     <button
                       onClick={() => handleStok(1)}
@@ -691,7 +643,7 @@ export default function ProductDetailPage() {
                   </div>
                 </div>
               </div>
-            </div>
+            </div>}
 
             {/* Maliyet Özeti */}
             {!isMaterial && costs && (
@@ -714,7 +666,7 @@ export default function ProductDetailPage() {
                       <span className="font-medium">{fmt2(costs.laborCost)} {costs.toCurrency}</span>
                     </div>
                     <div className="flex justify-between text-ink-600">
-                      <span>Koli Maliyeti (çift başına)</span>
+                      <span>Koli Maliyeti ({per} başına)</span>
                       <span className="font-medium">{fmt2(costs.packagingCostPerPair)} {costs.toCurrency}</span>
                     </div>
                     {costs.extraConverted.map((e: any) => (
@@ -731,71 +683,23 @@ export default function ProductDetailPage() {
                 )}
               </div>
             )}
+
+            {!product.imageUpdatedAt && imageEditor}
           </div>
 
           {/* RIGHT: stok hareketleri (isMaterial) OR cost sections (!isMaterial) */}
           {isMaterial ? (
-            <div className="bg-white rounded-xl shadow-card overflow-hidden self-start border border-ink-200/80">
-              <div className="bg-brand-800 px-4 py-3 flex items-center gap-2">
-                <FileText className="w-4 h-4 text-white" />
-                <h2 className="text-white font-semibold text-sm">Stok Hareketleri</h2>
-              </div>
-              {ekstreLoading ? (
-                <div className="flex justify-center py-10"><Loader2 className="w-5 h-5 animate-spin text-brand-700" /></div>
-              ) : ekstre.length === 0 ? (
-                <div className="text-center py-10 text-ink-400 text-sm">Henüz hareket kaydı yok</div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="text-xs font-semibold text-ink-500 border-b bg-ink-50">
-                        <th className="px-4 py-2.5 text-left">Tarih</th>
-                        <th className="px-4 py-2.5 text-left">İşlem</th>
-                        <th className="px-4 py-2.5 text-left">Müşteri / Tedarikçi</th>
-                        <th className="px-4 py-2.5 text-left">Fatura No</th>
-                        <th className="px-4 py-2.5 text-right">Miktar</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-ink-100">
-                      {ekstre.map((e: any) => (
-                        <tr key={e.id} className="hover:bg-ink-50/50">
-                          <td className="px-4 py-2.5 text-xs text-ink-500 whitespace-nowrap">
-                            {new Date(e.date).toLocaleDateString('tr-TR')}
-                          </td>
-                          <td className="px-4 py-2.5">
-                            {e.type === 'satis'
-                              ? <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-red-100 text-red-700 rounded-full text-xs font-semibold">Satış</span>
-                              : e.type === 'alis'
-                              ? <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-brand-100 text-brand-800 rounded-full text-xs font-semibold">Alış</span>
-                              : e.type === 'alis_iade'
-                              ? <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-amber-100 text-amber-700 rounded-full text-xs font-semibold">Alış İadesi</span>
-                              : e.type === 'iade'
-                              ? <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded-full text-xs font-semibold">İade</span>
-                              : <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-brand-100 text-brand-800 rounded-full text-xs font-semibold">Üretim</span>
-                            }
-                          </td>
-                          <td className="px-4 py-2.5 text-ink-600 text-xs">{e.party}</td>
-                          <td className="px-4 py-2.5 text-ink-400 text-xs">{e.invoiceNo ?? '—'}</td>
-                          <td className={`px-4 py-2.5 text-right font-semibold ${e.qty > 0 ? 'text-emerald-600' : 'text-red-500'}`}>
-                            {e.qty > 0 ? '+' : ''}{e.qty.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {product?.unit}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
+            <StockMoves productId={product.id} unit={product.unit} refresh={moves} />
           ) : <div className="lg:col-span-2 space-y-4">
 
             {/* ── 1. Parça / Hammadde ─────────────────────────────────────── */}
             <div className="bg-white rounded-xl shadow-card overflow-hidden border border-ink-200/80">
               <div className="bg-brand-700 px-4 py-3 flex items-center justify-between">
-                <h2 className="text-white font-bold text-sm uppercase tracking-wide">Parça / Hammadde Listesi</h2>
+                <h2 className="text-white font-bold text-sm uppercase tracking-wide">{profile.recipeQuantity ? 'Reçete' : 'Parça / Hammadde Listesi'}</h2>
                 {editing && (
                   <button onClick={addPart}
                     className="flex items-center gap-1.5 px-3 py-1 bg-white/20 hover:bg-white/30 text-white rounded-lg text-xs font-medium">
-                    <Plus className="w-3.5 h-3.5" /> Parça Ekle
+                    <Plus className="w-3.5 h-3.5" /> {profile.terms.part} Ekle
                   </button>
                 )}
               </div>
@@ -805,10 +709,10 @@ export default function ProductDetailPage() {
                     <tr className="bg-brand-50 text-xs font-semibold text-ink-600 border-b border-brand-100">
                       <th className="px-3 py-2.5 text-left w-8">#</th>
                       <th className="px-3 py-2.5 text-left">Hammadde</th>
-                      <th className="px-3 py-2.5 text-left">Parça Adı</th>
-                      <th className="px-3 py-2.5 text-right">Net Gram</th>
+                      <th className="px-3 py-2.5 text-left">{profile.recipeQuantity ? 'Kullanım yeri' : 'Parça Adı'}</th>
+                      <th className="px-3 py-2.5 text-right">{profile.recipeQuantity ? 'Net miktar' : 'Net Gram'}</th>
                       <th className="px-3 py-2.5 text-right">Fire %</th>
-                      <th className="px-3 py-2.5 text-right">Brüt Gram</th>
+                      <th className="px-3 py-2.5 text-right">{profile.recipeQuantity ? 'Fire dahil' : 'Brüt Gram'}</th>
                       {!editing && <th className="px-3 py-2.5 text-right">Maliyet</th>}
                       {editing && <th className="w-8"></th>}
                     </tr>
@@ -816,9 +720,11 @@ export default function ProductDetailPage() {
                   <tbody className="divide-y divide-ink-50">
                     {editing ? (
                       editParts.length === 0 ? (
-                        <tr><td colSpan={7} className="px-4 py-8 text-center text-ink-400 text-sm">Henüz parça eklenmedi.</td></tr>
+                        <tr><td colSpan={7} className="px-4 py-8 text-center text-ink-400 text-sm">Henüz {profile.terms.part.toLocaleLowerCase('tr')} eklenmedi.</td></tr>
                       ) : editParts.map((part, idx) => {
-                        const net = parseFloat(part.gramsPerPiece) || 0;
+                        const byQty = part.quantity !== null;
+                        const unit = byQty ? unitLabel(materialUnit(materials.find(m => m.id === part.materialId))) : 'gr';
+                        const net = parseFloat(byQty ? part.quantity : part.gramsPerPiece) || 0;
                         const fire = parseFloat(part.wasteRate) || 0;
                         const brut = net * (1 + fire / 100);
                         const nameEmpty = !part.name.trim();
@@ -829,8 +735,8 @@ export default function ProductDetailPage() {
                               <select value={part.materialId} onChange={e => onMaterialSelect(idx, e.target.value)}
                                 className="w-full px-2 py-1 border border-ink-200 rounded text-sm bg-white outline-none focus:ring-1 focus:ring-brand-500">
                                 <option value="">— Seç —</option>
-                                {materials.filter(m => isWeightMaterial(m) || m.id === part.materialId).map(m => (
-                                  <option key={m.id} value={m.id}>{m.name} ({fmt(m.pricePerKg)} {m.currency}/kg)</option>
+                                {materials.filter(m => profile.recipeQuantity || isWeightMaterial(m) || m.id === part.materialId).map(m => (
+                                  <option key={m.id} value={m.id}>{m.name} ({fmt(m.pricePerKg)} {m.currency}/{unitLabel(materialUnit(m))})</option>
                                 ))}
                               </select>
                               <button
@@ -843,14 +749,17 @@ export default function ProductDetailPage() {
                             </td>
                             <td className="px-3 py-2">
                               <input value={part.name} onChange={e => setPart(idx, 'name', e.target.value)}
-                                placeholder="Parça adı *"
+                                placeholder={profile.recipeQuantity ? 'ör. Gövde, astar *' : 'Parça adı *'}
                                 className={`w-full px-2 py-1 border rounded text-sm outline-none focus:ring-1 focus:ring-brand-500 ${nameEmpty ? 'border-red-300 bg-red-50' : 'border-ink-200'}`} />
                             </td>
                             <td className="px-3 py-2">
-                              <DecimalInput step="0.01" min="0" value={part.gramsPerPiece}
-                                onChange={e => setPart(idx, 'gramsPerPiece', e.target.value)}
-                                placeholder="0"
-                                className="w-20 px-2 py-1 border border-ink-200 rounded text-sm text-right outline-none focus:ring-1 focus:ring-brand-500" />
+                              <div className="flex items-center gap-1 justify-end">
+                                <DecimalInput step="0.01" min="0" value={byQty ? part.quantity : part.gramsPerPiece}
+                                  onChange={e => setPart(idx, byQty ? 'quantity' : 'gramsPerPiece', e.target.value)}
+                                  placeholder="0" aria-label={`${idx + 1}. parça miktarı`} data-testid={`part-amount-${idx}`}
+                                  className="w-20 px-2 py-1 border border-ink-200 rounded text-sm text-right outline-none focus:ring-1 focus:ring-brand-500" />
+                                {profile.recipeQuantity && <span className="text-xs text-ink-500 w-12 truncate" data-testid={`part-unit-${idx}`}>{unit}</span>}
+                              </div>
                             </td>
                             <td className="px-3 py-2">
                               <div className="flex items-center gap-1 justify-end">
@@ -860,7 +769,7 @@ export default function ProductDetailPage() {
                                 <span className="text-xs text-ink-400">%</span>
                               </div>
                             </td>
-                            <td className="px-3 py-2 text-right text-ink-600 font-medium">{brut > 0 ? fmt2(brut) : '—'}</td>
+                            <td className="px-3 py-2 text-right text-ink-600 font-medium whitespace-nowrap">{brut > 0 ? `${fmt2(brut)}${profile.recipeQuantity ? ` ${unit}` : ''}` : '—'}</td>
                             <td className="px-3 py-2">
                               <button onClick={() => removePart(idx)} className="p-1 text-red-400 hover:text-red-600">
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -871,10 +780,12 @@ export default function ProductDetailPage() {
                       })
                     ) : (
                       parts.length === 0 ? (
-                        <tr><td colSpan={7} className="px-4 py-10 text-center text-ink-300 text-sm">Parça eklenmemiş</td></tr>
+                        <tr><td colSpan={7} className="px-4 py-10 text-center text-ink-300 text-sm">{profile.terms.part} eklenmemiş</td></tr>
                       ) : parts.map((part: any, idx: number) => {
-                        const netGrams = part.gramsPerPiece; // user-entered net
-                        const brutGrams = netGrams * (1 + part.wasteRate / 100); // calculated
+                        const byQty = isQuantityPart(part);
+                        const unit = byQty ? unitLabel(partUnit(part, part.material)) : 'gr';
+                        const net = byQty ? part.quantity : part.gramsPerPiece;
+                        const brut = net * (1 + part.wasteRate / 100);
                         const partCost = costs?.partCosts?.[idx]?.cost ?? 0;
                         return (
                           <tr key={part.id} className="hover:bg-ink-50/50">
@@ -883,12 +794,12 @@ export default function ProductDetailPage() {
                               <p className="font-medium text-ink-700">
                                 {part.material?.name || '—'}
                               </p>
-                              {part.material && <p className="text-xs text-ink-400">{fmt(part.material.pricePerKg)} {part.material.currency}/kg</p>}
+                              {part.material && <p className="text-xs text-ink-400">{fmt(part.material.pricePerKg)} {part.material.currency}/{unitLabel(materialUnit(part.material))}</p>}
                             </td>
                             <td className="px-3 py-2.5 text-ink-600">{part.name}</td>
-                            <td className="px-3 py-2.5 text-right text-ink-600">{fmt2(netGrams)} gr</td>
+                            <td className="px-3 py-2.5 text-right text-ink-600">{fmt2(net)} {unit}</td>
                             <td className="px-3 py-2.5 text-right text-ink-500">%{part.wasteRate}</td>
-                            <td className="px-3 py-2.5 text-right text-ink-700 font-medium">{fmt2(brutGrams)} gr</td>
+                            <td className="px-3 py-2.5 text-right text-ink-700 font-medium">{fmt2(brut)} {unit}</td>
                             <td className="px-3 py-2.5 text-right font-semibold text-brand-800">
                               {costs ? `${fmt2(partCost)} ${costs.toCurrency}` : '—'}
                             </td>
@@ -901,10 +812,10 @@ export default function ProductDetailPage() {
                     <tfoot>
                       <tr className="bg-brand-50 border-t-2 border-brand-200 font-bold">
                         <td colSpan={3} className="px-3 py-2.5 text-brand-900 text-sm">TOPLAM</td>
-                        <td className="px-3 py-2.5 text-right text-brand-900">{fmt2(totalGrams)} gr</td>
+                        <td className="px-3 py-2.5 text-right text-brand-900">{totalGrams > 0 || !profile.recipeQuantity ? `${fmt2(totalGrams)} gr` : ''}</td>
                         <td></td>
                         <td className="px-3 py-2.5 text-right text-brand-900">
-                          {fmt2(parts.reduce((s: number, p: any) => s + p.gramsPerPiece * (1 + p.wasteRate / 100), 0))} gr
+                          {totalGrams > 0 || !profile.recipeQuantity ? `${fmt2(parts.reduce((s: number, p: any) => s + p.gramsPerPiece * (1 + p.wasteRate / 100), 0))} gr` : ''}
                         </td>
                         <td className="px-3 py-2.5 text-right text-brand-800">{fmt2(costs.totalMaterialCost)} {costs.toCurrency}</td>
                       </tr>
@@ -923,7 +834,7 @@ export default function ProductDetailPage() {
                 {editing ? (
                   <div className="flex items-center gap-3 flex-wrap">
                     <div>
-                      <label className="block text-xs font-medium text-ink-500 mb-1">Çift Başına İşçilik</label>
+                      <label className="block text-xs font-medium text-ink-500 mb-1">{perCap} Başına İşçilik</label>
                       <input type="text" inputMode="decimal" value={editForm.laborCostPerPair}
                         onChange={e => setEditForm((p: any) => ({ ...p, laborCostPerPair: normalizePriceInput(e.target.value) }))}
                         onKeyDown={blockDot}
@@ -941,7 +852,7 @@ export default function ProductDetailPage() {
                   </div>
                 ) : (
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-ink-500">Çift başına işçilik maliyeti</span>
+                    <span className="text-sm text-ink-500">{perCap} başına işçilik maliyeti</span>
                     <span className="font-bold text-emerald-700 text-base">
                       {fmt2(product.laborCostPerPair)} {product.laborCurrency}
                       {costs && product.laborCurrency !== product.currency && (
@@ -964,7 +875,7 @@ export default function ProductDetailPage() {
                 {editing ? (
                   <div className="flex items-center gap-3 flex-wrap">
                     <div>
-                      <label className="block text-xs font-medium text-ink-500 mb-1">Kolide Çift Sayısı</label>
+                      <label className="block text-xs font-medium text-ink-500 mb-1">Kolide {perCap} Sayısı</label>
                       <DecimalInput integer step="1" min="0" value={editForm.ciftPerKoli}
                         onChange={e => setEditForm((p: any) => ({ ...p, ciftPerKoli: e.target.value }))}
                         placeholder="0"
@@ -990,15 +901,15 @@ export default function ProductDetailPage() {
                 ) : (
                   <div className="grid grid-cols-3 gap-4 text-sm">
                     <div>
-                      <p className="text-xs text-ink-400 mb-0.5">Kolide Çift</p>
-                      <p className="font-semibold text-ink-700">{product.ciftPerKoli} çift</p>
+                      <p className="text-xs text-ink-400 mb-0.5">Kolide {perCap}</p>
+                      <p className="font-semibold text-ink-700">{product.ciftPerKoli} {per}</p>
                     </div>
                     <div>
                       <p className="text-xs text-ink-400 mb-0.5">Koli Fiyatı</p>
                       <p className="font-semibold text-ink-700">{fmt2(product.koliFiyati)} {product.koliCurrency}</p>
                     </div>
                     <div>
-                      <p className="text-xs text-ink-400 mb-0.5">Çift Başına Koli</p>
+                      <p className="text-xs text-ink-400 mb-0.5">{perCap} Başına Koli</p>
                       <p className="font-bold text-amber-600">
                         {costs && product.ciftPerKoli > 0
                           ? `${fmt2(costs.packagingCostPerPair)} ${product.currency}`
@@ -1088,6 +999,8 @@ export default function ProductDetailPage() {
           </div>}
         </div>
       </div>
+
+      {!isMaterial && product.trackStock !== false && <div className="mt-6"><StockMoves productId={product.id} unit={product.unit} refresh={moves} /></div>}
 
       <div className="mt-6"><RelatedSamples productId={product.id} /></div>
 
@@ -1201,12 +1114,12 @@ export default function ProductDetailPage() {
                     className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-brand-500" />
                 </div>
               </div>
-              <div>
+              {profile.shore && <div>
                 <label className="block text-xs font-medium text-ink-500 mb-1">Shore</label>
                 <input type="text" value={barcodeForm.shore}
                   onChange={e => setBarcodeForm(f => ({ ...f, shore: e.target.value }))}
                   className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-brand-500" />
-              </div>
+              </div>}
               <div>
                 <label className="block text-xs font-medium text-ink-500 mb-1">Tarih</label>
                 <input type="text" value={barcodeForm.date}
@@ -1222,12 +1135,9 @@ export default function ProductDetailPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-ink-500 mb-1">Birim</label>
-                  <select value={barcodeForm.qtyUnit} onChange={e => setBarcodeForm(f => ({ ...f, qtyUnit: e.target.value }))}
-                    className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-brand-500">
-                    <option value="adet">adet</option>
-                    <option value="çift">çift</option>
-                    <option value="kg">kg</option>
-                  </select>
+                  <UnitSelect value={barcodeForm.qtyUnit} units={profile.shore ? ['adet', 'çift', 'kg'] : profile.units} current={barcodeForm.qtyUnit}
+                    onChange={qtyUnit => setBarcodeForm(f => ({ ...f, qtyUnit }))}
+                    className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-brand-500" />
                 </div>
               </div>
               <div>
@@ -1249,6 +1159,7 @@ export default function ProductDetailPage() {
                   className="w-4 h-4 rounded accent-brand-700" />
                 <span className="text-sm text-ink-600">Stoklara ekle</span>
               </label>
+              {barcodeForm.addToStock && <DepotSelect depots={depots} value={labelDepot} onChange={setLabelDepot} label="Hangi depoya girsin?" testId="barcode-depot" />}
               <div className="flex gap-3 pt-1">
                 <button onClick={() => setShowBarcode(false)}
                   className="flex-1 py-2 border border-ink-200 rounded-lg text-sm text-ink-600 hover:bg-ink-50">
@@ -1267,7 +1178,8 @@ export default function ProductDetailPage() {
       {showKoli && !isMaterial && product && (
         <KoliLabelModal
           items={[{ key: product.id, label: product.name, productId: product.id, productCode: product.code, productName: product.name, unit: product.unit, color: product.renk, sizes: product.sizes ?? [] }]}
-          defaultAddToStock
+          defaultAddToStock={product.trackStock !== false}
+          canStock={product.trackStock !== false}
           onClose={() => setShowKoli(false)}
           onPrinted={() => load()}
         />
@@ -1342,13 +1254,18 @@ export default function ProductDetailPage() {
                 <input
                   value={newMatForm.name}
                   onChange={e => setNewMatForm(f => ({ ...f, name: e.target.value }))}
-                  placeholder="ör. Deri Taban"
+                  placeholder={`ör. ${profile.terms.material}`}
                   className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-brand-500"
                 />
               </div>
+              {profile.recipeQuantity && (
+                <label className="block"><span className="block text-xs font-medium text-ink-500 mb-1">Birim</span>
+                  <UnitSelect value={newMatForm.unit} units={MATERIAL_UNITS} onChange={u => setNewMatForm(f => ({ ...f, unit: u }))} testid="new-material-unit"
+                    className="w-full px-3 py-2 border border-ink-200 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-brand-500" /></label>
+              )}
               <div className="flex gap-3">
                 <div className="flex-1">
-                  <label className="block text-xs font-medium text-ink-500 mb-1">Kg Fiyatı *</label>
+                  <label className="block text-xs font-medium text-ink-500 mb-1">{newMatForm.unit === 'kg' ? 'Kg Fiyatı' : `${unitLabel(newMatForm.unit)} fiyatı`} *</label>
                   <input
                     type="text"
                     inputMode="decimal"

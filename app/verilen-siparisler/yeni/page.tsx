@@ -2,6 +2,8 @@
 
 // Yeni hammadde siparişi: SoleCost'ta bağlı (onaylı) tedarikçi seçilir, kataloğundan sipariş verilir.
 // Tedarikçi sayfasına (bakiye, ekstre) girme yetkisi olmayan kullanıcılar (ör. usta) da buradan sipariş verir.
+import { companyProfile } from '@/lib/company-profile';
+import { useSession } from 'next-auth/react';
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import AppShell from '@/app/components/app-shell';
@@ -14,6 +16,9 @@ type Link = { id: string; status: string; sellerCompany: { name: string } };
 function NewMaterialOrder() {
   const router = useRouter();
   const sp = useSearchParams();
+  const { data: session } = useSession() || {};
+  const buyer = companyProfile((session?.user as any)?.companyType);
+  const recipeBuyer = buyer.recipe || !buyer.productOptions;
   const [links, setLinks] = useState<Link[] | null>(null);
   const [linkId, setLinkId] = useState(sp?.get('linkId') ?? '');
   useEffect(() => {
@@ -51,7 +56,7 @@ function NewMaterialOrder() {
         </div>
       ) : (
         <OrderCatalog
-          title={`${link.sellerCompany.name} · Hammadde siparişi`}
+          title={`${link.sellerCompany.name} · ${recipeBuyer ? 'Hammadde siparişi' : 'Sipariş'}`}
           catalogUrl={`/api/network/links/${link.id}/catalog`}
           orderUrl={`/api/network/links/${link.id}/orders`}
           onSubmitted={o => router.push(`/verilen-siparisler/${o.id}`)}

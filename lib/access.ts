@@ -18,6 +18,7 @@ export const PAGE_KEYS: Array<[string, string | string[]]> = [
   ['/verilen-siparisler', ['suppliers', 'material-orders']],
   ['/invoices', 'invoices'],
   ['/payments', 'payments'],
+  ['/products/depolar', ['products', 'materials']],
   ['/products', 'products'],
   ['/materials', 'materials'],
   ['/accounts', 'accounts'],
@@ -56,6 +57,10 @@ const API_PAGE_KEYS: Array<[string, string | string[]]> = [
   ['/api/dispatches', ['sevkiyat', 'orders']],
   ['/api/reports', 'reports'],
   ['/api/product-costs', 'products'],
+  // Depo listesi (/api/warehouses GET) satış ve alış ekranlarında da kullanılır; ayrıntı ve taşıma ürün / hammadde izni ister
+  ['/api/warehouses/', ['products', 'materials']],
+  ['/api/depo-tasima', ['products', 'materials']],
+  ['/api/recurring-sales', 'invoices'],
   // Ödeme hatırlatıcıları: ana sayfa ya da cari izni
   ['/api/reminders', ['dashboard', 'customers', 'suppliers']],
   ['/api/samples', ['samples', 'orders']],
@@ -152,7 +157,8 @@ export function homePathFor(user: AccessUser | null | undefined): string {
   if (pages.includes('orders') || pages.includes('orders-view')) return '/orders';
   if (pages.includes('material-orders')) return '/verilen-siparisler';
   if (pages.includes('sevkiyat')) return '/sevkiyat';
-  return '/dashboard';
+  // Ana sayfa izni olmayan diğer personel (ör. muhasebe) izinli ilk sayfasında başlar, "yetkiniz yok" ekranında değil
+  return PAGE_KEYS.map(([href]) => href).find(href => canSeePage(user, href)) ?? '/dashboard';
 }
 /**
  * Salt okunur sipariş kullanıcısında (usta) müşteri adı gizli mi: kullanıcı formundaki "Siparişlerde müşteri adını gizle"

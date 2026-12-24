@@ -59,3 +59,24 @@ test('birime göre sepet kalemi: kg ondalıklı miktar, adet tam sayı, hammadde
   assert.equal(cartItem(adet, '', {}, '2,5'), 'Geçerli bir miktar girin (adet).');
   assert.equal((cartItem(adet, 'Mavi', {}, '40') as any).totalQuantity, 40);
 });
+
+test('G-78: bedenli gömlek harf bedenle, renk isteğe bağlı; metre ile kumaş miktarla, shore sorulmadan', () => {
+  const shirt: CatalogProduct = { id: 'g1', code: null, name: 'Gömlek', description: null, sizes: [], unit: 'adet', sized: true, shore: false };
+  assert.deepEqual(sizesOf(shirt), ['S', 'M', 'L', 'XL']);
+  assert.deepEqual(cartItem(shirt, '', { XL: '2', S: '1' }), {
+    productId: 'g1', productCode: '', productName: 'Gömlek', color: '', sizeDistribution: { S: 1, XL: 2 }, totalQuantity: 3, unit: 'adet',
+  });
+  assert.equal(sizeSummary({ XL: 2, S: 1, M: 4 }), 'S×1 · M×4 · XL×2');
+  const cloth: CatalogProduct = { id: 'k1', code: null, name: 'Kumaş', description: null, sizes: [], unit: 'metre', sized: false, shore: false };
+  assert.deepEqual(cartItem(cloth, ' Mavi ', {}, '2,5'), {
+    productId: 'k1', productCode: '', productName: 'Kumaş', color: 'Mavi', sizeDistribution: {}, totalQuantity: 2.5, unit: 'metre', quantity: 2.5,
+  });
+  // Bayrak göndermeyen eski katalog: çift dışında shore sorulur
+  const pu = cartItem({ ...cloth, unit: 'kg', sized: undefined, shore: undefined }, '', {}, '10');
+  assert.ok(typeof pu !== 'string' && pu.shoreLevel === 'Standart');
+});
+
+test('G-78: aşamalar satıcı firmanın tipine göre', () => {
+  assert.equal(stepIndex('MOLDING', 'adet', 'GENERAL_MANUFACTURER'), 1);
+  assert.equal(stepIndex('PAINTING', null, 'SHOE_MANUFACTURER'), 3);
+});

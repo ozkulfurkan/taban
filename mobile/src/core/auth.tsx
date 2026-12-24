@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { companyProfile } from '@shared/company-profile';
 import { api, setAuthToken, setUnauthorizedHandler } from './api';
 import { registerForPush, unregisterPush } from './push';
 import { TOKEN_KEY, getItem, removeItem, setItem } from './storage';
@@ -160,4 +161,10 @@ export function useModuleOff() {
   const { user } = useAuth();
   const off = user?.type === 'staff' ? user.disabledModules ?? [] : [];
   return (key: string) => off.includes(key);
+}
+
+/** Firma tipine göre birimler, reçete, beden ve terimler (tip yoksa taban üreticisi) */
+export function useProfile() {
+  const { user } = useAuth();
+  return companyProfile(user?.type === 'staff' ? user.companyType : null);
 }

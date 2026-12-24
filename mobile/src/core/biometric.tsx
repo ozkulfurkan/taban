@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { AppState, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '@/hooks/use-theme';
 import { getItem, setItem } from './storage';
+import { tNow, useT } from '@/core/i18n';
 
 // İsteğe bağlı Face ID / parmak izi kilidi: açıkken uygulama ön plana her geldiğinde
 // (30 sn'den uzun arka planda kaldıysa) kimlik doğrulaması ister. Biyometrik veri cihazda kalır.
@@ -16,11 +17,12 @@ const BiometricCtx = createContext<Ctx>({ available: false, enabled: false, setE
 export function useBiometric() { return useContext(BiometricCtx); }
 
 async function authenticate(prompt: string) {
-  const r = await LocalAuthentication.authenticateAsync({ promptMessage: prompt, cancelLabel: 'Vazgeç' });
+  const r = await LocalAuthentication.authenticateAsync({ promptMessage: prompt, cancelLabel: tNow()('Vazgeç') });
   return r.success;
 }
 
 export function BiometricGate({ active, children }: { active: boolean; children: ReactNode }) {
+  const t = useT();
   const c = useTheme();
   const [available, setAvailable] = useState(false);
   const [enabled, setEnabledState] = useState(false);
@@ -28,7 +30,7 @@ export function BiometricGate({ active, children }: { active: boolean; children:
   const backgroundAt = useRef<number | null>(null);
 
   const unlock = useCallback(async () => {
-    if (await authenticate('SoleCost kilidini açın')) setLocked(false);
+    if (await authenticate(tNow()('SoleCost kilidini açın'))) setLocked(false);
   }, []);
 
   // Kilitle ve hemen kimlik doğrulaması iste
@@ -59,7 +61,7 @@ export function BiometricGate({ active, children }: { active: boolean; children:
   }, [enabled, active, lock]);
 
   const setEnabled = useCallback(async (v: boolean) => {
-    if (v && !(await authenticate('Kilidi etkinleştirmek için doğrulayın'))) return false;
+    if (v && !(await authenticate(tNow()('Kilidi etkinleştirmek için doğrulayın')))) return false;
     await setItem(KEY, v ? '1' : '0');
     setEnabledState(v);
     return true;
@@ -70,9 +72,9 @@ export function BiometricGate({ active, children }: { active: boolean; children:
       {children}
       {locked && active && (
         <View style={[StyleSheet.absoluteFill, styles.lock, { backgroundColor: c.background }]}>
-          <Text style={[styles.title, { color: c.text }]}>SoleCost kilitli</Text>
+          <Text style={[styles.title, { color: c.text }]}>{t('SoleCost kilitli')}</Text>
           <Pressable onPress={unlock} style={[styles.button, { backgroundColor: c.primary }]} accessibilityRole="button">
-            <Text style={{ color: c.primaryText, fontWeight: '600' }}>Kilidi aç</Text>
+            <Text style={{ color: c.primaryText, fontWeight: '600' }}>{t('Kilidi aç')}</Text>
           </Pressable>
         </View>
       )}
