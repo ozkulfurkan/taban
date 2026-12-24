@@ -62,31 +62,12 @@ export function unitCost(
   return null;
 }
 
-export async function profitReport(companyId: string, from: string, to: string, opts: { personnel: boolean }): Promise<ProfitReport> {
-  const params: ReportParams = {
-    side: 'sales', groupBy: 'product', from, to, partyIds: [], partyCategoryIds: [], productIds: [], productCategoryIds: [], materialIds: [],
-    units: [], currencies: [], payment: null, rateMode: 'doc', target: 'TRY',
-  };
-  const date = { gte: parseDateInput(from)!, lte: parseDateEndOfDay(to)! };
-  const [lines, company, expenses, ledger] = await Promise.all([
-    prisma.$queryRaw<Array<{ item_key: string; item_id: string | null; code: string | null; name: string; raw_unit: string; variants: unknown; qty: number; net: number; returned: number | null; fallback: boolean }>>`
-      ${linesSql(companyId, params, params, null)}
-      SELECT item_key, item_id, MAX(item_code) AS code, MAX(item_name) AS name, raw_unit, variants, SUM(sign * qty_abs) AS qty,
-        COALESCE(SUM(net_t), 0) AS net, SUM(net_t) FILTER (WHERE is_return) AS returned, BOOL_OR(fallback AND currency <> 'TRY') AS fallback
-      FROM lines GROUP BY item_key, item_id, raw_unit, variants`,
-    prisma.company.findUnique({ where: { id: companyId }, select: { usdToTry: true, eurToTry: true } }),
-    prisma.payment.findMany({
-      where: { companyId, type: 'PAID', expenseCategory: { not: null }, date },
-      select: { date: true, amount: true, originalAmount: true, currency: true, expenseCategory: true, account: { select: { currency: true } } },
-    }),
-    opts.personnel ? prisma.personnelLedger.findMany({
-      where: { companyId, date, type: { in: ['Maaş', 'Avans'] } }, select: { date: true, debit: true, employee: { select: { currency: true } } },
-    }) : null,
-  ]);
-
-  const ids = Array.from(new Set(lines.map(l => l.item_id).filter((x): x is string => !!x)));
+/** Ürünlerin bugünkü birim maliyeti (reçete, hammadde fiyatı, son alış ve kur bir kez okunur); satır başına çağrılır */
+export async function loadUnitCosts(companyId: string, productIds: Array<string | null>) {
+  const ids = Array.from(new Set(productIds.filter((x): x is string => !!x)));
   const today = istanbulToday();
-  const [products, materials, purchases, usd, eur] = await Promise.all([
+  const [company, products, materials, purchases, usd, eur] = await Promise.all([
+    prisma.company.findUnique({ where: { id: companyId }, select: { usdToTry: true, eurToTry: true } }),
     prisma.product.findMany({
       where: { companyId, id: { in: ids } },
       select: {
@@ -109,6 +90,33 @@ export async function profitReport(companyId: string, from: string, to: string, 
   const productOf = new Map(products.map(p => [p.id, p]));
   const purchaseOf = new Map(purchases.map(p => [p.id, { price: Number(p.price), currency: p.currency, unit: p.unit }]));
   const materialOf = new Map(materials.map(m => [m.id, { price: Number(m.pricePerKg), currency: m.currency }]));
+  const costOf = (itemId: string | null, lineUnit: string, variants: unknown) => (itemId
+    ? unitCost(productOf.get(itemId), lineUnit, variants, { materials: materialOf, lastPurchase: purchaseOf.get(itemId), rates }) : null);
+  return { costOf, savedRates: saved };
+}
+
+export async function profitReport(companyId: string, from: string, to: string, opts: { personnel: boolean }): Promise<ProfitReport> {
+  const params: ReportParams = {
+    side: 'sales', groupBy: 'product', from, to, partyIds: [], partyCategoryIds: [], productIds: [], productCategoryIds: [], materialIds: [],
+    units: [], currencies: [], payment: null, rateMode: 'doc', target: 'TRY',
+  };
+  const date = { gte: parseDateInput(from)!, lte: parseDateEndOfDay(to)! };
+  const [lines, expenses, ledger] = await Promise.all([
+    prisma.$queryRaw<Array<{ item_key: string; item_id: string | null; code: string | null; name: string; raw_unit: string; variants: unknown; qty: number; net: number; returned: number | null; fallback: boolean }>>`
+      ${linesSql(companyId, params, params, null)}
+      SELECT item_key, item_id, MAX(item_code) AS code, MAX(item_name) AS name, raw_unit, variants, SUM(sign * qty_abs) AS qty,
+        COALESCE(SUM(net_t), 0) AS net, SUM(net_t) FILTER (WHERE is_return) AS returned, BOOL_OR(fallback AND currency <> 'TRY') AS fallback
+      FROM lines GROUP BY item_key, item_id, raw_unit, variants`,
+    prisma.payment.findMany({
+      where: { companyId, type: 'PAID', expenseCategory: { not: null }, date },
+      select: { date: true, amount: true, originalAmount: true, currency: true, expenseCategory: true, account: { select: { currency: true } } },
+    }),
+    opts.personnel ? prisma.personnelLedger.findMany({
+      where: { companyId, date, type: { in: ['Maaş', 'Avans'] } }, select: { date: true, debit: true, employee: { select: { currency: true } } },
+    }) : null,
+  ]);
+
+  const { costOf, savedRates: saved } = await loadUnitCosts(companyId, lines.map(l => l.item_id));
 
   // Aynı ürün farklı hammadde seçimleriyle satılmış olabilir: satırlar üründe toplanır. Bir satırı bilinmeyen ürün ikiye ayrılır.
   const rows = new Map<string, ProfitProduct>();
@@ -117,7 +125,7 @@ export async function profitReport(companyId: string, from: string, to: string, 
     const net = Number(l.net), returned = Number(l.returned ?? 0), qty = Number(l.qty);
     sales += net - returned; returns += returned;
     rateFallback ||= !!l.fallback;
-    const c = l.item_id ? unitCost(productOf.get(l.item_id), l.raw_unit, l.variants, { materials: materialOf, lastPurchase: purchaseOf.get(l.item_id), rates }) : null;
+    const c = costOf(l.item_id, l.raw_unit, l.variants);
     if (c) { known += net; cost += c.cost * qty; }
     const key = `${l.item_key}|${l.raw_unit}|${c?.source ?? 'none'}`;
     const r = rows.get(key) ?? { key, productId: l.item_id, code: l.code, name: l.name, unit: l.raw_unit, qty: 0, sales: 0, cost: c ? 0 : null, source: c?.source ?? null, profit: null, margin: null };
