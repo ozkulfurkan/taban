@@ -92,6 +92,8 @@ Durum: **Bekliyor** → **Yapılıyor** → **Tamamlandı** (PR linkiyle). Büy�
 | G-86 | Toplu fiyat değişikliği (Ö-38) | Yüzde ya da tutar, önizleme, geçmiş ve geri al; yalnız web. **Migration:** `20270104000001_toplu_fiyat` | M | dev'de [#237](https://github.com/ozkulfurkan/taban/pull/237) |
 | G-87 | Giderler ve aylık kâr (Ö-26) | Kasadan çıkan gider ve kategorisi; aylık kâr raporu (rapor yalnız web). **Migration:** `20270105000001_giderler` | M | dev'de [#238](https://github.com/ozkulfurkan/taban/pull/238) |
 | G-88 | Muhasebeciye ay sonu dosyası (Ö-30) | Tek ZIP: Excel ve e-Fatura / e-Arşiv dosyaları; "Muhasebeci (salt okunur)" kullanıcısı; yalnız web. Migration yok | M | dev'de [#239](https://github.com/ozkulfurkan/taban/pull/239) |
+| G-89 | Müşteri satış ve kârlılığı raporu | Müşteri başına satış, önceki döneme göre değişim, almayı bırakanlar, brüt kâr; Excel; yalnız web. Migration yok | M | dev'de [#240](https://github.com/ozkulfurkan/taban/pull/240) |
+| G-90 | Yeni entegratörler: Nilvera, NES, İzibiz, QNB eSolutions, EDM | Entegratör Bilgileri'nden seçilir. İzibiz test ortamında gerçek gönderimle denendi; diğer dördü belgelere göre yazıldı, **gerçek hesapla denenmedi**. Yanıtı portaldan verilenler: e-İrsaliye (NES, QNB, EDM), e-Fatura (EDM). QNB son numarayı bildirmez. Eklenemeyenler: eLogo, Turkcell e-Şirket, Mysoft, Sovos (açık belge yok), İşNet (sabit IP), Trendyol e-Faturam (IP izni). Migration yok | L | dev'de [#241](https://github.com/ozkulfurkan/taban/pull/241) |
 
 ## Mobilde bekleyenler
 
