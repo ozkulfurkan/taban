@@ -43,9 +43,10 @@ export function buildNav(user: NavUser | null | undefined): { main: NavItem[]; f
     !profile.recipe
       ? group('production', 'products', [
         ['/products', 'products'],
+        // Hammaddeci alışını hammadde olarak girer; al-sat firmasında yalnız eskiden kalan hammadde varsa görünür
+        (!buysProducts(profile.type) || !!user?.hasMaterials) && ['/materials', 'rawMaterials'],
         profile.calculator && ['/hesaplayici', 'calculator'],
-        // Al-sat firması: fason modülü açıldıysa ve eskiden kalan hammadde varsa
-        buysProducts(profile.type) && !!user?.hasMaterials && ['/materials', 'rawMaterials'],
+        // Al-sat firması: fason modülü açıldıysa
         buysProducts(profile.type) && ['/subcontractors', 'subcontractors'],
         buysProducts(profile.type) && ['/subcontractor-orders', 'subcontractorOrders'],
       ])
