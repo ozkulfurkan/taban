@@ -2,6 +2,8 @@
 
 import { shownLine } from '@/lib/pack';
 import { useEffect, useState } from 'react';
+import DocTotalsRows, { linePrice } from '@/app/components/doc-totals-rows';
+import { purchaseTotalRows } from '@/lib/doc-totals-rows';
 import AppShell from '@/app/components/app-shell';
 import { Plus, Loader2, ShoppingCart, Building2, Printer, Trash2, Package, Search, X, AlertTriangle } from '@/app/components/icons';
 import Link from 'next/link';
@@ -225,7 +227,7 @@ export default function PurchasesListPage() {
                                   <tr className="bg-white border-b border-ink-200">
                                     <th className="px-4 py-2 text-left text-xs font-semibold text-ink-600">Ürün/Hizmet</th>
                                     <th className="px-4 py-2 text-right text-xs font-semibold text-ink-600">Fiyat</th>
-                                    <th className="px-4 py-2 text-right text-xs font-semibold text-ink-600">Tutar (KDV Dahil)</th>
+                                    <th className="px-4 py-2 text-right text-xs font-semibold text-ink-600">Tutar (KDV Hariç)</th>
                                   </tr>
                                 </thead>
                                 <tbody className="divide-y divide-ink-100 bg-white">
@@ -242,7 +244,7 @@ export default function PurchasesListPage() {
                                           )}
                                         </td>
                                         <td className="px-4 py-2.5 text-right text-ink-600">
-                                          {shown.unitPrice ? shown.unitPrice.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'}
+                                          {shown.unitPrice ? linePrice(shown.unitPrice) : '—'}
                                         </td>
                                         <td className="px-4 py-2.5 text-right font-medium text-ink-800">
                                           {tutar > 0 ? tutar.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'}
@@ -251,6 +253,7 @@ export default function PurchasesListPage() {
                                     );
                                   })}
                                 </tbody>
+                                <DocTotalsRows rows={purchaseTotalRows(p)} currency={p.currency} pad="px-4" />
                               </table>
                             )}
 

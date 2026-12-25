@@ -7,6 +7,8 @@ const fmtMoney = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigit
 import { useEffect, useRef, useState } from 'react';
 import { postJson, showSaveError } from '@/app/components/post-json';
 import { useParams, useRouter } from 'next/navigation';
+import DocTotalsRows, { linePrice } from '@/app/components/doc-totals-rows';
+import { purchaseTotalRows } from '@/lib/doc-totals-rows';
 import AppShell from '@/app/components/app-shell';
 import { Loader2, Pencil, Save, X, Phone, Mail, MapPin, Hash, RotateCcw, Banknote, CheckCircle2, ShoppingBag, Plus, Trash2, Search, ChevronDown, FileText, PlusCircle, AlertTriangle , Printer } from '@/app/components/icons';
 import { motion } from 'framer-motion';
@@ -1234,28 +1236,28 @@ export default function SupplierDetailPage() {
                               {isOpen ? '−' : '+'}
                             </span>
                           </td>
-                          <td className="px-4 py-2.5 text-ink-500 whitespace-nowrap">
+                          <td className="px-2 sm:px-4 py-2.5 text-ink-500 whitespace-nowrap">
                             {new Date(p.date).toLocaleDateString('tr-TR')}
                           </td>
-                          <td className="px-4 py-2.5 font-medium text-brand-700 whitespace-nowrap">
+                          <td className="px-2 sm:px-4 py-2.5 font-medium text-brand-700 whitespace-nowrap">
                             {p.invoiceNo || '—'}
                             {p.isReturn && <span className="ml-2 px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 text-[10px] font-semibold uppercase align-middle">İade</span>}
                           </td>
-                          <td className={`px-4 py-2.5 text-right font-semibold whitespace-nowrap ${p.isReturn ? 'text-amber-700' : 'text-ink-800'}`}>
+                          <td className={`px-2 sm:px-4 py-2.5 text-right font-semibold whitespace-nowrap ${p.isReturn ? 'text-amber-700' : 'text-ink-800'}`}>
                             {p.isReturn ? '−' : ''}{p.total.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             <span className="text-xs font-normal text-ink-400 ml-1">{p.currency}</span>
                           </td>
                         </tr>
                         {isOpen && (
                           <tr key={`${p.id}-exp`} className="border-b border-ink-200">
-                            <td colSpan={4} className="px-4 py-3 bg-ink-50">
+                            <td colSpan={4} className="px-2 sm:px-4 py-3 bg-ink-50">
                               {p.purchaseMaterials && p.purchaseMaterials.length > 0 && (
                                 <table className="w-full text-xs border border-ink-200 rounded-lg overflow-hidden mb-3">
                                   <thead>
                                     <tr className="bg-white border-b border-ink-200">
                                       <th className="px-3 py-2 text-left font-semibold text-ink-600">Ürün/Hizmet</th>
                                       <th className="px-3 py-2 text-right font-semibold text-ink-600">Fiyat</th>
-                                      <th className="px-3 py-2 text-right font-semibold text-ink-600">Tutar (KDV Dahil)</th>
+                                      <th className="px-3 py-2 text-right font-semibold text-ink-600">Tutar (KDV Hariç)</th>
                                     </tr>
                                   </thead>
                                   <tbody className="divide-y divide-ink-100 bg-white">
@@ -1266,10 +1268,10 @@ export default function SupplierDetailPage() {
                                         <tr key={pm.id}>
                                           <td className="px-3 py-2 text-ink-700">
                                             <span className="text-ink-400 mr-1">{shown.quantity.toLocaleString('tr-TR')} {shown.unit}</span>
-                                            {pm.material?.name}
+                                            {pm.material?.name ?? (pm.product ? `${pm.product.name}${pm.product.code ? ` [${pm.product.code}]` : ''}` : '—')}
                                           </td>
                                           <td className="px-3 py-2 text-right text-ink-600">
-                                            {shown.unitPrice ? shown.unitPrice.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'}
+                                            {shown.unitPrice ? linePrice(shown.unitPrice) : '—'}
                                           </td>
                                           <td className="px-3 py-2 text-right font-medium text-ink-800">
                                             {tutar > 0 ? tutar.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'}
@@ -1278,6 +1280,7 @@ export default function SupplierDetailPage() {
                                       );
                                     })}
                                   </tbody>
+                                  <DocTotalsRows rows={purchaseTotalRows(p)} currency={p.currency} />
                                 </table>
                               )}
                               <div className="flex gap-2 flex-wrap">
