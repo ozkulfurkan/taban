@@ -15,8 +15,12 @@ export const metadata: Metadata = {
   title: 'SoleCost - Cari, Stok, Sipariş, Fatura ve Maliyet Takibi',
   description: 'Alım-satım, hizmet ve üretim firmaları için ön muhasebe: cari, stok, sipariş, e-Fatura ve maliyet. Ayakkabı ve taban üreticilerine özel akışlar.',
   icons: {
-    icon: '/favicon.svg',
-    shortcut: '/favicon.svg',
+    // Safari'nin eski sürümleri SVG sekme simgesini göstermez: .ico önce, SVG destekleyen tarayıcı için ardından
+    icon: [
+      { url: '/favicon.ico', sizes: '48x48' },
+      { url: '/favicon.svg', type: 'image/svg+xml', sizes: 'any' },
+    ],
+    apple: '/apple-touch-icon.png',
   },
   openGraph: {
     images: ['/og-image.png'],
