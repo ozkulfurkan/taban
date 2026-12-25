@@ -80,11 +80,20 @@ export default function ProductDetailPage() {
   const [stokError, setStokError] = useState('');
   const [moves, setMoves] = useState(0);
   // Stok değişince depo dağılımı ve hareketler de yenilenir
-  const onStock = useCallback((stock: number) => {
-    setProduct((p: any) => ({ ...p, stock }));
+  const stockRef = useRef(0);
+  useEffect(() => { if (product) stockRef.current = Number(product.stock) || 0; }, [product]);
+  // Düzenleme formundaki stok da aynı miktarda kayar: yoksa Kaydet, eklenen stoğu geri alır (sunucu form − product.stock farkını uygular)
+  const applyStock = useCallback((stock: number, depots?: any) => {
+    const diff = stock - stockRef.current;
+    stockRef.current = stock;
+    setProduct((p: any) => ({ ...p, stock, ...(depots ? { depots } : {}) }));
+    if (diff) setEditForm((f: any) => (f.stock === '' || !Number.isFinite(Number(f.stock)) ? f : { ...f, stock: String(Math.round((Number(f.stock) + diff) * 1e6) / 1e6) }));
+  }, []);
+  const refreshStock = useCallback(() => {
     setMoves(n => n + 1);
-    fetch(`/api/products/${params?.id}`).then(r => (r.ok ? r.json() : null)).then(d => { if (d?.id) setProduct((p: any) => ({ ...p, stock: d.stock, depots: d.depots })); }).catch(() => {});
-  }, [params?.id]);
+    fetch(`/api/products/${params?.id}`).then(r => (r.ok ? r.json() : null)).then(d => { if (d?.id) applyStock(d.stock, d.depots); }).catch(() => {});
+  }, [params?.id, applyStock]);
+  const onStock = useCallback((stock: number) => { applyStock(stock); refreshStock(); }, [applyStock, refreshStock]);
   const [stokLoading, setStokLoading] = useState(false);
 
   // Stok hareketleri (MATERIAL_SUPPLIER)
@@ -107,6 +116,7 @@ export default function ProductDetailPage() {
   });
   const [barcodeNumbers, setBarcodeNumbers] = useState<string[]>([]);
   const [barcodeLoading, setBarcodeLoading] = useState(false);
+  const [barcodeError, setBarcodeError] = useState('');
 
   const handleStok = async (sign: 1 | -1) => {
     const amt = parseFloat(stokAmt);
@@ -234,6 +244,7 @@ export default function ProductDetailPage() {
       labelCount: '1',
       addToStock: product?.trackStock !== false,
     });
+    setBarcodeError('');
     setShowBarcode(true);
   };
 
@@ -244,23 +255,31 @@ export default function ProductDetailPage() {
   };
 
   const handlePrint = async () => {
-    setBarcodeLoading(true);
+    const count = Math.max(1, parseInt(barcodeForm.labelCount) || 1);
+    const qty = parseFloat(barcodeForm.qtyPerPack.replace(',', '.')) * count;
+    if (barcodeForm.addToStock && !(qty > 0)) { setBarcodeError('Paket miktarını yazın'); return; }
+    // Pencere tıklama anında açılır: Safari, sunucu yanıtından sonra açılan pencereyi engeller
+    const win = window.open('', '_blank');
+    if (!win) { setBarcodeError('Tarayıcı yazdırma penceresini engelledi. Açılır pencerelere izin verip tekrar deneyin.'); return; }
+    setBarcodeLoading(true); setBarcodeError('');
     try {
-      const count = Math.max(1, parseInt(barcodeForm.labelCount) || 1);
       const numbers = makeBarcodeNumbers(count);
       if (barcodeForm.addToStock) {
-        const qty = parseFloat(barcodeForm.qtyPerPack.replace(',', '.')) * count;
-        await fetch('/api/barcode/stock-entry', {
+        const res = await fetch('/api/barcode/stock-entry', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ productId: params.id, quantity: qty, warehouseId: labelDepot || null }),
         });
-        load();
+        const data = await res.json().catch(() => null);
+        if (!res.ok || data?.stock === undefined) { win.close(); setBarcodeError(data?.error || 'Stok eklenemedi, etiket basılmadı'); return; }
+        onStock(data.stock);
       }
       const html = buildPrintHtml(numbers, barcodeForm, barcodeSettings);
-      const win = window.open('', '_blank');
-      if (win) { win.document.write(html); win.document.close(); }
+      win.document.write(html); win.document.close();
       setShowBarcode(false);
+    } catch {
+      win.close();
+      setBarcodeError('Bağlantı kurulamadı, tekrar deneyin');
     } finally { setBarcodeLoading(false); }
   };
 
@@ -289,7 +308,7 @@ export default function ProductDetailPage() {
         }),
       });
       const updated = await res.json();
-      if (!updated?.error) { setProduct(updated); setEditing(false); }
+      if (!updated?.error) { setProduct(updated); setEditForm((f: any) => ({ ...f, stock: String(updated.stock ?? '') })); setEditing(false); }
       else setErrorMsg(updated.error);
     } finally { setSaving(false); }
   };
@@ -435,6 +454,9 @@ export default function ProductDetailPage() {
               <button onClick={() => { setEditing(false); load(); }} className={SECONDARY_BTN}>
                 <X className="w-4 h-4" /> Vazgeç
               </button>
+              {isMaterial
+                ? <button onClick={handleBarcodeOpen} className={SECONDARY_BTN}><QrCode className="w-4 h-4" /> Barkod yazdır</button>
+                : <button onClick={() => setShowKoli(true)} data-testid="koli-open" className={SECONDARY_BTN}><QrCode className="w-4 h-4" /> Koli etiketi yazdır</button>}
             </>
           ) : (
             <>
@@ -1160,6 +1182,7 @@ export default function ProductDetailPage() {
                 <span className="text-sm text-ink-600">Stoklara ekle</span>
               </label>
               {barcodeForm.addToStock && <DepotSelect depots={depots} value={labelDepot} onChange={setLabelDepot} label="Hangi depoya girsin?" testId="barcode-depot" />}
+              {barcodeError && <p role="alert" className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{barcodeError}</p>}
               <div className="flex gap-3 pt-1">
                 <button onClick={() => setShowBarcode(false)}
                   className="flex-1 py-2 border border-ink-200 rounded-lg text-sm text-ink-600 hover:bg-ink-50">
@@ -1181,7 +1204,7 @@ export default function ProductDetailPage() {
           defaultAddToStock={product.trackStock !== false}
           canStock={product.trackStock !== false}
           onClose={() => setShowKoli(false)}
-          onPrinted={() => load()}
+          onPrinted={refreshStock}
         />
       )}
 
