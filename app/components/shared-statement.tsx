@@ -1,7 +1,8 @@
 'use client';
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
-import { Loader2, FileDown, RefreshCw, ChevronDown, ChevronRight, Phone, MapPin, LinkIcon, ArrowRight } from '@/app/components/icons';
+import { ArrowLeft, Loader2, FileDown, RefreshCw, ChevronDown, ChevronRight, Phone, MapPin, LinkIcon, ArrowRight } from '@/app/components/icons';
+import Link from 'next/link';
 import { BrandMark } from '@/app/components/brand-mark';
 import StatementLegend from '@/app/components/statement-legend';
 import { hareketTone } from '@/lib/statement-colors';
@@ -22,12 +23,14 @@ type Data = {
 /**
  * Karşı tarafa gösterilen hesap ekstresi: link ile paylaşılan ekstre (/ekstre/[token]) ve
  * firma ağında bağlı firmanın sizin için tuttuğu ekstre (/firma-agi/[id]/ekstre) aynı görünümü kullanır.
- * endpoint ?from=export default function SharedStatementPage() {to= alır; 404, invalidOn404 ise "link geçersiz" ekranını, değilse yanıttaki hatayı gösterir.
+ * endpoint ?from=&to= alır; 404, invalidOn404 ise "link geçersiz" ekranını, değilse yanıttaki hatayı gösterir.
  */
-export function SharedStatement({ endpoint, embedded, invalidOn404, footer, promo }: {
+export function SharedStatement({ endpoint, embedded, invalidOn404, footer, promo, backHref }: {
   endpoint: string; embedded?: boolean; invalidOn404?: boolean; footer?: (companyName: string) => string;
   /** Linkle paylaşılan (oturumsuz) ekstrede SoleCost tanıtımı; firma ağı ekstresinde gösterilmez */
   promo?: boolean;
+  /** Linkin sade açılış sayfasına dönüş */
+  backHref?: string;
 }) {
   const [from, setFrom] = useState(yearAgo());
   const [to, setTo] = useState(toDateInputValue());
@@ -69,16 +72,7 @@ export function SharedStatement({ endpoint, embedded, invalidOn404, footer, prom
   }
   if (state === 'invalid') {
     return (
-      <Center embedded={embedded}>
-        <div className="max-w-md text-center bg-white rounded-2xl shadow-card border border-ink-200 px-6 py-10" data-testid="statement-invalid">
-          <div className="mx-auto w-12 h-12 rounded-full bg-ink-100 flex items-center justify-center mb-4">
-            <LinkIcon className="w-6 h-6 text-ink-400" />
-          </div>
-          <h1 className="page-title mb-2">Link geçersiz</h1>
-          <p className="text-sm text-ink-600">Bu link geçersiz veya yenilenmiş. Lütfen gönderen firmadan yeni link isteyin.</p>
-          {promo && <a href="/" target="_blank" rel="noopener" data-testid="statement-promo-small" className="inline-block mt-5 text-xs font-medium text-brand-700 hover:underline">SoleCost&apos;u ücretsiz deneyin</a>}
-        </div>
-      </Center>
+      <InvalidLink embedded={embedded} promo={promo} />
     );
   }
   if (state === 'error' || !data || !result) {
@@ -113,6 +107,11 @@ export function SharedStatement({ endpoint, embedded, invalidOn404, footer, prom
   return (
     <div className={embedded ? "" : "min-h-screen bg-ink-100"}>
       <div className={embedded ? 'space-y-5' : 'max-w-5xl mx-auto px-4 py-6 sm:py-10 space-y-5'}>
+        {backHref && (
+          <Link href={backHref} data-testid="statement-back" className="inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline">
+            <ArrowLeft className="w-4 h-4" /> Geri
+          </Link>
+        )}
         {/* Firma */}
         <header className="bg-white rounded-2xl shadow-card border border-ink-200 p-4 sm:p-6 flex items-center gap-4">
           {company.logoUrl ? (
@@ -280,7 +279,7 @@ export function SharedStatement({ endpoint, embedded, invalidOn404, footer, prom
           </>
         )}
 
-        {promo && <Promo />}
+        {promo && <StatementPromo />}
 
         <footer className="text-center text-xs text-ink-400 py-4">
           {footer ? footer(company.name) : `Bu ekstre ${company.name} tarafından paylaşılmıştır. Sorularınız için firmayla iletişime geçebilirsiniz.`}
@@ -291,7 +290,7 @@ export function SharedStatement({ endpoint, embedded, invalidOn404, footer, prom
 }
 
 /** Ekstreyi açan (çoğu zaman SoleCost kullanmayan) firmaya kısa tanıtım; tıklayınca tanıtım sayfası yeni sekmede açılır */
-function Promo() {
+export function StatementPromo() {
   return (
     <aside className="bg-white rounded-2xl shadow-card border border-brand-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center gap-4" data-testid="statement-promo">
       <BrandMark size={44} className="shrink-0" />
@@ -306,7 +305,22 @@ function Promo() {
   );
 }
 
-function Center({ children, embedded }: { children: React.ReactNode; embedded?: boolean }) {
+export function InvalidLink({ embedded, promo }: { embedded?: boolean; promo?: boolean }) {
+  return (
+    <Center embedded={embedded}>
+      <div className="max-w-md text-center bg-white rounded-2xl shadow-card border border-ink-200 px-6 py-10" data-testid="statement-invalid">
+        <div className="mx-auto w-12 h-12 rounded-full bg-ink-100 flex items-center justify-center mb-4">
+          <LinkIcon className="w-6 h-6 text-ink-400" />
+        </div>
+        <h1 className="page-title mb-2">Link geçersiz</h1>
+        <p className="text-sm text-ink-600">Bu link geçersiz veya yenilenmiş. Lütfen gönderen firmadan yeni link isteyin.</p>
+        {promo && <a href="/" target="_blank" rel="noopener" data-testid="statement-promo-small" className="inline-block mt-5 text-xs font-medium text-brand-700 hover:underline">SoleCost&apos;u ücretsiz deneyin</a>}
+      </div>
+    </Center>
+  );
+}
+
+export function Center({ children, embedded }: { children: React.ReactNode; embedded?: boolean }) {
   return <div className={`${embedded ? "py-20" : "min-h-screen bg-ink-100"} flex items-center justify-center px-4`}>{children}</div>;
 }
 
@@ -328,7 +342,7 @@ function ItemTable({ items, compact }: { items: StatementRow[]; compact?: boolea
           <th className="text-left py-1 font-medium">Ürün</th>
           <th className="text-right py-1 font-medium">Miktar</th>
           {!compact && <th className="text-right py-1 font-medium">Birim Fiyat</th>}
-          <th className="text-right py-1 font-medium">Tutar</th>
+          <th className="text-right py-1 font-medium">Tutar (KDV Hariç)</th>
         </tr>
       </thead>
       <tbody className="text-ink-700">

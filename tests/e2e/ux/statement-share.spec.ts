@@ -27,7 +27,8 @@ test('ekstre linki oturumsuz açılır, yenilenince eski link geçersiz olur', a
   await expect(g.getByTestId('statement-party')).toHaveText(cus.name);
   await expect(g.getByTestId('statement-company')).not.toBeEmpty();
   await expect(g.getByTestId('statement-balance')).toHaveText('30,00 USD');
-  await g.getByText('1 kalem · detay için tıklayın').click();
+  await expect(g.getByTestId('statement-balance-note')).toHaveText('Firmaya borcunuz');
+  await g.getByTestId('statement-sales').getByTestId('statement-row').click();
   await expect(g.locator('[data-testid=statement-items]:visible')).toContainText('Paylaşım Tabanı');
   await expect(g.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
   // SoleCost tanıtımı: tıklayınca ana sayfa (tanıtım) yeni sekmede açılır
@@ -40,7 +41,7 @@ test('ekstre linki oturumsuz açılır, yenilenince eski link geçersiz olur', a
   await expect(home.getByRole('link', { name: 'Ücretsiz başla' }).first()).toBeVisible();
   await home.close();
   const download = g.waitForEvent('download');
-  await g.getByRole('button', { name: 'PDF İndir' }).click();
+  await g.getByRole('button', { name: 'PDF indir' }).click();
   expect((await download).suggestedFilename()).toMatch(/\.pdf$/);
 
   // Yenile → eski link geçersiz, yeni link açılır

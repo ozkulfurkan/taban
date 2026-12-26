@@ -1,5 +1,6 @@
 import { test, expect, APIRequestContext, request as pwRequest } from '@playwright/test';
 import { prisma, RUN, BASE_URL, createCompany, createUser, loggedIn, cleanup } from '../security/helpers';
+import { buildCustomerRows, buildSupplierRows } from '../../lib/statement-rows';
 
 // Hesap ekstresini link ile paylaşma: link oluşturma/yenileme/kapatma, oturumsuz görüntüleme,
 // firma ayrımı ve roller.
@@ -146,4 +147,60 @@ test('geçersiz istekler: biçimsiz token, hiç olmayan token, eksik cari', asyn
   const cus = await customer(A.owner);
   const sup = await (await A.owner.post('/api/suppliers', { data: { name: uniq('Ted') } })).json();
   expect((await A.owner.post('/api/statement-links', { data: { customerId: cus.id, supplierId: sup.id } })).status()).toBe(400);
+});
+
+test('bakiye tutar: 1 yıldan eski hareket ekstreye devreder; link, cari sayfası ve ekstre aynı bakiyeyi verir', async () => {
+  const cus = await customer(A.owner, 'USD');
+  const base = { companyId: A.companyId, customerId: cus.id };
+  const old = new Date(Date.now() - 500 * 86400_000), now = new Date();
+  await prisma.invoice.create({ data: { ...base, invoiceNo: uniq('ESKI'), date: old, currency: 'USD', subtotal: 1000, total: 1000 } });
+  await prisma.payment.create({ data: { ...base, type: 'RECEIVED', date: old, amount: 150, currency: 'USD', method: 'Nakit' } });
+  await prisma.invoice.create({ data: { ...base, invoiceNo: uniq('YENI'), date: now, currency: 'USD', subtotal: 100, vatRate: 20, vatAmount: 20, total: 120 } });
+  await prisma.payment.create({ data: { ...base, type: 'RECEIVED', date: now, amount: 40, currency: 'USD', originalAmount: 1600, originalCurrency: 'TRY', exchangeRate: 40, method: 'Kredi Kartı' } });
+  const cek = { ...base, borclu: 'Test', vadesi: now, currency: 'TRY', customerCurrency: 'USD' };
+  await prisma.cek.create({ data: { ...cek, tutar: 2000, customerAmount: 50, durum: 'PORTFOY' } });
+  await prisma.cek.create({ data: { ...cek, tutar: 400, customerAmount: 10, durum: 'ODENDI', islemTarihi: old } });
+  // Müşteri bakiyesine girmeyen kayıt ekstreye de girmez
+  await prisma.cek.create({ data: { ...cek, tutar: 999, customerAmount: 999, islem: 'İçeri Aktarılan Çek' } });
+  const expected = 1000 - 150 + 120 - 40 - 50 - 10;
+
+  const page = await (await A.owner.get(`/api/customers/${cus.id}`)).json();
+  expect(page.balance).toBe(expected);
+  const inner = await (await A.owner.get(`/api/customers/${cus.id}/ekstre`)).json();
+  expect(inner.opening).toBe(840);
+  expect(buildCustomerRows(inner).lastBalance).toBeCloseTo(expected, 2);
+
+  const token = tokenOf((await link(A.owner, { customerId: cus.id })).url);
+  const detail = await (await pub(token)).json();
+  expect(buildCustomerRows(detail).lastBalance).toBeCloseTo(expected, 2);
+
+  const all = await (await pub(token, '?all=1')).json();
+  expect(all.balance).toBe(expected);
+  expect(all.pendingCheques).toBe(50);
+  expect(all.opening).toBe(0);
+  expect(all.invoices).toHaveLength(2);
+  expect(all.cekler).toHaveLength(2);
+  expect(buildCustomerRows(all).lastBalance).toBeCloseTo(expected, 2);
+  expect(all.invoices[1].totals.map((t: any) => t.amount)).toEqual([100, 20, 120]);
+  expect(all.payments[1]).toMatchObject({ amount: 40, originalAmount: 1600, originalCurrency: 'TRY' });
+  const text = JSON.stringify(all);
+  for (const secret of [A.companyId, cus.id, 'companyId', 'customerId', 'accountId']) expect(text).not.toContain(secret);
+
+  // Tarih değiştirmek görüntülenme sayılmaz (yukarıda iki açılış var)
+  await pub(token, '?from=2020-01-01&to=2030-01-01');
+  expect((await (await A.owner.get(`/api/statement-links?customerId=${cus.id}`)).json()).link.viewCount).toBe(2);
+});
+
+test('tedarikçide de devreden bakiye cari sayfasıyla aynı', async () => {
+  const sup = await (await A.owner.post('/api/suppliers', { data: { name: uniq('Devir Ted'), currency: 'USD' } })).json();
+  const base = { companyId: A.companyId, supplierId: sup.id, currency: 'USD' };
+  const old = new Date(Date.now() - 500 * 86400_000);
+  await prisma.purchase.create({ data: { ...base, date: old, total: 300 } });
+  await prisma.purchase.create({ data: { ...base, date: new Date(), total: 60, isReturn: true } });
+  await prisma.payment.create({ data: { ...base, type: 'PAID', date: old, amount: 500, method: 'Nakit' } });
+  const page = await (await A.owner.get(`/api/suppliers/${sup.id}`)).json();
+  expect(page.balance).toBe(-260);
+  const token = tokenOf((await link(A.owner, { supplierId: sup.id })).url);
+  expect(buildSupplierRows(await (await pub(token)).json()).lastBalance).toBeCloseTo(-260, 2);
+  expect(await (await pub(token, '?all=1')).json()).toMatchObject({ balance: -260, pendingCheques: 0, opening: 0 });
 });
