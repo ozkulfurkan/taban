@@ -14,7 +14,7 @@ import type { Account } from '@/core/accounts';
 
 type Movement = {
   id: string; date: string; createdAt: string; type: 'RECEIVED' | 'PAID'; amount: number; originalAmount?: number | null;
-  method?: string | null; notes?: string | null; customer?: { id: string; name: string } | null; supplier?: { id: string; name: string } | null;
+  method?: string | null; expenseCategory?: string | null; notes?: string | null; customer?: { id: string; name: string } | null; supplier?: { id: string; name: string } | null;
 };
 type Range = '1' | '3' | '12' | 'all';
 
@@ -27,6 +27,7 @@ function rangeFrom(r: Range) {
 
 // Web ile aynı etiket: giriş/çıkış/transfer; carili hareketler tahsilat/ödeme
 function label(m: Movement) {
+  if (m.expenseCategory) return `Gider · ${m.expenseCategory}`;
   if (m.method === 'Para Girişi' || m.method === 'Para Çıkışı' || m.method === 'Transfer') return m.method;
   if (m.customer) return 'Tahsilat';
   if (m.supplier) return 'Ödeme';

@@ -73,13 +73,13 @@ test('yeni üründe beden yazılır; raporda hazır olmayanlar altta; hammaddede
   expect((await prisma.product.findUniqueOrThrow({ where: { id } })).sizes).toEqual(['S', 'M', 'L']);
 
   await page.goto('/raporlar');
-  await expect(page.getByTestId('report-list').locator('li')).toHaveCount(2);
+  await expect(page.getByTestId('report-list').locator('li')).toHaveCount(5);
   await expect(page.getByTestId('report-soon')).toBeVisible();
 
   await post(page, '/api/materials', { name: 'Kumaş', unit: 'metre', pricePerKg: 5, currency: 'TRY' });
   await page.goto('/materials');
   await expect(page.getByText('Kumaş')).toBeVisible();
-  await page.locator('main button', { hasText: /Ekle|Yeni/ }).first().click();
+  await page.getByTestId('material-add').click();
   await expect(page.locator('#mat-unit')).toHaveValue('metre');
 });
 

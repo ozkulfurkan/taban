@@ -103,6 +103,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
   const foreign = await rejectForeignRefs(user.companyId, { account: accountId });
   if (foreign) return foreign;
 
+  if (old.expenseCategory && !accountId) return NextResponse.json({ error: 'Giderde kasa ya da banka seçilmeli' }, { status: 400 });
   // Hesaplar arası transfer (iki kayıt) için yalnızca tarih ve açıklama değişir
   if (old.method === 'Transfer' && (Math.abs(amount - old.amount) > 0.001 || accountId !== old.accountId || originalAmount !== old.originalAmount)) {
     return NextResponse.json({ error: 'Hesaplar arası transferde yalnızca tarih ve açıklama değiştirilebilir. Tutarı değiştirmek için kaydı silip yeniden girin.' }, { status: 400 });

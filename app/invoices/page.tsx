@@ -2,6 +2,8 @@
 
 import { shownLine } from '@/lib/pack';
 import { useEffect, useState } from 'react';
+import DocTotalsRows, { linePrice } from '@/app/components/doc-totals-rows';
+import { saleTotalRows } from '@/lib/doc-totals-rows';
 import AppShell from '@/app/components/app-shell';
 import { useLanguage } from '@/lib/i18n/language-context';
 import { Plus, Loader2, Minus, ShoppingCart, User, Printer, Trash2, Search, AlertTriangle } from '@/app/components/icons';
@@ -246,7 +248,7 @@ export default function InvoicesPage() {
                                   <tr className="bg-white border-b border-ink-200">
                                     <th className="px-4 py-2 text-left text-xs font-semibold text-ink-600">Ürün</th>
                                     <th className="px-4 py-2 text-right text-xs font-semibold text-ink-600">Birim Fiyat</th>
-                                    <th className="px-4 py-2 text-right text-xs font-semibold text-ink-600">Tutar (KDV Dahil)</th>
+                                    <th className="px-4 py-2 text-right text-xs font-semibold text-ink-600">Tutar (KDV Hariç)</th>
                                   </tr>
                                 </thead>
                                 <tbody className="divide-y divide-ink-100 bg-white">
@@ -259,7 +261,7 @@ export default function InvoicesPage() {
                                         {item.description}
                                       </td>
                                       <td className="px-4 py-2.5 text-right text-ink-600">
-                                        {item.unitPrice.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                        {linePrice(item.unitPrice)}
                                       </td>
                                       <td className="px-4 py-2.5 text-right font-medium text-ink-800">
                                         {item.total.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -267,6 +269,7 @@ export default function InvoicesPage() {
                                     </tr>
                                   ))}
                                 </tbody>
+                                <DocTotalsRows rows={saleTotalRows(inv)} currency={inv.currency} pad="px-4" />
                               </table>
                             )}
 

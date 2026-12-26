@@ -121,6 +121,7 @@ model Company {
   payments                Payment[]
   warehouses Warehouse[]
   warehouseTransfers WarehouseTransfer[]
+  priceChanges       PriceChange[]
   products                Product[]
   accounts                Account[]
   cekler                  Cek[]
@@ -703,9 +704,12 @@ model Payment {
   date             DateTime
   method           String      @default("Nakit")
   notes            String?
+  /// Gider kategorisi (Kira, Elektrik…); yalnız carisiz kasa / banka çıkışında dolu (lib/expenses.ts)
+  expenseCategory  String?
   createdAt        DateTime    @default(now())
 
   @@index([companyId, date])
+  @@index([companyId, expenseCategory])
   @@index([customerId])
   @@index([supplierId])
   @@index([invoiceId])
@@ -2087,4 +2091,38 @@ model WarehouseTransferItem {
   @@index([transferId])
   @@index([productId])
   @@index([materialId])
+}
+
+/// Toplu fiyat değişikliği (geçmiş ve geri alma)
+model PriceChange {
+  id             String            @id @default(cuid())
+  companyId      String
+  company        Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userId         String?
+  userName       String?
+  /// Ör. "%10 artış, 0,50'ye yuvarlama"
+  summary        String
+  revertedAt     DateTime?
+  revertedByName String?
+  createdAt      DateTime          @default(now())
+  items          PriceChangeItem[]
+
+  @@index([companyId, createdAt])
+}
+
+model PriceChangeItem {
+  id           String      @id @default(cuid())
+  changeId     String
+  change       PriceChange @relation(fields: [changeId], references: [id], onDelete: Cascade)
+  /// "product" → Product.id, "customer" → CustomerProductPrice.id (bağ kurulmaz: kayıt silinse de geçmiş durur)
+  kind         String
+  targetId     String
+  name         String
+  customerName String?
+  currency     String
+  oldPrice     Float
+  newPrice     Float
+  reverted     Boolean     @default(false)
+
+  @@index([changeId])
 }

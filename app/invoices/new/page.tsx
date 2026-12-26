@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import AppShell from '@/app/components/app-shell';
@@ -14,7 +14,9 @@ import { ProformaFields, ProformaNote, useProformaForm } from '@/app/invoices/pr
 import SavedStrip from '@/app/components/saved-strip';
 import { CashCollectionFields, useCashCollection } from '@/app/invoices/cash-collection';
 import { fmtMoney } from '@/app/components/document-editor/shared';
-import { FileText, Printer } from '@/app/components/icons';
+import type { ShareDoc } from '@/app/components/share-doc';
+import { docText, pdfName } from '@/lib/doc-share-text';
+import { FileText } from '@/app/components/icons';
 import { copyInvoiceItems, copyNotice } from '@/lib/invoice-copy';
 
 // Yeni satış: ortak belge ekranı. Sipariş ya da portal "Satışa Çevir" ile
@@ -27,7 +29,7 @@ export default function NewInvoicePage() {
   return <NewInvoice key={round} cash={cash} last={last} onNext={s => { cash.reset(); setLast(s); setRound(r => r + 1); window.scrollTo({ top: 0 }); }} />;
 }
 
-type Saved = { id: string; text: string };
+type Saved = { id: string; text: string; share: ShareDoc };
 
 function NewInvoice({ cash, last, onNext }: { cash: ReturnType<typeof useCashCollection>; last: Saved | null; onNext: (s: Saved) => void }) {
   const { t } = useLanguage();
@@ -146,12 +148,13 @@ function NewInvoice({ cash, last, onNext }: { cash: ReturnType<typeof useCashCol
   }, [order, prefillProductId, prefillQuantity]);
 
   const setPfHead = pf.setHead, setCashCurrency = cash.setCurrency;
-  const onHead = useCallback((party: any | null, date: string) => { setPfHead(party, date); setCashCurrency(party?.currency ?? ''); }, [setPfHead, setCashCurrency]);
+  const partyRef = useRef<any>(null);
+  const onHead = useCallback((party: any | null, date: string) => { partyRef.current = party; setPfHead(party, date); setCashCurrency(party?.currency ?? ''); }, [setPfHead, setCashCurrency]);
   const ei = useEInvoiceChoice(false);
   const onSubmit = async (h: DocHeader, lines: DocLine[], _totals: unknown, andNew: boolean) => {
     if (asProforma) {
       const p = await saveProforma('POST', '/api/proformas', h, invoiceItemsPayload(lines), pf.payload());
-      return p.ok ? { ok: true as const, redirect: `/invoices/proforma/${p.id}` } : p;
+      return p.ok ? { ok: true as const, redirect: `/invoices/proforma/${p.id}?yeni=1` } : p;
     }
     const r = await saveInvoice('POST', '/api/invoices', h, invoiceItemsPayload(lines), { isReturn: false, collection: cash.payload(), ...(proformaId ? { proformaId } : {}) });
     if (!r.ok) return r;
@@ -161,7 +164,8 @@ function NewInvoice({ cash, last, onNext }: { cash: ReturnType<typeof useCashCol
       }).catch(() => {});
     }
     if (andNew) {
-      onNext({ id: r.id, text: [r.invoiceNo, `${fmtMoney(r.total ?? 0)} ${r.currency ?? h.currency}`, cash.on ? 'ödemesi alındı' : ''].filter(Boolean).join(' · ') });
+      onNext({ id: r.id, text: [r.invoiceNo, `${fmtMoney(r.total ?? 0)} ${r.currency ?? h.currency}`, cash.on ? 'ödemesi alındı' : ''].filter(Boolean).join(' · '),
+        share: { pdfUrl: `/api/invoices/${r.id}/pdf`, fileName: pdfName(r.invoiceNo), phone: partyRef.current?.phone, text: docText({ name: partyRef.current?.name, what: 'satış belgeniz', no: r.invoiceNo, total: r.total ?? 0, currency: r.currency ?? h.currency }) } });
       return { ok: true as const, redirect: null };
     }
     return { ok: true as const, redirect: ei.redirectFor(r.id) };
@@ -197,8 +201,8 @@ function NewInvoice({ cash, last, onNext }: { cash: ReturnType<typeof useCashCol
     <AppShell>
       {last && showLast && (
         <div className="mb-4">
-          <SavedStrip testId="sale-next-saved" title="Satış kaydedildi." detail={last.text} onClose={() => setShowLast(false)} actions={[
-            { label: 'Yazdır', icon: <Printer className="w-4 h-4" />, onClick: () => { window.open(`/api/invoices/${last.id}/pdf`, '_blank', 'noopener'); } },
+          <SavedStrip testId="sale-next-saved" title="Satış kaydedildi." detail={last.text} onClose={() => setShowLast(false)} share={last.share}
+            onPrint={() => { window.open(`/api/invoices/${last.id}/pdf`, '_blank', 'noopener'); }} actions={[
             { label: 'Satışı aç', icon: <FileText className="w-4 h-4" />, href: `/invoices/${last.id}`, testId: 'sale-next-open' },
           ]} />
         </div>

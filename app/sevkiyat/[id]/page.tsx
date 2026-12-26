@@ -5,6 +5,8 @@ import { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import AppShell from '@/app/components/app-shell';
+import SavedStrip from '@/app/components/saved-strip';
+import { docText } from '@/lib/doc-share-text';
 import BackLink from '@/app/components/back-link';
 import { CheckCircle, Loader2, Truck, AlertTriangle, Edit2, Trash2, Send } from '@/app/components/icons';
 import { DispatchPreview } from '@/app/components/dispatch-preview';
@@ -24,7 +26,8 @@ function Detail() {
   const [d, setD] = useState<any>(null);
   const [prices, setPrices] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(sp.get('uyari') ? { ok: false, text: `Fiş kaydedildi ama hesaba işlenemedi: ${sp.get('uyari')}` } : sp.get('yeni') ? { ok: true, text: 'Sevk fişi kaydedildi.' } : sp.get('duzenlendi') ? { ok: true, text: 'Sevk fişi güncellendi.' } : null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(sp.get('uyari') ? { ok: false, text: `Fiş kaydedildi ama hesaba işlenemedi: ${sp.get('uyari')}` } : sp.get('duzenlendi') ? { ok: true, text: 'Sevk fişi güncellendi.' } : null);
+  const [justSaved, setJustSaved] = useState(sp.get('yeni') === '1');
   // C-2: yeni kaydedilen fişte önizleme kendiliğinden açılır
   const [preview, setPreview] = useState(sp.get('yazdir') === '1');
   const load = useCallback(() => { fetch(`/api/dispatches/${id}`).then(r => r.json()).then(setD).catch(() => setD({ error: true })); }, [id]);
@@ -80,6 +83,11 @@ function Detail() {
           </div>
         </div>
       </div>
+      {justSaved && (
+        <SavedStrip testId="dispatch-saved" title="Sevk fişi kaydedildi." detail={`${d.no} · ${qtyTotalText(d.lines ?? [])}`} onClose={() => setJustSaved(false)} onPrint={() => setPreview(true)}
+          share={{ phone: d.customer?.phone, text: docText({ name: d.customer?.name, what: 'sevkiyatınız', no: d.no, lines: (d.lines ?? []).map((l: any) => `${[l.code, l.name, l.color].filter(Boolean).join(' ')}: ${formatQty(l.qty, l.unit)}`) }) }}
+          actions={[{ label: 'Yeni sevk fişi', icon: <Truck className="w-4 h-4" />, testId: 'dispatch-saved-new', href: '/sevkiyat/yeni', primary: true }]} />
+      )}
       {msg && <div role="status" className={`rounded-lg px-3 py-2.5 text-sm flex items-start gap-2 ${msg.ok ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-amber-50 text-amber-900 border border-amber-200'}`}>
         {msg.ok ? <CheckCircle className="w-4 h-4 mt-0.5" /> : <AlertTriangle className="w-4 h-4 mt-0.5" />}{msg.text}</div>}
 

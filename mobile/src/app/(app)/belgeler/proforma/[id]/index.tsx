@@ -17,7 +17,7 @@ const TONE = { OPEN: 'neutral', EXPIRED: 'warning', CONVERTED: 'success' } as co
 
 // Proforma detayı: PDF (Türkçe / İngilizce) paylaşma, e-postalama, satışa çevirme
 export default function ProformaScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, yeni } = useLocalSearchParams<{ id: string; yeni?: string }>();
   const canWrite = useCanWrite();
   const q = useApi<ProformaDetail>(`/api/proformas/${id}`);
   const [sharing, setSharing] = useState(false);
@@ -63,7 +63,8 @@ export default function ProformaScreen() {
               </Card>
             </>
           ),
-          sharePdf: () => share(p.language === 'en' ? 'en' : 'tr'),
+          pdfPath: `/api/proformas/${p.id}/pdf?lang=${p.language === 'en' ? 'en' : 'tr'}`,
+          justSaved: yeni ? 'Proforma kaydedildi' : null,
           manage: p.invoice ? undefined : { editHref: `/belgeler/proforma/${p.id}/duzenle`, deletePath: `/api/proformas/${p.id}`, deleteNote: 'Bakiye ve stok etkilenmez.' },
           actions: (
             <View style={{ flexDirection: 'row', gap: 8 }}>

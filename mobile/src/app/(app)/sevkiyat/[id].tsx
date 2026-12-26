@@ -157,8 +157,9 @@ export default function SevkFisi() {
 
       <Sheet visible={printOpen} onClose={() => setPrintOpen(false)} title="Sevk fişi kaydedildi" description={`${d.no} · ${d.customer?.name ?? ''}`}
         actions={[
+          { label: 'WhatsApp’tan gönder', icon: 'share', onPress: () => { void run(() => shareDispatchPdf(d), 'PDF oluşturulamadı'); }, testID: 'sv-pdf-now' },
           { label: 'Yazdır', icon: 'doc', onPress: () => { void run(() => printDispatch(d), 'Yazdırılamadı'); }, testID: 'sv-print-now' },
-          { label: 'PDF paylaş', icon: 'pdf', onPress: () => { void run(() => shareDispatchPdf(d), 'PDF oluşturulamadı'); }, testID: 'sv-pdf-now' },
+          
         ]} />
     </>
   );

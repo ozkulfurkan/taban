@@ -612,7 +612,7 @@ export async function dispatchPrintData(user: User, id: string) {
   const d = await prisma.dispatch.findFirst({
     where: { id, companyId: user.companyId },
     include: {
-      customer: { select: { name: true, address: true, taxId: true, isForeign: true, city: true, country: true, email: true } },
+      customer: { select: { name: true, address: true, taxId: true, isForeign: true, city: true, country: true, email: true, phone: true } },
       company: { select: { name: true, address: true, phone: true, taxId: true } },
       invoice: { select: { id: true, invoiceNo: true, edocument: { select: { status: true, documentNo: true } } } },
       shipments: { select: { orderId: true, order: { select: { orderNo: true } } } },
@@ -622,7 +622,9 @@ export async function dispatchPrintData(user: User, id: string) {
   if (!d) return null;
   const pricing = canPrice(user);
   const lines = ((Array.isArray(d.lines) ? d.lines : []) as DispatchLine[]).map(l => (pricing ? l : { ...l, unitPrice: null, priceSource: null }));
-  return { ...d, lines, subtotal: pricing ? d.subtotal : null, total: pricing ? d.total : null, canPrice: pricing, left: await dispatchLeft(d.id) };
+  // Telefon yalnız fiyat gören kullanıcıya (nakliyeci cari bilgisi görmez)
+  const customer = d.customer && !pricing ? { ...d.customer, phone: null } : d.customer;
+  return { ...d, customer, lines, subtotal: pricing ? d.subtotal : null, total: pricing ? d.total : null, canPrice: pricing, left: await dispatchLeft(d.id) };
 }
 
 /**

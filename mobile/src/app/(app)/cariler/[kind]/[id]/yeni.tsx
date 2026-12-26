@@ -11,7 +11,7 @@ export default function PartyNewDocument() {
     <NewDocument
       kind={parseDocKind(doc, supplier ? 'purchase' : 'sale')}
       initialPartyId={id}
-      onSaved={d => router.replace(d.proforma ? `/belgeler/proforma/${d.id}` : `/cariler/${d.purchase ? 'alis' : 'satis'}/${d.id}`)}
+      onSaved={d => router.replace(d.proforma ? `/belgeler/proforma/${d.id}?yeni=1` : `/cariler/${d.purchase ? 'alis' : 'satis'}/${d.id}?yeni=1`)}
     />
   );
 }

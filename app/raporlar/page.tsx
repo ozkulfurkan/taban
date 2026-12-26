@@ -4,6 +4,7 @@ import Link from 'next/link';
 import AppShell from '@/app/components/app-shell';
 import { BarChart3 } from '@/app/components/icons';
 import { useSession } from 'next-auth/react';
+import { canSeePage } from '@/lib/access';
 import { reportsFor } from '@/lib/reports/registry';
 
 // Raporlar: rapor kartları (lib/reports/registry.ts). Yeni raporlar buraya eklenir.
@@ -11,7 +12,7 @@ export default function ReportsPage() {
   const { data: session } = useSession() || {};
   const user = session?.user as any;
   const all = reportsFor(user?.companyType, user?.disabledModules);
-  const ready = all.filter(r => r.status === 'ready'), soon = all.filter(r => r.status === 'soon');
+  const ready = all.filter(r => r.status === 'ready' && canSeePage(user, r.href ?? '')), soon = all.filter(r => r.status === 'soon');
   return (
     <AppShell>
       <div className="space-y-5">

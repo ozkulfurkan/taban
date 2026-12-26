@@ -5,6 +5,7 @@ import { useSession } from 'next-auth/react';
 import AppShell from '@/app/components/app-shell';
 import { LinkRequests } from '@/app/components/network';
 import { useLanguage } from '@/lib/i18n/language-context';
+import { canSeePage } from '@/lib/access';
 import { formatDate } from '@/lib/time';
 import {
   TrendingUp, TrendingDown, BarChart2, DollarSign,
@@ -78,6 +79,8 @@ function saveLayout(layout: LayoutState) {
 // ── Widget content components (no outer card) ──────────────────────────────
 
 function KpiContent({ data }: { data: any }) {
+  const { data: session } = useSession() || {};
+  const canOverdue = canSeePage(session?.user as any, '/geciken-alacaklar');
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 p-4">
       {[
@@ -93,6 +96,7 @@ function KpiContent({ data }: { data: any }) {
           </div>
           <FitText className={`mt-3 font-display text-[1.65rem] leading-none tabular-nums ${k.accent ? 'text-white' : 'text-ink-900'}`}>{k.value}</FitText>
           <p className={`text-xs mt-1.5 ${k.accent ? 'text-white/65' : 'text-ink-500'}`}>{k.unit}</p>
+          {k.accent && canOverdue && <Link href="/geciken-alacaklar" data-testid="dashboard-overdue" className="inline-block mt-1.5 text-xs font-medium text-white underline underline-offset-2">Gecikenler →</Link>}
         </div>
       ))}
       <MonthlyQty data={data?.monthlyQtyByUnit} />

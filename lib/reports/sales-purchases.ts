@@ -33,7 +33,7 @@ const n = (v: unknown) => (v == null ? 0 : Number(v));
 const pct = (cur: number, prev: number) => (Math.abs(prev) < 1e-9 ? null : round2(((cur - prev) / Math.abs(prev)) * 100));
 
 /** Satış ya da alış kalemleri: her kalem bir satır; tutar/miktar işaretli, kur ve hedef döviz karşılığı hesaplı */
-function linesSql(companyId: string, p: ReportParams, range: { from: string; to: string }, docIds: string[] | null) {
+export function linesSql(companyId: string, p: ReportParams, range: { from: string; to: string }, docIds: string[] | null) {
   const start = parseDateInput(range.from)!;
   const end = parseDateEndOfDay(range.to)!;
   const f: Prisma.Sql[] = [];
@@ -61,7 +61,7 @@ function linesSql(companyId: string, p: ReportParams, range: { from: string; to:
         p.code AS item_code, COALESCE(p.name, ii.description) AS item_name, p."categoryId" AS item_cat_id,
         (CASE WHEN ii."productId" IS NULL THEN 'Serbest kalem' ELSE pc.name END) AS item_cat_name,
         lower(trim(COALESCE(ii.unit, p.unit, ''))) AS raw_unit,
-        ABS(ii.quantity) AS qty_abs, ABS(ii.total) AS net_abs, COALESCE(inv."vatRate", 0) AS vat_rate
+        ABS(ii.quantity) AS qty_abs, ABS(ii.total) AS net_abs, COALESCE(inv."vatRate", 0) AS vat_rate, ii."partVariantsData" AS variants
       FROM "InvoiceItem" ii
       JOIN "Invoice" inv ON inv.id = ii."invoiceId"
       JOIN "Customer" c ON c.id = inv."customerId"

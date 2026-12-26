@@ -13,6 +13,7 @@ export type AccessUser = {
 export const PAGE_KEYS: Array<[string, string | string[]]> = [
   ['/dashboard', 'dashboard'],
   ['/customers', 'customers'],
+  ['/geciken-alacaklar', 'customers'],
   ['/suppliers', 'suppliers'],
   // Verilen (hammadde) siparişleri: tedarikçi izni ya da yalnız "Hammadde siparişi ver" izni
   ['/verilen-siparisler', ['suppliers', 'material-orders']],
@@ -22,6 +23,8 @@ export const PAGE_KEYS: Array<[string, string | string[]]> = [
   ['/products', 'products'],
   ['/materials', 'materials'],
   ['/accounts', 'accounts'],
+  // Giderler kasadan çıkar: Hesaplarım izni
+  ['/giderler', 'accounts'],
   ['/cek-portfolyo', 'cek-portfolyo'],
   // Makbuzlar (tahsilat / tediye / çek iade): çek portföyü ya da cari izni
   ['/makbuzlar', ['cek-portfolyo', 'customers', 'suppliers', 'payments']],
@@ -39,6 +42,8 @@ export const PAGE_KEYS: Array<[string, string | string[]]> = [
   ['/samples', ['samples', 'orders']],
   // Raporlar (satış ve alış tutarları): firma yöneticisi ya da "Raporlar" izni
   ['/raporlar', 'reports'],
+  // Muhasebeciye ay sonu dosyası: yalnız indirilir
+  ['/muhasebe', 'accountant'],
 ];
 
 // API öneki → izin anahtarı. Sadece hassas ve başka modüllerin
@@ -56,7 +61,13 @@ const API_PAGE_KEYS: Array<[string, string | string[]]> = [
   // Sevk fişi: Sevkiyat ekranı (nakliyeci) ve sipariş detayındaki sevkiyat (Siparişler izni)
   ['/api/dispatches', ['sevkiyat', 'orders']],
   ['/api/reports', 'reports'],
+  // Geciken alacaklar: tüm müşterilerin borcu
+  ['/api/overdue', 'customers'],
+  ['/api/expenses', 'accounts'],
+  ['/api/accountant', 'accountant'],
   ['/api/product-costs', 'products'],
+  // Toplu fiyat değişikliği
+  ['/api/price-changes', 'products'],
   // Depo listesi (/api/warehouses GET) satış ve alış ekranlarında da kullanılır; ayrıntı ve taşıma ürün / hammadde izni ister
   ['/api/warehouses/', ['products', 'materials']],
   ['/api/depo-tasima', ['products', 'materials']],
@@ -112,11 +123,11 @@ function pageKeysFor(pathname: string): string[] | null {
 }
 
 /**
- * Kısıtlı profil: yalnız "Gelen siparişleri görüntüle", "Hammadde siparişi ver" ve/veya "Sevkiyat" izni olan
- * personel (usta, nakliyeci). Bu kullanıcılar yalnız aşağıdaki sayfa ve API'lere girer; fiyat, cari ve kasa
+ * Kısıtlı profil: yalnız "Gelen siparişleri görüntüle", "Hammadde siparişi ver", "Sevkiyat" ve/veya "Muhasebeci dosyası"
+ * izni olan kullanıcı (usta, nakliyeci, dış muhasebeci). Bu kullanıcılar yalnız aşağıdaki sayfa ve API'lere girer; fiyat, cari ve kasa
  * bilgisi taşıyan diğer uçlar (satışlar, ödemeler, cari detay…) kapalıdır.
  */
-export const RESTRICTED_KEYS = ['orders-view', 'material-orders', 'sevkiyat', 'orders-hide-customer'] as const;
+export const RESTRICTED_KEYS = ['orders-view', 'material-orders', 'sevkiyat', 'orders-hide-customer', 'accountant'] as const;
 export function isRestricted(user: AccessUser | null | undefined) {
   const pages = user?.allowedPages ?? [];
   return !!user && user.type !== 'portal' && !hasFullAccess(user) && pages.length > 0
@@ -142,6 +153,7 @@ const RESTRICTED_API_BY_KEY: Record<string, RestrictedRule[]> = {
   ],
   // Yalnız bir seçenek (siparişlerde müşteri adı gizli); kendi başına API açmaz
   'orders-hide-customer': [],
+  accountant: [{ prefix: '/api/accountant', read: true }],
   sevkiyat: [
     { prefix: '/api/dispatches' }, { prefix: '/api/print-settings', read: true },
     // Sevk formu: yalnız müşteri adları (bakiye yok) ve ürün listesi

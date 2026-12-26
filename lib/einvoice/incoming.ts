@@ -27,10 +27,18 @@ export class IncomingError extends Error {
 
 type Row = {
   uuid: string; documentNo: string; issueDate: Date | null; senderTaxId: string | null; senderName: string | null;
-  currency: string; payable: number; taxTotal: number; profile: string | null; typeCode: string | null;
+  currency: string; payable: number; taxTotal: number | null; profile: string | null; typeCode: string | null;
 };
 
-async function upsertIncoming(companyId: string, kind: 'EFATURA' | 'EIRSALIYE', list: Row[]) {
+/** Faturanın belge düzeyi vergi toplamı (kalem ve tevkifat toplamları sayılmaz); okunamazsa null */
+export function ublTaxTotal(xml: string): number | null {
+  const head = xml.replace(/<(?:\w+:)?(InvoiceLine|WithholdingTaxTotal)[\s>][\s\S]*?<\/(?:\w+:)?\1>/g, '');
+  const m = head.match(/<(?:\w+:)?TaxTotal>\s*<(?:\w+:)?TaxAmount[^>]*>\s*([\d.]+)\s*</);
+  return m ? Number(m[1]) : null;
+}
+
+/** `readXml`: listesinde vergi toplamı olmayan entegratörde yeni faturanın XML'i */
+async function upsertIncoming(companyId: string, kind: 'EFATURA' | 'EIRSALIYE', list: Row[], readXml?: (uuid: string) => Promise<Buffer>) {
   let created = 0;
   for (const it of list) {
     const data = {
@@ -40,7 +48,7 @@ async function upsertIncoming(companyId: string, kind: 'EFATURA' | 'EIRSALIYE', 
       senderName: it.senderName,
       currency: it.currency || 'TRY',
       payable: it.payable,
-      taxTotal: it.taxTotal,
+      ...(it.taxTotal === null ? {} : { taxTotal: it.taxTotal }),
       profile: it.profile,
       typeCode: it.typeCode,
       fetchedAt: new Date(),
@@ -49,8 +57,18 @@ async function upsertIncoming(companyId: string, kind: 'EFATURA' | 'EIRSALIYE', 
     if (existing) {
       await prisma.incomingDocument.update({ where: { id: existing.id }, data });
     } else {
+      let taxTotal = it.taxTotal;
+      if (taxTotal === null) {
+        // KDV'siz kaydedilmesin: okunamayan fatura sonraki eşitlemede yeniden denenir
+        try {
+          taxTotal = readXml ? ublTaxTotal((await readXml(it.uuid)).toString('utf8')) : 0;
+        } catch (e) {
+          if (!(e instanceof EInvoiceError)) throw e;
+        }
+        if (taxTotal === null) { console.error('incoming tax', it.uuid); continue; }
+      }
       try {
-        await prisma.incomingDocument.create({ data: { companyId, kind, uuid: it.uuid, ...data } });
+        await prisma.incomingDocument.create({ data: { companyId, kind, uuid: it.uuid, ...data, taxTotal } });
         created++;
       } catch (e: any) {
         if (e?.code !== 'P2002') throw e; // aynı anda iki eşitleme
@@ -58,6 +76,13 @@ async function upsertIncoming(companyId: string, kind: 'EFATURA' | 'EIRSALIYE', 
     }
   }
   return created;
+}
+
+/** Yalnız verilen aralığın gelen faturaları (muhasebeci dosyası: eski bir ay da istenebilir) */
+export async function syncIncomingInvoices(companyId: string, settings: any, start: Date, end: Date) {
+  const provider = getProvider(settings);
+  const list = await provider.incoming(start, end);
+  return { fetched: list.length, created: await upsertIncoming(companyId, 'EFATURA', list, (id) => provider.incomingXml(id)) };
 }
 
 /**
@@ -70,7 +95,7 @@ export async function syncIncoming(companyId: string, settings: any, days = DEFA
   const start = new Date(end.getTime() - days * 86400000);
   const provider = getProvider(settings);
   const list = await provider.incoming(start, end);
-  const created = await upsertIncoming(companyId, 'EFATURA', list);
+  const created = await upsertIncoming(companyId, 'EFATURA', list, (id) => provider.incomingXml(id));
   let despatches = 0, despatchesCreated = 0, despatchError: string | null = null;
   try {
     // İrsaliye listesi en çok 90 günlük aralık kabul eder

@@ -1,17 +1,19 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { router, type Href } from 'expo-router';
 import { useState, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { api } from '@/core/api';
-import { useAuth, useCanDelete, useCanWrite } from '@/core/auth';
+import { useCanDelete, useCanWrite } from '@/core/auth';
 import { confirm, notify } from '@/core/dialog';
 import { GIB_DELETE_CONFIRM } from '@/core/einvoice';
-import { shareDocumentPdf, type PdfDoc } from '@/core/document-pdf';
+import type { PdfDoc } from '@/core/doc-view';
+import { printRemotePdf, shareRemotePdf } from '@/core/remote-pdf';
 import { formatDate, money } from '@/core/format';
 import { sizeSummary } from '@/core/portal';
 import { sizeWord } from '@shared/sizes';
 import { useTheme } from '@/hooks/use-theme';
+import { Icon } from './icon';
 import { Sheet, type SheetAction } from './sheet';
 import { Badge, Button, Card, Screen, Section, T } from './ui';
 
@@ -38,8 +40,10 @@ export type DocView = Omit<PdfDoc, 'lines'> & {
    * locked: e-Belgesi gönderilmiş satış; düzenlenemez, yalnız yönetici "GİB portalında sildim" onayıyla siler (G-28b).
    */
   manage?: { editHref: Href; deletePath: string; locked?: boolean; /** Silme sorusundaki açıklama; verilmezse stok ve bakiye uyarısı */ deleteNote?: string };
-  /** Sunucuda üretilen PDF (proforma); verilmezse PDF telefonda hazırlanır */
-  sharePdf?: () => Promise<void>;
+  /** Sunucuda üretilen PDF (satış, alış, proforma): paylaşılır ve yazdırılır */
+  pdfPath: string;
+  /** Yeni kaydedildiyse (?yeni=1) en üstte gönder / yazdır kutusu */
+  justSaved?: string | null;
   /** Cari kartının altına eklenen kart (örn. e-Belge) */
   extra?: ReactNode;
   /** "Diğer işlemler" menüsüne eklenen satırlar (e-posta, kopyala…) */
@@ -53,11 +57,10 @@ export type DocView = Omit<PdfDoc, 'lines'> & {
 /** Satış, iade ve alış belgelerinin ortak detay görünümü */
 export function DocumentView({ doc, refreshing, onRefresh }: { doc: DocView; refreshing?: boolean; onRefresh?: () => void }) {
   const c = useTheme();
-  const { user } = useAuth();
   const canWrite = useCanWrite();
   const canDelete = useCanDelete();
-  const [busy, setBusy] = useState(false);
-  const companyName = user?.type === 'staff' ? user.companyName : null;
+  const [busy, setBusy] = useState<'share' | 'print' | null>(null);
+  const [savedOpen, setSavedOpen] = useState(true);
 
   const [deleting, setDeleting] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -83,11 +86,12 @@ export function DocumentView({ doc, refreshing, onRefresh }: { doc: DocView; ref
     }
   };
 
-  const pdf = async () => {
-    setBusy(true);
-    try { await (doc.sharePdf ? doc.sharePdf() : shareDocumentPdf({ ...doc, companyName })); }
-    catch (e: any) { notify('PDF oluşturulamadı', e?.message || ''); }
-    finally { setBusy(false); }
+  const PDF_FAILED = 'Bağlantınızı kontrol edip yeniden deneyin.';
+  const pdf = async (how: 'share' | 'print') => {
+    setBusy(how);
+    try { await (how === 'print' ? printRemotePdf : shareRemotePdf)(doc.pdfPath, doc.number, PDF_FAILED); }
+    catch (e: any) { notify('PDF alınamadı', e?.message || ''); }
+    finally { setBusy(null); }
   };
 
   // iOS kapanan menünün üstünde ikinci pencere açamaz: işlem menü kapandıktan sonra başlar
@@ -100,6 +104,18 @@ export function DocumentView({ doc, refreshing, onRefresh }: { doc: DocView; ref
 
   return (
     <Screen refreshing={refreshing} onRefresh={onRefresh}>
+      {doc.justSaved && savedOpen ? (
+        <Card style={{ backgroundColor: c.successSoft, borderColor: c.successSoft }} testID="doc-saved">
+          <View style={styles.between}>
+            <T style={{ fontWeight: '700', flex: 1 }} color={c.success}>{doc.justSaved}</T>
+            <Pressable onPress={() => setSavedOpen(false)} hitSlop={12} accessibilityRole="button" accessibilityLabel="Kapat" testID="doc-saved-close"><Icon name="close" color={c.success} /></Pressable>
+          </View>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Button title="WhatsApp’tan gönder" icon="share" onPress={() => { void pdf('share'); }} loading={busy === 'share'} disabled={!!busy} style={{ flex: 2.1, paddingHorizontal: 8 }} testID="doc-saved-share" />
+            <Button title="Yazdır" icon="doc" variant="secondary" onPress={() => { void pdf('print'); }} loading={busy === 'print'} disabled={!!busy} style={{ flex: 1, paddingHorizontal: 8 }} testID="doc-saved-print" />
+          </View>
+        </Card>
+      ) : null}
       <Card style={{ backgroundColor: c.strong, borderColor: c.strong }}>
         <View style={styles.between}>
           <T variant="small" color={c.strongText} style={{ opacity: 0.8 }}>{doc.title}</T>
@@ -163,7 +179,7 @@ export function DocumentView({ doc, refreshing, onRefresh }: { doc: DocView; ref
       {doc.notes ? <T variant="small">Not: {doc.notes}</T> : null}
 
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Button title="PDF paylaş" icon="pdf" variant="secondary" onPress={pdf} loading={busy} style={{ flex: 1 }} />
+        <Button title="PDF paylaş" icon="pdf" variant="secondary" onPress={() => { void pdf('share'); }} loading={busy === 'share'} disabled={!!busy} style={{ flex: 1 }} />
         {canWrite && doc.manage && !doc.manage.locked ? (
           <Button title="Düzenle" icon="edit" variant="secondary" onPress={() => router.push(doc.manage!.editHref)} style={{ flex: 1 }} testID="doc-edit" />
         ) : null}

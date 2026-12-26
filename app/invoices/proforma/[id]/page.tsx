@@ -5,10 +5,12 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import AppShell from '@/app/components/app-shell';
+import SavedStrip, { useJustSaved } from '@/app/components/saved-strip';
+import { docText, pdfName } from '@/lib/doc-share-text';
 import BackLink from '@/app/components/back-link';
 import DocMailButton from '@/app/components/doc-mail-button';
 import Modal from '@/app/components/modal';
-import { ArrowRight, FileDown, Loader2, Pencil, Trash2 } from '@/app/components/icons';
+import { ArrowRight, FileDown, Loader2, Pencil, Plus, Trash2 } from '@/app/components/icons';
 import { formatDate } from '@/lib/time';
 import { formatQty } from '@/lib/order-units';
 import { proformaSizes, type ProformaItem } from '@/lib/proforma';
@@ -21,6 +23,7 @@ export default function ProformaDetailPage() {
   const id = String(useParams()?.id ?? '');
   const router = useRouter();
   const [p, setP] = useState<any>(null);
+  const [justSaved, closeSaved] = useJustSaved();
   const [error, setError] = useState('');
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -46,6 +49,12 @@ export default function ProformaDetailPage() {
   return (
     <AppShell>
       <div className="space-y-4">
+        {justSaved && (
+          <SavedStrip testId="proforma-saved" onClose={closeSaved} title="Proforma kaydedildi." detail={`${p.no} · ${money(p.total)} ${p.currency}`}
+            onPrint={() => window.open(`/api/proformas/${p.id}/pdf?lang=${p.language}`, '_blank', 'noopener')}
+            share={{ pdfUrl: `/api/proformas/${p.id}/pdf?lang=${p.language}`, fileName: pdfName(p.no), phone: p.customer?.phone, text: docText({ name: p.customer?.name, what: 'proforma faturanız', no: p.no, total: p.total, currency: p.currency, lang: p.language }) }}
+            actions={[{ label: 'Yeni proforma', icon: <Plus className="w-4 h-4" />, testId: 'proforma-saved-new', href: `/invoices/new?customerId=${p.customerId}&proforma=1`, primary: true }]} />
+        )}
         <BackLink href={`/customers/${p.customerId}`} prefix="Müşteri" label={p.customer?.name ?? ''} />
         {error && <p role="alert" className="bg-red-50 border border-red-200 text-red-700 rounded-lg px-3 py-2.5 text-sm">{error}</p>}
         <div className="flex flex-wrap items-center gap-3">

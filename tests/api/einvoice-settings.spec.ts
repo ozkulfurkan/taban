@@ -147,3 +147,19 @@ test('Uyumsoft: entegratör seçimi saklanır; firma kodu istenmez, kullanıcı 
   expect(back.integrator).toMatchObject({ provider: 'n11faturam', username: 'wsadminuser', configured: true });
   expect(back.integrator.serviceUrl).toContain('n11faturam.com');
 });
+
+test('diğer entegratörler: API anahtarlıda kullanıcı adı istenmez, SOAP olanlarda zorunlu', async () => {
+  const put = (integrator: object) => B.owner.put('/api/settings/einvoice', { data: { integrator } });
+  for (const provider of ['nilvera', 'nes']) {
+    const r = await put({ provider, password: `anahtar-${RUN}` });
+    expect(r.status(), await r.text()).toBe(200);
+    expect((await r.json()).integrator).toMatchObject({ provider, configured: true });
+  }
+  for (const provider of ['izibiz', 'qnb', 'edm']) {
+    expect((await put({ provider, username: '', password: PASSWORD })).status()).toBe(400);
+    const r = await put({ provider, username: `u-${RUN}`, password: PASSWORD });
+    expect(r.status(), await r.text()).toBe(200);
+    expect((await r.json()).integrator).toMatchObject({ provider, username: `u-${RUN}`, configured: true });
+  }
+  expect((await put({ provider: 'n11faturam', password: 'y', corporateCode: 'TST01' })).status()).toBe(200);
+});

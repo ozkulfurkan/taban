@@ -6,14 +6,16 @@ import { translations } from '../../lib/i18n/translations';
 
 const hrefs = (u: NavUser) => { const n = buildNav(u); return navLinks([...n.main, ...n.footer]).map(l => l.href).sort(); };
 const COMMON = ['/dashboard', '/customers', '/suppliers', '/invoices', '/purchases', '/purchases/incoming', '/raporlar', '/orders', '/sevkiyat',
-  '/verilen-siparisler', '/samples', '/products', '/accounts', '/cek-portfolyo', '/makbuzlar', '/personnel', '/settings'];
+  '/verilen-siparisler', '/samples', '/products', '/accounts', '/giderler', '/geciken-alacaklar', '/cek-portfolyo', '/makbuzlar', '/muhasebe', '/personnel', '/settings'];
 const PRODUCER = ['/maliyet', '/materials', '/subcontractors', '/subcontractor-orders'];
 const MANAGER = ['/portal-admin', '/settings/efatura', '/settings/users'];
 const owner: NavUser = { role: 'COMPANY_OWNER' };
 
-test('firma, hammaddeci ve ADMIN eski menüdeki her sayfayı görür', () => {
+test('firma, hammaddeci ve ADMIN eski menüdeki her sayfayı görür; hammaddeci Hammaddeler’i de', () => {
   assert.deepEqual(hrefs(owner), [...COMMON, ...PRODUCER, ...MANAGER].sort());
-  assert.deepEqual(hrefs({ ...owner, companyType: 'MATERIAL_SUPPLIER' }), [...COMMON, '/hesaplayici', ...MANAGER].sort());
+  assert.deepEqual(hrefs({ ...owner, companyType: 'MATERIAL_SUPPLIER' }), [...COMMON, '/hesaplayici', '/materials', ...MANAGER].sort());
+  const group = buildNav({ ...owner, companyType: 'MATERIAL_SUPPLIER' }).main.find(i => i.type === 'group' && i.key === 'production');
+  assert.deepEqual(group?.type === 'group' && group.links.map(l => l.href), ['/products', '/materials', '/hesaplayici']);
   assert.deepEqual(hrefs({ role: 'ADMIN' }), [...COMMON, ...PRODUCER, ...MANAGER, '/logs', '/admin', '/admin/destek'].sort());
 });
 

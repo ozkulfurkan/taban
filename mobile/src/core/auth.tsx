@@ -124,7 +124,7 @@ export function useCanSee(page: string) {
 }
 
 // Kısıtlı profil (usta, nakliyeci): web lib/access.ts RESTRICTED_KEYS ile aynı. Bu kullanıcılar yalnız kendi ekranlarını görür.
-const RESTRICTED_KEYS = ['orders-view', 'material-orders', 'sevkiyat'];
+const RESTRICTED_KEYS = ['orders-view', 'material-orders', 'sevkiyat', 'accountant'];
 
 /** Siparişler ekranında ne görülür / yapılır (web lib/access.ts canEditOrders ve kısıtlı profil kurallarıyla aynı) */
 export function useOrderAccess() {

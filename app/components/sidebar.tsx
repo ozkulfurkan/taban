@@ -9,7 +9,7 @@ import { usePathname } from 'next/navigation';
 import {
   LayoutDashboard, Settings, Shield, Menu, X, ChevronLeft, ChevronRight,
   Users, Truck, BoxIcon, Receipt, Package, Landmark, ScrollText, ShoppingCart, Wallet,
-  UserCog, Calculator, Globe, Factory, ClipboardList, UserCheck, LifeBuoy, LogOut, Send, BarChart3, PackageOpen, FileCheck
+  UserCog, Calculator, Globe, Factory, ClipboardList, UserCheck, LifeBuoy, LogOut, Send, BarChart3, PackageOpen, FileCheck, Clock, Download
 } from '@/app/components/icons';
 import { useEffect, useId, useRef, useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
@@ -24,7 +24,7 @@ const LINK_ICONS: Record<string, any> = {
   '/dashboard': LayoutDashboard, '/customers': Users, '/invoices': Receipt, '/orders': ClipboardList, '/sevkiyat': Truck,
   '/samples': PackageOpen, '/portal-admin': Globe, '/suppliers': Truck, '/purchases': ShoppingCart, '/purchases/incoming': FileCheck,
   '/verilen-siparisler': Send, '/products': BoxIcon, '/hesaplayici': Calculator, '/materials': Package, '/maliyet': Calculator,
-  '/subcontractors': Factory, '/subcontractor-orders': Factory, '/accounts': Landmark, '/cek-portfolyo': ScrollText, '/makbuzlar': FileCheck,
+  '/subcontractors': Factory, '/subcontractor-orders': Factory, '/accounts': Landmark, '/geciken-alacaklar': Clock, '/giderler': Wallet, '/cek-portfolyo': ScrollText, '/makbuzlar': FileCheck, '/muhasebe': Download,
   '/personnel': UserCheck, '/raporlar': BarChart3, '/settings': Settings, '/settings/efatura': FileCheck, '/settings/users': UserCog,
   '/logs': ClipboardList, '/admin/destek': LifeBuoy, '/admin': Shield,
 };

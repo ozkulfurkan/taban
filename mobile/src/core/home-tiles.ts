@@ -29,7 +29,9 @@ export const HOME_GROUPS: TileGroup[] = [
   ] },
   { title: 'Finans', tiles: [
     { label: 'Kasa & Banka', icon: 'bank', href: '/hesaplar', tone: 'success', testID: 'home-accounts' },
+    { label: 'Giderler', icon: 'wallet', href: '/hesaplar/giderler', tone: 'success', page: 'accounts', testID: 'home-expenses' },
     { label: 'Çekler', icon: 'cheque', href: '/cekler', tone: 'success', module: 'cek', testID: 'home-cekler' },
+    { label: 'Gecikenler', icon: 'alert', href: '/raporlar/gecikenler', tone: 'success', page: 'customers', testID: 'home-overdue' },
     { label: 'Raporlar', icon: 'chart', href: '/raporlar', tone: 'success', page: 'dashboard', module: 'raporlar', testID: 'home-reports' },
   ] },
   { title: 'Ürün ve üretim', tiles: [
