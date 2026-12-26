@@ -49,6 +49,16 @@ function summarize(rows: StatementRow[]): StatementResult {
   };
 }
 
+/** Seçilen aralıktan önceki hareketlerin toplamı ilk satırda "Devreden bakiye" olur; önce hareket yoksa satır yok */
+function openingRow(data: any): StatementRow | null {
+  const amount = Number(data.opening) || 0;
+  if (Math.abs(amount) < 0.005) return null;
+  return {
+    id: 'opening', date: data.openingDate, hareket: 'Devreden bakiye', aciklama: 'Bu tarihten önceki hareketler',
+    borc: amount > 0 ? amount : 0, alacak: amount < 0 ? -amount : 0, bakiye: amount,
+  };
+}
+
 // Ödeme / fiş kayıtları (müşteri ve tedarikçide aynı kurallar). "normal" = Tahsilat ya da Ödeme.
 function paymentRow(ev: any, balance: number, normal: string): { row: StatementRow; balance: number } {
   const method = ev.method || '';
@@ -87,7 +97,9 @@ function paymentRow(ev: any, balance: number, normal: string): { row: StatementR
 export function buildCustomerRows(data: any): StatementResult {
   const rows: StatementRow[] = [];
   if (!data || data.error) return summarize(rows);
-  let balance = 0;
+  const opening = openingRow(data);
+  if (opening) rows.push(opening);
+  let balance = opening?.bakiye ?? 0;
   const events: any[] = [
     ...(data.invoices || []).map((inv: any) => ({ ...inv, _type: 'invoice', _sortDate: inv.date })),
     ...(data.payments || []).map((p: any) => ({ ...p, _type: 'payment', _sortDate: p.date })),
@@ -154,7 +166,9 @@ export function buildCustomerRows(data: any): StatementResult {
 export function buildSupplierRows(data: any): StatementResult {
   const rows: StatementRow[] = [];
   if (!data || data.error) return summarize(rows);
-  let balance = 0;
+  const opening = openingRow(data);
+  if (opening) rows.push(opening);
+  let balance = opening?.bakiye ?? 0;
   const events: any[] = [
     ...(data.purchases || []).map((p: any) => ({ ...p, _type: 'purchase' })),
     ...(data.payments || []).map((p: any) => ({ ...p, _type: 'payment' })),

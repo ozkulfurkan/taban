@@ -3,7 +3,7 @@ import { loadCustomerStatement, loadSupplierStatement, statementRange } from '@/
 import { buildCustomerRows, buildSupplierRows } from '@/lib/statement-rows';
 import { statementPdfDoc, statementPdfName } from '@/lib/statement-export';
 import { companyContact, docMailUser, partyEmail, sendDocMail } from '@/lib/doc-mail';
-import { formatDate } from '@/lib/time';
+import { formatDate, toDateInputValue } from '@/lib/time';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
   const result = customerId ? buildCustomerRows(data) : buildSupplierRows(data);
   const cur = party.currency || 'TRY';
   const company = await companyContact(user.companyId, user);
-  const fromStr = from.toISOString().slice(0, 10), toStr = to.toISOString().slice(0, 10);
+  const fromStr = toDateInputValue(from), toStr = toDateInputValue(to);
   const doc = await statementPdfDoc({
     ...result, partyName: party.name, currency: cur, from: fromStr, to: toStr,
     detailed: !!customerId, kind: customerId ? 'customer' : 'supplier', company: raw.company,
